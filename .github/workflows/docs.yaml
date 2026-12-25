@@ -1,0 +1,34 @@
+name: Docs
+
+# Builds the Hugo site in docs/ on every pull request and push that touches it,
+# and deploys it to GitHub Pages from main. ci.yaml skips docs-only changes, so
+# without this workflow such a change would never reach the site.
+
+on:
+  pull_request:
+    paths:
+      - 'docs/**'
+      - '.github/workflows/docs.yaml'
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - '.github/workflows/docs.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docs:
+    uses: duplicateguid/golem/.github/workflows/golem-docs.yaml@v1
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    with:
+      deploy: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}

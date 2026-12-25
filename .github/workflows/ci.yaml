@@ -40,7 +40,7 @@ jobs:
       pages: write
       id-token: write
     with:
-      docs: false
+      docs: true # builds the Hugo site in docs/ and deploys it to GitHub Pages
       mise: true # the builds run on the runner, with the tools of mise.toml
       # `arc update` downloads the file named arc.
       release-files: |

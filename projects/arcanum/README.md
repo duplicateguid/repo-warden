@@ -1,0 +1,185 @@
+# Arcanum — Git Repository Manager
+
+A CLI tool (`arc`) and web dashboard for managing all your cloned git repositories from one place.
+
+## Features
+
+- **Scan** — Recursively discover git repos under any directory
+- **Status** — See branch, ahead/behind, uncommitted changes for all tracked repos
+- **Pull** — Pull one or all tracked repos in one command
+- **Refresh** — Fetch all remotes and fast-forward eligible branches across all repos
+- **Sync** — Context-aware fast-forward, merged-branch cleanup, or rebase and push
+- **Web Dashboard** — Visual dashboard with search, filtering (by status, needs-attention, pending PRs), sorting, pinning, and drag-and-drop reordering
+- **Card styles** — Ledger (wide cards) or Tarot (framed cards with a per-repo sigil and an editable or AI-suggested label)
+- **Views** — Repositories, pull requests, clusters, Codex (plugin registry), stats, settings, and a per-repo page with terminal and security tabs
+- **Cantrip palette** — Ctrl+K (Cmd+K) from anywhere, with a chip showing the target repo
+- **Themes** — Tokyo Night, Neon Arcana, Ember & Obsidian, Synthwave, Rosé Pine, Arcanum, and a light theme
+- **Worktrees** — Linked git worktrees are grouped under their parent repo, with a count badge, per-worktree status, and remove/prune from the detail pane
+- **Settings UI** — Configure terminal emulator, refresh interval, scan roots, appearance, and animation layers from the dashboard
+- **Background Animation** — Arcane Network canvas animation with toggleable layers
+- **Daemon** — Run as a systemd service for always-on access
+
+## Quick Start
+
+```bash
+# From the repo root, provision the pinned Go, Node, pnpm, and jq toolchain,
+# then lint, test and build through Golem's local frontend and Go builders.
+task setup
+task build-arcanum
+task install-arcanum   # installs ./artifacts/projects/arcanum/arc to ~/bin
+
+# Scan for repositories
+arc scan ~/projects
+
+# Check status of all tracked repos
+arc status
+
+# Pull all tracked repos
+arc pull --all
+
+# Refresh all branches (fetch + fast-forward)
+arc refresh
+
+# Launch web dashboard (sets up trusted HTTPS, runs in background)
+arc daemon install
+# Open https://arcanum
+```
+
+## Architecture
+
+Single Go binary with an embedded React frontend. UI components are extracted into workspace packages for reuse.
+
+```
+main.go                   # CLI entry point (cobra)
+cmd/                      # CLI commands (scan, status, pull, sync, daemon, ...)
+internal/
+  agentcli/               # AI CLI (claude | copilot) invocation
+  auth/                   # Auth token, Host and Origin checks
+  cantrip/                # Cantrip plugin execution
+  cluster/                # Kubernetes cluster aspect
+  codex/                  # Plugin registry management
+  config/                 # YAML config (~/.config/arcanum/config.yaml)
+  copilotmodels/          # Copilot model discovery
+  daemon/                 # Systemd user service management
+  docserver/              # `hugo serve` for a repo's docs
+  git/                    # Git operations (shells out to git)
+  github/                 # GitHub API integration
+  golemstats/             # Golem build statistics
+  health/                 # Daemon health probe
+  hostsetup/              # Hostname + privileged-port readiness checks
+  notification/           # Real-time notification system
+  parallel/               # Bounded worker pool for per-repo work
+  plugin/                 # Plugin discovery, manifests, lifecycle
+  refresh/                # Fetch remotes + fast-forward branches
+  repolabel/              # Tarot card labels (typed or AI-suggested)
+  scanner/                # Filesystem repo discovery
+  scheduler/              # Periodic auto-refresh timer
+  security/               # CVE scanning and fixing
+  server/                 # HTTP server + REST API + embedded frontend
+  session/                # Terminal session persistence
+  shellenv/               # Shell used to run commands
+  terminal/               # Terminal emulator integration
+  tls/                    # TLS certificate management
+  ui/                     # Tokyo Night lipgloss theme
+  updater/                # Self-update from GitHub releases
+  usage/                  # Local usage stats
+packages/
+  ui/                     # @loom/ui — 48 shared shadcn/ui components
+  utils/                  # @loom/utils — cn() class merging utility
+src/                      # React + Tailwind frontend
+  app/App.tsx             # Main dashboard (search, filter, sort, pin, drag-and-drop)
+  app/api/client.ts       # Typed API client
+  app/components/         # RepoCard, RepoCardTarot, SettingsContent, BackgroundAnimation
+```
+
+### CLI Commands
+
+| Command | Description |
+|---------|-------------|
+| `arc scan <path>` | Discover git repos under a directory |
+| `arc status` | Show status of all tracked repos |
+| `arc pull [name] [--all]` | Pull one or all repos |
+| `arc refresh [name] [--dry-run]` | Fetch remotes and fast-forward all eligible branches |
+| `arc sync [name] [--all] [--dry-run]` | Context-aware sync (may rebase and push) |
+| `arc amend` | Stage all changes, amend the last commit, and force push |
+| `arc ssh` | Switch `origin` from HTTPS to SSH |
+| `arc pr [repo-name]` | GitHub PR status for tracked repos |
+| `arc cantrip` / `rune` / `aspect` / `codex` | Manage plugins |
+| `arc tls` | Manage TLS certificates |
+| `arc update [--version X]` | Update arc to a release |
+| `arc daemon foreground [-p PORT]` | Run web dashboard in foreground (default: port 8420) |
+| `arc daemon <sub>` | Manage systemd service (install, remove, start, stop, restart, logs) |
+
+### REST API
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/api/repos` | GET | List all tracked repos with status |
+| `/api/repos/:id/status` | GET | Single repo status |
+| `/api/repos/:id/pull` | POST | Pull a repo |
+| `/api/repos/:id/fetch` | POST | Fetch all remotes for a repo |
+| `/api/repos/:id/refresh-branches` | POST | Fetch + fast-forward all branches |
+| `/api/repos/:id/terminal` | POST | Open terminal in a repo directory |
+| `/api/scan` | POST | Trigger a scan (`{"path": "..."}`) |
+| `/api/config` | GET | Get config |
+| `/api/config` | PUT | Update config (partial) |
+| `/api/refresh-status` | GET | Auto-refresh scheduler status |
+| `/api/refresh` | POST | Smart-sync all repos now |
+| `/api/version` | GET | Get the running binary version |
+| `/api/version/changelog` | GET | Get release notes for a tag (defaults to current version) |
+| `/api/update` | POST | Force an update check and download the latest release |
+
+### Development
+
+For frontend development with hot reload (uses the mise-pinned Node/pnpm
+toolchain — run `task setup` once from the repo root to provision it):
+
+```bash
+cd projects/arcanum
+pnpm install && pnpm build  # once: go:embed needs internal/server/dist
+
+# Terminal 1: Start Go backend
+go run . daemon foreground
+
+# Terminal 2: Start Vite dev server (proxies /api to Go backend)
+cd projects/arcanum
+pnpm dev
+# Open http://localhost:5173
+```
+
+The dev server forwards only `/api`, and its page carries no auth token, so authenticated API
+calls, the terminal and live notifications do not work there. If a page on the dev server calls
+the daemon directly (cross-origin), start the backend with
+`ARCANUM_DEV_ORIGIN=http://localhost:5173 go run . daemon foreground`. That origin can then read
+the auth token and open a terminal.
+
+### Config
+
+Stored at `~/.config/arcanum/config.yaml`:
+
+```yaml
+repos:
+  - /home/user/projects/my-repo
+  - /home/user/work/api-service
+scan_roots:
+  - /home/user/projects
+pinned_repos:
+  - home-user-projects-my-repo
+auto_sync_excluded_repos:   # repo IDs skipped by auto-sync and "Sync all"
+  - home-user-work-api-service
+server_port: 8420
+refresh_interval: 30
+terminal_emulator: ghostty
+agent_cli: claude        # AI CLI for agent workflows (Fix CVEs): claude | copilot
+claude:
+  model: default         # passed to `claude --model`; default = the CLI's own choice
+copilot:
+  model: claude-opus-5   # used when agent_cli is copilot
+```
+
+Every `refresh_interval` minutes the dashboard server runs the same smart sync as `arc sync --all`,
+which can rebase and push task branches and delete merged ones. Set it to `0` to turn that off.
+
+`auto_sync_excluded_repos` lists repo IDs (same ID format as `pinned_repos`) that are frozen:
+they are skipped by the scheduled auto-sync and by manual "Sync all", and reported as skipped
+with the detail "excluded from auto-sync". Syncing a single repo explicitly still works.

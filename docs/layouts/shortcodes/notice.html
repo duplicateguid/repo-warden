@@ -1,0 +1,9 @@
+{{- $type := .Get 0 | default "info" -}}
+{{- $iconMap := dict "info" "ℹ️" "warning" "⚠️" "tip" "💡" "note" "📝" "danger" "🚨" -}}
+{{- $icon := index $iconMap $type | default "ℹ️" -}}
+{{- $colorMap := dict "info" "#0dcaf0" "warning" "#ffc107" "tip" "#198754" "note" "#6c757d" "danger" "#dc3545" -}}
+{{- $color := index $colorMap $type | default "#0dcaf0" -}}
+<div class="notice notice-{{ $type }}" style="border-left: 4px solid {{ $color }}; background: color-mix(in srgb, {{ $color }} 10%, transparent); border-radius: 0.375rem; padding: 1rem 1.25rem; margin: 1.5rem 0;">
+  <span style="margin-right: 0.5rem;">{{ $icon }}</span>
+  <span>{{ .Inner | markdownify }}</span>
+</div>

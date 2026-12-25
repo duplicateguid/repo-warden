@@ -1,0 +1,321 @@
+package scheduler
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"path/filepath"
+	"strconv"
+	"sync"
+	"time"
+
+	"udit.ca/arcanum/internal/config"
+	"udit.ca/arcanum/internal/git"
+	"udit.ca/arcanum/internal/notification"
+	"udit.ca/arcanum/internal/parallel"
+	"udit.ca/arcanum/internal/refresh"
+)
+
+// Scheduler runs periodic repo refresh in the background.
+type Scheduler struct {
+	mu            sync.RWMutex
+	interval      time.Duration
+	repos         func() []string
+	excluded      func(repoPath string) bool
+	runner        git.Runner
+	logWriter     io.Writer
+	lastRefreshed time.Time
+	lastResult    *refresh.Summary
+	running       bool
+	cancel        context.CancelFunc
+	triggerCh     chan struct{}
+	eventBus      *notification.EventBus
+}
+
+// New creates a scheduler. It does not start automatically — call Start().
+func New(runner git.Runner, logWriter io.Writer) *Scheduler {
+	if logWriter == nil {
+		logWriter = io.Discard
+	}
+	return &Scheduler{
+		runner:    runner,
+		logWriter: logWriter,
+		triggerCh: make(chan struct{}, 1),
+	}
+}
+
+// Start begins the periodic refresh loop. Pass interval <= 0 to disable.
+func (s *Scheduler) Start(ctx context.Context, interval time.Duration, repos func() []string) {
+	s.Stop()
+
+	s.mu.Lock()
+	s.interval = interval
+	s.repos = repos
+	s.mu.Unlock()
+
+	if interval <= 0 {
+		return
+	}
+
+	childCtx, cancel := context.WithCancel(ctx)
+	s.mu.Lock()
+	s.cancel = cancel
+	s.running = true
+	s.mu.Unlock()
+
+	go s.loop(childCtx, interval)
+}
+
+// Stop halts the scheduler. Safe to call multiple times.
+func (s *Scheduler) Stop() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cancel != nil {
+		s.cancel()
+		s.cancel = nil
+	}
+	s.running = false
+}
+
+// RunNow triggers an immediate refresh, resetting the timer.
+func (s *Scheduler) RunNow() {
+	select {
+	case s.triggerCh <- struct{}{}:
+	default:
+	}
+}
+
+// LastRefreshed returns the time of the last completed refresh.
+func (s *Scheduler) LastRefreshed() time.Time {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.lastRefreshed
+}
+
+// LastResult returns the summary from the last completed refresh.
+func (s *Scheduler) LastResult() *refresh.Summary {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.lastResult
+}
+
+// IsRunning returns whether the scheduler loop is active.
+func (s *Scheduler) IsRunning() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.running
+}
+
+// Interval returns the current refresh interval.
+func (s *Scheduler) Interval() time.Duration {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.interval
+}
+
+// SetLastResult updates the last result (used when a manual refresh is triggered externally).
+func (s *Scheduler) SetLastResult(summary *refresh.Summary) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lastRefreshed = summary.FinishedAt
+	s.lastResult = summary
+}
+
+// SetExcludeFunc sets a predicate; repos for which it returns true are not
+// synced and are reported as skipped. A nil predicate excludes nothing.
+func (s *Scheduler) SetExcludeFunc(excluded func(repoPath string) bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.excluded = excluded
+}
+
+// SetEventBus sets the event bus for publishing refresh notifications.
+func (s *Scheduler) SetEventBus(bus *notification.EventBus) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.eventBus = bus
+}
+
+func (s *Scheduler) loop(ctx context.Context, interval time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	defer func() {
+		s.mu.Lock()
+		s.running = false
+		s.mu.Unlock()
+	}()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			s.doRefresh()
+			ticker.Reset(interval)
+		case <-s.triggerCh:
+			s.doRefresh()
+			ticker.Reset(interval)
+		}
+	}
+}
+
+func (s *Scheduler) doRefresh() {
+	s.mu.RLock()
+	repos := s.repos
+	excluded := s.excluded
+	s.mu.RUnlock()
+
+	if repos == nil {
+		return
+	}
+
+	repoList := repos()
+	if len(repoList) == 0 {
+		return
+	}
+
+	_, _ = fmt.Fprintf(s.logWriter, "%s Auto-sync: syncing %d repos...\n",
+		time.Now().Format("2006/01/02 15:04:05"), len(repoList))
+
+	summary := s.syncAllRepos(repoList, excluded)
+
+	s.mu.Lock()
+	s.lastRefreshed = summary.FinishedAt
+	s.lastResult = summary
+	bus := s.eventBus
+	s.mu.Unlock()
+
+	s.emitRefreshEvents(bus, summary)
+
+	_, _ = fmt.Fprintf(s.logWriter, "%s Auto-sync complete: %d updated, %d up-to-date, %d skipped, %d errors\n",
+		time.Now().Format("2006/01/02 15:04:05"),
+		summary.TotalUpdated, summary.TotalUpToDate,
+		summary.TotalSkipped, summary.TotalErrors)
+}
+
+// syncAllRepos runs git.SyncRepo on each repo and builds a refresh.Summary
+// so existing event emission and status tracking remain compatible.
+func (s *Scheduler) syncAllRepos(repos []string, excluded func(string) bool) *refresh.Summary {
+	// git.SyncRepo runs a network fetch plus a rebase per repo and touches only
+	// per-repo state, so fan the work out across a bounded pool. Results are
+	// index-ordered and aggregated single-threaded, keeping counts deterministic.
+	// A keyed lock serializes aliases of the same repository so their mutating
+	// git ops never race on shared lock files, while distinct repos stay parallel.
+	km := parallel.NewKeyedMutex()
+	results := parallel.Map(repos, func(_ int, repoPath string) refresh.RepoResult {
+		if excluded != nil && excluded(repoPath) {
+			return syncResultToRepoResult(repoPath, &git.SyncResult{
+				Status: git.SyncStatusSkipped,
+				Detail: config.AutoSyncExcludedDetail,
+			}, nil)
+		}
+		unlock := km.Lock(git.CanonicalRepoKey(repoPath))
+		defer unlock()
+		result, err := git.SyncRepo(repoPath)
+		return syncResultToRepoResult(repoPath, result, err)
+	})
+
+	summary := &refresh.Summary{Repos: make([]refresh.RepoResult, 0, len(repos))}
+	for _, rr := range results {
+		summary.Repos = append(summary.Repos, rr)
+
+		if rr.Error != "" {
+			summary.TotalErrors++
+		}
+		for _, br := range rr.Branches {
+			switch br.Status {
+			case refresh.StatusUpdated:
+				summary.TotalUpdated++
+			case refresh.StatusUpToDate:
+				summary.TotalUpToDate++
+			case refresh.StatusSkipped:
+				summary.TotalSkipped++
+			case refresh.StatusNoUpstream:
+				summary.TotalNoUpstream++
+			case refresh.StatusError:
+				summary.TotalErrors++
+			}
+		}
+	}
+	summary.TotalRepos = len(repos)
+	summary.FinishedAt = time.Now()
+	return summary
+}
+
+// syncResultToRepoResult maps a git.SyncResult to a refresh.RepoResult so the
+// scheduler's event and summary infrastructure stays compatible.
+func syncResultToRepoResult(repoPath string, result *git.SyncResult, err error) refresh.RepoResult {
+	rr := refresh.RepoResult{Path: repoPath}
+	if err != nil {
+		rr.Error = err.Error()
+		return rr
+	}
+	if result == nil {
+		rr.Error = "nil result"
+		return rr
+	}
+
+	br := refresh.BranchResult{
+		Name:   filepath.Base(repoPath),
+		Detail: result.Detail,
+	}
+	switch result.Status {
+	case git.SyncStatusSynced, git.SyncStatusCleaned:
+		br.Status = refresh.StatusUpdated
+	case git.SyncStatusSkipped:
+		br.Status = refresh.StatusSkipped
+	case git.SyncStatusFailed:
+		br.Status = refresh.StatusError
+		rr.Error = result.Detail
+	}
+	rr.Branches = append(rr.Branches, br)
+	return rr
+}
+
+// emitRefreshEvents publishes notification events based on the refresh summary.
+func (s *Scheduler) emitRefreshEvents(bus *notification.EventBus, summary *refresh.Summary) {
+	if bus == nil || summary == nil {
+		return
+	}
+
+	notification.PublishIfBus(bus, notification.New(
+		notification.EventRefreshComplete,
+		notification.SeverityInfo,
+		fmt.Sprintf("Auto-refresh: %d updated, %d errors across %d repos",
+			summary.TotalUpdated, summary.TotalErrors, summary.TotalRepos),
+		notification.WithMetadata("totalRepos", strconv.Itoa(summary.TotalRepos)),
+		notification.WithMetadata("updated", strconv.Itoa(summary.TotalUpdated)),
+		notification.WithMetadata("upToDate", strconv.Itoa(summary.TotalUpToDate)),
+		notification.WithMetadata("skipped", strconv.Itoa(summary.TotalSkipped)),
+		notification.WithMetadata("errors", strconv.Itoa(summary.TotalErrors)),
+	))
+
+	for i := range summary.Repos {
+		s.emitRepoEvents(bus, &summary.Repos[i])
+	}
+}
+
+// emitRepoEvents publishes error and diverged events for a single repo result.
+func (s *Scheduler) emitRepoEvents(bus *notification.EventBus, repo *refresh.RepoResult) {
+	if repo.Error != "" {
+		notification.PublishIfBus(bus, notification.New(
+			notification.EventRefreshError,
+			notification.SeverityError,
+			fmt.Sprintf("Refresh failed for %s", filepath.Base(repo.Path)),
+			notification.WithDetail(repo.Error),
+			notification.WithRepoID(repo.Path),
+		))
+	}
+
+	for _, branch := range repo.Branches {
+		if branch.Status == refresh.StatusSkipped {
+			notification.PublishIfBus(bus, notification.New(
+				notification.EventRefreshDiverged,
+				notification.SeverityWarning,
+				fmt.Sprintf("Branch %s diverged from upstream in %s", branch.Name, filepath.Base(repo.Path)),
+				notification.WithRepoID(repo.Path),
+				notification.WithMetadata("branch", branch.Name),
+			))
+		}
+	}
+}

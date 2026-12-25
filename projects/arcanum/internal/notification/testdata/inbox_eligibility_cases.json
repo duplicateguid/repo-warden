@@ -1,0 +1,72 @@
+{
+  "_comment": [
+    "Shared expectations for Preferences.ShouldPush / ShouldShowInInbox in Go and",
+    "shouldPush / shouldShowInInbox in src/app/lib/notification-types.ts.",
+    "Silent transport is pushed so panes can live-refresh, but is never inbox history."
+  ],
+  "cases": [
+    {
+      "name": "a default install pushes and inboxes an ordinary event",
+      "notification": {"id":"n","type":"security.scan.failed","severity":"warning","title":"t","timestamp":"2026-08-27T00:00:00Z","read":false},
+      "preferences": {"schemaVersion":2,"enabled":true,"mutedTypes":[],"categories":{"security":{"enabled":true,"minSeverity":"info","includeSuccess":true,"desktop":false}}},
+      "wantPush": true,
+      "wantInbox": true
+    },
+    {
+      "name": "the master toggle silences both",
+      "notification": {"id":"n","type":"security.scan.failed","severity":"error","title":"t","timestamp":"2026-08-27T00:00:00Z","read":false},
+      "preferences": {"schemaVersion":2,"enabled":false,"mutedTypes":[],"categories":{"security":{"enabled":true,"minSeverity":"info","includeSuccess":true,"desktop":false}}},
+      "wantPush": false,
+      "wantInbox": false
+    },
+    {
+      "name": "a disabled category is routed away from both",
+      "notification": {"id":"n","type":"security.scan.failed","severity":"warning","title":"t","timestamp":"2026-08-27T00:00:00Z","read":false},
+      "preferences": {"schemaVersion":2,"enabled":true,"mutedTypes":[],"categories":{"security":{"enabled":false,"minSeverity":"info","includeSuccess":true,"desktop":false}}},
+      "wantPush": false,
+      "wantInbox": false
+    },
+    {
+      "name": "an explicitly muted type is dropped by both",
+      "notification": {"id":"n","type":"security.scan.failed","severity":"warning","title":"t","timestamp":"2026-08-27T00:00:00Z","read":false},
+      "preferences": {"schemaVersion":2,"enabled":true,"mutedTypes":["security.scan.failed"],"categories":{"security":{"enabled":true,"minSeverity":"info","includeSuccess":true,"desktop":false}}},
+      "wantPush": false,
+      "wantInbox": false
+    },
+    {
+      "name": "the category severity floor applies to both",
+      "notification": {"id":"n","type":"security.scan.failed","severity":"info","title":"t","timestamp":"2026-08-27T00:00:00Z","read":false},
+      "preferences": {"schemaVersion":2,"enabled":true,"mutedTypes":[],"categories":{"security":{"enabled":true,"minSeverity":"error","includeSuccess":true,"desktop":false}}},
+      "wantPush": false,
+      "wantInbox": false
+    },
+    {
+      "name": "success is governed by its own axis",
+      "notification": {"id":"n","type":"security.fix.complete","severity":"success","title":"t","timestamp":"2026-08-27T00:00:00Z","read":false},
+      "preferences": {"schemaVersion":2,"enabled":true,"mutedTypes":[],"categories":{"security":{"enabled":true,"minSeverity":"info","includeSuccess":false,"desktop":false}}},
+      "wantPush": false,
+      "wantInbox": false
+    },
+    {
+      "name": "transport bypasses a disabled category and is never history",
+      "notification": {"id":"n","type":"refresh.pr.complete","severity":"info","title":"t","timestamp":"2026-08-27T00:00:00Z","read":false,"silent":true},
+      "preferences": {"schemaVersion":2,"enabled":true,"mutedTypes":[],"categories":{"refresh":{"enabled":false,"minSeverity":"info","includeSuccess":true,"desktop":false}}},
+      "wantPush": true,
+      "wantInbox": false
+    },
+    {
+      "name": "transport survives the master toggle being off",
+      "notification": {"id":"n","type":"refresh.pr.complete","severity":"info","title":"t","timestamp":"2026-08-27T00:00:00Z","read":false,"silent":true},
+      "preferences": {"schemaVersion":2,"enabled":false,"mutedTypes":[],"categories":{"refresh":{"enabled":false,"minSeverity":"error","includeSuccess":false,"desktop":false}}},
+      "wantPush": true,
+      "wantInbox": false
+    },
+    {
+      "name": "transport outranks an explicit mute of its own type",
+      "notification": {"id":"n","type":"refresh.pr.complete","severity":"info","title":"t","timestamp":"2026-08-27T00:00:00Z","read":false,"silent":true},
+      "preferences": {"schemaVersion":2,"enabled":true,"mutedTypes":["refresh.pr.complete"],"categories":{"refresh":{"enabled":true,"minSeverity":"info","includeSuccess":true,"desktop":false}}},
+      "wantPush": true,
+      "wantInbox": false
+    }
+  ]
+}

@@ -1,0 +1,187 @@
+package server
+
+import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"udit.ca/arcanum/internal/config"
+	"udit.ca/arcanum/internal/updater"
+)
+
+const testServerVersion = "1.2.3"
+
+func TestHandleVersionChangelog(t *testing.T) {
+	originalFetchReleaseBody := fetchReleaseBody
+	t.Cleanup(func() {
+		fetchReleaseBody = originalFetchReleaseBody
+	})
+
+	testCases := []struct {
+		name        string
+		path        string
+		serverTag   string
+		wantTag     string
+		body        string
+		fetchErr    error
+		wantStatus  int
+		wantBody    string
+		wantErrBody string
+	}{
+		{
+			name:       "uses query tag",
+			path:       "/api/version/changelog?tag=v2.0.0",
+			serverTag:  testServerVersion,
+			wantTag:    "v2.0.0",
+			body:       "release notes",
+			wantStatus: http.StatusOK,
+			wantBody:   "release notes",
+		},
+		{
+			name:       "defaults to server version",
+			path:       "/api/version/changelog",
+			serverTag:  testServerVersion,
+			wantTag:    testServerVersion,
+			body:       "current release notes",
+			wantStatus: http.StatusOK,
+			wantBody:   "current release notes",
+		},
+		{
+			name:        "returns fetch error",
+			path:        "/api/version/changelog?tag=v9.9.9",
+			serverTag:   testServerVersion,
+			wantTag:     "v9.9.9",
+			fetchErr:    errors.New("fetch failed"),
+			wantStatus:  http.StatusInternalServerError,
+			wantErrBody: "fetch failed",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotTag string
+			fetchReleaseBody = func(tag string) (string, error) {
+				gotTag = tag
+				return tc.body, tc.fetchErr
+			}
+
+			srv := NewWithDeps(&config.Config{}, &mockGit{}, &mockScanner{}, func(*config.Config) error { return nil }, WithVersion(tc.serverTag))
+			ts := httptest.NewServer(srv.Handler())
+			defer ts.Close()
+
+			resp, err := http.Get(ts.URL + tc.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+
+			if gotTag != tc.wantTag {
+				t.Fatalf("fetchReleaseBody tag = %q, want %q", gotTag, tc.wantTag)
+			}
+			if resp.StatusCode != tc.wantStatus {
+				t.Fatalf("status = %d, want %d", resp.StatusCode, tc.wantStatus)
+			}
+
+			var body map[string]string
+			decodeJSON(t, resp, &body)
+			if tc.wantErrBody != "" {
+				if body[jsonKeyError] != tc.wantErrBody {
+					t.Fatalf("error = %q, want %q", body[jsonKeyError], tc.wantErrBody)
+				}
+				return
+			}
+			if body["body"] != tc.wantBody {
+				t.Fatalf("body = %q, want %q", body["body"], tc.wantBody)
+			}
+		})
+	}
+}
+
+func TestHandleForceUpdate(t *testing.T) {
+	originalForceUpdate := forceUpdate
+	t.Cleanup(func() {
+		forceUpdate = originalForceUpdate
+	})
+
+	testCases := []struct {
+		name            string
+		currentVersion  string
+		newTag          string
+		updateErr       error
+		wantStatus      int
+		wantRespStatus  string
+		wantRespVersion string
+		wantErrBody     string
+	}{
+		{
+			name:            "already up to date",
+			currentVersion:  testServerVersion,
+			wantStatus:      http.StatusOK,
+			wantRespStatus:  "up_to_date",
+			wantRespVersion: testServerVersion,
+		},
+		{
+			name:            "update applied",
+			currentVersion:  testServerVersion,
+			newTag:          "v1.2.4",
+			updateErr:       updater.ErrUpdateApplied,
+			wantStatus:      http.StatusOK,
+			wantRespStatus:  "updated",
+			wantRespVersion: "v1.2.4",
+		},
+		{
+			name:           "returns update error",
+			currentVersion: testServerVersion,
+			updateErr:      errors.New("update failed"),
+			wantStatus:     http.StatusInternalServerError,
+			wantErrBody:    "update failed",
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotVersion string
+			forceUpdate = func(version string) (string, error) {
+				gotVersion = version
+				return tc.newTag, tc.updateErr
+			}
+
+			srv := NewWithDeps(&config.Config{}, &mockGit{}, &mockScanner{}, func(*config.Config) error { return nil }, WithVersion(tc.currentVersion))
+			ts := httptest.NewServer(srv.Handler())
+			defer ts.Close()
+
+			req, err := http.NewRequest(http.MethodPost, ts.URL+"/api/update", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+
+			if gotVersion != tc.currentVersion {
+				t.Fatalf("forceUpdate version = %q, want %q", gotVersion, tc.currentVersion)
+			}
+			if resp.StatusCode != tc.wantStatus {
+				t.Fatalf("status = %d, want %d", resp.StatusCode, tc.wantStatus)
+			}
+
+			var body map[string]string
+			decodeJSON(t, resp, &body)
+			if tc.wantErrBody != "" {
+				if body[jsonKeyError] != tc.wantErrBody {
+					t.Fatalf("error = %q, want %q", body[jsonKeyError], tc.wantErrBody)
+				}
+				return
+			}
+			if body[jsonKeyStatus] != tc.wantRespStatus {
+				t.Fatalf("status body = %q, want %q", body[jsonKeyStatus], tc.wantRespStatus)
+			}
+			if body["version"] != tc.wantRespVersion {
+				t.Fatalf("version body = %q, want %q", body["version"], tc.wantRespVersion)
+			}
+		})
+	}
+}

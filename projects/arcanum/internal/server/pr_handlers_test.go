@@ -1,0 +1,323 @@
+package server
+
+import (
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"udit.ca/arcanum/internal/config"
+	"udit.ca/arcanum/internal/git"
+)
+
+func writeFakeExecutable(t *testing.T, name, script string) string {
+	t.Helper()
+
+	path := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestHandlePR(t *testing.T) {
+	t.Run("list_prs", TestHandleListPRs)
+	t.Run("bulk_pr_action", TestHandleBulkPRAction)
+	t.Run("bulk_pr_action_success", TestHandleBulkPRAction_Success)
+}
+
+func TestHandleListPRs(t *testing.T) {
+	t.Run("gh_not_found", func(t *testing.T) {
+		lookPathFn = func(name, path string) (string, error) {
+			return "", fmt.Errorf("not found")
+		}
+		defer func() { lookPathFn = lookPathExpandedImpl }()
+
+		ts := newTestServer(&config.Config{}, &mockGit{}, &mockScanner{}, nil)
+		defer ts.Close()
+
+		resp, err := http.Get(ts.URL + "/api/prs")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+
+		if resp.StatusCode != http.StatusServiceUnavailable {
+			t.Fatalf("want %d, got %d", http.StatusServiceUnavailable, resp.StatusCode)
+		}
+
+		var body map[string]string
+		decodeJSON(t, resp, &body)
+		if body[jsonKeyError] != errGHNotFound {
+			t.Fatalf("error = %q, want %q", body[jsonKeyError], errGHNotFound)
+		}
+	})
+
+	t.Run("empty_results", func(t *testing.T) {
+		fakeGH := writeFakeExecutable(t, "gh", `#!/bin/sh
+echo '{"data":{"search":{"nodes":[]}}}'
+`)
+		lookPathFn = func(name, path string) (string, error) {
+			return fakeGH, nil
+		}
+		defer func() { lookPathFn = lookPathExpandedImpl }()
+
+		ts := newTestServer(&config.Config{}, &mockGit{}, &mockScanner{}, nil)
+		defer ts.Close()
+
+		resp, err := http.Get(ts.URL + "/api/prs")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("want %d, got %d", http.StatusOK, resp.StatusCode)
+		}
+
+		var body prListResponse
+		decodeJSON(t, resp, &body)
+		if len(body.PRs) != 0 {
+			t.Fatalf("len(prs) = %d, want 0", len(body.PRs))
+		}
+		if len(body.TrackedRepos) != 0 {
+			t.Fatalf("len(trackedRepos) = %d, want 0", len(body.TrackedRepos))
+		}
+	})
+
+	t.Run("tracked_repo_result", func(t *testing.T) {
+		fakeGH := writeFakeExecutable(t, "gh", `#!/bin/sh
+# Respond to "gh api graphql" — check if query contains review-requested
+QUERY="$4"
+if echo "$QUERY" | grep -q "review-requested"; then
+  cat <<'EOF'
+{"data":{"search":{"nodes":[{"number":7,"title":"Tracked PR","url":"https://github.com/test/repo/pull/7","state":"OPEN","reviewDecision":"","headRefName":"feature/tracked","isDraft":false,"createdAt":"2026-02-01T00:00:00Z","additions":8,"deletions":2,"baseRefName":"main","repository":{"nameWithOwner":"test/repo"},"author":{"login":"alice"},"labels":{"nodes":[{"name":"tracked"}]},"commits":{"nodes":[{"commit":{"statusCheckRollup":{"contexts":{"nodes":[{"status":"COMPLETED","conclusion":"SUCCESS"}]}}}}]}}]}}}
+EOF
+else
+  echo '{"data":{"search":{"nodes":[]}}}'
+fi
+`)
+		lookPathFn = func(name, path string) (string, error) {
+			return fakeGH, nil
+		}
+		defer func() { lookPathFn = lookPathExpandedImpl }()
+
+		originalRunner := git.DefaultRunner()
+		git.SetRunner(&fakeGitHubRunner{})
+		defer git.SetRunner(originalRunner)
+
+		cfg := &config.Config{Repos: []config.RepoEntry{{Path: "/repo"}}}
+		ts := newTestServer(cfg, &mockGit{}, &mockScanner{}, nil)
+		defer ts.Close()
+
+		resp, err := http.Get(ts.URL + "/api/prs")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("want %d, got %d", http.StatusOK, resp.StatusCode)
+		}
+
+		var body prListResponse
+		decodeJSON(t, resp, &body)
+		if len(body.PRs) != 1 {
+			t.Fatalf("len(prs) = %d, want 1", len(body.PRs))
+		}
+		if !body.PRs[0].IsTracked {
+			t.Fatal("want first PR to be tracked")
+		}
+		if len(body.TrackedRepos) != 1 || body.TrackedRepos[0] != "test/repo" {
+			t.Fatalf("trackedRepos = %#v, want [\"test/repo\"]", body.TrackedRepos)
+		}
+	})
+}
+
+func TestHandleBulkPRAction(t *testing.T) {
+	tests := []struct {
+		name       string
+		body       string
+		setupLook  func(*testing.T)
+		wantStatus int
+		wantError  string
+	}{
+		{
+			name:       "invalid_json",
+			body:       "{",
+			wantStatus: http.StatusBadRequest,
+			wantError:  errInvalidJSON,
+		},
+		{
+			name:       "empty_prs",
+			body:       `{"action":"auto-approve","prs":[]}`,
+			wantStatus: http.StatusBadRequest,
+			wantError:  "no PRs specified",
+		},
+		{
+			name:       "invalid_action",
+			body:       `{"action":"wat","prs":[{"number":1,"repo":"test/repo"}]}`,
+			wantStatus: http.StatusBadRequest,
+			wantError:  "invalid action: must be 'auto-approve' or 'auto-complete'",
+		},
+		{
+			name: "gh_not_found",
+			body: `{"action":"auto-approve","prs":[{"number":1,"repo":"test/repo"}]}`,
+			setupLook: func(t *testing.T) {
+				lookPathFn = func(name, path string) (string, error) {
+					return "", fmt.Errorf("not found")
+				}
+				t.Cleanup(func() { lookPathFn = lookPathExpandedImpl })
+			},
+			wantStatus: http.StatusServiceUnavailable,
+			wantError:  errGHNotFound,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.setupLook != nil {
+				tt.setupLook(t)
+			}
+
+			ts := newTestServer(&config.Config{}, &mockGit{}, &mockScanner{}, nil)
+			defer ts.Close()
+
+			resp, err := http.Post(ts.URL+"/api/prs/bulk-action", "application/json", strings.NewReader(tt.body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+
+			if resp.StatusCode != tt.wantStatus {
+				t.Fatalf("want %d, got %d", tt.wantStatus, resp.StatusCode)
+			}
+
+			var body map[string]string
+			decodeJSON(t, resp, &body)
+			if body[jsonKeyError] != tt.wantError {
+				t.Fatalf("error = %q, want %q", body[jsonKeyError], tt.wantError)
+			}
+		})
+	}
+}
+
+func TestHandleBulkPRAction_Success(t *testing.T) {
+	tests := []struct {
+		name         string
+		action       string
+		script       string
+		wantErrSub   string
+		wantOKAction string
+	}{
+		{
+			name:   "auto_approve",
+			action: actionAutoApprove,
+			script: `#!/bin/sh
+if [ "$1" = "pr" ] && [ "$2" = "review" ] && [ "$3" = "2" ]; then
+  echo "approve failed" >&2
+  exit 1
+fi
+exit 0
+`,
+			wantErrSub:   "approve failed",
+			wantOKAction: actionAutoApprove,
+		},
+		{
+			name:   "auto_complete",
+			action: actionAutoComplete,
+			script: `#!/bin/sh
+if [ "$1" = "pr" ] && [ "$2" = "merge" ] && [ "$3" = "2" ]; then
+  echo "merge failed" >&2
+  exit 1
+fi
+exit 0
+`,
+			wantErrSub:   "merge failed",
+			wantOKAction: actionAutoComplete,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fakeGH := writeFakeExecutable(t, "gh", tt.script)
+			lookPathFn = func(name, path string) (string, error) {
+				return fakeGH, nil
+			}
+			defer func() { lookPathFn = lookPathExpandedImpl }()
+
+			ts := newTestServer(&config.Config{}, &mockGit{}, &mockScanner{}, nil)
+			defer ts.Close()
+
+			body := `{"action":"` + tt.action + `","prs":[{"number":1,"repo":"test/repo"},{"number":2,"repo":"test/repo"}]}`
+			resp, err := http.Post(ts.URL+"/api/prs/bulk-action", "application/json", strings.NewReader(body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("want %d, got %d", http.StatusOK, resp.StatusCode)
+			}
+
+			var got bulkPRActionResponse
+			decodeJSON(t, resp, &got)
+			if len(got.Results) != 2 {
+				t.Fatalf("len(results) = %d, want 2", len(got.Results))
+			}
+			if !got.Results[0].OK || got.Results[0].Error != "" {
+				t.Fatalf("first result = %#v, want success", got.Results[0])
+			}
+			if got.Results[1].OK {
+				t.Fatalf("second result = %#v, want failure", got.Results[1])
+			}
+			if !strings.Contains(got.Results[1].Error, tt.wantErrSub) {
+				t.Fatalf("error = %q, want substring %q", got.Results[1].Error, tt.wantErrSub)
+			}
+		})
+	}
+}
+
+func TestExtractRepoFullName(t *testing.T) {
+	tests := []struct {
+		name string
+		url  string
+		want string
+	}{
+		{name: "ssh", url: "git@github.com:owner/repo.git", want: "owner/repo"},
+		{name: "https_git", url: "https://github.com/owner/repo.git", want: "owner/repo"},
+		{name: "https_no_git", url: "https://github.com/owner/repo", want: "owner/repo"},
+		{name: "non_github", url: "https://example.com/owner/repo.git", want: ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := extractRepoFullName(tt.url); got != tt.want {
+				t.Fatalf("extractRepoFullName(%q) = %q, want %q", tt.url, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestItoa(t *testing.T) {
+	tests := []struct {
+		name string
+		n    int
+		want string
+	}{
+		{name: "zero", n: 0, want: "0"},
+		{name: "single_digit", n: 7, want: "7"},
+		{name: "negative", n: -42, want: "-42"},
+		{name: "multiple_digits", n: 12345, want: "12345"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := itoa(tt.n); got != tt.want {
+				t.Fatalf("itoa(%d) = %q, want %q", tt.n, got, tt.want)
+			}
+		})
+	}
+}

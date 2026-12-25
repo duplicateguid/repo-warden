@@ -1,0 +1,132 @@
+package server
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"udit.ca/arcanum/internal/git"
+)
+
+type adapterRecordingRunner struct {
+	calls []string
+	errs  map[string]error
+}
+
+func (r *adapterRecordingRunner) Run(repoPath string, args ...string) (string, error) {
+	key := strings.Join(args, " ")
+	r.calls = append(r.calls, key)
+	if err := r.errs[key]; err != nil {
+		return "", err
+	}
+	return adapterRunnerOutput(repoPath, key), nil
+}
+
+func adapterRunnerOutput(repoPath, key string) string {
+	switch key {
+	case "rev-parse --abbrev-ref HEAD":
+		return "main"
+	case "status --porcelain":
+		return ""
+	case "log -1 --format=%cr":
+		return "just now"
+	case "log -1 --format=%s":
+		return "initial commit"
+	case "rev-parse --short HEAD":
+		return "abcdef1"
+	case "remote get-url origin":
+		return "https://github.com/example/arcanum.git"
+	case "worktree list --porcelain":
+		return "worktree " + repoPath + "\nHEAD abcdef1234567890\nbranch refs/heads/main\n\n"
+	case "rev-parse --git-dir":
+		return ".git"
+	case "stash push -u -m arcanum-auto-stash":
+		return "No local changes to save"
+	case "symbolic-ref refs/remotes/origin/HEAD":
+		return "refs/remotes/origin/main"
+	case "fetch --all", "fetch --all --prune", "pull", "pull --ff-only", "add -A", "commit --amend --message updated", "worktree prune":
+		return ""
+	default:
+		return ""
+	}
+}
+
+func TestDefaultGitServiceMethodsDelegateToGitPackage(t *testing.T) {
+	repoPath := t.TempDir()
+	if err := os.Mkdir(filepath.Join(repoPath, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name     string
+		act      func(defaultGitService) error
+		wantCall string
+	}{
+		{name: "get repo info", act: func(s defaultGitService) error { _, err := s.GetRepoInfo(repoPath); return err }, wantCall: "rev-parse --abbrev-ref HEAD"},
+		{name: "fetch", act: func(s defaultGitService) error { return s.Fetch(repoPath) }, wantCall: "fetch --all"},
+		{name: "pull", act: func(s defaultGitService) error { return s.Pull(repoPath) }, wantCall: "pull"},
+		{name: "amend without push", act: func(s defaultGitService) error { return s.AmendAndPush(repoPath, "updated", false) }, wantCall: "commit --amend --message updated"},
+		{name: "last commit", act: func(s defaultGitService) error { _, err := s.GetLastCommitMessage(repoPath); return err }, wantCall: "log -1 --format=%s"},
+		{name: "sync repo", act: func(s defaultGitService) error { _, err := s.SyncRepo(repoPath); return err }, wantCall: "pull --ff-only"},
+		{name: "list worktrees", act: func(s defaultGitService) error { _, err := s.ListWorktrees(repoPath); return err }, wantCall: "worktree list --porcelain"},
+		{name: "remove worktree", act: func(s defaultGitService) error {
+			return s.RemoveWorktree(repoPath, filepath.Join(repoPath, "wt"), true)
+		}, wantCall: "worktree remove --force " + filepath.Join(repoPath, "wt")},
+		{name: "prune stale worktrees", act: func(s defaultGitService) error { return s.PruneStaleWorktrees(repoPath) }, wantCall: "worktree prune"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			runner := &adapterRecordingRunner{errs: map[string]error{}}
+			old := git.DefaultRunner()
+			git.SetRunner(runner)
+			defer git.SetRunner(old)
+
+			if err := tc.act(defaultGitService{}); err != nil {
+				t.Fatalf("adapter returned error: %v", err)
+			}
+			if !runner.saw(tc.wantCall) {
+				t.Fatalf("calls = %v, want %q", runner.calls, tc.wantCall)
+			}
+		})
+	}
+}
+
+func (r *adapterRecordingRunner) saw(want string) bool {
+	for _, call := range r.calls {
+		if call == want {
+			return true
+		}
+	}
+	return false
+}
+
+func TestDefaultGitServicePropagatesErrors(t *testing.T) {
+	repoPath := t.TempDir()
+	runner := &adapterRecordingRunner{errs: map[string]error{"fetch --all": errors.New("fetch failed")}}
+	old := git.DefaultRunner()
+	git.SetRunner(runner)
+	defer git.SetRunner(old)
+
+	if (defaultGitService{}).Fetch(repoPath) == nil {
+		t.Fatal("expected fetch error")
+	}
+}
+
+func TestDefaultScanServiceScansGitRepositories(t *testing.T) {
+	root := t.TempDir()
+	repo := filepath.Join(root, "repo")
+	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := (defaultScanService{}).Scan(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] != repo {
+		t.Fatalf("Scan() = %v, want [%s]", got, repo)
+	}
+}

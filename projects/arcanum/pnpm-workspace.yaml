@@ -1,0 +1,52 @@
+packages:
+  - '.'
+  - 'packages/*'
+
+# Security pins (CVE remediation). pnpm >=10 reads these from the workspace
+# manifest rather than the "pnpm" field in package.json.
+overrides:
+  vite: 8.3.7
+  lodash: 4.18.1
+  esbuild: 0.28.2
+  postcss: 8.5.28
+  nanoid: 3.3.19
+  ws: 8.23.0
+  source-map-js: 1.2.2
+
+onlyBuiltDependencies:
+  - '@tailwindcss/oxide'
+  - esbuild
+
+# pnpm >=11 requires dependency build scripts to be explicitly approved; the
+# `onlyBuiltDependencies` allowlist alone is treated as "ignored" on a frozen
+# install (ERR_PNPM_IGNORED_BUILDS), which fails the containerized
+# pnpm installation. Approve them here.
+allowBuilds:
+  '@tailwindcss/oxide': true
+  esbuild: true
+
+minimumReleaseAgeExclude:
+  - vite@8.3.7
+
+# ---------------------------------------------------------------------------
+# Compatibility constraint: the @radix-ui family is held at the versions in
+# package.json and must be upgraded as a unit, or not at all.
+#
+# vaul (which backs the Drawer component) has been unmaintained since Dec 2024.
+# Its latest release, 1.1.2, depends on the @radix-ui/react-dialog 1.1.16
+# family; against react-dialog >=1.1.17 the Drawer never opens.
+#
+# Pinning react-dialog on its own does NOT work. It leaves two copies of
+# @radix-ui/react-focus-scope in the tree (1.1.9 under dialog, 1.1.16 under
+# menu/popover/select). The two focus scopes recurse into each other on focus
+# until the stack overflows, which takes out any view that combines these
+# components. Forcing a single focus-scope version instead leaves Select/Dialog
+# unable to clear `pointer-events` on close, failing their tests.
+#
+# Radix shares these internals across the whole family, so the only coherent
+# states are all-new or all-old, and all-new is blocked by vaul. Dependabot will
+# keep offering these bumps every run: they are a blocked upgrade, not a flaky
+# test, and the assertions in the suite should NOT be adjusted to accommodate
+# them. Unblocks when vaul ships a release supporting the current react-dialog,
+# or when Drawer moves off vaul.
+# ---------------------------------------------------------------------------

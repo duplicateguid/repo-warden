@@ -1,0 +1,408 @@
+import { act, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mockState = vi.hoisted(() => {
+  type TerminalInstance = {
+    options: Record<string, unknown>;
+    open: ReturnType<typeof vi.fn>;
+    loadAddon: ReturnType<typeof vi.fn>;
+    write: ReturnType<typeof vi.fn>;
+    onData: ReturnType<typeof vi.fn>;
+    dispose: ReturnType<typeof vi.fn>;
+    focus: ReturnType<typeof vi.fn>;
+    emitData: (data: string) => void;
+  };
+
+  type FitAddonInstance = {
+    fit: ReturnType<typeof vi.fn>;
+    proposeDimensions: ReturnType<typeof vi.fn>;
+  };
+
+  const state = {
+    terminalInstances: [] as TerminalInstance[],
+    fitAddonInstances: [] as FitAddonInstance[],
+    nextDimensions: { cols: 120, rows: 40 } as { cols: number; rows: number } | undefined,
+    appearance: {
+      appearance: { terminalFontSize: 15 },
+      terminalFontStack: 'MockMono, monospace',
+      setAppearance: vi.fn(),
+      resetAppearance: vi.fn(),
+    },
+  };
+
+  return state;
+});
+
+vi.mock('@xterm/xterm', () => ({
+  Terminal: vi.fn(function (options: Record<string, unknown>) {
+    let dataHandler: ((data: string) => void) | undefined;
+    const terminal = {
+      options: { ...options },
+      open: vi.fn(),
+      loadAddon: vi.fn(),
+      write: vi.fn(),
+      onData: vi.fn((handler: (data: string) => void) => {
+        dataHandler = handler;
+      }),
+      dispose: vi.fn(),
+      focus: vi.fn(),
+      emitData: (data: string) => dataHandler?.(data),
+    };
+    mockState.terminalInstances.push(terminal);
+    return terminal;
+  }),
+}));
+
+vi.mock('@xterm/addon-fit', () => ({
+  FitAddon: vi.fn(function () {
+    const addon = {
+      fit: vi.fn(),
+      proposeDimensions: vi.fn(() => mockState.nextDimensions),
+    };
+    mockState.fitAddonInstances.push(addon);
+    return addon;
+  }),
+}));
+
+vi.mock('@xterm/addon-web-links', () => ({
+  WebLinksAddon: vi.fn(function () { return {}; }),
+}));
+
+vi.mock('@xterm/xterm/css/xterm.css', () => ({}));
+
+vi.mock('../context/AppearanceContext', () => ({
+  useAppearance: () => mockState.appearance,
+}));
+
+import XTerminal, { getAuthToken, getThemeColors } from './XTerminal';
+
+type ResizeObserverInstance = {
+  observe: ReturnType<typeof vi.fn>;
+  disconnect: ReturnType<typeof vi.fn>;
+  trigger: () => void;
+};
+
+const resizeObservers: ResizeObserverInstance[] = [];
+const sentPayloads: unknown[] = [];
+const sockets: FakeWebSocket[] = [];
+
+class FakeWebSocket {
+  static CONNECTING = 0;
+  static OPEN = 1;
+  static CLOSING = 2;
+  static CLOSED = 3;
+
+  binaryType: BinaryType = 'blob';
+  readyState = FakeWebSocket.CONNECTING;
+  onopen: (() => void) | null = null;
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  onclose: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+
+  constructor(readonly url: string) {
+    sockets.push(this);
+  }
+
+  send(data: unknown): void {
+    sentPayloads.push(data);
+  }
+
+  close(): void {
+    this.readyState = FakeWebSocket.CLOSED;
+  }
+
+  open(): void {
+    this.readyState = FakeWebSocket.OPEN;
+    this.onopen?.();
+  }
+
+  message(data: unknown): void {
+    this.onmessage?.({ data } as MessageEvent);
+  }
+
+  error(): void {
+    this.onerror?.();
+  }
+
+  closeFromServer(): void {
+    this.readyState = FakeWebSocket.CLOSED;
+    this.onclose?.();
+  }
+}
+
+function installResizeObserver(): void {
+  class TestResizeObserver {
+    private readonly callback: ResizeObserverCallback;
+    observe = vi.fn();
+    disconnect = vi.fn();
+
+    constructor(callback: ResizeObserverCallback) {
+      this.callback = callback;
+      resizeObservers.push({
+        observe: this.observe,
+        disconnect: this.disconnect,
+        trigger: () => this.callback([], this as unknown as ResizeObserver),
+      });
+    }
+  }
+
+  globalThis.ResizeObserver = TestResizeObserver as unknown as typeof ResizeObserver;
+}
+
+function clearThemeVariables(): void {
+  [
+    '--arc-bg',
+    '--arc-text',
+    '--arc-accent',
+    '--arc-selection',
+    '--arc-ansi-black',
+    '--arc-ansi-red',
+    '--arc-ansi-green',
+    '--arc-ansi-yellow',
+    '--arc-ansi-blue',
+    '--arc-ansi-magenta',
+    '--arc-ansi-cyan',
+    '--arc-ansi-white',
+    '--arc-ansi-bright-black',
+    '--arc-ansi-bright-red',
+    '--arc-ansi-bright-green',
+    '--arc-ansi-bright-yellow',
+    '--arc-ansi-bright-blue',
+    '--arc-ansi-bright-magenta',
+    '--arc-ansi-bright-cyan',
+    '--arc-ansi-bright-white',
+  ].forEach((name) => document.documentElement.style.removeProperty(name));
+}
+
+function addAuthMeta(content: string): HTMLMetaElement {
+  const meta = document.createElement('meta');
+  meta.setAttribute('name', 'arc-auth-token');
+  meta.setAttribute('content', content);
+  document.head.append(meta);
+  return meta;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  installResizeObserver();
+  mockState.terminalInstances.length = 0;
+  mockState.fitAddonInstances.length = 0;
+  mockState.nextDimensions = { cols: 120, rows: 40 };
+  mockState.appearance.appearance = { terminalFontSize: 15 };
+  mockState.appearance.terminalFontStack = 'MockMono, monospace';
+  sentPayloads.length = 0;
+  sockets.length = 0;
+  resizeObservers.length = 0;
+  document.head.querySelectorAll('meta[name="arc-auth-token"]').forEach((node) => node.remove());
+  clearThemeVariables();
+  vi.stubGlobal('WebSocket', FakeWebSocket);
+});
+
+afterEach(() => {
+  vi.runOnlyPendingTimers();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('XTerminal helpers', () => {
+  it('reads the auth token meta tag when present', () => {
+    expect(getAuthToken()).toBeNull();
+
+    addAuthMeta('token with spaces');
+
+    expect(getAuthToken()).toBe('token with spaces');
+  });
+
+  it('uses fallback theme colors when CSS variables are unset', () => {
+    expect(getThemeColors()).toEqual({
+      background: '#1a1b26',
+      foreground: '#a9b1d6',
+      cursor: '#7aa2f7',
+      cursorAccent: '#1a1b26',
+      selectionBackground: 'rgba(122,162,247,0.3)',
+      black: '#15161e',
+      red: '#f7768e',
+      green: '#9ece6a',
+      yellow: '#e0af68',
+      blue: '#7aa2f7',
+      magenta: '#bb9af7',
+      cyan: '#7dcfff',
+      white: '#a9b1d6',
+      brightBlack: '#414868',
+      brightRed: '#f7768e',
+      brightGreen: '#9ece6a',
+      brightYellow: '#e0af68',
+      brightBlue: '#7aa2f7',
+      brightMagenta: '#bb9af7',
+      brightCyan: '#7dcfff',
+      brightWhite: '#c0caf5',
+    });
+  });
+
+  it('maps CSS variables into xterm theme colors', () => {
+    const root = document.documentElement;
+    root.style.setProperty('--arc-bg', ' #010203 ');
+    root.style.setProperty('--arc-text', '#111111');
+    root.style.setProperty('--arc-accent', '#222222');
+    root.style.setProperty('--arc-selection', 'rgba(1, 2, 3, 0.5)');
+    root.style.setProperty('--arc-ansi-black', '#000001');
+    root.style.setProperty('--arc-ansi-red', '#000002');
+    root.style.setProperty('--arc-ansi-green', '#000003');
+    root.style.setProperty('--arc-ansi-yellow', '#000004');
+    root.style.setProperty('--arc-ansi-blue', '#000005');
+    root.style.setProperty('--arc-ansi-magenta', '#000006');
+    root.style.setProperty('--arc-ansi-cyan', '#000007');
+    root.style.setProperty('--arc-ansi-white', '#000008');
+    root.style.setProperty('--arc-ansi-bright-black', '#000009');
+    root.style.setProperty('--arc-ansi-bright-red', '#00000a');
+    root.style.setProperty('--arc-ansi-bright-green', '#00000b');
+    root.style.setProperty('--arc-ansi-bright-yellow', '#00000c');
+    root.style.setProperty('--arc-ansi-bright-blue', '#00000d');
+    root.style.setProperty('--arc-ansi-bright-magenta', '#00000e');
+    root.style.setProperty('--arc-ansi-bright-cyan', '#00000f');
+    root.style.setProperty('--arc-ansi-bright-white', '#000010');
+
+    expect(getThemeColors()).toEqual({
+      background: '#010203',
+      foreground: '#111111',
+      cursor: '#222222',
+      cursorAccent: '#010203',
+      selectionBackground: 'rgba(1, 2, 3, 0.5)',
+      black: '#000001',
+      red: '#000002',
+      green: '#000003',
+      yellow: '#000004',
+      blue: '#000005',
+      magenta: '#000006',
+      cyan: '#000007',
+      white: '#000008',
+      brightBlack: '#000009',
+      brightRed: '#00000a',
+      brightGreen: '#00000b',
+      brightYellow: '#00000c',
+      brightBlue: '#00000d',
+      brightMagenta: '#00000e',
+      brightCyan: '#00000f',
+      brightWhite: '#000010',
+    });
+  });
+});
+
+describe('XTerminal component wiring', () => {
+  it('does not connect while hidden or when repoPath is empty', () => {
+    const { rerender } = render(<XTerminal repoPath="/repo" visible={false} />);
+
+    expect(mockState.terminalInstances).toHaveLength(0);
+    expect(sockets).toHaveLength(0);
+
+    rerender(<XTerminal repoPath="" visible />);
+
+    expect(mockState.terminalInstances).toHaveLength(0);
+    expect(sockets).toHaveLength(0);
+    expect(screen.getByText('Disconnected')).toBeInTheDocument();
+  });
+
+  it('mounts xterm addons, opens a tokenized websocket, and cleans up', () => {
+    addAuthMeta('secret token');
+    const { unmount } = render(<XTerminal repoPath="/repo with spaces" visible />);
+
+    expect(mockState.terminalInstances).toHaveLength(1);
+    expect(mockState.fitAddonInstances).toHaveLength(1);
+    expect(mockState.terminalInstances[0].loadAddon).toHaveBeenCalledTimes(2);
+    expect(mockState.terminalInstances[0].open).toHaveBeenCalledWith(expect.any(HTMLDivElement));
+    expect(mockState.fitAddonInstances[0].fit).toHaveBeenCalled();
+    expect(sockets[0].url).toContain('/ws/terminal?repo=%2Frepo%20with%20spaces&token=secret%20token');
+    expect(sockets[0].binaryType).toBe('arraybuffer');
+    expect(resizeObservers[0].observe).toHaveBeenCalledWith(expect.any(HTMLDivElement));
+
+    unmount();
+
+    expect(resizeObservers[0].disconnect).toHaveBeenCalled();
+    expect(sockets[0].readyState).toBe(FakeWebSocket.CLOSED);
+    expect(mockState.terminalInstances[0].dispose).toHaveBeenCalled();
+  });
+
+  it('handles websocket open, resize, terminal input, messages, and close/error states', () => {
+    render(<XTerminal repoPath="/repo" visible />);
+    const terminal = mockState.terminalInstances[0];
+    const fitAddon = mockState.fitAddonInstances[0];
+    const ws = sockets[0];
+
+    act(() => ws.open());
+
+    expect(screen.getByText('Connected')).toBeInTheDocument();
+    expect(sentPayloads).toContain(JSON.stringify({ type: 'resize', data: { cols: 120, rows: 40 } }));
+
+    act(() => terminal.emitData('ls\r'));
+    expect(new TextDecoder().decode(sentPayloads.at(-1) as Uint8Array)).toBe('ls\r');
+
+    const bytes = new Uint8Array([65, 66]).buffer;
+    act(() => ws.message(bytes));
+    expect(terminal.write).toHaveBeenCalledWith(new Uint8Array(bytes));
+
+    act(() => ws.message('plain output'));
+    expect(terminal.write).toHaveBeenCalledWith('plain output');
+
+    act(() => ws.message(JSON.stringify({ type: 'exit' })));
+    expect(terminal.write).toHaveBeenCalledWith('\r\n\x1b[90m[Session ended. Press Enter to reconnect]\x1b[0m\r\n');
+    expect(screen.getByText('Disconnected')).toBeInTheDocument();
+
+    act(() => {
+      ws.readyState = FakeWebSocket.OPEN;
+      resizeObservers[0].trigger();
+    });
+    expect(fitAddon.fit).toHaveBeenCalled();
+    expect(sentPayloads.at(-1)).toBe(JSON.stringify({ type: 'resize', data: { cols: 120, rows: 40 } }));
+
+    act(() => ws.closeFromServer());
+    expect(screen.getByText('Disconnected')).toBeInTheDocument();
+
+    act(() => ws.error());
+    expect(screen.getByText('WebSocket connection failed')).toBeInTheDocument();
+  });
+
+  it('sends initial and updated commands when the websocket is open', () => {
+    const { rerender } = render(
+      <XTerminal repoPath="/repo" visible initialCommand="echo first" commandKey={1} />,
+    );
+    const ws = sockets[0];
+
+    act(() => ws.open());
+    act(() => vi.advanceTimersByTime(250));
+
+    expect(new TextDecoder().decode(sentPayloads.at(-1) as Uint8Array)).toBe('echo first\n');
+
+    rerender(<XTerminal repoPath="/repo" visible initialCommand="echo second" commandKey={2} />);
+
+    expect(new TextDecoder().decode(sentPayloads.at(-1) as Uint8Array)).toBe('echo second\n');
+  });
+
+  it('applies live font changes and re-fits the visible terminal', () => {
+    const { rerender } = render(<XTerminal repoPath="/repo" visible />);
+    const ws = sockets[0];
+    const terminal = mockState.terminalInstances[0];
+
+    act(() => ws.open());
+    mockState.appearance.appearance = { terminalFontSize: 19 };
+    mockState.appearance.terminalFontStack = 'ChangedMono, monospace';
+
+    rerender(<XTerminal repoPath="/repo" visible />);
+    act(() => vi.advanceTimersByTime(50));
+
+    expect(terminal.options.fontFamily).toBe('ChangedMono, monospace');
+    expect(terminal.options.fontSize).toBe(19);
+    expect(mockState.fitAddonInstances[0].fit).toHaveBeenCalled();
+    expect(sentPayloads.at(-1)).toBe(JSON.stringify({ type: 'resize', data: { cols: 120, rows: 40 } }));
+  });
+
+  it('reconnects on Enter after the terminal input arrives while disconnected', () => {
+    render(<XTerminal repoPath="/repo" visible />);
+    const firstTerminal = mockState.terminalInstances[0];
+    sockets[0].readyState = FakeWebSocket.CLOSED;
+
+    act(() => firstTerminal.emitData('\r'));
+
+    expect(sockets).toHaveLength(2);
+    expect(firstTerminal.dispose).toHaveBeenCalled();
+  });
+});

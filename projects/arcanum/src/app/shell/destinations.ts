@@ -1,0 +1,112 @@
+import type { ComponentType } from 'react';
+import {
+  LayoutGrid,
+  GitPullRequest,
+  Globe,
+  BookOpen,
+  BarChart3,
+} from 'lucide-react';
+import type { InstalledPlugin } from '../api/client';
+
+/**
+ * Context passed to a destination's `isAvailable` predicate so the dock can hide
+ * destinations whose backing plugin/aspect is not installed.
+ */
+export interface DestinationContext {
+  installedPlugins: InstalledPlugin[];
+}
+
+export interface Destination {
+  /** Stable identifier, also used as a test/QA hook. */
+  id: string;
+  /** Route path (relative to the shell layout route). The Repositories root uses ''. */
+  path: string;
+  /** Human-readable label shown in the topbar title and rail tooltip. */
+  label: string;
+  /** Rail icon. */
+  icon: ComponentType<{ className?: string }>;
+  /** When true, the route should match exactly (used for the index route). */
+  end?: boolean;
+  /**
+   * Optional availability gate, used to hide a destination whose backing
+   * plugin/aspect is not installed. When omitted the destination is always
+   * available. Returning false removes the destination from the dock entirely
+   * and skips its route.
+   */
+  isAvailable?: (ctx: DestinationContext) => boolean;
+}
+
+/** Name of the optional Kubernetes clusters aspect. */
+export const CLUSTERS_ASPECT = 'clusters';
+
+/**
+ * Whether the named aspect is installed and enabled. `installedPlugins` only
+ * ever lists enabled plugins, so presence is the whole test.
+ */
+export function isAspectEnabled(plugins: InstalledPlugin[], name: string): boolean {
+  return plugins.some((p) => p.type === 'aspect' && p.name === name);
+}
+
+/** Whether a destination's backing plugin/aspect is available for the given context. */
+function isAvailable(dest: Destination, ctx: DestinationContext): boolean {
+  return dest.isAvailable ? dest.isAvailable(ctx) : true;
+}
+
+/** The ordered list of top-level destinations rendered in the floating dock. */
+export const DESTINATIONS: Destination[] = [
+  { id: 'repositories', path: '', label: 'Repositories', icon: LayoutGrid, end: true },
+  { id: 'pull-requests', path: 'pull-requests', label: 'Pull Requests', icon: GitPullRequest },
+  {
+    id: 'clusters',
+    path: 'clusters',
+    label: 'Clusters',
+    icon: Globe,
+    // Optional aspect: hidden until enabled in the Codex.
+    isAvailable: (ctx) => isAspectEnabled(ctx.installedPlugins, CLUSTERS_ASPECT),
+  },
+  { id: 'codex', path: 'codex', label: 'Codex', icon: BookOpen },
+  { id: 'stats', path: 'stats', label: 'Stats', icon: BarChart3 },
+];
+
+/**
+ * Returns the destinations available in the given context, excluding those
+ * whose backing plugin/aspect is unavailable.
+ */
+export function dockDestinations(ctx: DestinationContext): Destination[] {
+  return DESTINATIONS.filter((d) => isAvailable(d, ctx));
+}
+
+/** Normalizes a router pathname to a leading-slash-free, trailing-slash-free path. */
+function normalizePath(pathname: string): string {
+  let start = 0;
+  let end = pathname.length;
+  while (start < end && pathname[start] === '/') start++;
+  while (end > start && pathname[end - 1] === '/') end--;
+  return pathname.slice(start, end);
+}
+
+/**
+ * Resolves the active destination from a pathname. The longest matching path
+ * wins so that nested routes (e.g. `/clusters/health`) still resolve to their
+ * parent destination. Falls back to the Repositories root when nothing matches.
+ */
+export function resolveActiveDestination(
+  pathname: string,
+  ctx: DestinationContext,
+): Destination {
+  const normalized = normalizePath(pathname);
+  const candidates = dockDestinations(ctx);
+  const root = candidates.find((d) => d.path === '') ?? DESTINATIONS[0];
+
+  if (normalized === '') return root;
+
+  let best: Destination | undefined;
+  for (const dest of candidates) {
+    if (dest.path === '') continue;
+    if (normalized === dest.path || normalized.startsWith(`${dest.path}/`)) {
+      if (!best || dest.path.length > best.path.length) best = dest;
+    }
+  }
+
+  return best ?? root;
+}

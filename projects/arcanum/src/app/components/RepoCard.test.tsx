@@ -1,0 +1,250 @@
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { DndProvider } from 'react-dnd';
+import { HTML5Backend } from 'react-dnd-html5-backend';
+import { RepoCard, type Repository } from './RepoCard';
+import { AppearanceProvider } from '../context/AppearanceContext';
+
+vi.mock('../api/client', () => ({
+  api: {
+    getConfig: vi.fn().mockResolvedValue({}),
+    updateConfig: vi.fn().mockResolvedValue(undefined),
+  },
+}));
+
+// PRBadge fetches PR data; stub it so the card renders without network.
+vi.mock('./PRBadge', () => ({
+  PRBadge: () => <span data-testid="pr-badge" />,
+  defaultPRDisplayFields: {},
+}));
+
+function makeRepo(overrides: Partial<Repository> = {}): Repository {
+  return {
+    id: 'r1',
+    name: 'arcanum',
+    path: '/repos/arcanum',
+    branch: 'main',
+    status: 'clean',
+    lastCommit: 'abc123',
+    lastPull: '1h ago',
+    ahead: 0,
+    behind: 0,
+    uncommittedChanges: 0,
+    isGitHub: false,
+    hasGolem: true,
+    remoteUrl: 'git@github.com:o/arcanum.git',
+    remoteProtocol: 'ssh',
+    version: '1.2.3',
+    ...overrides,
+  };
+}
+
+function renderCard(repo: Repository, onAction = vi.fn()) {
+  return render(
+    <DndProvider backend={HTML5Backend}>
+      <AppearanceProvider>
+        <RepoCard repo={repo} index={0} onAction={onAction} moveRepo={vi.fn()} />
+      </AppearanceProvider>
+    </DndProvider>,
+  );
+}
+
+type ExtraProps = Partial<{
+  isPinned: boolean;
+  isFrozen: boolean;
+  isDndEnabled: boolean;
+  isLoading: boolean;
+  syncError: string;
+}>;
+
+function renderCardWith(repo: Repository, props: ExtraProps, onAction = vi.fn()) {
+  return render(
+    <DndProvider backend={HTML5Backend}>
+      <AppearanceProvider>
+        <RepoCard repo={repo} index={0} onAction={onAction} moveRepo={vi.fn()} {...props} />
+      </AppearanceProvider>
+    </DndProvider>,
+  );
+}
+
+describe('RepoCard', () => {
+  it('shows the version pill when a version is present and the toggle is on (default)', async () => {
+    renderCard(makeRepo());
+    expect(await screen.findByText('v1.2.3')).toBeInTheDocument();
+  });
+
+  it('does not render a version pill when the repo has no version', () => {
+    renderCard(makeRepo({ version: undefined }));
+    expect(screen.queryByText(/^v/)).not.toBeInTheDocument();
+  });
+
+  it('no longer renders a passive SSH protocol badge on the card', () => {
+    renderCard(makeRepo({ remoteProtocol: 'ssh' }));
+    expect(screen.queryByText('SSH')).not.toBeInTheDocument();
+  });
+
+  it('still renders the HTTPS switch-to-ssh control', () => {
+    renderCard(makeRepo({ remoteProtocol: 'https', remoteUrl: 'https://github.com/o/arcanum.git' }));
+    expect(screen.getByText('HTTPS')).toBeInTheDocument();
+  });
+
+  it('exposes the card detail control as a native button', () => {
+    renderCard(makeRepo());
+    const card = screen.getByRole('button', { name: /open arcanum details/i });
+    expect(card.tagName).toBe('BUTTON');
+    expect(card).toHaveAttribute('type', 'button');
+  });
+
+  it('triggers the detail action when the card is activated with the keyboard', async () => {
+    const onAction = vi.fn();
+    renderCard(makeRepo(), onAction);
+    const card = screen.getByRole('button', { name: /open arcanum details/i });
+    card.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(onAction).toHaveBeenCalledWith('r1', 'detail');
+  });
+
+  it('gives icon-only action buttons accessible names and an explicit button type', () => {
+    renderCard(makeRepo());
+    for (const name of [/pin to top/i, /sync: fetch, rebase & push/i, /open in terminal/i]) {
+      const btn = screen.getByRole('button', { name });
+      expect(btn.tagName).toBe('BUTTON');
+      expect(btn).toHaveAttribute('type', 'button');
+    }
+  });
+
+  describe('RepoCardHandle', () => {
+    it('renders a drag handle when drag-and-drop is enabled', () => {
+      renderCardWith(makeRepo(), { isDndEnabled: true });
+      expect(screen.getByRole('button', { name: /drag to reorder/i })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /pin to top/i })).not.toBeInTheDocument();
+    });
+
+    it('labels the handle as Unpin when the repo is pinned', () => {
+      renderCardWith(makeRepo(), { isPinned: true });
+      expect(screen.getByRole('button', { name: /unpin/i })).toBeInTheDocument();
+    });
+
+    it('fires the pin action when the pin button is activated', async () => {
+      const onAction = vi.fn();
+      renderCardWith(makeRepo(), {}, onAction);
+      await userEvent.click(screen.getByRole('button', { name: /pin to top/i }));
+      expect(onAction).toHaveBeenCalledWith('r1', 'pin');
+    });
+  });
+
+  describe('freeze toggle', () => {
+    it('offers the freeze action and fires onAction(id, freeze)', async () => {
+      const onAction = vi.fn();
+      renderCardWith(makeRepo(), {}, onAction);
+      const btn = screen.getByRole('button', { name: 'Freeze (exclude from auto-sync)' });
+      expect(btn.className).toContain('opacity-0');
+      await userEvent.click(btn);
+      expect(onAction).toHaveBeenCalledWith('r1', 'freeze');
+      expect(onAction).not.toHaveBeenCalledWith('r1', 'detail');
+      expect(document.querySelector('[data-repo-card]')?.className).not.toContain('border-dashed');
+      expect(screen.queryByText('❄ FROZEN')).not.toBeInTheDocument();
+    });
+
+    it('shows frozen styling, tab and a resume label', () => {
+      renderCardWith(makeRepo(), { isFrozen: true });
+      const cls = document.querySelector('[data-repo-card]')?.className;
+      expect(cls).toContain('border-dashed');
+      expect(cls).toContain('repeating-linear-gradient');
+      expect(screen.getByText('❄ FROZEN')).toBeInTheDocument();
+      const btn = screen.getByRole('button', { name: 'Frozen — click to resume auto-sync' });
+      expect(btn.className).not.toContain('opacity-0');
+    });
+
+    it('keeps the gold border and adds a cyan rail when frozen and pinned', () => {
+      renderCardWith(makeRepo(), { isFrozen: true, isPinned: true });
+      const cls = document.querySelector('[data-repo-card]')?.className;
+      expect(cls).toContain('border-[var(--arc-accent-gold)]/60');
+      expect(cls).toContain('inset_3px_0_0');
+      expect(cls).not.toContain('border-dashed');
+    });
+
+  });
+
+  describe('card styling branches', () => {
+    it('applies the gold pinned ring when pinned', () => {
+      renderCardWith(makeRepo(), { isPinned: true });
+      const card = document.querySelector('[data-repo-card]');
+      expect(card?.className).toContain('ring-[var(--arc-accent-gold)]/30');
+    });
+
+    it('uses the status border with no extra ring when not pinned', () => {
+      renderCard(makeRepo({ status: 'conflict' }));
+      const card = document.querySelector('[data-repo-card]');
+      expect(card?.className).not.toContain('ring-[var(--arc-accent-gold)]/30');
+      expect(card?.className).not.toContain('ring-[var(--arc-accent-green)]/30');
+    });
+  });
+
+  describe('WorktreeBadge', () => {
+    it('is absent when there are no linked worktrees', () => {
+      renderCard(makeRepo({ worktrees: [] }));
+      expect(screen.queryByTitle(/worktree/i)).not.toBeInTheDocument();
+    });
+
+    it('renders a clean badge for linked worktrees with no uncommitted changes', () => {
+      renderCard(makeRepo({
+        worktrees: [
+          { path: '/m', branch: 'main', head: 'a', isMain: true, isBare: false, detached: false, locked: false, prunable: false, merged: false, status: 'clean', uncommittedChanges: 0 },
+          { path: '/wt1', branch: 'feat', head: 'b', isMain: false, isBare: false, detached: false, locked: false, prunable: false, merged: false, status: 'clean', uncommittedChanges: 0 },
+        ],
+      }));
+      expect(screen.getByTitle('1 linked worktrees')).toBeInTheDocument();
+    });
+
+    it('renders a dirty badge when a linked worktree has uncommitted changes', () => {
+      renderCard(makeRepo({
+        worktrees: [
+          { path: '/wt1', branch: 'feat', head: 'b', isMain: false, isBare: false, detached: false, locked: false, prunable: false, merged: false, status: 'uncommitted', uncommittedChanges: 3 },
+        ],
+      }));
+      expect(screen.getByTitle(/with uncommitted changes/i)).toBeInTheDocument();
+    });
+  });
+
+  describe('RepoActions', () => {
+    it('hides the pull button for a clean repo', () => {
+      renderCard(makeRepo({ status: 'clean' }));
+      expect(screen.queryByRole('button', { name: /git pull/i })).not.toBeInTheDocument();
+    });
+
+    it('shows the pull button for a non-clean repo and fires the action', async () => {
+      const onAction = vi.fn();
+      renderCard(makeRepo({ status: 'behind' }), onAction);
+      await userEvent.click(screen.getByRole('button', { name: /git pull/i }));
+      expect(onAction).toHaveBeenCalledWith('r1', 'pull');
+    });
+
+    it('shows the amend button for an unprotected branch with local changes', async () => {
+      const onAction = vi.fn();
+      renderCard(makeRepo({ branch: 'feature/x', uncommittedChanges: 2 }), onAction);
+      await userEvent.click(screen.getByRole('button', { name: /amend last commit/i }));
+      expect(onAction).toHaveBeenCalledWith('r1', 'amend');
+    });
+
+    it('hides the amend button on a protected branch', () => {
+      renderCard(makeRepo({ branch: 'main', uncommittedChanges: 2 }));
+      expect(screen.queryByRole('button', { name: /amend last commit/i })).not.toBeInTheDocument();
+    });
+
+    it('fires sync and terminal actions', async () => {
+      const onAction = vi.fn();
+      renderCard(makeRepo(), onAction);
+      await userEvent.click(screen.getByRole('button', { name: /sync: fetch, rebase & push/i }));
+      await userEvent.click(screen.getByRole('button', { name: /open in terminal/i }));
+      expect(onAction).toHaveBeenCalledWith('r1', 'sync');
+      expect(onAction).toHaveBeenCalledWith('r1', 'terminal');
+    });
+
+    it.each([true, false])('never offers an AI assistant action (isGitHub=%s)', (isGitHub) => {
+      renderCard(makeRepo({ isGitHub }));
+      expect(screen.queryByRole('button', { name: /copilot/i })).not.toBeInTheDocument();
+    });
+  });
+});

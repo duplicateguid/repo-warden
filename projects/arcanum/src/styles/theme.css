@@ -1,0 +1,851 @@
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --font-size: 16px;
+  --arc-dock-item: 44px;
+  --arc-dock-icon: 20px;
+  --arc-workspace-max: clamp(960px, 85vw, 1500px);
+
+  /*
+   * Density spacing tokens — consumed by cards, lists, and grids so a single
+   * global toggle (Settings → Appearance → "Compact density") tightens spacing
+   * app-wide. The values below are the default ("comfortable") rhythm; the
+   * `[data-density="compact"]` block overrides them with the tighter 4K-mockup
+   * variant. The `data-density` attribute is set on <html> by
+   * `applyAppearanceToDOM` (see lib/fonts.ts).
+   *
+   * A component opts in by referencing a token via a Tailwind arbitrary value
+   * instead of a fixed spacing utility, e.g.:
+   *   p-3            -> p-[var(--arc-density-card-pad)]
+   *   gap-4 / mb-2   -> gap-[var(--arc-density-grid-gap)] / mb-[var(--arc-density-card-gap)]
+   *   py-2 (rows)    -> py-[var(--arc-density-row-pad)]
+   */
+  --arc-density-card-pad: 0.75rem;  /* card inner padding */
+  --arc-density-card-gap: 0.5rem;   /* vertical rhythm between card sections */
+  --arc-density-grid-gap: 1rem;     /* gap between items in lists & grids */
+  --arc-density-row-pad: 0.5rem;    /* vertical padding of list/table rows */
+
+  /*
+   * Text roles.
+   *
+   * The runtime themes ship three text values (--arc-text-primary /
+   * -secondary / -muted, injected by `applyThemeToDOM`). All three clear the
+   * 4.5:1 body-text floor against `--arc-bg-deep`, `--arc-bg-alt` and
+   * `--arc-bg-surface` in every bundled theme, and stay far enough apart on
+   * the OKLab lightness axis to read as three distinct tiers. See the ramp
+   * comment in `lib/themes.ts` and the guard in `lib/themes.contrast.test.ts`.
+   *
+   * `--arc-text-tertiary` predates that: it was a color-mix escape hatch added
+   * when `--arc-text-muted` was still a ghosting value (2.35:1 at worst) and
+   * surfaces needed *some* legible dim tier. Now that muted itself is legible,
+   * a fourth tier would only crowd the ramp — roughly 0.05 OKLab L from its
+   * neighbours on either side, which is hierarchy in name only. The token
+   * stays as an alias so existing call sites keep working; new code should
+   * reach for `--arc-text-muted` directly.
+   */
+  --arc-text-tertiary: var(--arc-text-muted);
+
+  /*
+   * Motion. One easing curve and three durations for the whole app so state
+   * changes feel like they come from the same instrument. Exponential ease-out
+   * (no bounce, no elastic): fast departure, soft arrival.
+   *   instant — hover/active tints on dense controls
+   *   base    — the default for anything the user triggers
+   *   slow    — surfaces that travel (panels, sheets, disclosure)
+   */
+  --arc-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --arc-duration-instant: 120ms;
+  --arc-duration-base: 180ms;
+  --arc-duration-slow: 240ms;
+  --background: #ffffff;
+  --foreground: oklch(0.145 0 0);
+  --card: #ffffff;
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: #030213;
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.95 0.0058 264.53);
+  --secondary-foreground: #030213;
+  --muted: #ececf0;
+  --muted-foreground: #717182;
+  --accent: #e9ebef;
+  --accent-foreground: #030213;
+  --destructive: #d4183d;
+  --destructive-foreground: #ffffff;
+  --border: rgba(0, 0, 0, 0.1);
+  --input: transparent;
+  --input-background: #f3f3f5;
+  --switch-background: #cbced4;
+  --font-weight-medium: 500;
+  --font-weight-normal: 400;
+  /*
+   * Focus ring. `--ring` is the single source of truth for keyboard focus:
+   * the `*` rule and the `:focus-visible` rule in @layer base both read it, and
+   * shadcn's `ring-ring` utilities inherit it for free. It tracks the active
+   * theme's brightest ink rather than an accent, for two reasons: the ink is
+   * the only token guaranteed ≥6:1 against every surface in all seven themes,
+   * and it can never collide with the accent tint a control already wears when
+   * focused (cyan-on-cyan is why the ring used to disappear on Dracula and
+   * Rosé Pine). The literal is the pre-theme fallback only.
+   */
+  --ring: var(--arc-text-primary, oklch(0.145 0 0));
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 84.429);
+  --chart-5: oklch(0.769 0.188 70.08);
+  --radius: 0.625rem;
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: #030213;
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: var(--ring);
+
+  /* Glass surfaces — see the "Glass surfaces" comment further down for how these
+   * tokens drive the frosted chrome/dock. Declared here (rather than in a second
+   * :root block) to keep a single :root selector. */
+  --arc-glass-content-blur: 2px;
+  --arc-glass-dock-blur: 14px;
+  --arc-glass-content-opacity: 12%;
+  --arc-glass-chrome-opacity: 58%;
+  --arc-glass-dock-opacity: 64%;
+}
+
+/*
+ * Compact density — tighter spacing in lists & grids. Toggled via
+ * Settings → Appearance; sets `data-density="compact"` on <html>. Theme-agnostic
+ * (overrides only spacing tokens, never colors), so it composes with every theme.
+ * Tuned to read well within the ≤1500px capped content float.
+ */
+:root[data-density='compact'] {
+  --arc-density-card-pad: 0.5rem;
+  --arc-density-card-gap: 0.375rem;
+  --arc-density-grid-gap: 0.625rem;
+  --arc-density-row-pad: 0.3125rem;
+}
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.145 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.145 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.985 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.396 0.141 25.723);
+  --destructive-foreground: oklch(0.637 0.237 25.331);
+  --border: oklch(0.269 0 0);
+  --input: oklch(0.269 0 0);
+  /* Dark-mode fallback for the pre-theme paint; see the `--ring` note above. */
+  --ring: var(--arc-text-primary, oklch(0.985 0 0));
+  --font-weight-medium: 500;
+  --font-weight-normal: 400;
+  --chart-1: oklch(0.488 0.243 264.376);
+  --chart-2: oklch(0.696 0.17 162.48);
+  --chart-3: oklch(0.769 0.188 70.08);
+  --chart-4: oklch(0.627 0.265 303.9);
+  --chart-5: oklch(0.645 0.246 16.439);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(0.269 0 0);
+  --sidebar-ring: var(--ring);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-input-background: var(--input-background);
+  --color-switch-background: var(--switch-background);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@layer base {
+  /*
+   * `outline-ring` sets an outline *colour* on every element without a width,
+   * so it only matters for components (and the UA) that draw their own outline.
+   * It is deliberately full-strength rather than shadcn's `/50` default: the
+   * `:focus-visible` rule below paints the real ring from the same `--ring`
+   * token, and a half-alpha stray outline next to a solid one reads as a bug.
+   */
+  * {
+    @apply border-border outline-ring;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--arc-ui-font, system-ui, -apple-system, "Segoe UI", sans-serif);
+  }
+
+  /**
+  * Default typography styles for HTML elements (h1-h4, p, label, button, input).
+  * These are in @layer base, so Tailwind utility classes (like text-sm, text-lg) automatically override them.
+  */
+
+  html {
+    font-size: var(--font-size);
+  }
+
+  h1 {
+    font-size: var(--text-2xl);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.5;
+  }
+
+  h2 {
+    font-size: var(--text-xl);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.5;
+  }
+
+  h3 {
+    font-size: var(--text-lg);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.5;
+  }
+
+  h4 {
+    font-size: var(--text-base);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.5;
+  }
+
+  label {
+    font-size: var(--text-base);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.5;
+  }
+
+  button {
+    font-size: var(--text-base);
+    font-weight: var(--font-weight-medium);
+    line-height: 1.5;
+  }
+
+  input {
+    font-size: var(--text-base);
+    font-weight: var(--font-weight-normal);
+    line-height: 1.5;
+  }
+
+  /*
+   * Keyboard focus. The `*` rule above contributes a colour but no width, so
+   * the ring falls back to whatever the UA draws — invisible on transparent
+   * overlay buttons (the full-card hit targets on repo cards, for one).
+   * Declaring a real ring once here means every control in the app, including
+   * the ones nobody remembered to style, is keyboard-visible. Both rules read
+   * the same themed `--ring` token, so the colour never depends on which of
+   * them wins.
+   */
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+/*
+ * Reduced motion. The dashboard is designed to sit on a second monitor all day,
+ * so ambient motion is never mandatory. This collapses transitions and looping
+ * animations app-wide; the canvas background animation opts out separately in
+ * BackgroundAnimation (it stops drawing rather than freezing mid-frame).
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/*
+ * Indeterminate progress rail — work that is genuinely running but has no
+ * denominator to report (an agent turn that takes as long as it takes).
+ *
+ * The stripe is static and the animation is opacity-only, on purpose. The
+ * reduced-motion block above collapses every animation to a single 0.01ms
+ * iteration, which lands this element on its *final* keyframe — so a travelling
+ * segment would end parked off the end of its own track (invisible), and a bare
+ * opacity pulse would settle as a solid full-width fill, which is exactly how a
+ * *completed* determinate rail looks. The diagonal stripe survives both: it
+ * says "running, length unknown" with no motion at all, and the pulse is then
+ * only an enhancement rather than the whole signal.
+ */
+@keyframes arc-rail-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+.arc-rail-indeterminate {
+  background-image: repeating-linear-gradient(
+    135deg,
+    color-mix(in oklab, var(--arc-bg-deep) 45%, transparent) 0 6px,
+    transparent 6px 12px
+  );
+  animation: arc-rail-pulse 1.4s var(--arc-ease-out) infinite;
+}
+
+/*
+ * The breakdown graph's surface.
+ *
+ * The graph is given the whole Breakdown pane, and its canvas has an intrinsic
+ * size that is often much smaller than what it was given. A flat fill at that
+ * scale reads as an empty panel with a small picture stranded in the middle of
+ * it, so the surface states that it *is* a surface: a faint dot grid, the same
+ * device a canvas-based drawing tool uses to say "this area is the drawing".
+ *
+ * `background-attachment: local` is the load-bearing part. The element is the
+ * scroll container, so a scrolling (default) background would sit still while
+ * the nodes moved over it and the grid would read as a fixed overlay rather than
+ * as the ground the graph is drawn on.
+ *
+ * Built from `--arc-border` so it lands at exactly the weight of the hairlines
+ * already on the page, and it is a texture rather than a measure: nothing about
+ * the layout is derived from the 16px pitch.
+ */
+.arc-graph-canvas {
+  background-image: radial-gradient(
+    circle,
+    color-mix(in oklab, var(--arc-border) 60%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 16px 16px;
+  background-attachment: local;
+}
+
+/*
+ * Skeleton placeholder. Loading states show the *shape* of what is arriving
+ * rather than a spinner floating in an empty panel, so the layout does not jump
+ * once data lands. Used by the repository grid and the pull-request list; the
+ * Clusters panel's inline skeletons follow the same visual.
+ */
+.arc-skeleton {
+  background-color: color-mix(in srgb, var(--arc-text-muted) 34%, transparent);
+  border-radius: 0.25rem;
+  animation: arc-skeleton-pulse 1.6s var(--arc-ease-out) infinite;
+}
+
+@keyframes arc-skeleton-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+/* ── Glass surfaces ──────────────────────────────────────────────────────────
+ * Translucent surfaces that let the background animation show through the shell
+ * chrome and panels without overwhelming text. The main content card is barely
+ * frosted so the motion stays visible inside it; its border and shadow set it
+ * apart from the bare background. Tune the variables below in one place:
+ *   --arc-glass-content-blur    frosting of the main content card (higher = softer/less motion)
+ *   --arc-glass-dock-blur       frosting of the detached floating dock
+ *   --arc-glass-content-opacity tint of the main content card (lower = more see-through)
+ *   --arc-glass-chrome-opacity  tint of rails/topbar (higher = more solid for nav)
+ *   --arc-glass-dock-opacity    tint of the detached floating dock
+ * Chrome surfaces deliberately omit their own backdrop-filter: they sit inside
+ * the content card, which already applies its frosting once for the whole shell.
+ * The floating dock is the exception — it floats *outside* the content card in
+ * the zen layout, so it frosts the background itself (see .arc-glass-dock).
+ * (The --arc-glass-* tokens themselves are defined in the single :root block at
+ * the top of this file.)
+ */
+.arc-glass-content {
+  background-color: color-mix(in srgb, var(--arc-bg-deep) var(--arc-glass-content-opacity), transparent);
+  -webkit-backdrop-filter: blur(var(--arc-glass-content-blur));
+  backdrop-filter: blur(var(--arc-glass-content-blur));
+}
+
+.arc-glass-chrome {
+  background-color: color-mix(in srgb, var(--arc-bg-deep) var(--arc-glass-chrome-opacity), transparent);
+}
+
+/* The detached floating dock (zen layout). Unlike in-card chrome, it floats over
+ * the bare background animation, so it carries its own backdrop-filter to frost
+ * the motion behind its glass and stay legible. */
+.arc-glass-dock {
+  background-color: color-mix(in srgb, var(--arc-bg-deep) var(--arc-glass-dock-opacity), transparent);
+  -webkit-backdrop-filter: blur(var(--arc-glass-dock-blur));
+  backdrop-filter: blur(var(--arc-glass-dock-blur));
+}
+
+/* ── Floating sheet (tome-page) ──────────────────────────────────────────── */
+
+[data-slot="sheet-content"][data-floating] {
+  --sheet-gap: 1rem;
+  --sheet-glow-from: var(--arc-sheet-glow-from);
+  --sheet-glow-to: var(--arc-sheet-glow-to);
+}
+
+[data-slot="sheet-content"][data-floating][data-side="right"] {
+  top: var(--sheet-gap);
+  bottom: var(--sheet-gap);
+  height: auto;
+  overflow: hidden;
+  border-top-left-radius: 0.75rem;
+  border-bottom-left-radius: 0.75rem;
+  border-left: 1px solid var(--arc-border);
+  border-top: 1px solid var(--arc-border);
+  border-bottom: 1px solid var(--arc-border);
+  box-shadow:
+    -10px 0 30px rgba(0, 0, 0, 0.45),
+    -2px 0 8px rgba(125, 207, 255, 0.06),
+    0 4px 20px rgba(0, 0, 0, 0.3);
+}
+
+/* Arcane binding edge — thin glow strip on the left border */
+[data-slot="sheet-content"][data-floating][data-side="right"]::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 10%;
+  bottom: 10%;
+  width: 2px;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    var(--sheet-glow-from) 20%,
+    var(--sheet-glow-to) 80%,
+    transparent
+  );
+  border-radius: 1px;
+  opacity: 0.5;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Corner ornament — top-left */
+[data-slot="sheet-content"][data-floating][data-side="right"]::after {
+  content: '';
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  width: 12px;
+  height: 12px;
+  border-top: 1.5px solid rgba(125, 207, 255, 0.25);
+  border-left: 1.5px solid rgba(125, 207, 255, 0.25);
+  border-top-left-radius: 3px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+[data-slot="sheet-content"][data-floating][data-side="left"] {
+  top: var(--sheet-gap);
+  bottom: var(--sheet-gap);
+  height: auto;
+  overflow: hidden;
+  border-top-right-radius: 0.75rem;
+  border-bottom-right-radius: 0.75rem;
+  border-right: 1px solid var(--arc-border);
+  border-top: 1px solid var(--arc-border);
+  border-bottom: 1px solid var(--arc-border);
+  box-shadow:
+    10px 0 30px rgba(0, 0, 0, 0.45),
+    2px 0 8px rgba(125, 207, 255, 0.06),
+    0 4px 20px rgba(0, 0, 0, 0.3);
+}
+
+/* ---------------------------------------------------------------------------
+ * Themed scrollbars (Tokyo Night). Uses the runtime-injected --arc-* tokens so
+ * the rail, content area, settings sub-rail, and panes share a consistent look.
+ * ------------------------------------------------------------------------- */
+
+/* Firefox */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--arc-bg-hover, #292e42) transparent;
+}
+
+/* WebKit / Chromium */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--arc-bg-hover, #292e42);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--arc-border, #3b4261);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/*
+ * Tarot card finish: printed paper with an arch.
+ *
+ * The face is one grey paper image multiplied over a paper colour taken from
+ * the theme, so every theme gets its own tint from a single file. Inside the
+ * paper the theme tokens are remapped to inks (dark text, darkened accents), so
+ * the chips, icons and labels the card shares with the Ledger style stay
+ * readable on a pale ground without knowing about it. The arch puts the theme's
+ * own colours back, so the sigil keeps its state colour and glow.
+ *
+ * A custom property cannot be redefined in terms of itself, so the theme's
+ * values are first copied to --arc-raw-* on the root.
+ */
+:root {
+  --arc-raw-bg-deep: var(--arc-bg-deep);
+  --arc-raw-bg-surface: var(--arc-bg-surface);
+  --arc-raw-bg-hover: var(--arc-bg-hover);
+  --arc-raw-text-primary: var(--arc-text-primary);
+  --arc-raw-text-secondary: var(--arc-text-secondary);
+  --arc-raw-accent-blue: var(--arc-accent-blue);
+  --arc-raw-accent-cyan: var(--arc-accent-cyan);
+  --arc-raw-accent-purple: var(--arc-accent-purple);
+  --arc-raw-accent-green: var(--arc-accent-green);
+  --arc-raw-accent-gold: var(--arc-accent-gold);
+  --arc-raw-accent-red: var(--arc-accent-red);
+  --arc-raw-accent-orange: var(--arc-accent-orange);
+  --arc-raw-accent-teal: var(--arc-accent-teal);
+  --arc-raw-accent-bright: var(--arc-accent-bright);
+}
+
+.arc-paper {
+  --arc-paper-warm: color-mix(in srgb, var(--arc-raw-text-primary) 55%, var(--arc-raw-text-secondary));
+  --arc-paper: var(--arc-paper-warm);
+  --arc-paper-ink: var(--arc-raw-bg-deep);
+  --arc-paper-accent-share: 16%;
+  --arc-chip-size: 13px;
+  --arc-text-primary: var(--arc-paper-ink);
+  --arc-text-secondary: var(--arc-paper-ink);
+  --arc-text-muted: color-mix(in srgb, var(--arc-paper-ink) 88%, var(--arc-paper));
+  --arc-border: color-mix(in srgb, var(--arc-paper-ink) 55%, var(--arc-paper));
+  --arc-bg-deep: color-mix(in srgb, var(--arc-paper) 86%, var(--arc-paper-ink));
+  --arc-bg-alt: var(--arc-bg-deep);
+  --arc-bg-surface: var(--arc-bg-deep);
+  --arc-bg-hover: color-mix(in srgb, var(--arc-paper) 74%, var(--arc-paper-ink));
+  --arc-accent-blue: color-mix(in srgb, var(--arc-raw-accent-blue) var(--arc-paper-accent-share), var(--arc-paper-ink));
+  --arc-accent-cyan: color-mix(in srgb, var(--arc-raw-accent-cyan) var(--arc-paper-accent-share), var(--arc-paper-ink));
+  --arc-accent-purple: color-mix(in srgb, var(--arc-raw-accent-purple) var(--arc-paper-accent-share), var(--arc-paper-ink));
+  --arc-accent-green: color-mix(in srgb, var(--arc-raw-accent-green) var(--arc-paper-accent-share), var(--arc-paper-ink));
+  --arc-accent-gold: color-mix(in srgb, var(--arc-raw-accent-gold) var(--arc-paper-accent-share), var(--arc-paper-ink));
+  --arc-accent-red: color-mix(in srgb, var(--arc-raw-accent-red) var(--arc-paper-accent-share), var(--arc-paper-ink));
+  --arc-accent-orange: color-mix(in srgb, var(--arc-raw-accent-orange) var(--arc-paper-accent-share), var(--arc-paper-ink));
+  --arc-accent-teal: color-mix(in srgb, var(--arc-raw-accent-teal) var(--arc-paper-accent-share), var(--arc-paper-ink));
+  --arc-accent-bright: color-mix(in srgb, var(--arc-raw-accent-bright) var(--arc-paper-accent-share), var(--arc-paper-ink));
+  border: 1px solid var(--arc-paper-ink);
+  background:
+    url('../assets/tarot-paper.webp') center / 100% 100% padding-box,
+    linear-gradient(var(--arc-paper), var(--arc-paper)) padding-box;
+  background-blend-mode: multiply, normal;
+  box-shadow:
+    0 2px 0 color-mix(in srgb, var(--arc-paper) 70%, black),
+    0 3px 0 var(--arc-paper-ink),
+    0 14px 20px -8px rgb(0 0 0 / 0.7);
+}
+
+/* A light theme's text is already dark: the paper comes from its ground instead. */
+html:not(.dark) .arc-paper {
+  --arc-paper-warm: color-mix(in srgb, var(--arc-raw-bg-deep) 88%, var(--arc-raw-accent-gold));
+  --arc-paper-ink: var(--arc-raw-text-primary);
+  --arc-paper-accent-share: 75%;
+}
+
+.arc-paper:hover,
+.arc-paper:has(:focus-visible) {
+  box-shadow:
+    0 2px 0 color-mix(in srgb, var(--arc-paper) 70%, black),
+    0 3px 0 var(--arc-paper-ink),
+    0 0 0 1px var(--arc-raw-accent-purple),
+    0 0 26px 2px color-mix(in srgb, var(--arc-raw-accent-purple) 85%, transparent),
+    0 0 64px 6px color-mix(in srgb, var(--arc-raw-accent-purple) 40%, transparent),
+    0 14px 20px -8px rgb(0 0 0 / 0.7);
+}
+
+.arc-paper:not([data-pinned]):hover,
+.arc-paper:not([data-pinned]):has(:focus-visible) {
+  border-color: var(--arc-raw-accent-purple);
+}
+
+/* Pinned: a gilt rim in the theme's gold. */
+.arc-paper[data-pinned] {
+  --arc-gilt: var(--arc-raw-accent-gold);
+  border: 3px solid transparent;
+  background:
+    url('../assets/tarot-paper.webp') center / 100% 100% padding-box,
+    linear-gradient(var(--arc-paper), var(--arc-paper)) padding-box,
+    linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--arc-gilt) 55%, white) 0%,
+        color-mix(in srgb, var(--arc-gilt) 60%, black) 24%,
+        var(--arc-gilt) 46%,
+        color-mix(in srgb, var(--arc-gilt) 50%, black) 64%,
+        color-mix(in srgb, var(--arc-gilt) 55%, white) 84%,
+        color-mix(in srgb, var(--arc-gilt) 60%, black) 100%
+      )
+      border-box;
+  background-blend-mode: multiply, normal, normal;
+}
+
+.arc-paper[data-pinned]:not(:hover, :has(:focus-visible)) {
+  box-shadow:
+    0 3px 0 color-mix(in srgb, var(--arc-gilt) 45%, black),
+    0 0 16px color-mix(in srgb, var(--arc-gilt) 35%, transparent),
+    0 14px 20px -8px rgb(0 0 0 / 0.7);
+}
+
+/*
+ * Frozen: iced over. The paper turns cold, the rim becomes ice, and FrostOverlay
+ * lays a sheet of ice, cracks and icicles on top. The ice colours are fixed, so
+ * a frozen card reads as frozen in every theme. Declared after the pinned rules
+ * so a card that is both shows the ice.
+ */
+.arc-paper[data-frozen] {
+  --arc-ice: #9fd4ff;
+  --arc-paper: color-mix(in srgb, var(--arc-paper-warm) 35%, #cfe4f2);
+  border: 3px solid transparent;
+  background:
+    url('../assets/tarot-paper.webp') center / 100% 100% padding-box,
+    linear-gradient(var(--arc-paper), var(--arc-paper)) padding-box,
+    linear-gradient(135deg, #ffffff 0%, #8fc4ee 24%, #e6f5ff 46%, #6aa6d8 64%, #ffffff 84%, #8fc4ee 100%) border-box;
+  background-blend-mode: multiply, normal, normal;
+}
+
+.arc-paper[data-frozen]:not(:hover, :has(:focus-visible)) {
+  box-shadow:
+    0 0 20px color-mix(in srgb, var(--arc-ice) 55%, transparent),
+    0 14px 20px -8px rgb(0 0 0 / 0.7);
+}
+
+/*
+ * Sick: a fever, for a repository with high or critical vulnerabilities. The
+ * paper flushes amber and the rim turns to hot metal; critical is red and its
+ * glow pulses. FeverOverlay adds the flush, sweat and scorch marks. The fever
+ * colours are fixed, so a sick card reads as sick in every theme. A frozen card
+ * never carries data-sick, so the two looks do not meet.
+ */
+.arc-paper[data-sick] {
+  --arc-fever: #ff9a2e;
+  --arc-fever-rim: linear-gradient(135deg, #ffb04a 0%, #7a3a08 24%, #ff9a2e 46%, #6a2c06 64%, #ffc46a 84%, #7a3a08 100%);
+  --arc-paper: color-mix(in srgb, var(--arc-paper-warm) 62%, #f0a444);
+  border: 3px solid transparent;
+  background:
+    url('../assets/tarot-paper.webp') center / 100% 100% padding-box,
+    linear-gradient(var(--arc-paper), var(--arc-paper)) padding-box,
+    var(--arc-fever-rim) border-box;
+  background-blend-mode: multiply, normal, normal;
+}
+
+.arc-paper[data-sick='critical'] {
+  --arc-fever: #ff3a2a;
+  --arc-fever-rim: linear-gradient(135deg, #ff5a3a 0%, #5a0a06 24%, #ff3a2a 46%, #4a0604 64%, #ff7a5a 84%, #5a0a06 100%);
+  --arc-paper: color-mix(in srgb, var(--arc-paper-warm) 55%, #e86a50);
+}
+
+.arc-paper[data-sick]:not(:hover, :has(:focus-visible)) {
+  box-shadow:
+    0 0 20px color-mix(in srgb, var(--arc-fever) 60%, transparent),
+    0 14px 20px -8px rgb(0 0 0 / 0.7);
+}
+
+/* Ends on the resting glow, so the reduced-motion block parks it there. */
+@keyframes arc-fever-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 16px color-mix(in srgb, var(--arc-fever) 60%, transparent),
+      0 14px 20px -8px rgb(0 0 0 / 0.7);
+  }
+  50% {
+    box-shadow:
+      0 0 34px 4px var(--arc-fever),
+      0 14px 20px -8px rgb(0 0 0 / 0.7);
+  }
+}
+
+.arc-paper[data-sick='critical']:not(:hover, :has(:focus-visible)) {
+  animation: arc-fever-pulse 2.4s ease-in-out infinite;
+}
+
+.arc-fever-flush {
+  opacity: 0.6;
+  background: radial-gradient(ellipse at 50% 30%, transparent 40%, color-mix(in srgb, var(--arc-fever) 33%, transparent) 100%);
+  box-shadow: inset 0 0 46px var(--arc-fever);
+}
+
+[data-sick='critical'] .arc-fever-flush {
+  opacity: 0.8;
+  box-shadow: inset 0 0 60px var(--arc-fever);
+}
+
+.arc-fever-bead {
+  position: absolute;
+  border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+  background: radial-gradient(circle at 35% 30%, #fff 0%, rgb(255 255 255 / 0.55) 35%, rgb(255 210 170 / 0.35) 100%);
+  box-shadow: 0 1px 1px rgb(80 20 0 / 0.5);
+}
+
+.arc-fever-scorch {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle, #120303 0%, #3a0a06 40%, rgb(194 52 26 / 0.8) 58%, transparent 72%);
+  transform: translate(-50%, -50%);
+}
+
+.arc-ice-sheet {
+  background:
+    radial-gradient(circle at 0% 0%, rgb(255 255 255 / 0.6) 0%, rgb(225 240 255 / 0.27) 16%, transparent 30%),
+    radial-gradient(circle at 100% 0%, rgb(255 255 255 / 0.6) 0%, rgb(225 240 255 / 0.27) 16%, transparent 30%),
+    radial-gradient(circle at 0% 100%, rgb(255 255 255 / 0.6) 0%, rgb(225 240 255 / 0.27) 16%, transparent 30%),
+    radial-gradient(circle at 100% 100%, rgb(255 255 255 / 0.6) 0%, rgb(225 240 255 / 0.27) 16%, transparent 30%),
+    linear-gradient(
+      125deg,
+      rgb(255 255 255 / 0.32) 0%,
+      transparent 28%,
+      rgb(170 215 255 / 0.26) 48%,
+      transparent 66%,
+      rgb(255 255 255 / 0.29) 100%
+    );
+}
+
+.arc-ice-cracks {
+  stroke: rgb(255 255 255 / 0.8);
+  filter: drop-shadow(0 1px 0 rgb(60 90 130 / 0.5));
+}
+
+.arc-icicles {
+  overflow: visible;
+  stroke: rgb(255 255 255 / 0.9);
+  stroke-width: 0.6;
+  filter: drop-shadow(0 2px 2px rgb(20 40 70 / 0.55));
+}
+
+.arc-arch {
+  --arc-text-primary: var(--arc-raw-text-primary);
+  --arc-accent-blue: var(--arc-raw-accent-blue);
+  --arc-accent-cyan: var(--arc-raw-accent-cyan);
+  --arc-accent-purple: var(--arc-raw-accent-purple);
+  --arc-accent-green: var(--arc-raw-accent-green);
+  --arc-accent-gold: var(--arc-raw-accent-gold);
+  --arc-accent-red: var(--arc-raw-accent-red);
+  --arc-accent-orange: var(--arc-raw-accent-orange);
+  --arc-accent-teal: var(--arc-raw-accent-teal);
+  --arc-accent-bright: var(--arc-raw-accent-bright);
+  border: 1.5px solid var(--arc-paper-ink);
+  border-radius: 9999px 9999px 6px 6px;
+  background: radial-gradient(circle at 50% 46%, var(--arc-raw-bg-hover) 0%, var(--arc-raw-bg-deep) 80%);
+  box-shadow:
+    inset 0 4px 12px rgb(0 0 0 / 0.85),
+    0 1px 0 rgb(255 255 255 / 0.35);
+}
+
+html:not(.dark) .arc-arch {
+  background: radial-gradient(circle at 50% 46%, var(--arc-raw-bg-surface) 0%, var(--arc-raw-bg-hover) 85%);
+  box-shadow:
+    inset 0 4px 12px rgb(0 0 0 / 0.35),
+    0 1px 0 rgb(255 255 255 / 0.35);
+}
+
+html.dark .arc-paper[data-pinned] .arc-arch {
+  border-color: var(--arc-gilt);
+}
+
+/*
+ * Keyboard focus counts as hover, through :has(:focus-visible). Plain
+ * :focus-within would not do: clicking Freeze or Pin leaves focus on the button,
+ * so the glow and motion would carry on after the pointer has left.
+ */
+
+/*
+ * Tarot card hover: only the sigil moves, so the card and its action icons stay
+ * put under the pointer. The rays behind the sigil turn slowly and the sigil's
+ * glow swells and fades. Neither does a full turn of the sigil itself, which is
+ * reserved for syncing. Both keyframes end on the resting state, so the
+ * reduced-motion block above parks them there.
+ */
+@keyframes arc-sigil-rays {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes arc-sigil-breathe {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 2px color-mix(in srgb, currentColor 40%, transparent));
+    transform: scale(1);
+  }
+  50% {
+    filter: drop-shadow(0 0 9px currentColor);
+    transform: scale(1.04);
+  }
+}
+
+.arc-sigil-rays {
+  opacity: 0.3;
+  transform-origin: center;
+  transition: opacity var(--arc-duration-base) var(--arc-ease-out);
+}
+
+[data-card-style='tarot']:hover .arc-sigil-rays,
+[data-card-style='tarot']:has(:focus-visible) .arc-sigil-rays {
+  opacity: 0.8;
+  animation: arc-sigil-rays 14s linear infinite;
+}
+
+[data-card-style='tarot']:hover .arc-sigil-breathe,
+[data-card-style='tarot']:has(:focus-visible) .arc-sigil-breathe {
+  animation: arc-sigil-breathe 2.6s ease-in-out infinite;
+}

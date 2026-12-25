@@ -1,0 +1,240 @@
+import { useEffect, useRef, useCallback, useState } from 'react';
+import { Terminal } from '@xterm/xterm';
+import { FitAddon } from '@xterm/addon-fit';
+import { WebLinksAddon } from '@xterm/addon-web-links';
+import '@xterm/xterm/css/xterm.css';
+import { useAppearance } from '../context/AppearanceContext';
+import { getAuthToken } from '../lib/authToken';
+
+interface XTerminalProps {
+  repoPath: string;
+  visible: boolean;
+  /** Shell command to execute once the PTY session is ready. */
+  initialCommand?: string;
+  /** Bump to re-send the same initialCommand (e.g. running the same cantrip twice). */
+  commandKey?: number;
+}
+
+export { getAuthToken };
+
+export function getThemeColors(): Record<string, string> {
+  const style = getComputedStyle(document.documentElement);
+  const get = (v: string) => style.getPropertyValue(v).trim();
+  return {
+    background: get('--arc-bg') || '#1a1b26',
+    foreground: get('--arc-text') || '#a9b1d6',
+    cursor: get('--arc-accent') || '#7aa2f7',
+    cursorAccent: get('--arc-bg') || '#1a1b26',
+    selectionBackground: get('--arc-selection') || 'rgba(122,162,247,0.3)',
+    black: get('--arc-ansi-black') || '#15161e',
+    red: get('--arc-ansi-red') || '#f7768e',
+    green: get('--arc-ansi-green') || '#9ece6a',
+    yellow: get('--arc-ansi-yellow') || '#e0af68',
+    blue: get('--arc-ansi-blue') || '#7aa2f7',
+    magenta: get('--arc-ansi-magenta') || '#bb9af7',
+    cyan: get('--arc-ansi-cyan') || '#7dcfff',
+    white: get('--arc-ansi-white') || '#a9b1d6',
+    brightBlack: get('--arc-ansi-bright-black') || '#414868',
+    brightRed: get('--arc-ansi-bright-red') || '#f7768e',
+    brightGreen: get('--arc-ansi-bright-green') || '#9ece6a',
+    brightYellow: get('--arc-ansi-bright-yellow') || '#e0af68',
+    brightBlue: get('--arc-ansi-bright-blue') || '#7aa2f7',
+    brightMagenta: get('--arc-ansi-bright-magenta') || '#bb9af7',
+    brightCyan: get('--arc-ansi-bright-cyan') || '#7dcfff',
+    brightWhite: get('--arc-ansi-bright-white') || '#c0caf5',
+  };
+}
+
+export default function XTerminal({ repoPath, visible, initialCommand, commandKey }: Readonly<XTerminalProps>) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const termRef = useRef<Terminal | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
+  const fitRef = useRef<FitAddon | null>(null);
+  const [connected, setConnected] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const sentCommandKey = useRef<number | undefined>(undefined);
+
+  const { appearance, terminalFontStack } = useAppearance();
+  // Latest font values, read by connect() without forcing a reconnect on change.
+  const fontRef = useRef({ family: terminalFontStack, size: appearance.terminalFontSize });
+  fontRef.current = { family: terminalFontStack, size: appearance.terminalFontSize };
+
+  const connect = useCallback(() => {
+    if (!containerRef.current || !repoPath) return;
+
+    // Clean up previous
+    if (wsRef.current) {
+      wsRef.current.close();
+      wsRef.current = null;
+    }
+    if (termRef.current) {
+      termRef.current.dispose();
+      termRef.current = null;
+    }
+
+    const colors = getThemeColors();
+    const term = new Terminal({
+      cursorBlink: true,
+      cursorStyle: 'block',
+      fontSize: fontRef.current.size,
+      fontFamily: fontRef.current.family,
+      scrollback: 10000,
+      theme: colors,
+      allowProposedApi: true,
+    });
+
+    const fitAddon = new FitAddon();
+    const webLinksAddon = new WebLinksAddon();
+
+    term.loadAddon(fitAddon);
+    term.loadAddon(webLinksAddon);
+
+    term.open(containerRef.current);
+    fitAddon.fit();
+    fitRef.current = fitAddon;
+    termRef.current = term;
+
+    // Build WebSocket URL
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const token = getAuthToken();
+    let wsUrl = `${proto}//${location.host}/ws/terminal?repo=${encodeURIComponent(repoPath)}`;
+    if (token) {
+      wsUrl += `&token=${encodeURIComponent(token)}`;
+    }
+
+    const ws = new WebSocket(wsUrl);
+    ws.binaryType = 'arraybuffer';
+    wsRef.current = ws;
+
+    ws.onopen = () => {
+      setConnected(true);
+      setError(null);
+      // Send initial size
+      const dims = fitAddon.proposeDimensions();
+      if (dims) {
+        ws.send(JSON.stringify({ type: 'resize', data: { cols: dims.cols, rows: dims.rows } }));
+      }
+      // Execute initial command after the shell prompt initialises
+      if (initialCommand && sentCommandKey.current !== commandKey) {
+        sentCommandKey.current = commandKey;
+        setTimeout(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(new TextEncoder().encode(initialCommand + '\n'));
+          }
+        }, 250);
+      }
+    };
+
+    ws.onmessage = (ev) => {
+      if (ev.data instanceof ArrayBuffer) {
+        term.write(new Uint8Array(ev.data));
+      } else if (typeof ev.data === 'string') {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === 'exit') {
+            term.write('\r\n\x1b[90m[Session ended. Press Enter to reconnect]\x1b[0m\r\n');
+            setConnected(false);
+          }
+        } catch {
+          // Not JSON — write as text
+          term.write(ev.data);
+        }
+      }
+    };
+
+    ws.onclose = () => {
+      setConnected(false);
+    };
+
+    ws.onerror = () => {
+      setError('WebSocket connection failed');
+      setConnected(false);
+    };
+
+    // Terminal input → WebSocket
+    term.onData((data) => {
+      if (ws.readyState === WebSocket.OPEN) {
+        // Send as binary for raw terminal data
+        ws.send(new TextEncoder().encode(data));
+      } else if (!connected) {
+        // Reconnect on Enter when disconnected
+        if (data === '\r') {
+          connect();
+        }
+      }
+    });
+
+    // Handle resize
+    const resizeObserver = new ResizeObserver(() => {
+      if (fitRef.current && containerRef.current) {
+        fitRef.current.fit();
+        const dims = fitRef.current.proposeDimensions();
+        if (dims && ws?.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: 'resize', data: { cols: dims.cols, rows: dims.rows } }));
+        }
+      }
+    });
+    resizeObserver.observe(containerRef.current);
+
+    return () => {
+      resizeObserver.disconnect();
+    };
+  }, [repoPath]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (visible && repoPath) {
+      const cleanup = connect();
+      return () => {
+        cleanup?.();
+        wsRef.current?.close();
+        termRef.current?.dispose();
+      };
+    }
+    return undefined;
+  }, [visible, repoPath, connect]);
+
+  // Re-fit when visibility changes
+  useEffect(() => {
+    if (visible && fitRef.current) {
+      setTimeout(() => fitRef.current?.fit(), 50);
+    }
+  }, [visible]);
+
+  // Apply font changes live to the running terminal and re-fit.
+  useEffect(() => {
+    const term = termRef.current;
+    if (!term) return;
+    term.options.fontFamily = terminalFontStack;
+    term.options.fontSize = appearance.terminalFontSize;
+    if (fitRef.current) {
+      fitRef.current.fit();
+      const dims = fitRef.current.proposeDimensions();
+      const ws = wsRef.current;
+      if (dims && ws?.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'resize', data: { cols: dims.cols, rows: dims.rows } }));
+      }
+    }
+  }, [terminalFontStack, appearance.terminalFontSize]);
+
+  // Send command to an already-connected PTY when initialCommand/commandKey change
+  useEffect(() => {
+    if (!initialCommand || sentCommandKey.current === commandKey) return;
+    const ws = wsRef.current;
+    if (ws?.readyState === WebSocket.OPEN) {
+      sentCommandKey.current = commandKey;
+      ws.send(new TextEncoder().encode(initialCommand + '\n'));
+    }
+  }, [initialCommand, commandKey]);
+
+  return (
+    <div className="flex flex-col h-full">
+      <div className="flex items-center gap-2 px-3 py-1.5 text-xs border-b"
+           style={{ borderColor: 'var(--arc-border)', color: 'var(--arc-text-secondary)' }}>
+        <span className={`w-2 h-2 rounded-full ${connected ? 'bg-green-500' : 'bg-red-500'}`} />
+        <span>{connected ? 'Connected' : 'Disconnected'}</span>
+        {error && <span className="text-red-400 ml-2">{error}</span>}
+      </div>
+      <div ref={containerRef} className="flex-1 min-h-0" />
+    </div>
+  );
+}

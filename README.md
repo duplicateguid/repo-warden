@@ -12,72 +12,49 @@
   <a href="https://github.com/duplicateguid/repo-warden/tree/golem-stats"><img src="https://github.com/duplicateguid/repo-warden/raw/golem-stats/stats.svg" alt="Builds of arcanum in the last 30 days"></a>
 </p>
 
-## Features
+Arcanum keeps every git repository you have cloned in view: which are clean, behind or carrying uncommitted work, what their pull requests and security findings look like, and one place to sync them all. It is a single Go binary with the dashboard embedded, and it needs no database.
 
-- **`arc scan <path>`** — Recursively discover git repos under a directory
-- **`arc status`** — Styled table showing branch, status, ahead/behind for all tracked repos
-- **`arc pull --all`** — Pull every tracked repo in one command
-- **`arc refresh`** — Fetch all remotes and fast-forward eligible branches
-- **`arc sync --all`** — Context-aware sync: fast-forward, clean up merged branches, or rebase and push task branches
-- **`arc pr [repo-name]`**, **`arc amend`**, **`arc ssh`** — PR status, amend-and-force-push, and switching `origin` from HTTPS to SSH
-- **`arc daemon install`** — Set up trusted HTTPS and run the React web dashboard at [arcanum](https://arcanum) as a systemd background service
-- **`arc daemon foreground`** — Run the dashboard in the foreground for manual testing
-- **Dashboard** — Repo cards in Ledger or Tarot style, pull requests, clusters, security findings, usage stats, seven themes, and a Ctrl+K cantrip palette
-- **Plugin System** — Extend with Runes (CLI), Cantrips (scripts), and Aspects (dashboard widgets)
+- **CLI** (`arc`): scan a directory for repositories, see their status in one table, and pull, refresh or sync all of them at once.
+- **Dashboard**: repository cards in Ledger or Tarot style, pull requests, clusters, security findings and usage stats, served locally by a background service.
+- **Plugins**: extend it with Runes (CLI commands), Cantrips (scripts run from the Ctrl+K palette) and Aspects (dashboard views).
 
-Single Go binary. Embedded frontend. No databases.
+<p align="center">
+  <img src="docs/assets/screenshots/repositories.jpg" alt="The Repositories view with Tarot cards: pinned repositories on top, a frozen card and cards that are ahead, behind and uncommitted" width="860" />
+</p>
 
-## Quick Start
+<p align="center">
+  <img src="docs/assets/screenshots/cantrip-palette.jpg" alt="The Ctrl+K cantrip palette listing fleet-wide cantrips" width="425" />
+  <img src="docs/assets/screenshots/appearance.jpg" alt="Appearance settings with a live preview of a repository card" width="425" />
+</p>
 
-```bash
-git clone git@github.com:duplicateguid/repo-warden.git
-cd repo-warden
-task setup            # Provision the pinned toolchain (go, node, pnpm, jq) via mise
-task build-arcanum    # Lint, test and build without replacing the installed arc
-task install-arcanum  # Run only when ready to install arc to ~/bin
-arc scan ~/Git        # Discover repos
-arc status            # See everything
-arc daemon install    # Set up HTTPS + run dashboard in background
-```
+## Install
 
-### Prerequisites
-
-The toolchain (Go, Node, pnpm, jq) is pinned in [`mise.toml`](mise.toml) and provisioned by [mise](https://mise.jdx.dev). Install mise, [Task](https://taskfile.dev), and [Golem](https://github.com/duplicateguid/golem) (`gol`) with its `semver` plugin (`gol plugin install semver`) yourself; mise manages the rest:
+Download `arc` from the [latest release](https://github.com/duplicateguid/repo-warden/releases/latest) (Linux x64), put it on your `PATH`, then:
 
 ```bash
-curl https://mise.run | sh    # then restart your shell so `mise` activates
+arc scan ~/Git        # discover repositories
+arc status            # see everything
+arc daemon install    # run the dashboard in the background
 ```
 
-Run `task setup` once after cloning to trust the repo config and install the pinned versions. [Task](https://taskfile.dev) must also be on your `PATH` to use the Taskfile workflows.
-
-## Releases
-
-Prebuilt Linux/amd64 binaries are published to [GitHub Releases](https://github.com/duplicateguid/repo-warden/releases) as `arc`, alongside `SHA256SUMS`, and `arc update` installs the latest one. A `version.yaml` bump merged to `main` publishes a release. See [Releases](docs/content/docs/releases/_index.md).
+`arc update` installs later releases. To build from source, see [Getting Started](https://duplicateguid.github.io/repo-warden/docs/getting-started/).
 
 ## Documentation
 
-Full docs at [projects/arcanum/README.md](projects/arcanum/README.md) or build the Hugo docs site:
+The full documentation is at **[duplicateguid.github.io/repo-warden](https://duplicateguid.github.io/repo-warden/)**.
 
-```bash
-cd docs && hugo server
-```
-
-> A docs build needs the **extended** Hugo binary (`hugo_extended_*`); without it the theme's SCSS
-> cannot be transpiled and rendering `head.html` fails. Each build also regenerates
-> `docs/assets/jsconfig.json`, which is git-ignored.
-
-| Section | Description |
-|---------|-------------|
-| [Getting Started](docs/content/docs/getting-started) | Prerequisites, install, first scan |
-| [CLI Reference](docs/content/docs/cli-reference) | All commands and flags |
-| [API Reference](docs/content/docs/api-reference) | REST endpoints |
-| [Configuration](docs/content/docs/configuration) | Config file and options |
-| [Architecture](docs/content/docs/architecture) | System design and packages |
-| [Plugins](docs/content/docs/plugins) | Runes, Cantrips, Aspects |
-| [Remote Access](docs/content/docs/remote-access) | Hardened SSH tunnel for teammates |
-| [ADRs](docs/content/docs/adrs) | Architecture Decision Records |
-| [Releases](docs/content/docs/releases) | How releases are cut and consumed |
-| [Contributing](docs/content/docs/contributing) | Dev setup and workflow |
+| Section | What it covers |
+|---|---|
+| [Getting Started](https://duplicateguid.github.io/repo-warden/docs/getting-started/) | Prerequisites, install, first scan |
+| [CLI Reference](https://duplicateguid.github.io/repo-warden/docs/cli-reference/) | Every command and flag |
+| [Configuration](https://duplicateguid.github.io/repo-warden/docs/configuration/) | The config file, themes and card styles |
+| [Plugin System](https://duplicateguid.github.io/repo-warden/docs/plugins/) | Runes, Cantrips and Aspects |
+| [API Reference](https://duplicateguid.github.io/repo-warden/docs/api-reference/) | REST endpoints |
+| [Architecture](https://duplicateguid.github.io/repo-warden/docs/architecture/) | System design and packages |
+| [Remote Access](https://duplicateguid.github.io/repo-warden/docs/remote-access/) | Reaching the dashboard over a hardened SSH tunnel |
+| [Releases](https://duplicateguid.github.io/repo-warden/docs/releases/) | How releases are cut and consumed |
+| [Contributing](https://duplicateguid.github.io/repo-warden/docs/contributing/) | Development setup and workflow |
+| [Architecture Decision Records](https://duplicateguid.github.io/repo-warden/docs/adrs/) | Why it is built the way it is |
 
 ## Licence
 

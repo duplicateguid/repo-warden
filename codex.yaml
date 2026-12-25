@@ -1,0 +1,51 @@
+# Arcanum Codex — Plugin Registry
+# This file lists available runes, aspects, and cantrips that ship with
+# Arcanum or can be installed via `arc codex list` and the Codex UI.
+
+runes:
+  - name: golem
+    description: "Build, deploy, and validate repos with Golem"
+    author: udit
+    source: embedded
+    tags: [build, deploy, validate, golem]
+
+aspects:
+  - name: clusters
+    description: "Kubernetes cluster health, deploy tracking, and resource monitoring"
+    author: udit
+    source: embedded
+    tags: [kubernetes, cluster, deploy, health, monitoring]
+    type: dashboard-widget
+  - name: pull-requests
+    description: "Cross-repo PR tracking, review queue, and bulk Dependabot actions"
+    author: udit
+    source: embedded
+    tags: [pull-requests, review, dependabot, dashboard]
+    type: full-page
+
+cantrips:
+  - name: quick-actions
+    description: "Open repos, copy paths, and clipboard utilities"
+    author: arcanum
+    source: embedded
+    tags: [clipboard, open, copy, quick]
+  - name: git-cleanup
+    description: "Prune branches, garbage collect, clean up repos"
+    author: arcanum
+    source: embedded
+    tags: [git, cleanup, prune, gc]
+  - name: dangerous
+    description: "Hard reset, nuke untracked, nuclear clean (with confirmation)"
+    author: arcanum
+    source: embedded
+    tags: [git, reset, clean, dangerous]
+  - name: fleet
+    description: "Cross-repo reports: dirty, unpushed, stale, TODOs"
+    author: arcanum
+    source: embedded
+    tags: [fleet, multi-repo, report]
+  - name: golem-cantrips
+    description: "Golem build, deploy, validate, version"
+    author: arcanum
+    source: embedded
+    tags: [golem, build, deploy]

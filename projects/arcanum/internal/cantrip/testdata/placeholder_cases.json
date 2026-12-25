@@ -1,0 +1,197 @@
+[
+  {
+    "name": "bare path",
+    "template": "cd {repo}",
+    "reason": ""
+  },
+  {
+    "name": "closed quotes around the name",
+    "template": "echo \"== \"{repo.name}\" ==\"",
+    "reason": ""
+  },
+  {
+    "name": "after a closed single quote",
+    "template": "echo 'a' {repo.name}",
+    "reason": ""
+  },
+  {
+    "name": "after a closed double quote",
+    "template": "echo \"a\"{repo.branch}",
+    "reason": ""
+  },
+  {
+    "name": "suffix",
+    "template": "cat {repo}/README.md",
+    "reason": ""
+  },
+  {
+    "name": "command substitution",
+    "template": "echo $(basename {repo})",
+    "reason": ""
+  },
+  {
+    "name": "command substitution in double quotes",
+    "template": "echo \"$(basename {repo})\"",
+    "reason": ""
+  },
+  {
+    "name": "subshell",
+    "template": "(cd {repo} && ls)",
+    "reason": ""
+  },
+  {
+    "name": "parameter expansion closed",
+    "template": "echo \"${X:-y}\" {repo}",
+    "reason": ""
+  },
+  {
+    "name": "escaped quotes outside",
+    "template": "echo \\\" \\' {repo}",
+    "reason": ""
+  },
+  {
+    "name": "escaped quote inside double quotes",
+    "template": "echo \"a\\\"b\" {repo}",
+    "reason": ""
+  },
+  {
+    "name": "quote of the other kind",
+    "template": "echo \"it's\" {repo}",
+    "reason": ""
+  },
+  {
+    "name": "ANSI-C quote with an escaped quote",
+    "template": "echo $'a\\'b' {repo}",
+    "reason": ""
+  },
+  {
+    "name": "PID before a quote",
+    "template": "echo $$'a' {repo}",
+    "reason": ""
+  },
+  {
+    "name": "apostrophe in a comment",
+    "template": "# don't\necho {repo}",
+    "reason": ""
+  },
+  {
+    "name": "hash inside a word",
+    "template": "echo a#b {repo}",
+    "reason": ""
+  },
+  {
+    "name": "here-string",
+    "template": "cat <<< {repo}",
+    "reason": ""
+  },
+  {
+    "name": "quoted here-document marker",
+    "template": "echo \"<<\" {repo}",
+    "reason": ""
+  },
+  {
+    "name": "no placeholder",
+    "template": "echo '{open} {other}'",
+    "reason": ""
+  },
+  {
+    "name": "single quoted name",
+    "template": "echo '{repo.name}'",
+    "reason": "inside quotes"
+  },
+  {
+    "name": "double quoted path",
+    "template": "ls -d \"{repo}\"",
+    "reason": "inside quotes"
+  },
+  {
+    "name": "double quoted branch",
+    "template": "echo \"on {repo.branch}\"",
+    "reason": "inside quotes"
+  },
+  {
+    "name": "ANSI-C quoted",
+    "template": "echo $'{repo}'",
+    "reason": "inside quotes"
+  },
+  {
+    "name": "unterminated quote",
+    "template": "echo \"{repo}",
+    "reason": "inside quotes"
+  },
+  {
+    "name": "quoted inside a substitution",
+    "template": "echo $(basename \"{repo}\")",
+    "reason": "inside quotes"
+  },
+  {
+    "name": "quoted inside a quoted substitution",
+    "template": "echo \"$(echo \"{repo}\")\"",
+    "reason": "inside quotes"
+  },
+  {
+    "name": "after a substitution inside quotes",
+    "template": "echo \"$(date) {repo}\"",
+    "reason": "inside quotes"
+  },
+  {
+    "name": "after a subshell inside quotes",
+    "template": "echo \"$( (date) ) {repo}\"",
+    "reason": "inside quotes"
+  },
+  {
+    "name": "comment quote cannot hide quoting",
+    "template": "# it's\necho '{repo.name}'",
+    "reason": "inside quotes"
+  },
+  {
+    "name": "escaped inside quotes",
+    "template": "echo \"\\{repo}\"",
+    "reason": "inside quotes"
+  },
+  {
+    "name": "shell variable syntax in quotes",
+    "template": "echo \"${repo}\"",
+    "reason": "inside quotes"
+  },
+  {
+    "name": "backticks",
+    "template": "echo `basename {repo}`",
+    "reason": "inside backticks"
+  },
+  {
+    "name": "quoted inside backticks",
+    "template": "echo `basename \"{repo}\"`",
+    "reason": "inside backticks"
+  },
+  {
+    "name": "substitution inside backticks",
+    "template": "echo `echo $(pwd {repo})`",
+    "reason": "inside backticks"
+  },
+  {
+    "name": "backticks in double quotes",
+    "template": "echo \"`basename {repo}`\"",
+    "reason": "inside backticks"
+  },
+  {
+    "name": "parameter default",
+    "template": "echo ${X:-{repo}}",
+    "reason": "inside ${"
+  },
+  {
+    "name": "quoted parameter default",
+    "template": "echo \"${X:-{repo}}\"",
+    "reason": "inside ${"
+  },
+  {
+    "name": "here-document",
+    "template": "cat <<EOF\n{repo.name}\nEOF",
+    "reason": "here-document"
+  },
+  {
+    "name": "backslash before",
+    "template": "echo \\{repo}",
+    "reason": "follows a backslash"
+  }
+]

@@ -1,0 +1,27 @@
+apiVersion: arcanum.dev/v1
+name: clusters
+version: 0.1.0
+shortDescription: "Kubernetes cluster health, deploy tracking, and resource monitoring"
+longDescription: >
+  Provides at-a-glance cluster status, helm deploy tracking with drift detection,
+  pod health monitoring, and node resource visualization — all contextual to the
+  repos managed by Arcanum.
+author: udit
+type: dashboard-widget
+entrypoint: inline
+# Optional aspect: useless without a target cluster, so it ships disabled and
+# hidden. Enable it from the Codex (or `arc aspect enable clusters`).
+enabled: false
+tabs:
+  - id: overview
+    label: Overview
+    icon: layout-dashboard
+  - id: deploys
+    label: Deploys
+    icon: rocket
+  - id: health
+    label: Health
+    icon: heart-pulse
+  - id: output
+    label: Output
+    icon: terminal

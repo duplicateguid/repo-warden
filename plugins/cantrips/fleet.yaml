@@ -1,0 +1,46 @@
+fleet-dirty:
+  description: Show repos with uncommitted changes
+  run: STATUS=$(git status --porcelain) && [ -n "$STATUS" ] && echo "=== "{repo.name}" ===" && echo "$STATUS"
+  scope: all
+  group: Fleet
+  output: terminal
+  trigger: manual
+fleet-unpushed:
+  description: Show repos with unpushed commits
+  run: 'COUNT=$(git rev-list --count @{u}..HEAD 2>/dev/null) && [ "$COUNT" -gt 0 ] && echo {repo.name}": $COUNT unpushed"'
+  scope: all
+  group: Fleet
+  output: terminal
+  trigger: manual
+fleet-stale:
+  description: Show last activity per repo
+  run: 'LAST=$(git log -1 --format=%cr 2>/dev/null) && echo {repo.name}": $LAST"'
+  scope: all
+  group: Fleet
+  output: terminal
+  trigger: manual
+fleet-prune-stale:
+  description: Delete merged and stale branches across all repos
+  run: |
+    git fetch --prune 2>/dev/null
+    DEFAULT=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@')
+    CURRENT=$(git branch --show-current)
+    GONE=$(git branch -vv | grep ': gone]' | awk '{print $1}' | grep -v "^${CURRENT}$")
+    MERGED=$(git branch --merged "$DEFAULT" 2>/dev/null | grep -v '^\*' | grep -vE "^\s*(${DEFAULT}|develop|${CURRENT})$")
+    ALL=$(printf '%s\n' $GONE $MERGED | sort -u | grep -v '^$')
+    if [ -n "$ALL" ]; then
+      echo "=== "{repo.name}" ==="
+      echo "$ALL" | xargs git branch -D 2>/dev/null
+    fi
+  scope: all
+  group: Fleet
+  output: terminal
+  trigger: manual
+  confirm: true
+fleet-find-todos:
+  description: Find TODOs across all repos
+  run: RESULTS=$(grep -rn --include='*.go' --include='*.ts' --include='*.js' --include='*.py' --include='*.rs' -E '(TODO|FIXME):' . 2>/dev/null | head -10) && [ -n "$RESULTS" ] && echo "=== "{repo.name}" ===" && echo "$RESULTS"
+  scope: all
+  group: Fleet
+  output: terminal
+  trigger: manual

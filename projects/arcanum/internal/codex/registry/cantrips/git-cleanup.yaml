@@ -1,0 +1,28 @@
+prune-stale:
+  description: Delete branches that are merged or have gone upstream
+  run: |
+    git fetch --prune 2>/dev/null
+    DEFAULT=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@')
+    CURRENT=$(git branch --show-current)
+    GONE=$(git branch -vv | grep ': gone]' | awk '{print $1}' | grep -v "^${CURRENT}$")
+    MERGED=$(git branch --merged "$DEFAULT" 2>/dev/null | grep -v '^\*' | grep -vE "^\s*(${DEFAULT}|develop|${CURRENT})$")
+    ALL=$(printf '%s\n' $GONE $MERGED | sort -u | grep -v '^$')
+    if [ -z "$ALL" ]; then
+      echo "No stale branches found"
+    else
+      echo "$ALL" | xargs git branch -D 2>/dev/null
+    fi
+  scope: single
+  group: Git Cleanup
+  output: terminal
+  trigger: manual
+  confirm: true
+  condition: git config --get remote.origin.url
+  reason: No remote configured
+gc:
+  description: Aggressive garbage collection
+  run: git gc --aggressive --prune=now
+  scope: single
+  group: Git Cleanup
+  output: terminal
+  trigger: manual

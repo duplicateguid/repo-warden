@@ -1,0 +1,30 @@
+hard-reset:
+  description: Reset to match remote HEAD
+  run: git fetch origin && git reset --hard origin/$(git rev-parse --abbrev-ref HEAD)
+  scope: single
+  group: Dangerous
+  output: terminal
+  trigger: manual
+  confirm: true
+  condition: git config --get remote.origin.url
+  reason: No remote configured
+nuke-untracked:
+  description: Remove all untracked files
+  run: git clean -fd
+  scope: single
+  group: Dangerous
+  output: terminal
+  trigger: manual
+  confirm: true
+  condition: test -n "$(git ls-files --others --exclude-standard | head -n 1)"
+  reason: No untracked files
+nuke-all:
+  description: Hard reset + clean (nuclear option)
+  run: git fetch origin && git reset --hard origin/$(git rev-parse --abbrev-ref HEAD) && git clean -fd
+  scope: single
+  group: Dangerous
+  output: terminal
+  trigger: manual
+  confirm: true
+  condition: git config --get remote.origin.url
+  reason: No remote configured

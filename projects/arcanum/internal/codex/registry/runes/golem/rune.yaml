@@ -1,0 +1,27 @@
+apiVersion: arcanum.dev/v1
+name: golem
+version: 0.2.0
+shortDescription: "Build, deploy, and validate repos with Golem"
+longDescription: |
+  Exposes Golem repo-specific commands through Arcanum, allowing you to
+  build, deploy, validate, and inspect any tracked repository managed by
+  the Golem build framework. Requires the gol command on your PATH.
+author: udit
+homepage: https://github.com/duplicateguid/repo-warden
+command: ./bin/golem
+examples:
+  - "arc golem build images"
+  - "arc golem deploy --cluster staging"
+  - "arc golem validate"
+  - "arc golem repo-version"
+subcommands:
+  - name: build
+    description: "Build projects, container images, or Helm charts"
+  - name: deploy
+    description: "Build, push, and install to a target cluster"
+  - name: validate
+    description: "Validate Helm charts or run security checks"
+  - name: repo-version
+    description: "Compute and display the project version"
+source:
+  type: local

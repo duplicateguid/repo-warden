@@ -1,0 +1,32 @@
+golem-build:
+  description: Build with Golem
+  run: gol build go
+  scope: single
+  group: Golem
+  output: terminal
+  trigger: manual
+  ecosystem: golem
+golem-build-images:
+  description: Build container images
+  run: gol build images
+  scope: single
+  group: Golem
+  output: terminal
+  trigger: manual
+  ecosystem: golem
+golem-validate:
+  description: Validate repo
+  run: gol validate
+  scope: single
+  group: Golem
+  output: terminal
+  trigger: manual
+  ecosystem: golem
+golem-version:
+  description: Show version
+  run: gol repo-version
+  scope: single
+  group: Golem
+  output: terminal
+  trigger: manual
+  ecosystem: golem

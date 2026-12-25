@@ -1,0 +1,16 @@
+apiVersion: arcanum.dev/v1
+name: pull-requests
+version: 0.1.0
+shortDescription: "Cross-repo PR tracking, review queue, and bulk Dependabot actions"
+longDescription: >
+  Provides a left-side panel showing open pull requests across all tracked repos
+  where you are a reviewer, assignee, or author. Supports client-side search,
+  hide-failing toggle, Dependabot-only filter with bulk approve/auto-merge, and
+  contextual filtering when clicking a repo card.
+author: udit
+type: full-page
+entrypoint: inline
+tabs:
+  - id: settings
+    label: Settings
+    icon: sliders

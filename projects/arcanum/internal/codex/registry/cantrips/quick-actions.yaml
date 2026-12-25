@@ -1,0 +1,47 @@
+open-remote:
+  description: Open repo on GitHub in browser
+  run: '{open} "$(git config --get remote.origin.url | sed ''s/git@\(.*\):/https:\/\/\1\//'' | sed ''s/\.git$//'')"'
+  scope: single
+  group: Quick Actions
+  output: silent
+  trigger: manual
+  condition: git config --get remote.origin.url
+  reason: No remote configured
+open-in-editor:
+  description: Open in $EDITOR
+  run: ${EDITOR:-code} .
+  scope: single
+  group: Quick Actions
+  output: silent
+  trigger: manual
+  detach: true
+open-in-files:
+  description: Open in file manager
+  run: '{open} .'
+  scope: single
+  group: Quick Actions
+  output: silent
+  trigger: manual
+copy-branch:
+  description: Copy current branch name to clipboard
+  run: git rev-parse --abbrev-ref HEAD | tr -d '\n' | {clipboard}
+  scope: single
+  group: Quick Actions
+  output: silent
+  trigger: manual
+copy-clone-url:
+  description: Copy remote clone URL to clipboard
+  run: git config --get remote.origin.url | tr -d '\n' | {clipboard}
+  scope: single
+  group: Quick Actions
+  output: silent
+  trigger: manual
+  condition: git config --get remote.origin.url
+  reason: No remote configured
+copy-last-sha:
+  description: Copy HEAD commit SHA to clipboard
+  run: git rev-parse --short HEAD | tr -d '\n' | {clipboard}
+  scope: single
+  group: Quick Actions
+  output: silent
+  trigger: manual

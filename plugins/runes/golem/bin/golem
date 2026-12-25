@@ -1,0 +1,9 @@
+#!/bin/sh
+# Entry point of the golem rune: runs the gol found on PATH, so the rune needs
+# no install hook.
+if ! command -v gol >/dev/null 2>&1; then
+    echo "arc golem: the 'gol' command was not found on your PATH." >&2
+    echo "Install Golem (https://github.com/duplicateguid/golem) and try again." >&2
+    exit 127
+fi
+exec gol "$@"

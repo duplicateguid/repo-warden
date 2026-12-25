@@ -1,0 +1,103 @@
+package security
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"time"
+)
+
+const (
+	// fixBranchPrefix starts the name of every branch the fix workflow creates.
+	// Together with git's own worktree list it identifies a worktree as ours.
+	fixBranchPrefix = "security/fix-cves-"
+
+	fixBranchRef           = "refs/heads/" + fixBranchPrefix
+	worktreeCommandTimeout = 30 * time.Second
+)
+
+// errForeignWorktree marks a path the fix workflow must not delete.
+var errForeignWorktree = errors.New("not a security-fix worktree of this repository created by Arcanum")
+
+// removeFixWorktree deletes a worktree left by an earlier fix run. The path is
+// derived from the repository's name, so anything may be there: it is deleted
+// only when git lists it as a worktree of repoPath on a fix branch. Git does
+// the deleting, because it also refuses when the directory no longer belongs
+// to the worktree registered at that path.
+func removeFixWorktree(ctx context.Context, repoPath, worktreePath string) error {
+	owned, err := isFixWorktree(ctx, repoPath, worktreePath)
+	if err != nil {
+		return err
+	}
+	if !owned {
+		return fmt.Errorf("%s already exists and is %w; move or delete it, then try again", worktreePath, errForeignWorktree)
+	}
+	cmd := fmt.Sprintf("git worktree remove %s --force", shellQuote(worktreePath))
+	if out, err := runCommand(ctx, repoPath, cmd, worktreeCommandTimeout); err != nil {
+		return fmt.Errorf("git worktree remove failed: %s (%w)", out, err)
+	}
+	return nil
+}
+
+// isFixWorktree reports whether worktreePath is registered with the repository
+// at repoPath and has a fix branch checked out. A symlink at worktreePath never
+// is one, wherever it points: following it would hand another worktree to the
+// caller.
+func isFixWorktree(ctx context.Context, repoPath, worktreePath string) (bool, error) {
+	target, err := os.Lstat(worktreePath)
+	if err != nil {
+		return false, fmt.Errorf("checking worktree: %w", err)
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, worktreeCommandTimeout)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "git", "-C", repoPath, "worktree", "list", "--porcelain").Output()
+	if err != nil {
+		return false, fmt.Errorf("listing worktrees: %w", err)
+	}
+
+	for _, path := range fixWorktreePaths(string(out)) {
+		// Compared by identity: git reports resolved paths, ours may go
+		// through a symlinked parent directory.
+		if info, statErr := os.Stat(path); statErr == nil && os.SameFile(info, target) {
+			return hasFixCheckout(ctx, worktreePath, target), nil
+		}
+	}
+	return false, nil
+}
+
+// hasFixCheckout reports whether the directory is itself checked out on a fix
+// branch. Git's worktree list is keyed by path, so it still names a worktree
+// whose directory has since been replaced by something else.
+func hasFixCheckout(ctx context.Context, dir string, target os.FileInfo) bool {
+	out, err := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse",
+		"--show-toplevel", "--symbolic-full-name", "HEAD").Output()
+	if err != nil {
+		return false
+	}
+	top, branch, found := strings.Cut(strings.TrimSpace(string(out)), "\n")
+	info, err := os.Stat(strings.TrimRight(top, "\r"))
+	return found && err == nil && os.SameFile(info, target) &&
+		strings.HasPrefix(branch, fixBranchRef)
+}
+
+// fixWorktreePaths extracts from `git worktree list --porcelain` output the
+// paths of the worktrees that have a fix branch checked out.
+func fixWorktreePaths(porcelain string) []string {
+	var paths []string
+	current := ""
+	for _, line := range strings.Split(porcelain, "\n") {
+		line = strings.TrimRight(line, "\r")
+		if path, ok := strings.CutPrefix(line, "worktree "); ok {
+			current = path
+			continue
+		}
+		if strings.HasPrefix(line, "branch "+fixBranchRef) {
+			paths = append(paths, current)
+		}
+	}
+	return paths
+}

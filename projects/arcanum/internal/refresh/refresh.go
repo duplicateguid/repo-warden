@@ -1,0 +1,222 @@
+package refresh
+
+import (
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"udit.ca/arcanum/internal/git"
+	"udit.ca/arcanum/internal/parallel"
+)
+
+// BranchStatus describes the outcome of a branch update attempt.
+type BranchStatus int
+
+const (
+	StatusUpdated    BranchStatus = iota // Fast-forwarded successfully
+	StatusUpToDate                       // Already current with upstream
+	StatusSkipped                        // Diverged — not safe to fast-forward
+	StatusNoUpstream                     // No upstream tracking branch configured
+	StatusError                          // Git operation failed
+)
+
+// BranchResult holds the outcome for a single branch.
+type BranchResult struct {
+	Name     string       `json:"name"`
+	Upstream string       `json:"upstream"`
+	Status   BranchStatus `json:"status"`
+	Detail   string       `json:"detail"`
+}
+
+// RepoResult holds the outcome of refreshing a single repository.
+type RepoResult struct {
+	Path     string         `json:"path"`
+	Branches []BranchResult `json:"branches"`
+	Error    string         `json:"error,omitempty"`
+}
+
+// Summary holds the aggregate result of refreshing multiple repositories.
+type Summary struct {
+	Repos           []RepoResult `json:"repos"`
+	TotalRepos      int          `json:"totalRepos"`
+	TotalUpdated    int          `json:"totalUpdated"`
+	TotalUpToDate   int          `json:"totalUpToDate"`
+	TotalSkipped    int          `json:"totalSkipped"`
+	TotalNoUpstream int          `json:"totalNoUpstream"`
+	TotalErrors     int          `json:"totalErrors"`
+	FinishedAt      time.Time    `json:"finishedAt"`
+}
+
+type branchInfo struct {
+	name     string
+	upstream string
+	ahead    int
+	behind   int
+}
+
+var (
+	aheadRe  = regexp.MustCompile(`ahead (\d+)`)
+	behindRe = regexp.MustCompile(`behind (\d+)`)
+)
+
+// RefreshRepo fetches all remotes and fast-forwards every eligible local branch.
+func RefreshRepo(repoPath string, r git.Runner) *RepoResult {
+	result := &RepoResult{Path: repoPath}
+
+	// Fetch all remotes with prune.
+	if _, err := r.Run(repoPath, "fetch", "--all", "--prune"); err != nil {
+		result.Error = fmt.Sprintf("fetch failed: %v", err)
+		return result
+	}
+
+	currentBranch, err := r.Run(repoPath, "rev-parse", "--abbrev-ref", "HEAD")
+	if err != nil {
+		result.Error = fmt.Sprintf("getting current branch: %v", err)
+		return result
+	}
+	currentBranch = strings.TrimSpace(currentBranch)
+
+	branches, err := listBranches(repoPath, r)
+	if err != nil {
+		result.Error = fmt.Sprintf("listing branches: %v", err)
+		return result
+	}
+
+	for _, b := range branches {
+		br := updateBranch(repoPath, b, currentBranch, r)
+		result.Branches = append(result.Branches, br)
+	}
+
+	return result
+}
+
+// RefreshAll refreshes every repo in the list and returns an aggregate summary.
+func RefreshAll(repos []string, r git.Runner) *Summary {
+	// Each RefreshRepo runs a network fetch plus several git subprocesses, so
+	// wall time in a serial loop is the sum of every repo. Fan the per-repo work
+	// out across a bounded pool; results are index-ordered and aggregated
+	// single-threaded below, so counts and ordering stay deterministic. A keyed
+	// lock keeps aliases of the same repository (symlinks, duplicate entries,
+	// linked worktrees) serial so their mutating git ops never race on the same
+	// lock files, while distinct repositories still run concurrently.
+	km := parallel.NewKeyedMutex()
+	results := parallel.Map(repos, func(_ int, repoPath string) *RepoResult {
+		unlock := km.Lock(git.CanonicalRepoKey(repoPath))
+		defer unlock()
+		return RefreshRepo(repoPath, r)
+	})
+
+	s := &Summary{}
+	for _, rr := range results {
+		s.Repos = append(s.Repos, *rr)
+		if rr.Error != "" {
+			s.TotalErrors++
+		}
+		for _, br := range rr.Branches {
+			switch br.Status {
+			case StatusUpdated:
+				s.TotalUpdated++
+			case StatusUpToDate:
+				s.TotalUpToDate++
+			case StatusSkipped:
+				s.TotalSkipped++
+			case StatusNoUpstream:
+				s.TotalNoUpstream++
+			case StatusError:
+				s.TotalErrors++
+			}
+		}
+	}
+	s.TotalRepos = len(repos)
+	s.FinishedAt = time.Now()
+	return s
+}
+
+func listBranches(repoPath string, r git.Runner) ([]branchInfo, error) {
+	format := "%(refname:short)|%(upstream:short)|%(upstream:track)"
+	output, err := r.Run(repoPath, "for-each-ref", "--format="+format, "refs/heads/")
+	if err != nil {
+		return nil, err
+	}
+
+	branches := make([]branchInfo, 0, strings.Count(output, "\n")+1)
+	for _, line := range strings.Split(strings.TrimSpace(output), "\n") {
+		if line == "" {
+			continue
+		}
+		branches = append(branches, parseBranchLine(line))
+	}
+	return branches, nil
+}
+
+func parseBranchLine(line string) branchInfo {
+	parts := strings.SplitN(line, "|", 3)
+	b := branchInfo{name: parts[0]}
+	if len(parts) > 1 {
+		b.upstream = parts[1]
+	}
+	if len(parts) > 2 {
+		b.ahead, b.behind = parseTrackInfo(parts[2])
+	}
+	return b
+}
+
+func parseTrackInfo(track string) (ahead, behind int) {
+	if m := aheadRe.FindStringSubmatch(track); len(m) > 1 {
+		ahead, _ = strconv.Atoi(m[1])
+	}
+	if m := behindRe.FindStringSubmatch(track); len(m) > 1 {
+		behind, _ = strconv.Atoi(m[1])
+	}
+	return ahead, behind
+}
+
+func updateBranch(repoPath string, b branchInfo, currentBranch string, r git.Runner) BranchResult {
+	br := BranchResult{Name: b.name, Upstream: b.upstream}
+
+	if b.upstream == "" {
+		br.Status = StatusNoUpstream
+		br.Detail = "no upstream tracking branch"
+		return br
+	}
+
+	if b.ahead > 0 && b.behind > 0 {
+		br.Status = StatusSkipped
+		br.Detail = fmt.Sprintf("diverged (%d ahead, %d behind)", b.ahead, b.behind)
+		return br
+	}
+
+	if b.behind == 0 {
+		br.Status = StatusUpToDate
+		br.Detail = "already up to date"
+		return br
+	}
+
+	return fastForwardBranch(repoPath, b, currentBranch, r)
+}
+
+func fastForwardBranch(repoPath string, b branchInfo, currentBranch string, r git.Runner) BranchResult {
+	br := BranchResult{
+		Name:     b.name,
+		Upstream: b.upstream,
+	}
+
+	var err error
+	if b.name == currentBranch {
+		_, err = r.Run(repoPath, "pull", "--ff-only")
+	} else {
+		_, err = r.Run(repoPath, "branch", "-f", b.name, b.upstream)
+	}
+
+	if err != nil {
+		br.Status = StatusError
+		br.Detail = fmt.Sprintf("failed to update: %v", err)
+		return br
+	}
+
+	br.Status = StatusUpdated
+	br.Detail = fmt.Sprintf("fast-forwarded (%d behind)", b.behind)
+	return br
+}

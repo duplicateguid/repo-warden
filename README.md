@@ -4,8 +4,6 @@
   <img src="docs/assets/arcanum-logo.png" alt="Arcanum" width="280" />
 </p>
 
-<h1 align="center">Arcanum</h1>
-
 <p align="center">
   A CLI tool (<code>arc</code>) and web dashboard for discovering, monitoring, and managing all your cloned git repositories.
 </p>

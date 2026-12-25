@@ -1,0 +1,57 @@
+# golem:keep ci-schema=2 — golem will not overwrite this file
+name: ci
+on:
+  push:
+    branches:
+      - main
+    # Use `paths` (not `paths-ignore`) so we can express exceptions: ignore docs,
+    # root markdown, and everything under .github by default, but still run CI when
+    # the CI workflow itself changes.
+    paths:
+      - '**'
+      - '!docs/**'
+      - '!*.md'
+      - '!.github/**'
+      - '.github/workflows/ci.yaml'
+  pull_request:
+    paths:
+      - '**'
+      - '!docs/**'
+      - '!*.md'
+      - '!.github/**'
+      - '.github/workflows/ci.yaml'
+  # To retry a release by hand.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # `gol build projects`, which runs build-arcanum in taskfile.yml: the frontend's
+  # lint, tests and build, then the Go tests and build. On main it also
+  # publishes the release of the version in version.yaml.
+  ci:
+    uses: duplicateguid/golem/.github/workflows/golem-ci.yaml@v1
+    # GitHub wants the full list. Each job inside takes only what it needs.
+    permissions:
+      actions: write
+      contents: write
+      packages: write
+      pages: write
+      id-token: write
+    with:
+      docs: false
+      mise: true # the builds run on the runner, with the tools of mise.toml
+      # `arc update` downloads the file named arc.
+      release-files: |
+        artifacts/projects/arcanum/arc
+        artifacts/projects/arcanum/SHA256SUMS
+
+  # Last, so that every job above has a time. It also runs after a failure.
+  stats:
+    needs: ci
+    if: ${{ !cancelled() }}
+    uses: duplicateguid/golem/.github/workflows/golem-stats.yaml@v1
+    permissions:
+      contents: write
+      actions: read

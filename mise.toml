@@ -1,0 +1,15 @@
+# Pinned toolchain for arcanum.
+#
+# mise (https://mise.jdx.dev) provisions these tool versions for both local
+# development (`task dev`) and CI. Install mise, then run `mise install` (or
+# `task setup`) from the repo root to provision everything.
+#
+# Keep `go` aligned with the `go` directive in projects/arcanum/go.mod.
+#
+# `jq` is used by the retained cantrips. Pinning it keeps the promise that mise
+# is the only prerequisite a contributor installs.
+[tools]
+go = "1.27.5"
+node = "26"
+pnpm = "12"
+jq = "1.8.2"

@@ -1,0 +1,311 @@
+version: "3"
+vars:
+  # Required by golem for versioning.
+  SEMVER:
+    sh: gol repo-version
+  # Required by golem for build control (drop-in CLI args).
+  SKIP_VALIDATION_ARG: '{{.SKIP_VALIDATION_ARG | default ""}}'
+  # Required by golem.
+  VERBOSE_ARG: '{{.VERBOSE_ARG | default ""}}'
+  # Builds run on the host toolchain by default. Set LOCAL_BUILD_ARG= to use
+  # golem's containerized builders.
+  LOCAL_BUILD_ARG: '{{.LOCAL_BUILD_ARG | default "--local"}}'
+tasks:
+  # ─── Golem Generate Merge ─────────────────────────────────
+  # Added tasks:   default, build-arcanum, build-projects, clean-project, clean-projects
+  # Review tasks marked with TODO(golem) comments below.
+  default:
+    # golem:generated default 1 sha256:7870d9b94587@0.0.0
+    cmds:
+      - task: build-projects
+    # golem:generated-end default
+
+  # ─── Build Tasks ────────────────────────────────────────────
+  build-arcanum:
+    desc: "Build arcanum through Golem with the mise-pinned local pnpm and Go toolchain"
+    # The frontend is packaged into the Go binary via //go:embed all:dist, so the
+    # two seams MUST run in order: the pnpm build produces internal/server/dist
+    # (the embed input), then the Go build embeds it. Both builders run on the
+    # host by default; containerized builds remain available through LOCAL_BUILD_ARG.
+    cmds:
+      - task: clean-project
+        vars:
+          PROJECT_NAME: arcanum
+      # `--env VITEST_MAX_WORKERS` preserves the CI worker cap across the
+      # container boundary and is skipped by --local builds when unset.
+      - cmd: |-
+          if [ -n "${CI:-}" ] && [ -z "${VITEST_MAX_WORKERS:-}" ]; then export VITEST_MAX_WORKERS=4; fi
+          gol build pnpm arcanum --env VITEST_MAX_WORKERS {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}} {{.LOCAL_BUILD_ARG}}
+      # This recreates artifacts/projects/arcanum/, so stage frontend lcov last.
+      - cmd: gol build go arcanum --binary-name arc --platforms linux/amd64 {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}} {{.LOCAL_BUILD_ARG}}
+      - cmd: |-
+          set -e
+          # Prefix vitest's project-relative SF paths for the root-level Sonar scan.
+          mkdir -p artifacts/projects/arcanum/test-results
+          sed 's#^SF:#SF:projects/arcanum/#' projects/arcanum/coverage/lcov.info > artifacts/projects/arcanum/test-results/lcov.info
+        silent: true
+      # Published next to arc by golem's release job.
+      - cmd: cd artifacts/projects/arcanum && sha256sum arc > SHA256SUMS
+        silent: true
+
+  # ─── Prerequisite Tooling ───────────────────────────────────
+  # Provisions the toolchain pinned in mise.toml (go, node, pnpm, jq) so that
+  # `task dev` / `task build-projects` work from a fresh clone. Requires mise
+  # (https://mise.jdx.dev) — the one prerequisite a contributor must install
+  # themselves; everything else is managed from here.
+  setup:
+    desc: "Provision the pinned toolchain (go, node, pnpm, jq) via mise"
+    cmds:
+      - cmd: |
+          set -e
+          if command -v mise >/dev/null 2>&1; then
+            MISE="$(command -v mise)"
+          elif [ -x "$HOME/.local/bin/mise" ]; then
+            MISE="$HOME/.local/bin/mise"
+          else
+            echo "ERROR: mise is required but was not found." >&2
+            echo "Install it, then re-run 'task setup':" >&2
+            echo "  curl https://mise.run | sh" >&2
+            echo "Docs: https://mise.jdx.dev/getting-started.html" >&2
+            exit 1
+          fi
+          "$MISE" trust >/dev/null 2>&1 || true
+          "$MISE" install
+          # Surface common environment conflicts (apt-node/nvm/.npmrc/stale
+          # node_modules) that have broken builds; non-fatal, warnings only.
+          bash "{{.TASKFILE_DIR}}/scripts/doctor.sh" --quiet || true
+        silent: true
+
+  # Diagnose toolchain/environment problems (read-only). Run this first when a
+  # build behaves oddly — it reports conflicts and the exact fix for each.
+  doctor:
+    desc: "Diagnose toolchain/environment issues (mise, node managers, stale deps)"
+    cmds:
+      - cmd: bash "{{.TASKFILE_DIR}}/scripts/doctor.sh"
+
+  # Recover from a pnpm install that hangs/misbehaves after a pnpm or node major
+  # upgrade by removing the stale workspace node_modules and reinstalling.
+  reset-frontend:
+    desc: "Wipe and reinstall frontend node_modules (fixes post-upgrade pnpm hangs)"
+    deps: [setup]
+    cmds:
+      - cmd: |
+          set -e
+          if command -v mise >/dev/null 2>&1; then
+            MISE="$(command -v mise)"
+          else
+            MISE="$HOME/.local/bin/mise"
+          fi
+          cd projects/arcanum
+          echo "Removing workspace node_modules..."
+          rm -rf node_modules packages/*/node_modules
+          "$MISE" exec -- pnpm install
+        silent: true
+
+  # ─── Dev Tasks ─────────────────────────────────────────────
+  dev:
+    desc: Build arc and run the service development workflow (installation currently disabled)
+    cmds:
+      # The daemon is a systemd *user* service, so stopping it needs no sudo.
+      # This also releases the running binary so the install step can
+      # overwrite it without hitting "Text file busy".
+      - cmd: systemctl --user stop arcanum 2>/dev/null || true
+        silent: true
+      - task: build-arcanum
+      - task: install-arcanum
+      - cmd: |
+          set -e
+          TARGET="$HOME/bin/arc"
+          SERVICE_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/arcanum.service"
+          LEGACY_UNIT="/etc/systemd/system/arcanum.service"
+          # The fast path is only safe once the legacy system-wide unit is gone.
+          # A previously aborted migration leaves a correctly staged user unit
+          # on disk next to a still-running legacy daemon, and starting it here
+          # would put both in contention for the same port. While the legacy
+          # unit exists, always go through 'arc daemon install', which migrates
+          # transactionally or refuses to start anything at all.
+          if [ ! -e "$LEGACY_UNIT" ] && [ -f "$SERVICE_FILE" ] && grep -q "ExecStart=$TARGET daemon foreground" "$SERVICE_FILE"; then
+            systemctl --user start arcanum 2>/dev/null || true
+          else
+            echo "Repointing arcanum service to $TARGET..."
+            # Non-fatal: installing may stop to ask for a one-time privileged
+            # step (migrating a legacy system-wide service). The build itself
+            # has already succeeded, so surface it rather than failing.
+            "$TARGET" daemon install || echo "WARNING: 'arc daemon install' did not complete; see the instructions above"
+          fi
+        silent: true
+      # One-time privileged setup (/etc/hosts entry, permission to bind :443,
+      # and removing a legacy system-wide unit once the user service that
+      # replaces it is up). It runs last, after the build has succeeded and the
+      # user service is installed and started, so nothing privileged happens
+      # while the machine's only daemon might still be the legacy one.
+      # Idempotent and a no-op once done, and it never fails the build.
+      - task: host-setup
+      # Restart so the daemon picks up a capability granted just above (binding
+      # the bare :80/:443 port) on the very first run rather than the next one.
+      # Skipped while a legacy system unit survives: in that state the install
+      # above deliberately left the user service down, and starting it here
+      # would recreate the port conflict the abort exists to prevent.
+      - cmd: |
+          if [ ! -e /etc/systemd/system/arcanum.service ]; then
+            systemctl --user restart arcanum 2>/dev/null || true
+          else
+            echo "Legacy system-wide arcanum.service still present — run 'arc daemon install' once you have sudo to finish migrating."
+          fi
+        silent: true
+    silent: true
+
+  host-setup:
+    desc: One-time privileged host setup for arcanum (prompts for sudo only if needed)
+    cmds:
+      - cmd: ./scripts/arcanum-host-setup.sh
+        silent: true
+    silent: true
+
+  host-setup-check:
+    desc: Report any outstanding arcanum host setup without changing anything
+    cmds:
+      - cmd: ./scripts/arcanum-host-setup.sh --check
+        silent: true
+    silent: true
+
+  install-arcanum:
+    desc: Installs the built arc binary to ~/bin and sets up bash completion
+    cmds:
+      - cmd: |
+          set -e
+          BINARY="./artifacts/projects/arcanum/arc"
+          INSTALL_NAME="arc"
+          # Install into a user-writable directory so the daemon (which runs as
+          # your user) can self-update from the web UI without sudo. Installing
+          # into a root-owned location like /usr/local/bin breaks in-app updates.
+          INSTALL_DIR="$HOME/bin"
+          TARGET="$INSTALL_DIR/$INSTALL_NAME"
+          COMPLETION_DIR="$HOME/.config/arcanum"
+          COMPLETION_FILE="$COMPLETION_DIR/arc.completion"
+          BASHRC_FILE="$HOME/.bashrc"
+
+          mkdir -p "$INSTALL_DIR"
+
+          # Remove any pre-existing install that isn't our user-writable target
+          # (e.g. an older copy in /usr/local/bin) so a single, user-owned binary
+          # is authoritative and in-app updates work without elevated privileges.
+          EXISTING="$(command -v "$INSTALL_NAME" 2>/dev/null || true)"
+          if [ -n "$EXISTING" ] && [ -e "$EXISTING" ]; then
+            RESOLVED="$(readlink -f "$EXISTING" 2>/dev/null || echo "$EXISTING")"
+            if [ "$RESOLVED" != "$TARGET" ]; then
+              EXISTING_DIR="$(dirname "$RESOLVED")"
+              case "$EXISTING_DIR" in
+                /usr/*|/opt/*)
+                  # A root-owned copy shadows the user install on PATH, but
+                  # removing it needs privileges this task deliberately does
+                  # not ask for. Tell the user instead of failing the build.
+                  echo "WARNING: a system install shadows $TARGET at $RESOLVED"
+                  echo "         remove it once with: sudo rm -f $RESOLVED"
+                  ;;
+                *)
+                  echo "Removing existing install at $RESOLVED..."
+                  rm -f "$RESOLVED"
+                  ;;
+              esac
+            fi
+          fi
+
+          echo "Installing $INSTALL_NAME to $INSTALL_DIR..."
+          # Install via a same-directory temp file plus mv: rename is atomic, so
+          # an interrupted copy can never leave the user without an arc binary.
+          # It also sidesteps ETXTBSY, because rename replaces the directory
+          # entry rather than writing over the running executable's inode.
+          TMP_TARGET="$TARGET.new.$$"
+          cp "$BINARY" "$TMP_TARGET"
+          chmod +x "$TMP_TARGET"
+          mv -f "$TMP_TARGET" "$TARGET"
+          echo "Binary installed to $TARGET"
+
+          # Ensure ~/bin is on PATH for interactive shells.
+          case ":$PATH:" in
+            *":$INSTALL_DIR:"*) ;;
+            *)
+              if [ -f "$BASHRC_FILE" ] && ! grep -q '# Add ~/bin to PATH for arcanum' "$BASHRC_FILE"; then
+                {
+                  echo ""
+                  echo "# Add ~/bin to PATH for arcanum (arc)"
+                  echo 'export PATH="$HOME/bin:$PATH"'
+                } >> "$BASHRC_FILE"
+                echo "Added $INSTALL_DIR to PATH in $BASHRC_FILE"
+              fi
+              ;;
+          esac
+
+          # Generate bash completion
+          if "$TARGET" completion bash >/dev/null 2>&1; then
+            mkdir -p "$COMPLETION_DIR"
+            "$TARGET" completion bash > "$COMPLETION_FILE"
+            echo "Completion file generated at $COMPLETION_FILE"
+
+            # Add sourcing to .bashrc if not already present
+            if [ -f "$BASHRC_FILE" ]; then
+              if ! grep -q "arc.completion" "$BASHRC_FILE"; then
+                echo "" >> "$BASHRC_FILE"
+                echo "# Source arcanum (arc) bash completion" >> "$BASHRC_FILE"
+                echo "[ -f $COMPLETION_FILE ] && source $COMPLETION_FILE" >> "$BASHRC_FILE"
+                echo "Added completion sourcing to $BASHRC_FILE"
+              else
+                echo "Completion already sourced in $BASHRC_FILE"
+              fi
+            fi
+          fi
+
+          echo "Done! Run 'source $BASHRC_FILE' or restart your shell for PATH and completion."
+        silent: true
+
+  build-projects:
+    # golem:generated build-projects 1 sha256:71c12151fef2@0.0.0
+    desc: Build all projects
+    deps:
+      - build-arcanum
+    # golem:generated-end build-projects
+
+  # ─── Utility Tasks ──────────────────────────────────────────
+  clean-dev-certs:
+    desc: Remove orphaned mkcert CA certificates from the system trust store
+    cmds:
+      - cmd: |
+          set -e
+          COUNT=$(ls /usr/local/share/ca-certificates/mkcert_development_CA_*.pem 2>/dev/null | wc -l)
+          if [ "$COUNT" -eq 0 ]; then
+            echo "No orphaned mkcert certificates found."
+            exit 0
+          fi
+          echo "Found $COUNT orphaned mkcert CA certificate(s)."
+          sudo rm -f /usr/local/share/ca-certificates/mkcert_development_CA_*.pem
+          sudo update-ca-certificates
+          echo "✓ Removed $COUNT certificate(s) and refreshed trust store."
+        silent: true
+
+  clean-project:
+    # golem:generated clean-project 1 sha256:ea43d00d0375@0.0.0
+    # Managed by golem — safe to customize if needed.
+    desc: Clean artifacts for a specific project
+    requires:
+      vars: [PROJECT_NAME]
+    cmds:
+      - cmd: |
+          rm -rf artifacts/projects/{{.PROJECT_NAME}}
+          mkdir -p artifacts/projects/{{.PROJECT_NAME}}
+        silent: true
+    # golem:generated-end clean-project
+
+  # ADDED by golem — review and customize as needed
+  clean-projects:
+    # golem:generated clean-projects 1 sha256:06eb04853f19@0.0.0
+    # Managed by golem — safe to customize if needed.
+    desc: Clean all project artifacts
+    cmds:
+      - cmd: rm -rf artifacts/projects
+        silent: true
+    # golem:generated-end clean-projects
+
+  # ─── Stage Tasks ────────────────────────────────────────────
+  stage-artifacts:
+    desc: Stage artifacts into container build contexts

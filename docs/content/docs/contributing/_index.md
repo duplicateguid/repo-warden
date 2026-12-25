@@ -168,7 +168,7 @@ clean-project → gol build pnpm arcanum --local
 
 Golem runs the commands from `projects/arcanum` through the mise-pinned
 toolchain. The frontend lcov is staged last and prefixed with `projects/arcanum/`
-so the repo-root Sonar scan resolves it via `sonar.javascript.lcov.reportPaths`.
+so its paths resolve from the repository root.
 Run `task setup` once after cloning to provision Go, Node, pnpm, and jq. To use
 containerized builders instead, run `task build-arcanum LOCAL_BUILD_ARG=`.
 

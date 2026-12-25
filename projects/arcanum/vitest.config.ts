@@ -67,13 +67,12 @@ export default defineConfig({
     css: false,
     coverage: {
       provider: 'v8',
-      // Emit lcov (consumed by Sonar via sonar.javascript.lcov.reportPaths) in
-      // addition to a human-readable text summary. `task build-arcanum` copies
-      // coverage/lcov.info into the artifacts tree for the CI Sonar scan.
+      // Emit lcov in addition to a human-readable text summary. `task
+      // build-arcanum` copies coverage/lcov.info into the artifacts tree.
       reporter: ['text', 'lcov'],
       // Report coverage across all analysed frontend sources, including the app
-      // shell and workspace packages, so the Sonar quality gate reflects the
-      // whole TS/React tree.
+      // shell and workspace packages, so the figure reflects the whole
+      // TS/React tree.
       include: ['src/**/*.{ts,tsx}', 'packages/*/src/**/*.{ts,tsx}'],
       exclude: [
         'src/**/*.{test,spec}.{ts,tsx}',

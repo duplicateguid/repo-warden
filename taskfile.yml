@@ -40,7 +40,7 @@ tasks:
       - cmd: gol build go arcanum --binary-name arc --platforms linux/amd64 {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}} {{.LOCAL_BUILD_ARG}}
       - cmd: |-
           set -e
-          # Prefix vitest's project-relative SF paths for the root-level Sonar scan.
+          # Prefix vitest's project-relative SF paths so they resolve from the repository root.
           mkdir -p artifacts/projects/arcanum/test-results
           sed 's#^SF:#SF:projects/arcanum/#' projects/arcanum/coverage/lcov.info > artifacts/projects/arcanum/test-results/lcov.info
         silent: true

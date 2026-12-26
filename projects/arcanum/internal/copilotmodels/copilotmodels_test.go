@@ -120,20 +120,132 @@ func TestReadACPResponse(t *testing.T) {
 	})
 }
 
-func TestACPRequests(t *testing.T) {
-	req := acpRequests("/tmp/work dir")
+// acpTestCWD is a working directory containing a space, used by the byte-level
+// handshake assertions.
+const acpTestCWD = "/tmp/work dir"
+
+// decodedRequest is the decoded shape of one outbound JSON-RPC request.
+type decodedRequest struct {
+	JSONRPC string `json:"jsonrpc"`
+	ID      int    `json:"id"`
+	Method  string `json:"method"`
+	Params  struct {
+		CWD string `json:"cwd"`
+	} `json:"params"`
+}
+
+// decodeRequestLines splits the handshake output into its two request lines
+// and decodes each one, failing the test if the framing is wrong.
+func decodeRequestLines(t *testing.T, req string) (decodedRequest, decodedRequest) {
+	t.Helper()
 	lines := strings.Split(strings.TrimSpace(req), "\n")
 	if len(lines) != 2 {
 		t.Fatalf("expected 2 request lines, got %d", len(lines))
 	}
-	for _, line := range lines {
-		var probe map[string]any
-		if err := json.Unmarshal([]byte(line), &probe); err != nil {
-			t.Fatalf("request line is not valid JSON: %v", err)
-		}
+	var first, second decodedRequest
+	if err := json.Unmarshal([]byte(lines[0]), &first); err != nil {
+		t.Fatalf("initialize line is not valid JSON: %v", err)
 	}
-	if !strings.Contains(lines[1], `"cwd":"/tmp/work dir"`) {
-		t.Errorf("cwd not encoded into session/new: %s", lines[1])
+	if err := json.Unmarshal([]byte(lines[1]), &second); err != nil {
+		t.Fatalf("session/new line is not valid JSON: %v", err)
+	}
+	return first, second
+}
+
+func TestACPRequests(t *testing.T) {
+	tests := []struct {
+		name string
+		cwd  string
+	}{
+		{name: "plain path with space", cwd: acpTestCWD},
+		{name: "quote and backslash", cwd: `C:\work\"quoted" repo`},
+		{name: "trailing backslash", cwd: `dir\`},
+		{name: "empty", cwd: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req, err := acpRequests(tt.cwd)
+			if err != nil {
+				t.Fatalf("acpRequests() error = %v", err)
+			}
+			first, second := decodeRequestLines(t, req)
+			if first.ID != initializeID || first.Method != methodInitialize || first.JSONRPC != jsonRPCVersion {
+				t.Errorf("initialize = %+v", first)
+			}
+			if second.ID != sessionNewID || second.Method != methodSessionNew || second.JSONRPC != jsonRPCVersion {
+				t.Errorf("session/new = %+v", second)
+			}
+			if second.Params.CWD != tt.cwd {
+				t.Errorf("session/new cwd = %q, want %q", second.Params.CWD, tt.cwd)
+			}
+		})
+	}
+}
+
+func TestACPRequestsBytes(t *testing.T) {
+	const wantInitialize = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":` +
+		`{"protocolVersion":1,"clientCapabilities":{"fs":{"readTextFile":false,"writeTextFile":false},"terminal":false}}}`
+	const wantSessionNew = `{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"` + acpTestCWD + `","mcpServers":[]}}`
+
+	req, err := acpRequests(acpTestCWD)
+	if err != nil {
+		t.Fatalf("acpRequests() error = %v", err)
+	}
+	if want := wantInitialize + "\n" + wantSessionNew + "\n"; req != want {
+		t.Errorf("acpRequests() =\n%s\nwant\n%s", req, want)
+	}
+}
+
+// failMarshalOn makes marshalJSON fail on the nth call (1-based) and restores
+// the real encoder when the test ends.
+func failMarshalOn(t *testing.T, n int) {
+	t.Helper()
+	orig := marshalJSON
+	t.Cleanup(func() { marshalJSON = orig })
+	calls := 0
+	marshalJSON = func(v any) ([]byte, error) {
+		calls++
+		if calls == n {
+			return nil, errEncodeFailed
+		}
+		return orig(v)
+	}
+}
+
+var errEncodeFailed = errors.New("encode failed")
+
+func TestACPRequestsEncodeError(t *testing.T) {
+	tests := []struct {
+		name   string
+		failOn int
+	}{
+		{name: "initialize encode fails", failOn: 1},
+		{name: "session/new encode fails", failOn: 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			failMarshalOn(t, tt.failOn)
+			if _, err := acpRequests(acpTestCWD); !errors.Is(err, errEncodeFailed) {
+				t.Fatalf("acpRequests() error = %v, want errEncodeFailed", err)
+			}
+		})
+	}
+}
+
+func TestMarshalRequestError(t *testing.T) {
+	tests := []struct {
+		name   string
+		params any
+	}{
+		{name: "channel is not encodable", params: make(chan int)},
+		{name: "function is not encodable", params: func() {}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := marshalRequest(1, methodInitialize, tt.params); err == nil {
+				t.Fatal("marshalRequest() error = nil, want an encoding error")
+			}
+		})
 	}
 }
 

@@ -13,33 +13,89 @@ import (
 	"udit.ca/arcanum/internal/shellenv"
 )
 
-// sessionNewID is the JSON-RPC id used for the session/new request whose
-// response carries the model catalogue.
-const sessionNewID = 2
+const (
+	// initializeID is the JSON-RPC id used for the initialize request.
+	initializeID = 1
+	// sessionNewID is the JSON-RPC id used for the session/new request whose
+	// response carries the model catalogue.
+	sessionNewID = 2
+
+	jsonRPCVersion     = "2.0"
+	methodInitialize   = "initialize"
+	methodSessionNew   = "session/new"
+	acpProtocolVersion = 1
+)
 
 // acpMaxLineBytes bounds a single JSON-RPC line. The session/new response
 // embeds every available skill description and comfortably exceeds bufio's
 // default 64KiB limit.
 const acpMaxLineBytes = 8 << 20
 
+// acpRequest is a JSON-RPC 2.0 request envelope.
+type acpRequest struct {
+	JSONRPC string `json:"jsonrpc"`
+	ID      int    `json:"id"`
+	Method  string `json:"method"`
+	Params  any    `json:"params"`
+}
+
+// acpInitializeParams is the params object of the initialize request.
+type acpInitializeParams struct {
+	ProtocolVersion    int                   `json:"protocolVersion"`
+	ClientCapabilities acpClientCapabilities `json:"clientCapabilities"`
+}
+
+// acpClientCapabilities declares what the client supports. arcanum offers no
+// filesystem or terminal access to the agent.
+type acpClientCapabilities struct {
+	FS       acpFSCapabilities `json:"fs"`
+	Terminal bool              `json:"terminal"`
+}
+
+// acpFSCapabilities declares the filesystem methods the client implements.
+type acpFSCapabilities struct {
+	ReadTextFile  bool `json:"readTextFile"`
+	WriteTextFile bool `json:"writeTextFile"`
+}
+
+// acpSessionNewParams is the params object of the session/new request.
+type acpSessionNewParams struct {
+	CWD        string   `json:"cwd"`
+	MCPServers []string `json:"mcpServers"`
+}
+
 // acpRequests is the minimal handshake needed to reach session/new: the
 // protocol requires initialize first, and session/new is the method whose
 // result reports the models this account may actually use.
-func acpRequests(cwd string) string {
-	initialize := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":` +
-		`{"protocolVersion":1,"clientCapabilities":{"fs":{"readTextFile":false,"writeTextFile":false},"terminal":false}}}`
-	newSession := fmt.Sprintf(
-		`{"jsonrpc":"2.0","id":%d,"method":"session/new","params":{"cwd":%s,"mcpServers":[]}}`,
-		sessionNewID, mustJSONString(cwd),
-	)
-	return initialize + "\n" + newSession + "\n"
+func acpRequests(cwd string) (string, error) {
+	initialize, err := marshalRequest(initializeID, methodInitialize, acpInitializeParams{
+		ProtocolVersion:    acpProtocolVersion,
+		ClientCapabilities: acpClientCapabilities{},
+	})
+	if err != nil {
+		return "", err
+	}
+	newSession, err := marshalRequest(sessionNewID, methodSessionNew, acpSessionNewParams{
+		CWD:        cwd,
+		MCPServers: []string{},
+	})
+	if err != nil {
+		return "", err
+	}
+	return initialize + "\n" + newSession + "\n", nil
 }
 
-// mustJSONString renders s as a JSON string literal. Marshalling a string
-// cannot fail, so the error is explicitly discarded.
-func mustJSONString(s string) string {
-	b, _ := json.Marshal(s)
-	return string(b)
+// marshalJSON encodes a request envelope. It is a variable so tests can force
+// an encoding failure, which the request structs themselves cannot produce.
+var marshalJSON = json.Marshal
+
+// marshalRequest encodes one JSON-RPC request as a single line of JSON.
+func marshalRequest(id int, method string, params any) (string, error) {
+	b, err := marshalJSON(acpRequest{JSONRPC: jsonRPCVersion, ID: id, Method: method, Params: params})
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
 }
 
 // acpModel is a single entry of the agent's availableModels list.
@@ -89,6 +145,10 @@ func runCopilotACP(ctx context.Context) (string, error) {
 
 	cmd := acpCommand(ctx, os.TempDir())
 
+	requests, err := acpRequests(cmd.Dir)
+	if err != nil {
+		return "", err
+	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return "", err
@@ -108,7 +168,7 @@ func runCopilotACP(ctx context.Context) (string, error) {
 		_ = cmd.Wait()
 	}()
 
-	if _, err := io.WriteString(stdin, acpRequests(cmd.Dir)); err != nil {
+	if _, err := io.WriteString(stdin, requests); err != nil {
 		return "", err
 	}
 	return readACPResponse(stdout)

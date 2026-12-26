@@ -131,12 +131,12 @@ describe('WorktreesTable', () => {
       worktree({ path: '/srv/demo/kite-old' }),
     ]);
     const [, first, second] = screen.getAllByRole('row');
-    expect(within(first).getAllByRole('cell')).toHaveLength(8);
-    expect(within(second).getAllByRole('cell')).toHaveLength(8);
-    expect(within(first).getByText('3 / 0')).toBeInTheDocument();
+    expect(within(first).getAllByRole('cell')).toHaveLength(7);
+    expect(within(second).getAllByRole('cell')).toHaveLength(7);
+    expect(within(first).getByRole('img', { name: '3 ahead, 0 behind' })).toHaveTextContent('↑3 ↓0');
     // No state yet: no glyph, and a dash where a value would be.
     expect(within(second).queryByRole('img')).not.toBeInTheDocument();
-    expect(within(second).getAllByText('—')).toHaveLength(4);
+    expect(within(second).getAllByText('—')).toHaveLength(3);
   });
 
   it('offers no checkbox and no removal for a worktree with a live session', () => {
@@ -157,7 +157,7 @@ describe('WorktreesTable', () => {
     expect(screen.getByRole('checkbox', { name: 'Select worktree feat/gone' })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Select worktree feat/gone' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Remove: feat/gone' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Terminal: feat/gone' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Open terminal: feat/gone' })).toBeEnabled();
     expect(screen.getByRole('row', { name: /feat\/gone/ })).toHaveAttribute('data-selected');
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select worktree feat/tail' }));

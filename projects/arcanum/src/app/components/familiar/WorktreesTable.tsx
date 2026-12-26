@@ -6,11 +6,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
 import type { Origin, RepoWorktree, Session, WorktreeInfo } from '../../api/client';
-import { accentAction, type AccentName } from '../../lib/controls';
 import { DataTable } from '../../skins/primitives/DataTable';
 import { Surface } from '../../skins/primitives/Surface';
 import { Checkbox } from '../Checkbox';
 import { worktreeColumns } from './columns';
+import { RowActionButton, TERMINAL_ACTION, type RowActionLook } from './RowActionButton';
 import { ORIGIN_LABELS, STATE_META } from './stateMeta';
 
 /**
@@ -123,9 +123,7 @@ function CopyPathButton({ path }: Readonly<{ path: string }>) {
   );
 }
 
-interface RowAction {
-  label: string;
-  accent: AccentName;
+interface RowAction extends RowActionLook {
   shown: (row: WorktreeRow) => boolean;
   run: (props: WorktreesTableProps, row: WorktreeRow) => void;
   /** Whether a removal in flight disables it. */
@@ -133,7 +131,7 @@ interface RowAction {
 }
 
 const ROW_ACTIONS: ReadonlyArray<RowAction> = [
-  { label: 'Terminal', accent: 'cyan', shown: () => true, run: (props, row) => props.onOpenTerminal(row) },
+  { ...TERMINAL_ACTION, shown: () => true, run: (props, row) => props.onOpenTerminal(row) },
   { label: 'Resume', accent: 'purple', shown: (row) => Boolean(row.session), run: (props, row) => props.onResume(row) },
   {
     // Never a worktree with a live session, and never the main checkout.
@@ -150,17 +148,14 @@ function RowActions({ row, props }: Readonly<{ row: WorktreeRow; props: Worktree
   return (
     <>
       <CopyPathButton path={row.path} />
-      {ROW_ACTIONS.filter((action) => action.shown(row)).map(({ label, accent, run, destructive }) => (
-        <button
-          key={label}
-          type="button"
+      {ROW_ACTIONS.filter((action) => action.shown(row)).map(({ shown: _shown, run, destructive, ...look }) => (
+        <RowActionButton
+          key={look.label}
+          {...look}
+          target={worktreeLabel(row)}
           onClick={() => run(props, row)}
           disabled={destructive && pending}
-          aria-label={`${label}: ${worktreeLabel(row)}`}
-          className={accentAction(accent, 'sm')}
-        >
-          {label}
-        </button>
+        />
       ))}
     </>
   );
@@ -191,12 +186,12 @@ function columnsFor(props: WorktreesTableProps) {
       header: 'Worktree',
       primary: (row) => (row.isMain ? `${worktreeLabel(row)} (main checkout)` : worktreeLabel(row)),
       secondary: (row) => row.path,
+      aheadBehind: upstream,
       leading: (row) => <SelectRow row={row} props={props} />,
     },
     owner: { header: 'Made by', value: (row) => ORIGIN_LABELS[worktreeOrigin(row)] },
     stateDetail: worktreeStateDetail,
     since: (row) => row.stateSince,
-    aheadBehind: upstream,
     pr: (row) => row.pr,
     actions: (row) => <RowActions row={row} props={props} />,
   });

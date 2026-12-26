@@ -4,22 +4,19 @@
  */
 import type { Familiar } from '../../api/client';
 import type { DataColumn } from '../../skins/primitives/DataTable';
-import { accentAction, type AccentName } from '../../lib/controls';
 import type { FamiliarActions } from '../../views/useFamiliarActions';
 import { worktreeColumns } from './columns';
+import { RowActionButton, TERMINAL_ACTION, type RowActionLook } from './RowActionButton';
 import { familiarLocation, familiarName, familiarStateDetail } from './familiarRows';
 
-interface RowAction {
-  label: string;
-  accent: AccentName;
+interface RowAction extends RowActionLook {
   shown: (row: Familiar) => boolean;
   run: (actions: FamiliarActions, row: Familiar) => void;
 }
 
 const ROW_ACTIONS: ReadonlyArray<RowAction> = [
   {
-    label: 'Terminal',
-    accent: 'cyan',
+    ...TERMINAL_ACTION,
     shown: (row) => Boolean(row.repoId && row.worktree),
     run: (actions, row) => actions.onOpenTerminal(row),
   },
@@ -41,16 +38,8 @@ const ROW_ACTIONS: ReadonlyArray<RowAction> = [
 export function FamiliarRowActions({ row, actions }: Readonly<{ row: Familiar; actions: FamiliarActions }>) {
   return (
     <>
-      {ROW_ACTIONS.filter((action) => action.shown(row)).map(({ label, accent, run }) => (
-        <button
-          key={label}
-          type="button"
-          onClick={() => run(actions, row)}
-          aria-label={`${label}: ${familiarName(row)}`}
-          className={accentAction(accent, 'sm')}
-        >
-          {label}
-        </button>
+      {ROW_ACTIONS.filter((action) => action.shown(row)).map(({ shown: _shown, run, ...look }) => (
+        <RowActionButton key={look.label} {...look} target={familiarName(row)} onClick={() => run(actions, row)} />
       ))}
     </>
   );

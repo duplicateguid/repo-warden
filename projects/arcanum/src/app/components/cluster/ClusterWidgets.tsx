@@ -12,6 +12,8 @@ import type {
 } from './types';
 import { computeSeverity, CLUSTER_COLORS } from './types';
 import { Skeleton } from '@loom/ui/skeleton';
+import { Surface } from '../../skins/primitives/Surface';
+import { chartCount, eventKey, formatEventAge, groupChartsByRepo, isCriticalReason } from './clusterFormat';
 
 // ── Hero Banner ──────────────────────────────────────────────────
 
@@ -80,7 +82,7 @@ function TriptychCard({ label, primary, secondary, barParts }: Readonly<{
   barParts?: { pct: number; color: string }[];
 }>) {
   return (
-    <div className="bg-[var(--arc-bg-surface)] border border-[var(--arc-bg-hover)] rounded-sm p-2.5 min-w-0">
+    <Surface as="div" className="bg-[var(--arc-bg-surface)] border border-[var(--arc-bg-hover)] rounded-sm p-2.5 min-w-0">
       <div className="text-[9px] uppercase tracking-wider text-[var(--arc-text-secondary)] font-medium mb-1">{label}</div>
       <div className="text-[var(--arc-text-primary)] font-semibold text-sm leading-tight">{primary}</div>
       {secondary && <div className="text-[10px] text-[var(--arc-text-secondary)] mt-0.5">{secondary}</div>}
@@ -91,7 +93,7 @@ function TriptychCard({ label, primary, secondary, barParts }: Readonly<{
           ))}
         </div>
       )}
-    </div>
+    </Surface>
   );
 }
 
@@ -135,10 +137,10 @@ export function TriptychSkeleton() {
   return (
     <div className="grid grid-cols-3 gap-2 px-4 py-3">
       {[1, 2, 3].map(i => (
-        <div key={i} className="bg-[var(--arc-bg-surface)] border border-[var(--arc-bg-hover)] rounded-sm p-2.5">
+        <Surface as="div" key={i} className="bg-[var(--arc-bg-surface)] border border-[var(--arc-bg-hover)] rounded-sm p-2.5">
           <Skeleton className="h-2.5 w-12 mb-2" />
           <Skeleton className="h-4 w-10" />
-        </div>
+        </Surface>
       ))}
     </div>
   );
@@ -164,15 +166,7 @@ export function YourApps({ charts }: Readonly<{
 }>) {
   // Group charts by repo once per charts change rather than rebuilding the Map
   // on every render. Hooks must run before the early return below.
-  const groups = useMemo(() => {
-    const m = new Map<string, ChartMapping[]>();
-    for (const c of charts) {
-      const existing = m.get(c.repoName) || [];
-      existing.push(c);
-      m.set(c.repoName, existing);
-    }
-    return m;
-  }, [charts]);
+  const groups = useMemo(() => groupChartsByRepo(charts), [charts]);
 
   if (charts.length === 0) return null;
 
@@ -192,7 +186,7 @@ function RepoChartCard({ repoName, charts }: Readonly<{ repoName: string; charts
   const [expanded, setExpanded] = useState(false);
 
   return (
-    <div className="bg-[var(--arc-bg-surface)] border border-[var(--arc-bg-hover)] rounded-sm">
+    <Surface as="div" className="bg-[var(--arc-bg-surface)] border border-[var(--arc-bg-hover)] rounded-sm p-0">
       <button
         onClick={() => setExpanded(!expanded)}
         className="w-full flex items-center gap-2 px-3 py-2 text-left text-[12px] hover:bg-[var(--arc-bg-hover)]/50 transition-colors"
@@ -200,7 +194,7 @@ function RepoChartCard({ repoName, charts }: Readonly<{ repoName: string; charts
         <span className="text-[var(--arc-text-muted)]">{expanded ? '▾' : '▸'}</span>
         <span className="text-[var(--arc-accent-cyan)]">📦</span>
         <span className="text-[var(--arc-text-primary)] font-medium">{repoName}</span>
-        <span className="ml-auto text-[10px] text-[var(--arc-text-secondary)]">{charts.length} chart{charts.length > 1 ? 's' : ''}</span>
+        <span className="ml-auto text-[10px] text-[var(--arc-text-secondary)]">{chartCount(charts.length)}</span>
       </button>
       {expanded && (
         <div className="px-3 pb-2 space-y-1">
@@ -213,7 +207,7 @@ function RepoChartCard({ repoName, charts }: Readonly<{ repoName: string; charts
           ))}
         </div>
       )}
-    </div>
+    </Surface>
   );
 }
 
@@ -224,10 +218,10 @@ export function ProblemPodCard({ pod, onAction }: Readonly<{
   onAction?: (action: string, pod: ProblemPod) => void;
 }>) {
   const isCrashLoop = pod.reason === 'CrashLoopBackOff';
-  const isCritical = ['CrashLoopBackOff', 'Error', 'OOMKilled'].includes(pod.reason);
+  const isCritical = isCriticalReason(pod.reason);
 
   return (
-    <div className="bg-[var(--arc-bg-surface)] border border-[var(--arc-bg-hover)] rounded-sm p-3 space-y-1.5">
+    <Surface as="div" className="bg-[var(--arc-bg-surface)] border border-[var(--arc-bg-hover)] rounded-sm p-3 space-y-1.5">
       <div className="flex items-center gap-2">
         <span style={{ color: isCritical ? CLUSTER_COLORS.critical : CLUSTER_COLORS.warning }}>
           {isCritical ? '✗' : '⚠'}
@@ -245,7 +239,7 @@ export function ProblemPodCard({ pod, onAction }: Readonly<{
         <PodActionButton label="Describe" onClick={() => onAction?.('describe', pod)} />
         {isCrashLoop && <PodActionButton label="Delete Pod" onClick={() => onAction?.('delete', pod)} variant="danger" />}
       </div>
-    </div>
+    </Surface>
   );
 }
 
@@ -285,7 +279,7 @@ export function NodeResourceBar({ node }: Readonly<{ node: NodeResource }>) {
   );
 }
 
-function ResourceBar({ label, pct, usage }: Readonly<{ label: string; pct: number; usage: string }>) {
+export function ResourceBar({ label, pct, usage }: Readonly<{ label: string; pct: number; usage: string }>) {
   return (
     <div className="flex items-center gap-2 text-[10px]">
       <span className="text-[var(--arc-text-secondary)] w-7">{label}</span>
@@ -335,7 +329,7 @@ export function WarningEventsFeed({ events }: Readonly<{ events: WarningEvent[] 
   return (
     <div className="space-y-1">
       {recent.map((e) => (
-        <EventRow key={`${e.namespace}-${e.type}-${e.reason}-${e.object}-${e.firstSeen}-${e.lastSeen}`} event={e} />
+        <EventRow key={eventKey(e)} event={e} />
       ))}
       {old.length > 0 && !showOld && (
         <button
@@ -346,7 +340,7 @@ export function WarningEventsFeed({ events }: Readonly<{ events: WarningEvent[] 
         </button>
       )}
       {showOld && old.map((e) => (
-        <EventRow key={`old-${e.namespace}-${e.type}-${e.reason}-${e.object}-${e.firstSeen}-${e.lastSeen}`} event={e} />
+        <EventRow key={`old-${eventKey(e)}`} event={e} />
       ))}
     </div>
   );
@@ -363,17 +357,6 @@ function EventRow({ event }: Readonly<{ event: WarningEvent }>) {
   );
 }
 
-function formatEventAge(timestamp: string): string {
-  if (!timestamp) return '—';
-  const diff = Date.now() - new Date(timestamp).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return '<1m';
-  if (mins < 60) return `${mins}m`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h`;
-  return `${Math.floor(hrs / 24)}d`;
-}
-
 // ── Helm Timeline ────────────────────────────────────────────────
 
 export function HelmTimeline({ releases }: Readonly<{ releases: HelmRelease[] }>) {
@@ -384,7 +367,7 @@ export function HelmTimeline({ releases }: Readonly<{ releases: HelmRelease[] }>
   return (
     <div className="space-y-1">
       {releases.slice(0, 20).map((rel) => (
-        <div key={`${rel.name}-${rel.revision}`} className="bg-[var(--arc-bg-surface)] border border-[var(--arc-bg-hover)] rounded-sm px-3 py-2">
+        <Surface as="div" key={`${rel.name}-${rel.revision}`} className="bg-[var(--arc-bg-surface)] border border-[var(--arc-bg-hover)] rounded-sm px-3 py-2">
           <div className="flex items-center gap-2 text-[12px]">
             <span style={{ color: rel.status === 'deployed' ? CLUSTER_COLORS.healthy : CLUSTER_COLORS.critical }}>
               {rel.status === 'deployed' ? '✓' : '✗'}
@@ -396,7 +379,7 @@ export function HelmTimeline({ releases }: Readonly<{ releases: HelmRelease[] }>
           <div className="text-[10px] text-[var(--arc-text-secondary)] ml-5 mt-0.5">
             {rel.namespace} · {rel.chart}
           </div>
-        </div>
+        </Surface>
       ))}
     </div>
   );
@@ -414,12 +397,12 @@ export function StaleDeploys({ drifts }: Readonly<{ drifts: DeployDrift[] }>) {
       </div>
       <div className="space-y-1.5">
         {drifts.map(d => (
-          <div key={d.chartName} className="bg-[var(--arc-bg-surface)] border border-[var(--arc-accent-gold)]/30 rounded-sm px-3 py-2">
+          <Surface as="div" key={d.chartName} className="bg-[var(--arc-bg-surface)] border border-[var(--arc-accent-gold)]/30 rounded-sm px-3 py-2">
             <div className="text-[12px] text-[var(--arc-text-primary)] font-medium">📦 {d.repoName}</div>
             <div className="text-[11px] text-[var(--arc-text-secondary)] ml-5 mt-0.5">
               deployed: <span className="text-[var(--arc-accent-red)]">{d.deployedVersion}</span> · repo: <span className="text-[var(--arc-accent-green)]">{d.repoVersion}</span>
             </div>
-          </div>
+          </Surface>
         ))}
       </div>
     </div>

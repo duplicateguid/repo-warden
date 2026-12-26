@@ -29,6 +29,12 @@ vi.mock('../components/cluster/ClusterOverview', () => ({
   ),
 }));
 
+// The mocked overview above is the Ledger presenter.
+vi.mock('../skins/useSkin', async () => {
+  const { SKINS } = await import('../skins/registry');
+  return { useSkin: () => SKINS.ledger };
+});
+
 vi.mock('../components/cluster/ClusterDeploys', () => ({
   ClusterDeploys: () => <section>Deploys pane</section>,
 }));
@@ -83,7 +89,7 @@ describe('ClustersView', () => {
     expect(screen.getByRole('tab', { name: 'Deploys' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Health' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Output' })).toBeInTheDocument();
-    expect(screen.getByText('Overview pane')).toBeInTheDocument();
+    expect(await screen.findByText('Overview pane')).toBeInTheDocument();
   });
 
   it('keeps overview programmatic navigation wired to the active tab', async () => {

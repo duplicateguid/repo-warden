@@ -90,6 +90,14 @@ export function isPrunableWorktree({ state, session, isMain }: WorktreeRow): boo
   return !isMain && !session && (state === 'landed' || state === 'orphaned');
 }
 
+/**
+ * Whether the worktree may be selected for removal: never the main checkout,
+ * which is the repository itself, and never one with a live session.
+ */
+export function isSelectableWorktree({ isMain, session }: Pick<WorktreeRow, 'isMain' | 'session'>): boolean {
+  return !isMain && !session;
+}
+
 function CopyPathButton({ path }: Readonly<{ path: string }>) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -159,8 +167,8 @@ function RowActions({ row, props }: Readonly<{ row: WorktreeRow; props: Worktree
 }
 
 function SelectRow({ row, props }: Readonly<{ row: WorktreeRow; props: WorktreesTableProps }>) {
-  // The main checkout is the repository itself and is never removed.
-  if (row.isMain) return <span aria-hidden="true" className="h-4 w-4 shrink-0" />;
+  // Nothing to tick where removal is not offered; the gap keeps the names aligned.
+  if (!isSelectableWorktree(row)) return <span aria-hidden="true" className="h-4 w-4 shrink-0" />;
   return (
     <Checkbox
       checked={props.isSelected(row)}

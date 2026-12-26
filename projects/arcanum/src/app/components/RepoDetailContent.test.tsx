@@ -406,7 +406,7 @@ describe('RepoDetailContent worktrees', () => {
 
     await user.click(screen.getByRole('button', { name: 'Prune stale (1)' }));
     await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('Pruned 0, skipped 1'));
-    expect(confirmMock).toHaveBeenLastCalledWith(expect.objectContaining({ description: expect.stringContaining('live agent session') }));
+    expect(confirmMock).toHaveBeenLastCalledWith(expect.objectContaining({ description: expect.stringMatching(/live agent session.*Files git ignores in them.*are deleted too/) }));
 
     await user.click(screen.getByRole('button', { name: 'Prune stale (1)' }));
     await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('Pruned stale worktrees'));
@@ -488,12 +488,21 @@ describe('RepoDetailContent tabs and persisted default tab', () => {
 });
 
 describe('RepoDetailContent bulk worktree removal', () => {
+  const liveSession: Session = {
+    id: 's-2',
+    name: 'Mend the kite',
+    cwd: '/repos/other',
+    status: 'busy',
+    statusSince: '2026-01-12T11:57:00Z',
+    startedAt: '2026-01-12T08:00:00Z',
+    origin: 'claude-cli',
+  };
   const clean = makeWorktree({ path: '/repos/clean', branch: 'feature/clean' });
   const other = makeWorktree({ path: '/repos/other', branch: 'feature/other' });
   const dirty = makeWorktree({ path: '/repos/dirty', branch: 'feature/dirty', uncommittedChanges: 3 });
   const main = makeWorktree({ path: '/repos/arcanum', branch: 'main', isMain: true });
 
-  async function renderWorktrees(worktrees: WorktreeInfo[]) {
+  async function renderWorktrees(worktrees: Array<WorktreeInfo & { session?: Session }>) {
     apiMock.listWorktrees.mockResolvedValue({ worktrees });
     render(<OverviewTab repo={makeRepo()} />);
     await screen.findByText(worktreeLabelOf(worktrees.find((w) => !w.isMain)!));
@@ -524,6 +533,41 @@ describe('RepoDetailContent bulk worktree removal', () => {
     await user.click(screen.getByLabelText('Select all worktrees'));
     expect(screen.getByText('Select all')).toBeInTheDocument();
     expect(screen.getByLabelText('Select worktree feature/clean')).not.toBeChecked();
+  });
+
+  it('never selects a worktree with a live session, and drops one from the selection when a session starts in it', async () => {
+    const user = userEvent.setup();
+    const held = { ...other, session: liveSession };
+    await renderWorktrees([main, clean, other, dirty]);
+
+    await user.click(screen.getByLabelText('Select all worktrees'));
+    expect(screen.getByRole('button', { name: 'Force remove (3)' })).toBeInTheDocument();
+
+    // Removing one row brings back a list in which a session has moved into another selected row.
+    apiMock.removeWorktree.mockResolvedValueOnce({ worktrees: [main, held, dirty] });
+    await user.click(screen.getByRole('button', { name: 'Remove: feature/clean' }));
+    await waitFor(() => expect(screen.queryByLabelText('Select worktree feature/other')).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Force remove (1)' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Select all worktrees')).toBeChecked();
+
+    // "Select all" takes only what may be removed.
+    await user.click(screen.getByLabelText('Select all worktrees'));
+    await user.click(screen.getByLabelText('Select all worktrees'));
+    expect(screen.getByRole('button', { name: 'Force remove (1)' })).toBeInTheDocument();
+
+    apiMock.removeWorktree.mockClear();
+    apiMock.removeWorktree.mockResolvedValueOnce({ worktrees: [main, other] });
+    await user.click(screen.getByRole('button', { name: 'Force remove (1)' }));
+    await waitFor(() => expect(apiMock.removeWorktree.mock.calls).toEqual([['r1', '/repos/dirty', true]]));
+
+    // The session has ended, and the row does not come back selected.
+    await waitFor(() => expect(screen.getByLabelText('Select worktree feature/other')).not.toBeChecked());
+    expect(screen.getByText('Select all')).toBeInTheDocument();
+  });
+
+  it('shows no bulk bar when every linked worktree has a live session', async () => {
+    await renderWorktrees([main, { ...clean, session: liveSession }]);
+    expect(screen.queryByLabelText('Select all worktrees')).not.toBeInTheDocument();
   });
 
   it('force-removes every selected worktree, one request at a time', async () => {

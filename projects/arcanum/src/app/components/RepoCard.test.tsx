@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
-import { RepoCard, type Repository } from './RepoCard';
+import { RepoCard, type Repository, type WorktreeInfo } from './RepoCard';
 import { AppearanceProvider } from '../context/AppearanceContext';
 
 vi.mock('../api/client', () => ({
@@ -183,28 +183,33 @@ describe('RepoCard', () => {
   });
 
   describe('WorktreeBadge', () => {
+    const worktree = (overrides: Partial<WorktreeInfo>): WorktreeInfo => ({
+      path: '/wt1', branch: 'feat', head: 'b', isMain: false, isBare: false, detached: false, locked: false,
+      prunable: false, merged: false, status: 'clean', uncommittedChanges: 0, ...overrides,
+    });
+    const main = worktree({ path: '/m', branch: 'main', isMain: true });
+
     it('is absent when there are no linked worktrees', () => {
-      renderCard(makeRepo({ worktrees: [] }));
+      renderCard(makeRepo({ worktrees: [main], worktreeCount: 0 }));
       expect(screen.queryByTitle(/worktree/i)).not.toBeInTheDocument();
     });
 
-    it('renders a clean badge for linked worktrees with no uncommitted changes', () => {
-      renderCard(makeRepo({
-        worktrees: [
-          { path: '/m', branch: 'main', head: 'a', isMain: true, isBare: false, detached: false, locked: false, prunable: false, merged: false, status: 'clean', uncommittedChanges: 0 },
-          { path: '/wt1', branch: 'feat', head: 'b', isMain: false, isBare: false, detached: false, locked: false, prunable: false, merged: false, status: 'clean', uncommittedChanges: 0 },
-        ],
-      }));
-      expect(screen.getByTitle('1 linked worktrees')).toBeInTheDocument();
+    it.each([
+      { state: 'needs-you' as const, count: 3, title: '3 linked worktrees; most urgent: Needs you', glyph: 'Needs you' },
+      { state: 'landed' as const, count: 1, title: '1 linked worktree; most urgent: Landed', glyph: 'Landed' },
+    ])('shows the $glyph glyph and the count from the repo list', ({ state, count, title, glyph }) => {
+      renderCard(makeRepo({ worktreeState: state, worktreeCount: count }));
+      const chip = screen.getByTitle(title);
+      expect(within(chip).getAllByRole('img')).toHaveLength(1);
+      expect(within(chip).getByRole('img', { name: glyph })).toHaveAttribute('data-state', state);
+      expect(chip).toHaveTextContent(String(count));
     });
 
-    it('renders a dirty badge when a linked worktree has uncommitted changes', () => {
-      renderCard(makeRepo({
-        worktrees: [
-          { path: '/wt1', branch: 'feat', head: 'b', isMain: false, isBare: false, detached: false, locked: false, prunable: false, merged: false, status: 'uncommitted', uncommittedChanges: 3 },
-        ],
-      }));
-      expect(screen.getByTitle(/with uncommitted changes/i)).toBeInTheDocument();
+    it('counts the linked worktrees itself, without a glyph, when the repo has no state', () => {
+      renderCard(makeRepo({ worktrees: [main, worktree({}), worktree({ path: '/wt2', uncommittedChanges: 3 })] }));
+      const chip = screen.getByTitle('2 linked worktrees');
+      expect(chip).toHaveTextContent('2');
+      expect(within(chip).queryByRole('img')).not.toBeInTheDocument();
     });
   });
 

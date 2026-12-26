@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { useConfirmDialog } from '@loom/ui/confirm-dialog';
-import { api, type Familiar, type ResumeResponse } from '../api/client';
+import { api, type Familiar, type ResumeResponse, type Session, type WorktreeInfo } from '../api/client';
 import { familiarName } from '../components/familiar/familiarRows';
 
 /** What a Familiars presenter calls back into. */
@@ -29,7 +29,15 @@ async function attempt(failure: string, run: () => Promise<void>): Promise<void>
   }
 }
 
-async function openTerminal({ repoId, worktree, repoName }: Familiar): Promise<void> {
+/** What the terminal action reads of a row. */
+export interface TerminalTarget {
+  repoId?: string;
+  repoName?: string;
+  worktree?: Pick<WorktreeInfo, 'isMain' | 'path'>;
+}
+
+/** Opens a terminal in the row's worktree, saying so or why not. */
+export async function openTerminal({ repoId, worktree, repoName }: TerminalTarget): Promise<void> {
   if (!repoId || !worktree) return;
   await attempt('Failed to open terminal', async () => {
     await api.openTerminal(repoId, worktree.isMain ? undefined : worktree.path);
@@ -46,7 +54,8 @@ async function reportResume({ method, session, command }: ResumeResponse): Promi
   toast.success('Resume command copied to the clipboard');
 }
 
-async function resume({ session }: Familiar): Promise<void> {
+/** Resumes the row's session in a terminal, or copies the command to do so. */
+export async function resume({ session }: Readonly<{ session?: Pick<Session, 'id'> }>): Promise<void> {
   if (!session) return;
   await attempt('Failed to resume session', async () => reportResume(await api.resumeSession(session.id)));
 }

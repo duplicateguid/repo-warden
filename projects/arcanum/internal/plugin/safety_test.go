@@ -728,6 +728,76 @@ func TestTarRootEntry(t *testing.T) {
 	}
 }
 
+func TestTarEntryContainment(t *testing.T) {
+	const (
+		destName   = "dest"
+		body       = "x"
+		parentEvil = "../evil"
+	)
+	tests := []struct {
+		name  string
+		entry tarEntry
+		want  string // path below the parent of the destination; empty means refused
+	}{
+		{name: "normal file", entry: tarEntry{name: "plugin/run.sh"}, want: "dest/plugin/run.sh"},
+		{name: "inner dot-dot that stays inside", entry: tarEntry{name: "a/../b"}, want: "dest/b"},
+		{name: "absolute path lands below the root", entry: tarEntry{name: "/abs/file"}, want: "dest/abs/file"},
+		{name: "absolute path with dot-dot", entry: tarEntry{name: "/../evil"}},
+		{name: "parent file", entry: tarEntry{name: parentEvil}},
+		{name: "nested escape", entry: tarEntry{name: "a/../../evil"}},
+		{name: "sibling sharing the root's prefix", entry: tarEntry{name: "../dest-evil/file"}},
+		{name: "parent directory", entry: tarEntry{name: parentEvil, typeFlag: tar.TypeDir}},
+		{name: "symlink at the root itself", entry: tarEntry{name: ".", typeFlag: tar.TypeSymlink}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "a.tgz")
+			tc.entry.mode = 0o755
+			if tc.entry.typeFlag == 0 {
+				tc.entry.body = body
+			}
+			writeTarGz(t, path, []tarEntry{tc.entry})
+			parent := t.TempDir()
+			err := extractTarGz(path, filepath.Join(parent, destName))
+			if tc.want != "" {
+				got, readErr := os.ReadFile(filepath.Join(parent, tc.want))
+				if err != nil || readErr != nil || string(got) != body {
+					t.Fatalf("extractTarGz() error = %v, file = %q, %v", err, got, readErr)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("extractTarGz() accepted an entry outside the root")
+			}
+			left, readErr := os.ReadDir(parent)
+			if readErr != nil || len(left) != 0 {
+				t.Errorf("refused entry left %v, %v", left, readErr)
+			}
+		})
+	}
+}
+
+func TestTarEntryConflicts(t *testing.T) {
+	const taken = "taken"
+	file := tarEntry{name: taken, body: "x", mode: 0o644}
+	tests := []struct {
+		name    string
+		entries []tarEntry
+	}{
+		{name: "parent is a file", entries: []tarEntry{file, {name: taken + "/child", mode: 0o644}}},
+		{name: "file over a directory", entries: []tarEntry{{name: taken, mode: 0o755, typeFlag: tar.TypeDir}, file}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "a.tgz")
+			writeTarGz(t, path, tc.entries)
+			if err := extractTarGz(path, filepath.Join(t.TempDir(), "dest")); err == nil {
+				t.Fatal("extractTarGz() ignored the conflict")
+			}
+		})
+	}
+}
+
 func TestAspectEntrypointMustBeARegularFile(t *testing.T) {
 	outside := filepath.Join(t.TempDir(), "secret")
 	writeFile(t, outside, "secret")

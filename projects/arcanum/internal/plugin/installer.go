@@ -575,29 +575,27 @@ func extractTarGz(tarPath, destDir string) error {
 			return fmt.Errorf("reading tar entry: %w", err)
 		}
 
-		target := filepath.Join(root, header.Name)
-
-		if !insideExtractRoot(root, target, header.Typeflag) {
-			return fmt.Errorf("invalid tar entry path: %s", header.Name)
-		}
-
-		if err := extractTarEntry(header, tr, target); err != nil {
+		if err := extractTarEntry(root, header, tr); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// insideExtractRoot reports whether a tar entry may be written at target. The
-// root itself is allowed only as a directory, as in "tar -C dir .".
-func insideExtractRoot(root, target string, typeflag byte) bool {
-	if target == root {
-		return typeflag == tar.TypeDir
+// extractTarEntry writes one tar entry below root and refuses entries that
+// resolve outside it. The root itself is allowed only as a directory, as in
+// "tar -C dir .".
+func extractTarEntry(root string, header *tar.Header, tr *tar.Reader) error {
+	target := filepath.Join(root, header.Name)
+	if target == root && header.Typeflag == tar.TypeDir {
+		return os.MkdirAll(root, os.FileMode(header.Mode))
 	}
-	return strings.HasPrefix(target, root+string(os.PathSeparator))
-}
+	// Keep this check inline: CodeQL's go/zipslip query accepts it as a guard
+	// only where it dominates every later use of target.
+	if !strings.HasPrefix(target, root+string(os.PathSeparator)) {
+		return fmt.Errorf("invalid tar entry path: %s", header.Name)
+	}
 
-func extractTarEntry(header *tar.Header, tr *tar.Reader, target string) error {
 	switch header.Typeflag {
 	case tar.TypeDir:
 		return os.MkdirAll(target, os.FileMode(header.Mode))

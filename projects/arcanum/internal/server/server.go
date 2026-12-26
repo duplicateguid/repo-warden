@@ -153,9 +153,11 @@ type Server struct {
 	// Security
 	authToken      string
 	allowedOrigins []string
-	hostsPinned    bool
-	wsUpgrader     websocket.Upgrader
-	limiter        *CommandLimiter
+	// onUpdateApplied runs after the update endpoint replaced the binary.
+	onUpdateApplied func(tag string)
+	hostsPinned     bool
+	wsUpgrader      websocket.Upgrader
+	limiter         *CommandLimiter
 
 	// bgWG tracks fire-and-forget background goroutines (e.g. session
 	// persistence) so Close can wait for them to finish, preventing writes to
@@ -212,6 +214,13 @@ func WithAllowedOrigins(origins []string) ServerOption {
 // plain HTTP.
 func WithHostsPinned(pinned bool) ServerOption {
 	return func(s *Server) { s.hostsPinned = pinned }
+}
+
+// SetUpdateApplied registers what runs once the update endpoint has replaced
+// the binary, with the new version's tag. The daemon uses it to restart itself,
+// since the running process keeps serving the old binary until then.
+func (s *Server) SetUpdateApplied(fn func(tag string)) {
+	s.onUpdateApplied = fn
 }
 
 // SetEventBus sets the event bus for publishing notifications.
@@ -1099,6 +1108,11 @@ func (s *Server) handleForceUpdate(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "updated", "version": newTag})
+	// Off the request goroutine: the hook waits before restarting the daemon,
+	// and this response has to reach the client first.
+	if s.onUpdateApplied != nil {
+		go s.onUpdateApplied(newTag)
+	}
 }
 
 func (s *Server) handleGetConfig(w http.ResponseWriter, r *http.Request) {

@@ -279,6 +279,9 @@ func serveForeground(opts foregroundServeConfig) error {
 		server.WithHostsPinned(opts.hostsPinned))
 	sched := scheduler.New(git.DefaultRunner(), opts.logWriter)
 	srv.SetScheduler(sched)
+	srv.SetUpdateApplied(func(tag string) {
+		restartAfterUpdate(ctx, srv, opts.logWriter, opts.runningAsService, tag)
+	})
 	updateDone := startForegroundBackgroundWork(
 		ctx, opts.cfg, srv, sched, opts.logWriter, opts.runningAsService)
 
@@ -567,6 +570,21 @@ func performUpdateCheck(ctx context.Context, srv *server.Server, logWriter io.Wr
 		return false
 	}
 
+	restartAfterUpdate(ctx, srv, logWriter, isService, tag)
+	return true
+}
+
+// restartDaemonFn and updateGraceWait are test seams over the service restart
+// and the wait that precedes it.
+var (
+	restartDaemonFn = daemon.Restart
+	updateGraceWait = updateGracePeriod
+)
+
+// restartAfterUpdate tells connected clients that the binary was replaced with
+// tag and, when running as the service, restarts it so the new binary is the
+// one serving. Both the periodic check and the dashboard's update use it.
+func restartAfterUpdate(ctx context.Context, srv *server.Server, logWriter io.Writer, isService bool, tag string) {
 	_, _ = fmt.Fprintf(logWriter, "\n  %s Updated to %s — restarting...\n",
 		ui.Success.Render("✓"), tag)
 
@@ -576,16 +594,13 @@ func performUpdateCheck(ctx context.Context, srv *server.Server, logWriter io.Wr
 	// Grace period: let WebSocket clients receive the notification.
 	select {
 	case <-ctx.Done():
-	case <-time.After(updateGracePeriod):
+	case <-time.After(updateGraceWait):
 	}
 
-	// Restart the service.
 	if isService {
 		// Systemd will restart us automatically.
-		_ = daemon.Restart()
+		_ = restartDaemonFn()
 	}
-
-	return true
 }
 
 // emitUpdateNotification publishes a system.update event to the notification bus.

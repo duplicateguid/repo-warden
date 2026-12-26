@@ -72,7 +72,7 @@ store), for removing a legacy system-scope unit left by an older install, and
 on the rare system where `loginctl enable-linger` is not permitted by polkit.
 After it completes, HTTPS works in every browser with no follow-up commands.
 
-**Automatic updates:** When Arcanum is running as the systemd service and `auto_update` is enabled, it performs an update check about 10 seconds after startup and then every 24 hours. If a new release is applied, the daemon sends a `system.update` notification to connected browsers, waits 5 seconds so clients can receive it, and then restarts via systemd.
+**Automatic updates:** When Arcanum is running as the systemd service and `auto_update` is enabled, it performs an update check about 10 seconds after startup and then every 24 hours. If a new release is applied, the daemon sends a `system.update` notification to connected browsers, waits 5 seconds so clients can receive it, and then restarts via systemd. An update applied from the dashboard (Settings → Updates, or `POST /api/update`) notifies and restarts the service the same way, and the settings page reloads once the restarted server reports the new version.
 
 **Web UI behavior after an update:** Open dashboards detect that the backend version changed and show a staleness banner with a **Refresh** button. After you refresh into the new frontend bundle, Arcanum shows a **What's New** dialog for the new version.
 

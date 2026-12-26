@@ -1067,6 +1067,8 @@ POST /api/update                  # { "status": "updated" | "up_to_date", "versi
 GET  /api/health                  # { "status": "ok" } (no token needed)
 ```
 
+After `POST /api/update` answers `updated`, a daemon running as the systemd service sends a `system.update` notification, waits 5 seconds and restarts on the new binary. Until then `/api/version` still reports the old version.
+
 ---
 
 ### Pull Requests Across Repositories

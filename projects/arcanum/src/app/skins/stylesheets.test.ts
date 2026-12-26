@@ -1,0 +1,44 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+import { SKINS } from './registry';
+
+// Vitest runs with the package root as cwd (see vitest.config.ts).
+const read = (file: string) => readFileSync(resolve(process.cwd(), 'src/styles', file), 'utf8');
+
+const index = read('index.css');
+const skins = Object.values(SKINS);
+const PAPER = 'arc-paper';
+
+describe('skin stylesheets', () => {
+  it.each(skins)('$id ships an imported stylesheet that styles the primitives', ({ id }) => {
+    expect(index).toContain(`@import './skins/${id}.css';`);
+    const css = read(`skins/${id}.css`);
+    for (const name of ['arc-surface', 'arc-surface-header', 'arc-table-head-cell', 'arc-table-cell']) {
+      expect(css).toContain(`[data-skin='${id}'] .${name}`);
+    }
+  });
+
+  it.each(skins)('$id declares a paper ground exactly when its panels are paper', ({ id, paperGround }) => {
+    const panelOnPaper = read(`skins/${id}.css`).includes(`.${PAPER},\n[data-skin='${id}'] .arc-surface {`);
+    expect(panelOnPaper).toBe(paperGround);
+  });
+});
+
+describe('paper ground and card finish', () => {
+  const tarot = read('skins/tarot.css');
+
+  it('keeps one parchment for the dark themes', () => {
+    expect(tarot).toContain('--arc-paper-warm: #d9cdb6;');
+  });
+
+  it('gives no card behaviour to plain paper', () => {
+    expect(tarot).not.toMatch(/\.arc-paper(:hover|:has|\[data-)/);
+    expect(tarot).toContain('.arc-paper-card:hover');
+  });
+
+  it('leaves no Tarot rule behind in the theme stylesheet', () => {
+    expect(read('theme.css')).not.toContain(PAPER);
+  });
+});

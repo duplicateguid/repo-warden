@@ -76,7 +76,7 @@ export function sigilRays(): { x1: number; y1: number; x2: number; y2: number }[
 
 /**
  * Rays drawn behind a Tarot card's sigil. They sit still and faint until the
- * card is hovered, then turn slowly (see `.arc-sigil-rays` in theme.css).
+ * card is hovered, then turn slowly (see `.arc-sigil-rays` in skins/tarot.css).
  */
 function SigilRaysComponent({ className }: Readonly<{ className?: string }>) {
   return (

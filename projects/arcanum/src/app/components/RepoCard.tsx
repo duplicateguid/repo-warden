@@ -136,7 +136,7 @@ export const defaultStatus = {
  * protocol badges. Keeping one string means a pill added later cannot drift into
  * its own padding, radius, or icon size.
  */
-export /** Chip text size. The Tarot paper face raises it through --arc-chip-size (theme.css). */
+export /** Chip text size. The Tarot paper face raises it through --arc-chip-size (skins/tarot.css). */
 const CHIP_TEXT = 'text-[length:var(--arc-chip-size,11px)]';
 const CHIP_BASE = 'inline-flex items-center gap-1 px-2 py-1 rounded-sm leading-tight whitespace-nowrap';
 /** Icon size used inside every chip. */

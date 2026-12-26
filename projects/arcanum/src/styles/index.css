@@ -1,2 +1,4 @@
 @import './tailwind.css';
 @import './theme.css';
+@import './skins/ledger.css';
+@import './skins/tarot.css';

@@ -69,16 +69,16 @@ export function tarotInk(status: string, isFrozen: boolean, isLoading: boolean, 
   return (statusConfig[status] ?? defaultStatus).color;
 }
 
-// The frame is drawn in the paper's ink (theme.css remaps the tokens inside .arc-paper).
+// The frame is drawn in the paper's ink (skins/tarot.css remaps the tokens inside .arc-paper).
 const FRAME_INK = 'border-[var(--arc-text-primary)]/80';
 
 /**
  * The paper face. Its colours, pinned rim, frozen fade, fever and hover edge are in
- * theme.css; the card never moves on hover, only its sigil does.
+ * skins/tarot.css; the card never moves on hover, only its sigil does.
  */
 function outerClassName(isOver: boolean): string {
   const over = isOver ? 'ring-2 ring-[var(--arc-accent-cyan)]' : '';
-  return `arc-paper group relative h-full min-h-[23rem] rounded-lg p-1.5 cursor-pointer transition-[border-color,box-shadow] duration-[var(--arc-duration-base)] ease-[var(--arc-ease-out)] ${over}`;
+  return `arc-paper arc-paper-card group relative h-full min-h-[23rem] rounded-lg p-1.5 cursor-pointer transition-[border-color,box-shadow] duration-[var(--arc-duration-base)] ease-[var(--arc-ease-out)] ${over}`;
 }
 
 const CORNERS = ['top-1 left-1', 'top-1 right-1 rotate-90', 'bottom-1 right-1 rotate-180', 'bottom-1 left-1 -rotate-90'];
@@ -106,7 +106,7 @@ const GOLD_INK = 'text-[var(--arc-accent-gold)]';
 const MUTED_INK = 'text-[var(--arc-text-muted)]';
 // No synthesised bold: a single-weight face such as IM Fell English smears when faked.
 const CARD_FONT = 'font-[family-name:var(--arc-card-font)] [font-synthesis-weight:none]';
-// Hover motion lives in theme.css; a syncing sigil keeps its own spin and a frozen one stays still.
+// Hover motion lives in skins/tarot.css; a syncing sigil keeps its own spin and a frozen one stays still.
 const SIGIL_BREATHE = 'arc-sigil-breathe';
 const PIN_LABEL = 'Pin to top';
 const UNPIN_LABEL = 'Unpin';

@@ -503,7 +503,9 @@ DELETE /api/docs             # stop
 GET /api/repos/:id/golem-stats?days=30
 ```
 
-Summarise the golem runs saved on this machine for a repository (read from golem's own `stats/` directory). `days` is the window; `0` covers every saved run, and a missing or invalid value means 30.
+The golem stats saved on this machine for a repository. `days` is the window; `0` covers everything, and a missing or invalid value means 30.
+
+Arcanum runs `gol stats --json` in the repository, with a 10 second limit. When `gol` or its `stats` plugin is missing or too old, it summarises the runs in golem's `stats/` directory itself, and the response has no `golem` object and no `group`, `tier`, `tiers` or `icon` on the achievements.
 
 **Response** `200 OK`
 
@@ -517,12 +519,19 @@ Summarise the golem runs saved on this machine for a repository (read from golem
     "longestSeconds": 28.2, "latestFailed": 1,
     "slowest": [{ "name": "Generate SBOM", "seconds": 10.4 }],
     "failsMost": [{ "name": "Build", "count": 4 }],
-    "achievements": [{ "id": "ten-in-a-row", "title": "Ten in a row", "earned": false, "progress": 0.9 }]
-  }
+    "achievements": [{
+      "id": "ten-in-a-row", "title": "Ten in a row", "description": "ten passing runs without a failure",
+      "earned": true, "progress": 0.2, "detail": "best 10",
+      "group": "runs", "tier": "bronze", "tiers": ["bronze", "silver", "gold"], "icon": "<svg ...>"
+    }]
+  },
+  "golem": { "runs": {}, "reliability": {}, "timing": {}, "security": {} }
 }
 ```
 
-`available` is `false` when golem has saved no runs for the repository (or it has no remote).
+The sections of `golem` are those `gol stats --json` prints; the README of the [stats plugin](https://github.com/duplicateguid/golem-plugins/tree/main/projects/golem-stats#json) describes them.
+
+`available` is `false` when golem has saved nothing for the repository.
 
 ---
 

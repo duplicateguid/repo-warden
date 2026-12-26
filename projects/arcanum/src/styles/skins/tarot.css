@@ -64,6 +64,24 @@
   --arc-accent-orange: color-mix(in srgb, var(--arc-raw-accent-orange) var(--arc-paper-accent-share), var(--arc-paper-ink));
   --arc-accent-teal: color-mix(in srgb, var(--arc-raw-accent-teal) var(--arc-paper-accent-share), var(--arc-paper-ink));
   --arc-accent-bright: color-mix(in srgb, var(--arc-raw-accent-bright) var(--arc-paper-accent-share), var(--arc-paper-ink));
+  /* These are computed on the root from the theme's own values, so they are remapped here. */
+  --arc-text-tertiary: var(--arc-text-muted);
+  --ring: var(--arc-paper-ink);
+  /* The tokens of the shared controls (@loom/ui), which otherwise stay dark-mode greys. */
+  --background: var(--arc-paper);
+  --foreground: var(--arc-paper-ink);
+  --card: var(--arc-paper);
+  --card-foreground: var(--arc-paper-ink);
+  --primary: var(--arc-paper-ink);
+  --primary-foreground: var(--arc-paper);
+  --secondary: var(--arc-bg-deep);
+  --secondary-foreground: var(--arc-paper-ink);
+  --muted: var(--arc-bg-deep);
+  --muted-foreground: var(--arc-text-muted);
+  --accent: var(--arc-bg-hover);
+  --accent-foreground: var(--arc-paper-ink);
+  --border: var(--arc-border);
+  --input: var(--arc-border);
   border: 1px solid var(--arc-paper-ink);
   background:
     url('../../assets/tarot-paper.webp') center / 100% 100% padding-box,
@@ -80,16 +98,11 @@ html:not(.dark) .arc-paper,
 html:not(.dark)[data-skin='tarot'] .arc-surface {
   --arc-paper-warm: color-mix(in srgb, var(--arc-raw-bg-deep) 88%, var(--arc-raw-accent-gold));
   --arc-paper-ink: var(--arc-raw-text-primary);
-  --arc-paper-accent-share: 75%;
+  --arc-paper-accent-share: 48%;
 }
 
-/*
- * Panels on paper. These tokens are computed on the root from the theme's own
- * values, so the ground above does not reach them; a panel remaps them here.
- */
+/* Panels on paper set their own text colour; a card colours its own parts. */
 [data-skin='tarot'] .arc-surface {
-  --arc-text-tertiary: var(--arc-text-muted);
-  --ring: var(--arc-paper-ink);
   color: var(--arc-text-primary);
 }
 
@@ -187,6 +200,11 @@ html:not(.dark)[data-skin='tarot'] .arc-surface {
 .arc-paper-card:not([data-pinned]):hover,
 .arc-paper-card:not([data-pinned]):has(:focus-visible) {
   border-color: var(--arc-raw-accent-purple);
+}
+
+/* The whole-card button's ring is drawn outside the paper, on the page, so it keeps the theme's ink. */
+.arc-paper-card > button:focus-visible {
+  outline-color: var(--arc-raw-text-primary);
 }
 
 /* Pinned: a gilt rim in the theme's gold. */

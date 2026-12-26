@@ -83,10 +83,98 @@ func TestHandleScanRejectsUnavailableExplicitPath(t *testing.T) {
 	}
 }
 
+// scanBody returns a scan request body for path.
+func scanBody(t *testing.T, path string) string {
+	t.Helper()
+	body, err := json.Marshal(map[string]string{"path": path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(body)
+}
+
+func TestHandleScanRefusesNonDirectoryBeforeScanning(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct{ name, path string }{
+		{"missing", filepath.Join(dir, "missing")},
+		{"regular file", file},
+		{"traversal to a missing directory", dir + "/../" + filepath.Base(dir) + "/missing"},
+		{"relative and missing", "no-such-directory"},
+		{"option-like", "--help"},
+		{"NUL byte", dir + "\x00"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &config.Config{}
+			srv := scanServer(t, cfg, nil)
+			srv.scanner = &mockScanner{scan: func(root string) ([]string, error) {
+				t.Errorf("scanner received %q", root)
+				return nil, nil
+			}}
+
+			code, out := postScan(t, srv, scanBody(t, tc.path))
+
+			if code != http.StatusBadRequest || !strings.HasPrefix(out.Error, errScanPathPrefix) {
+				t.Errorf("status = %d, error = %q, want 400 naming the path", code, out.Error)
+			}
+			if len(cfg.ScanRoots) != 0 {
+				t.Errorf("a refused path was registered as a scan root: %v", cfg.ScanRoots)
+			}
+		})
+	}
+}
+
+func TestHandleScanCleansExplicitPath(t *testing.T) {
+	parent := t.TempDir()
+	root := filepath.Join(parent, "Git")
+	if err := os.Mkdir(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(parent)
+	for _, path := range []string{root, root + "/", root + "/../Git/.", "Git", "./Git"} {
+		t.Run(path, func(t *testing.T) {
+			cfg := &config.Config{}
+			srv := scanServer(t, cfg, map[string][]string{root: {}})
+
+			code, out := postScan(t, srv, scanBody(t, path))
+
+			if code != http.StatusOK {
+				t.Fatalf("status = %d, error = %q", code, out.Error)
+			}
+			if len(cfg.ScanRoots) != 1 || cfg.ScanRoots[0] != root {
+				t.Errorf("scan roots = %v, want [%s]", cfg.ScanRoots, root)
+			}
+		})
+	}
+}
+
+// A directory that disappears between the handler's check and the walk is
+// still reported as a bad request and not registered.
+func TestHandleScanRejectsPathThatVanishes(t *testing.T) {
+	cfg := &config.Config{}
+	srv := scanServer(t, cfg, nil)
+
+	code, out := postScan(t, srv, scanBody(t, t.TempDir()))
+
+	if code != http.StatusBadRequest || !strings.HasPrefix(out.Error, errScanPathPrefix) {
+		t.Fatalf("status = %d, error = %q, want 400", code, out.Error)
+	}
+	if len(cfg.ScanRoots) != 0 {
+		t.Errorf("scan roots = %v, want none", cfg.ScanRoots)
+	}
+}
+
 func TestHandleScanExpandsTilde(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	root := filepath.Join(home, "Git")
+	if err := os.Mkdir(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	repo := filepath.Join(root, "alpha")
 	cfg := &config.Config{}
 	srv := scanServer(t, cfg, map[string][]string{root: {repo}})

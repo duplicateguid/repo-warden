@@ -1,0 +1,141 @@
+package familiar
+
+import (
+	"reflect"
+	"testing"
+	"time"
+
+	"udit.ca/arcanum/internal/git"
+)
+
+func TestPathContains(t *testing.T) {
+	tests := []struct {
+		dir, path string
+		want      bool
+	}{
+		{"/a/b", "/a/b", true},
+		{"/a/b", "/a/b/", true},
+		{"/a/b/", "/a/b/c/d", true},
+		{"/a/b", "/a/bc", false},
+		{"/a/b", "/a", false},
+		{"/a/b", "/a/b/../c", false},
+		{"/a/b", "/a/b/..c", true},
+		{"/", "/a", true},
+		{"/a", "relative", false},
+		{"", "/a", false},
+		{"/a", "", false},
+	}
+	for _, tt := range tests {
+		if got := pathContains(tt.dir, tt.path); got != tt.want {
+			t.Errorf("pathContains(%q, %q) = %v, want %v", tt.dir, tt.path, got, tt.want)
+		}
+	}
+}
+
+func TestDeepestWorktree(t *testing.T) {
+	repos := []Repo{
+		{Worktrees: []git.WorktreeInfo{{Path: "/srv/app"}, {Path: "/srv/app/.claude/worktrees/one"}}},
+		{Worktrees: []git.WorktreeInfo{{Path: "/srv/app/vendor/lib"}, {Path: "/srv/app-two"}}},
+	}
+	tests := []struct {
+		name  string
+		dir   string
+		want  worktreeRef
+		found bool
+	}{
+		{"main", "/srv/app/src", worktreeRef{0, 0}, true},
+		{"linked inside main", "/srv/app/.claude/worktrees/one/src", worktreeRef{0, 1}, true},
+		{"nested repo", "/srv/app/vendor/lib", worktreeRef{1, 0}, true},
+		{"shared prefix", "/srv/app-two", worktreeRef{1, 1}, true},
+		{"sibling of a worktree", "/srv/app/.claude/worktrees/one-more", worktreeRef{0, 0}, true},
+		{"outside", "/srv/scratch", worktreeRef{}, false},
+		{"no cwd", "", worktreeRef{}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, found := deepestWorktree(repos, tt.dir)
+			if got != tt.want || found != tt.found {
+				t.Errorf("deepestWorktree = %v, %v, want %v, %v", got, found, tt.want, tt.found)
+			}
+		})
+	}
+}
+
+// Joining the worktrees and sessions of the contract fixture must give its
+// rows, ids, origins and counts.
+func TestJoinMatchesFixture(t *testing.T) {
+	_, want := readFixture(t)
+
+	var repos []Repo
+	var sessions []Session
+	index := map[string]int{}
+	main := func(id, name, path string) {
+		index[id] = len(repos)
+		repos = append(repos, Repo{ID: id, Name: name, Worktrees: []git.WorktreeInfo{{Path: path, IsMain: true}}})
+	}
+	main("repo-lantern", "lantern-service", "/srv/demo/lantern-service")
+	main("repo-kite", "paper-kite", "/srv/demo/paper-kite")
+
+	for _, row := range append(want.Rows, want.Unattached...) {
+		if row.Session != nil {
+			sessions = append(sessions, *row.Session)
+		}
+		if row.Worktree == nil {
+			continue
+		}
+		repo := &repos[index[row.RepoID]]
+		if row.Worktree.IsMain {
+			repo.Worktrees[0] = *row.Worktree
+			continue
+		}
+		repo.Worktrees = append(repo.Worktrees, *row.Worktree)
+	}
+
+	now := time.Date(2026, 1, 12, 12, 0, 0, 0, time.UTC)
+	got := Join(repos, sessions, now, testStaleAfter)
+	got.Available = true
+	// The PR is added by the caller.
+	for i := range want.Rows {
+		want.Rows[i].PR = nil
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Join = %+v\nwant %+v", got, want)
+	}
+}
+
+func TestJoinSeveralSessionsAndEmpty(t *testing.T) {
+	repos := []Repo{{ID: "r", Name: "n", Worktrees: []git.WorktreeInfo{
+		{Path: "/srv/r", IsMain: true},
+		{Path: "/srv/r.git", IsBare: true},
+		{Path: "/srv/r-wt"},
+	}}}
+	sessions := []Session{
+		{ID: "b", Cwd: "/srv/r-wt", Status: StatusIdle, Origin: OriginClaudeCLI},
+		{ID: "a", Cwd: "/srv/r-wt/sub", Status: StatusWaiting, Origin: OriginClaudeCLI},
+		{ID: "d", Cwd: "/elsewhere", Status: StatusIdle},
+		{ID: "c", Cwd: "/elsewhere", Status: StatusIdle},
+	}
+
+	got := Join(repos, sessions, testNow, testStaleAfter)
+	ids := func(rows []Familiar) []string {
+		out := []string{}
+		for _, row := range rows {
+			out = append(out, row.ID)
+		}
+		return out
+	}
+	if want := []string{"a", "b"}; !reflect.DeepEqual(ids(got.Rows), want) {
+		t.Errorf("rows = %v, want %v", ids(got.Rows), want)
+	}
+	if want := []string{"c", "d"}; !reflect.DeepEqual(ids(got.Unattached), want) {
+		t.Errorf("unattached = %v, want %v", ids(got.Unattached), want)
+	}
+	if got.Counts[StateNeedsYou] != 1 || got.Counts[StateResting] != 3 {
+		t.Errorf("counts = %v", got.Counts)
+	}
+
+	empty := Join(nil, nil, testNow, testStaleAfter)
+	if empty.Rows == nil || empty.Unattached == nil || len(empty.Counts) != len(WorktreeStates()) {
+		t.Errorf("empty join = %+v, want empty slices and every count", empty)
+	}
+}

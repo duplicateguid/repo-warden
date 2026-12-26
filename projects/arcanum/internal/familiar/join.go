@@ -1,0 +1,161 @@
+package familiar
+
+import (
+	"cmp"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"udit.ca/arcanum/internal/git"
+)
+
+// claudeWorktreesDir is where Claude makes worktrees, relative to the main
+// checkout.
+var claudeWorktreesDir = filepath.Join(".claude", "worktrees")
+
+// Repo is a tracked repository and its worktrees, as Join needs them.
+type Repo struct {
+	ID        string
+	Name      string
+	Worktrees []git.WorktreeInfo
+}
+
+// worktreeRef locates one worktree among the repos given to Join.
+type worktreeRef struct {
+	repo, worktree int
+}
+
+// Join attaches each session to the deepest worktree containing its cwd. It
+// returns one row per attached session and one per linked worktree without a
+// session, and collects the other sessions as unattached. Available and the PR
+// of each row are left for the caller to set.
+func Join(repos []Repo, sessions []Session, now time.Time, staleAfter time.Duration) ListResponse {
+	resp := ListResponse{Rows: []Familiar{}, Unattached: []Familiar{}}
+	occupied := map[worktreeRef]bool{}
+
+	for _, s := range sessions {
+		ref, found := deepestWorktree(repos, s.Cwd)
+		if !found {
+			resp.Unattached = append(resp.Unattached, sessionRow(s))
+			continue
+		}
+		occupied[ref] = true
+		resp.Rows = append(resp.Rows, attachedRow(repos[ref.repo], ref.worktree, s))
+	}
+
+	for i, repo := range repos {
+		for j := range repo.Worktrees {
+			if occupied[worktreeRef{i, j}] {
+				continue
+			}
+			if row, ok := idleRow(repo, j, now, staleAfter); ok {
+				resp.Rows = append(resp.Rows, row)
+			}
+		}
+	}
+
+	slices.SortStableFunc(resp.Rows, compareRows)
+	slices.SortStableFunc(resp.Unattached, compareRows)
+	resp.Counts = countStates(resp.Rows, resp.Unattached)
+	return resp
+}
+
+// deepestWorktree finds the worktree with the longest path that contains dir.
+func deepestWorktree(repos []Repo, dir string) (worktreeRef, bool) {
+	var best worktreeRef
+	bestLen := 0
+	for i, repo := range repos {
+		for j, wt := range repo.Worktrees {
+			if n := len(filepath.Clean(wt.Path)); n > bestLen && pathContains(wt.Path, dir) {
+				best, bestLen = worktreeRef{i, j}, n
+			}
+		}
+	}
+	return best, bestLen > 0
+}
+
+// pathContains reports whether path is dir or lies below it, comparing whole
+// path elements: /a/b does not contain /a/bc.
+func pathContains(dir, path string) bool {
+	if dir == "" || path == "" {
+		return false
+	}
+	rel, err := filepath.Rel(dir, path)
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// sessionRow is the row of a session before any worktree is attached.
+func sessionRow(s Session) Familiar {
+	return Familiar{
+		ID:         s.ID,
+		State:      sessionState(s),
+		StateSince: s.StatusSince,
+		Origin:     s.Origin,
+		Session:    &s,
+	}
+}
+
+// attachedRow is the row of a session in the worktree at index j of repo.
+func attachedRow(repo Repo, j int, s Session) Familiar {
+	row := sessionRow(s)
+	wt := repo.Worktrees[j]
+	row.RepoID, row.RepoName, row.Worktree = repo.ID, repo.Name, &wt
+	return row
+}
+
+// idleRow is the row of the worktree at index j of repo when no session is in
+// it. Main and bare worktrees have none.
+func idleRow(repo Repo, j int, now time.Time, staleAfter time.Duration) (Familiar, bool) {
+	wt := repo.Worktrees[j]
+	state := Classify(wt, nil, now, staleAfter)
+	if state == "" {
+		return Familiar{}, false
+	}
+	return Familiar{
+		ID:         repo.ID + ":" + wt.Path,
+		State:      state,
+		StateSince: wt.LastCommitAt,
+		Origin:     worktreeOrigin(repo.Worktrees, wt.Path),
+		RepoID:     repo.ID,
+		RepoName:   repo.Name,
+		Worktree:   &wt,
+	}, true
+}
+
+// worktreeOrigin says who made a worktree that has no session.
+func worktreeOrigin(worktrees []git.WorktreeInfo, path string) Origin {
+	for _, wt := range worktrees {
+		if wt.IsMain && pathContains(filepath.Join(wt.Path, claudeWorktreesDir), path) {
+			return OriginClaude
+		}
+	}
+	return OriginUser
+}
+
+// compareRows orders rows most urgent first, then longest in that state, then
+// by id so that the order does not depend on the input.
+func compareRows(a, b Familiar) int {
+	return cmp.Or(
+		cmp.Compare(a.State.Urgency(), b.State.Urgency()),
+		a.StateSince.Compare(b.StateSince),
+		cmp.Compare(a.ID, b.ID),
+	)
+}
+
+// countStates counts rows by state, with every state as a key.
+func countStates(groups ...[]Familiar) map[WorktreeState]int {
+	counts := map[WorktreeState]int{}
+	for _, state := range WorktreeStates() {
+		counts[state] = 0
+	}
+	for _, rows := range groups {
+		for _, row := range rows {
+			counts[row.State]++
+		}
+	}
+	return counts
+}

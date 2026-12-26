@@ -179,6 +179,10 @@ notification_preferences:
   collapse_repeats: true
 ```
 
+## Searching Settings
+
+The search box in the header of the Settings page (**Search settings…**) filters every section at once. It matches any part of a setting's label, description or section title, ignoring case. Matches are listed under their section titles, and clearing the box returns to the section you were on.
+
 ## Options Reference
 
 ### `repos`
@@ -437,7 +441,14 @@ Font family and size for the three independently-configurable typographic surfac
 
 `skin` is the overall look of the dashboard, separate from the colour `theme`. It replaces the older `card_style` key, which is still read: a file with no `skin` gets the Tarot skin for `card_style: tarot` and Ledger for `card_style: ledger` (or any other value). With neither key, the skin is `tarot`. When both are present, `skin` wins. An unknown `skin` with no `card_style` falls back to `tarot`.
 
-Arcanum writes its settings, defaults included, when it saves the file. A file saved before skins can therefore already hold the old defaults (`card_style: ledger`, `theme: tokyo-night`) even if you never chose them, and it keeps both.
+#### Defaults and existing installs
+
+The default is the Tarot skin with the Arcanum theme. It applies only where nothing is stored:
+
+- Arcanum writes its settings, defaults included, when it saves the file. Versions before skins saved `card_style: ledger` and `theme: tokyo-night`, so an install that ran one of them stays on Ledger and Tokyo Night until you change them in **Settings → Appearance**, even if you never chose them.
+- Each browser also keeps its own theme and appearance, which win over the file. A stored theme or card style there counts as a choice and is kept.
+
+Choosing a skin does not change the theme. The **Reset** button under **Fonts** resets all appearance settings, the skin included, and leaves the theme.
 
 The same **Appearance** section also exposes layout and repo-card controls:
 

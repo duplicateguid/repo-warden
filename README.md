@@ -15,16 +15,22 @@
 Arcanum keeps every git repository you have cloned in view: which are clean, behind or carrying uncommitted work, what their pull requests and security findings look like, and one place to sync them all. It is a single Go binary with the dashboard embedded, and it needs no database.
 
 - **CLI** (`arc`): scan a directory for repositories, see their status in one table, and pull, refresh or sync all of them at once.
-- **Dashboard**: repository cards in Ledger or Tarot style, pull requests, clusters, security findings and usage stats, served locally by a background service.
+- **Dashboard**: an app-wide Tarot or Ledger style with a choice of colour themes; repository cards, pull requests, clusters, security findings and usage stats, served locally by a background service.
 - **Plugins**: extend it with Runes (CLI commands), Cantrips (scripts run from the Ctrl+K palette) and Aspects (dashboard views).
 
 <p align="center">
-  <img src="docs/assets/screenshots/repositories.jpg" alt="The Repositories view with Tarot cards: pinned repositories on top, a frozen card and cards that are ahead, behind and uncommitted" width="860" />
+  <img src="docs/assets/screenshots/repositories.jpg" alt="The Repositories view in the Tarot style: pinned cards on top, a frozen card and cards that are ahead, behind and uncommitted" width="860" />
+  <br /><em>Tarot, the default style, with the Arcanum theme</em>
+</p>
+
+<p align="center">
+  <img src="docs/assets/screenshots/repositories-ledger.jpg" alt="The Repositories view in the Ledger style: the same repositories as wide cards on flat panels" width="860" />
+  <br /><em>Ledger, with the Tokyo Night theme</em>
 </p>
 
 <p align="center">
   <img src="docs/assets/screenshots/cantrip-palette.jpg" alt="The Ctrl+K cantrip palette listing fleet-wide cantrips" width="425" />
-  <img src="docs/assets/screenshots/appearance.jpg" alt="Appearance settings with a live preview of a repository card" width="425" />
+  <img src="docs/assets/screenshots/appearance.jpg" alt="Appearance settings with a live preview and the choice between the Ledger and Tarot styles" width="425" />
 </p>
 
 ## Install
@@ -47,7 +53,7 @@ The full documentation is at **[duplicateguid.github.io/repo-warden](https://dup
 |---|---|
 | [Getting Started](https://duplicateguid.github.io/repo-warden/docs/getting-started/) | Prerequisites, install, first scan |
 | [CLI Reference](https://duplicateguid.github.io/repo-warden/docs/cli-reference/) | Every command and flag |
-| [Configuration](https://duplicateguid.github.io/repo-warden/docs/configuration/) | The config file, themes and card styles |
+| [Configuration](https://duplicateguid.github.io/repo-warden/docs/configuration/) | The config file, themes and styles |
 | [Plugin System](https://duplicateguid.github.io/repo-warden/docs/plugins/) | Runes, Cantrips and Aspects |
 | [API Reference](https://duplicateguid.github.io/repo-warden/docs/api-reference/) | REST endpoints |
 | [Architecture](https://duplicateguid.github.io/repo-warden/docs/architecture/) | System design and packages |

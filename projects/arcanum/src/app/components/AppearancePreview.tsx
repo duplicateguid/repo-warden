@@ -1,6 +1,7 @@
 import { Eye, RotateCcw, Terminal, Sparkles, CheckCircle, Upload, AlertCircle } from 'lucide-react';
 import { useAppearance } from '../context/AppearanceContext';
 import { MONO_FONT } from '../lib/session-output';
+import { Surface } from '../skins/primitives/Surface';
 import { SampleRepoCard } from './SampleRepoCard';
 
 const CODE_SAMPLE = `export const sum = (a: number, b: number) =>
@@ -56,7 +57,7 @@ export function AppearancePreview() {
   const { appearance, terminalFontStack } = useAppearance();
 
   return (
-    <div className="rounded-lg border border-[var(--arc-border)] bg-[var(--arc-bg-surface)]/70 p-3 space-y-3">
+    <Surface as="div" className="rounded-lg border-[var(--arc-border)] bg-[var(--arc-bg-surface)]/70 p-3 space-y-3">
       <p className="text-xs font-medium text-[var(--arc-text-muted)] uppercase tracking-wider flex items-center gap-1.5">
         <Eye className="w-3.5 h-3.5" />
         Live Preview
@@ -80,15 +81,15 @@ export function AppearancePreview() {
           <div className="space-y-1">
             <PreviewLabel>Terminal</PreviewLabel>
             <pre
-              className="rounded-md border border-[var(--arc-border)] bg-black/60 text-[var(--arc-accent-green)] p-2.5 overflow-x-auto leading-relaxed flex items-start gap-1.5"
+              className="rounded-md border border-[var(--arc-border)] bg-black/60 text-[var(--arc-raw-accent-green)] p-2.5 overflow-x-auto leading-relaxed flex items-start gap-1.5"
               style={{ fontFamily: terminalFontStack, fontSize: `${appearance.terminalFontSize}px` }}
             >
-              <Terminal className="w-3.5 h-3.5 mt-0.5 shrink-0 text-[var(--arc-text-muted)]" />
+              <Terminal className="w-3.5 h-3.5 mt-0.5 shrink-0 text-[var(--arc-raw-text-muted)]" />
               <code className="whitespace-pre">{TERMINAL_SAMPLE}</code>
             </pre>
           </div>
         </div>
       </div>
-    </div>
+    </Surface>
   );
 }

@@ -26,6 +26,7 @@
   --arc-raw-bg-hover: var(--arc-bg-hover);
   --arc-raw-text-primary: var(--arc-text-primary);
   --arc-raw-text-secondary: var(--arc-text-secondary);
+  --arc-raw-text-muted: var(--arc-text-muted);
   --arc-raw-accent-blue: var(--arc-accent-blue);
   --arc-raw-accent-cyan: var(--arc-accent-cyan);
   --arc-raw-accent-purple: var(--arc-accent-purple);

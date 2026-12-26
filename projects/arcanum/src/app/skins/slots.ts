@@ -13,8 +13,8 @@ import type { RepoCardProps } from '../components/RepoCard';
 import type { Dock } from '../shell/Dock';
 import type { SecondaryRail } from '../shell/SecondaryRail';
 import type { CodexCatalogProps } from '../views/codexTypes';
-import type { AchievementListProps } from '../views/useAchievements';
 import type { PullRequestListProps } from '../views/usePullRequests';
+import type { AchievementListProps } from '../views/useAchievements';
 import type { DeckSummaryProps } from './deckSummary';
 
 export interface SlotProps {

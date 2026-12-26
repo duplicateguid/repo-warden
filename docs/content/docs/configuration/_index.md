@@ -304,7 +304,7 @@ refresh_interval: 0
 |-------|------|---------|
 | `worktree_stale_after_days` | `int` | `7` |
 
-How many days after its last commit a worktree with no live agent session, and with unpushed or uncommitted work, is classified as at risk instead of parked. A value of `0` or less uses the default. It is read from the config file only; `PUT /api/config` ignores it.
+How many days after its last commit a [worktree]({{< relref "/docs/plugins/familiars" >}}#worktree-states) with no live agent session, and with unpushed or uncommitted work, is classified as at risk instead of parked. A value of `0` or less uses the default. It is read from the config file only; `PUT /api/config` ignores it.
 
 ### `familiar_poll_interval`
 
@@ -577,7 +577,7 @@ Controls which notifications are delivered, how loudly, and whether bursts are r
 | `muted_types` | `string[]` | `[]` | Fully-qualified event types to suppress regardless of category (e.g. `security.scan.failed`). Never bare category names. |
 | `digest` | `object` | enabled, 2m | Global roll-up controls — see below. |
 | `desktop_when_hidden` | `bool` | `true` | Only raise desktop notifications while the browser tab is hidden. |
-| `collapse_repeats` | `bool` | `true` | Fold adjacent repeats of the same event on the same repo. Applies **only when digest mode is off**; digest subsumes it. |
+| `collapse_repeats` | `bool` | `true` | Fold adjacent repeats of the same event on the same repo. Applies **only when digest mode is off**; digest subsumes it. `session_waiting` is never folded. |
 
 #### `categories.<name>`
 

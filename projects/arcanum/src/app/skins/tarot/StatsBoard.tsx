@@ -1,24 +1,29 @@
 /**
  * The Tarot golem stats: the summary as a card with the run chart in its arch,
- * the slow and failing steps as paper tables, and each achievement as a card.
+ * the slow and failing steps as paper tables, the security and reliability
+ * sections as paper panels, and each achievement as a card.
  * It takes the same props as the Ledger board and fetches nothing.
  */
-import { Star } from 'lucide-react';
 import type { GolemAchievement, GolemStatsSummary } from '../../api/client';
 import type { StatsBoardProps } from '../../components/GolemStatsPanel';
 import { describeWindow, formatSeconds, timesLabel } from '../../lib/golemStats';
+import { golemSections, type ListRow, type StatList, type StatSection } from '../golemSections';
 import {
+  AchievementMark,
   ACHIEVEMENTS_TITLE,
-  EARNED,
+  achievementGroups,
+  achievementState,
   FAILS_TITLE,
   latestCaption,
   longestCaption,
+  moreText,
   MUTED_NOTE,
   noRunsText,
   NOTHING_FAILED,
   ProgressBar,
   RunBars,
   SLOWEST_TITLE,
+  Sparkline,
   totals,
 } from '../golemParts';
 import { CARD_FONT } from '../primitives/cardParts';
@@ -29,6 +34,7 @@ import { SurfaceHeader } from '../primitives/SurfaceHeader';
 
 const SUMMARY_NAME = 'Golem runs';
 const SMALL_TEXT = 'text-[11px] text-[var(--arc-text-muted)]';
+const GROUP_HEADING = 'text-[10px] font-medium uppercase tracking-wider text-[var(--arc-text-muted)]';
 
 type Step = GolemStatsSummary['slowest'][number];
 type Failure = GolemStatsSummary['failsMost'][number];
@@ -87,6 +93,49 @@ function StepTables({ summary }: Readonly<{ summary: GolemStatsSummary }>) {
   );
 }
 
+const LIST_COLUMNS: DataColumn<ListRow>[] = [
+  { id: 'name', header: 'Name', grow: true, cell: (row) => row.name },
+  { id: 'value', header: 'Value', numeric: true, cell: (row) => row.value },
+];
+
+function ListTable({ list }: Readonly<{ list: StatList }>) {
+  return (
+    <Surface aria-label={list.title}>
+      <SurfaceHeader level={3} title={list.title} />
+      <DataTable label={list.title} columns={LIST_COLUMNS} rows={list.rows} rowKey={(row) => row.key} empty={list.empty} />
+      {list.more > 0 && <p className={SMALL_TEXT}>{moreText(list.more)}</p>}
+    </Surface>
+  );
+}
+
+function SectionPanel({ section }: Readonly<{ section: StatSection }>) {
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      <Surface aria-label={section.title}>
+        <SurfaceHeader level={3} title={section.title} />
+        {section.note && <p className={MUTED_NOTE}>{section.note}</p>}
+        <dl className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
+          {section.facts.map((fact) => (
+            <div key={fact.label} className="flex min-w-0 flex-col">
+              <dt className={SMALL_TEXT}>{fact.label}</dt>
+              <dd className="text-xs text-[var(--arc-text-primary)]">
+                {fact.spark && <Sparkline spark={fact.spark} />} <span>{fact.value}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </Surface>
+      {section.lists.length > 0 && (
+        <div className="grid items-start gap-3 sm:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))]">
+          {section.lists.map((list) => (
+            <ListTable key={list.title} list={list} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Summary({ summary }: Readonly<{ summary: GolemStatsSummary }>) {
   if (summary.runs === 0) return <p className={MUTED_NOTE}>{noRunsText(summary)}</p>;
   return (
@@ -98,11 +147,12 @@ function Summary({ summary }: Readonly<{ summary: GolemStatsSummary }>) {
 }
 
 function AchievementProgress({ achievement }: Readonly<{ achievement: GolemAchievement }>) {
-  if (achievement.earned) return <p className="text-xs font-semibold text-[var(--arc-accent-gold)]">{EARNED}</p>;
+  const { status, hasProgress, detail } = achievementState(achievement);
   return (
     <div className="flex w-full flex-col items-center gap-1">
-      <ProgressBar progress={achievement.progress} className="block w-3/4 border border-[var(--arc-border)]" />
-      {achievement.detail && <span className="font-mono text-xs text-[var(--arc-text-secondary)]">{achievement.detail}</span>}
+      {status && <p className="text-xs font-semibold text-[var(--arc-accent-gold)]">{status}</p>}
+      {hasProgress && <ProgressBar progress={achievement.progress} className="block w-3/4 border border-[var(--arc-border)]" />}
+      {detail && <span className="font-mono text-xs text-[var(--arc-text-secondary)]">{detail}</span>}
     </div>
   );
 }
@@ -114,7 +164,7 @@ function AchievementCard({ achievement }: Readonly<{ achievement: GolemAchieveme
       className="min-h-0"
       name={achievement.title}
       nameTitle={achievement.title}
-      art={<Star className={`h-16 w-16 ${tone}`} fill={achievement.earned ? 'currentColor' : 'none'} aria-hidden="true" />}
+      art={<AchievementMark achievement={achievement} className="h-16 w-16" starClassName={tone} />}
     >
       <p className="text-xs text-[var(--arc-text-muted)]">{achievement.description}</p>
       <div className="mt-auto flex w-full flex-col items-center">
@@ -124,20 +174,34 @@ function AchievementCard({ achievement }: Readonly<{ achievement: GolemAchieveme
   );
 }
 
-export function StatsBoard({ summary }: Readonly<StatsBoardProps>) {
+function Achievements({ achievements }: Readonly<{ achievements: GolemAchievement[] }>) {
+  return (
+    <div>
+      <h4 className={GROUP_HEADING}>{ACHIEVEMENTS_TITLE}</h4>
+      {achievementGroups(achievements).map((group) => (
+        <div key={group.id} className="mt-1.5">
+          {group.title && <h5 className={GROUP_HEADING}>{group.title}</h5>}
+          <ul className="mt-1.5 grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-3" aria-label={group.title}>
+            {group.achievements.map((achievement) => (
+              <li key={achievement.id}>
+                <AchievementCard achievement={achievement} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function StatsBoard({ summary, golem }: Readonly<StatsBoardProps>) {
   return (
     <>
       <Summary summary={summary} />
-      <div>
-        <h4 className="text-[10px] font-medium uppercase tracking-wider text-[var(--arc-text-muted)]">{ACHIEVEMENTS_TITLE}</h4>
-        <ul className="mt-1.5 grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-3">
-          {summary.achievements.map((achievement) => (
-            <li key={achievement.id}>
-              <AchievementCard achievement={achievement} />
-            </li>
-          ))}
-        </ul>
-      </div>
+      {golemSections(golem, summary.days).map((section) => (
+        <SectionPanel key={section.title} section={section} />
+      ))}
+      <Achievements achievements={summary.achievements} />
     </>
   );
 }

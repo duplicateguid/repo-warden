@@ -55,6 +55,13 @@ const FIXTURES: SlotProps = {
     onSwitchContext: () => {},
     running: false,
   },
+  codexCatalog: {
+    section: 'runes',
+    runes: [{ name: REPO.name, version: '1.0.0', shortDescription: '', enabled: true }],
+    busy: null,
+    onToggle: () => {},
+    onRemove: () => {},
+  },
 };
 
 /** Text each presenter must show from its fixture. */
@@ -62,6 +69,7 @@ const EXPECTED: Record<SlotName, string> = {
   repoCard: REPO.name,
   pullRequestList: REPO.name,
   clusterOverview: FIXTURE_CLUSTER.name,
+  codexCatalog: REPO.name,
 };
 
 const SLOT_NAMES = Object.keys(FIXTURES) as SlotName[];

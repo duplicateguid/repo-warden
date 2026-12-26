@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { CodexPanel, CodexView } from './CodexView';
 import type { Cantrip } from '../api/client';
@@ -20,6 +20,13 @@ vi.mock('../api/client', () => ({
   api: apiMock,
   request: requestMock,
 }));
+
+const skinMock = vi.hoisted(() => ({ id: 'ledger' }));
+
+vi.mock('../skins/useSkin', async () => {
+  const { resolveSkin } = await vi.importActual<typeof import('../skins/registry')>('../skins/registry');
+  return { useSkin: () => resolveSkin(skinMock.id) };
+});
 
 vi.mock('../shell/ShellContext', () => ({
   useTopbar: () => {},
@@ -204,7 +211,12 @@ function seedResolvedData() {
   apiMock.getCantrips.mockResolvedValue(cantrips);
 }
 
-describe('CodexView tabs', () => {
+// Every skin must offer the same content and actions, so the suite runs under each.
+describe.each(['ledger', 'tarot'])('CodexView tabs under %s', (skin) => {
+  beforeAll(() => {
+    skinMock.id = skin;
+  });
+
   afterEach(() => {
     cleanup();
   });

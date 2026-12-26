@@ -9,6 +9,7 @@
 import type { ComponentType, LazyExoticComponent } from 'react';
 import type { ClusterOverviewProps } from '../components/cluster/ClusterOverview';
 import type { RepoCardProps } from '../components/RepoCard';
+import type { CodexCatalogProps } from '../views/codexTypes';
 import type { PullRequestListProps } from '../views/usePullRequests';
 
 export interface SlotProps {
@@ -18,6 +19,8 @@ export interface SlotProps {
   pullRequestList: Readonly<PullRequestListProps>;
   /** The Overview pane of the Clusters destination. */
   clusterOverview: Readonly<ClusterOverviewProps>;
+  /** The listing of one Codex section. */
+  codexCatalog: Readonly<CodexCatalogProps>;
 }
 
 export type SlotName = keyof SlotProps;

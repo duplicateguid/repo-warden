@@ -56,6 +56,10 @@ describe('StatsView', () => {
     const bars = within(screen.getByRole('list', { name: 'Actions per day' })).getAllByRole('listitem');
     expect(bars.map((bar) => bar.getAttribute('aria-label'))).toEqual(['23 Dec: 5', '24 Dec: 20']);
     expect(screen.getByText('most in a day: 20')).toBeInTheDocument();
+    // The hooks the skin stylesheets draw the chart window with.
+    const chart = screen.getByText('most in a day: 20').closest('.arc-chart-window') as HTMLElement;
+    expect(chart).toContainElement(bars[0]);
+    for (const bar of bars) expect(bar).toHaveClass('arc-chart-bar');
     expect(topbarMock).toHaveBeenLastCalledWith({ subtitle: 'Recorded on this machine only · since 10 Dec', showSearch: false });
   });
 

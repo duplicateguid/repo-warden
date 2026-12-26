@@ -535,8 +535,8 @@
 /*
  * Tarot card finish: printed paper with an arch.
  *
- * The face is one grey paper image multiplied over a paper colour taken from
- * the theme, so every theme gets its own tint from a single file. Inside the
+ * The face is one grey paper image multiplied over a paper colour: one fixed
+ * parchment in the dark themes, and the theme's own ground in a light one. Inside the
  * paper the theme tokens are remapped to inks (dark text, darkened accents), so
  * the chips, icons and labels the card shares with the Ledger style stay
  * readable on a pale ground without knowing about it. The arch puts the theme's
@@ -563,9 +563,12 @@
 }
 
 .arc-paper {
-  --arc-paper-warm: color-mix(in srgb, var(--arc-raw-text-primary) 55%, var(--arc-raw-text-secondary));
+  /* One parchment for every dark theme. Deriving it from the theme's text
+     colours gave pale or blue-grey paper in themes with bright or cool text. */
+  --arc-paper-warm: #d9cdb6;
   --arc-paper: var(--arc-paper-warm);
-  --arc-paper-ink: var(--arc-raw-bg-deep);
+  /* Darker than the theme's ground, so themes with a lighter ground keep their text contrast on the parchment. */
+  --arc-paper-ink: color-mix(in srgb, var(--arc-raw-bg-deep) 55%, black);
   --arc-paper-accent-share: 16%;
   --arc-chip-size: 13px;
   --arc-text-primary: var(--arc-paper-ink);

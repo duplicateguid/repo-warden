@@ -1,5 +1,6 @@
-// Package golemstats reads the runs golem saves on this machine and
-// summarises them for one repository, the way `gol stats` does.
+// Package golemstats gives the stats golem saves on this machine for one
+// repository: from `gol stats --json`, or else by summarising the saved runs
+// itself, the way `gol stats` does.
 package golemstats
 
 import (
@@ -76,6 +77,11 @@ type Achievement struct {
 	Earned      bool    `json:"earned"`
 	Progress    float64 `json:"progress"` // 0 to 1
 	Detail      string  `json:"detail,omitempty"`
+	// The rest is only known when golem worked the achievement out.
+	Group string   `json:"group,omitempty"` // runs or security
+	Tier  string   `json:"tier,omitempty"`  // the tier reached
+	Tiers []string `json:"tiers,omitempty"`
+	Icon  string   `json:"icon,omitempty"` // the badge, as SVG
 }
 
 // Summary is what the repo detail pane shows.

@@ -127,7 +127,7 @@ A repo with a `version.yaml` gets a **Golem** tab on its page. It is built into 
 
 **Skip Validation** adds `--skip-validation` to build and deploy commands. The selected cluster is passed to deploy commands as `--cluster <name>`.
 
-The Overview tab of the same repo shows **Golem stats**, summarised from the runs Golem has saved on this machine.
+The Overview tab of the same repo shows **Golem stats**, from the runs and security scans Golem has saved on this machine. Arcanum asks `gol stats --json` for them, and summarises the saved runs itself when Golem's `stats` plugin is missing or too old.
 
 ## End-to-End Workflow
 

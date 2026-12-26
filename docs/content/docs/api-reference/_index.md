@@ -68,6 +68,8 @@ Returns all tracked repositories with their current git status.
 | `uncommittedChanges` | int | Number of modified/added/deleted files |
 | `isWorktree` | bool | True if this entry is itself a linked worktree |
 | `worktrees` | array | Linked worktrees (only present when more than one worktree exists). See [Worktrees](#worktrees) |
+| `worktreeState` | string | The most urgent [worktree state](#familiars) in the repository. Omitted when no worktree has one. Only this list sends it |
+| `worktreeCount` | int | Linked worktrees, not counting the main checkout. Only this list sends it |
 | `mainRepoPath` | string | For a linked worktree, the main worktree's path |
 | `isGitHub` | bool | True when the remote is on GitHub |
 | `remoteUrl`, `remoteProtocol` | string | The `origin` URL and its protocol |
@@ -232,6 +234,8 @@ Returns the worktrees linked to the repository. The first entry is always the ma
 { "worktrees": [ { "path": "…", "branch": "main", "isMain": true, "status": "clean" } ] }
 ```
 
+Each entry is a `WorktreeInfo` that may also carry `state`, `stateSince`, `session` and `pr`, as described under [Familiars](#familiars). A main worktree without a live session has no state.
+
 **Response** `404 Not Found` / `500 Internal Server Error` — Same error format as pull.
 
 #### Remove Worktree
@@ -274,6 +278,35 @@ Removes **stale** worktrees: it deletes merged, clean worktrees (via `git worktr
 **Response** `200 OK` — Returns the refreshed `{ "worktrees": [...] }` list.
 
 **Response** `404 Not Found` / `500 Internal Server Error` — Same error format as pull.
+
+---
+
+### Familiars
+
+A familiar is a live Claude Code session. Arcanum reads them from `~/.claude/sessions`, which is not a documented Claude Code interface, and places each one in the worktree that contains its directory.
+
+```
+GET /api/familiars
+```
+
+Returns every session and linked worktree across the tracked repositories.
+
+**Response** `200 OK`
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `available` | bool | False when there is no session registry |
+| `rows` | array | Sessions in tracked repositories, and linked worktrees without one, most urgent first. A main checkout appears only while it has a session |
+| `unattached` | array | Sessions whose directory is in no tracked repository |
+| `counts` | object | Rows and unattached sessions per state, with every state as a key |
+
+Each row has `id`, `state`, `stateSince`, `origin` and, where they apply, `repoId`, `repoName`, `session`, `worktree` and `pr`. Sessions that share a worktree have one row each.
+
+The states, most urgent first, are `needs-you` (a session is waiting), `active` (busy), `resting` (idle), `at-risk` (unpushed or uncommitted work older than [`worktree_stale_after_days`](../configuration/#worktree_stale_after_days)), `parked`, `landed` (merged) and `orphaned` (directory or remote branch gone).
+
+`pr` comes from the cached [pull request list](#pull-requests-across-repositories), so only your open pull requests appear. Git details are cached too: they are read again when the repositories are listed or refreshed, when a session starts or ends, and after a worktree is removed or pruned.
+
+**Response** `500 Internal Server Error` — The sessions could not be read and none are known.
 
 ---
 
@@ -1193,6 +1226,8 @@ POST   /api/notifications/test           # { "category" } → { "delivered", "de
 ```
 
 Categories are `refresh`, `security`, `command` and `system`.
+
+`session_waiting` is sent once each time an [agent session](#familiars) starts waiting for you, in the `system` category, with the session's id in `metadata.sessionId`. `familiar_changed` is a silent signal that sessions or worktree states changed; it is pushed over the WebSocket and never stored.
 
 ---
 

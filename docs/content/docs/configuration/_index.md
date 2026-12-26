@@ -90,6 +90,9 @@ zellij_reap_min_age_minutes: 2
 # work and no live agent session counts as at risk.
 worktree_stale_after_days: 7
 
+# Seconds between reads of the live agent sessions.
+familiar_poll_interval: 3
+
 # Cross-repo Pull Requests page.
 pr_cache_ttl_minutes: 120
 pr_expanded_view: false
@@ -302,6 +305,14 @@ refresh_interval: 0
 | `worktree_stale_after_days` | `int` | `7` |
 
 How many days after its last commit a worktree with no live agent session, and with unpushed or uncommitted work, is classified as at risk instead of parked. A value of `0` or less uses the default. It is read from the config file only; `PUT /api/config` ignores it.
+
+### `familiar_poll_interval`
+
+| Field | Type | Default |
+|-------|------|---------|
+| `familiar_poll_interval` | `int` | `3` |
+
+How often, in seconds, the daemon reads the live Claude Code sessions from `~/.claude/sessions` to publish `familiar_changed` and `session_waiting` (see [Familiars](../api-reference/#familiars)). Reading them runs no git. A value of `0` or less uses the default. It is read from the config file only; `PUT /api/config` ignores it, and an edit applies without a restart.
 
 ### `auto_update`
 

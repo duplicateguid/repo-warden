@@ -386,6 +386,7 @@ func startForegroundBackgroundWork(
 	startForegroundAutoRefresh(ctx, cfg, sched, srv.IsAutoSyncExcluded, logWriter, srv.RepoPaths)
 	updateDone := startUpdateLoop(ctx, cfg, srv, logWriter, runningAsService)
 	startForegroundZellijReaper(ctx, cfg, srv, logWriter)
+	srv.StartFamiliarWatcher(ctx)
 	return updateDone
 }
 

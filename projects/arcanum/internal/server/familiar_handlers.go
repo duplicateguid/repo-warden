@@ -1,0 +1,559 @@
+package server
+
+// Familiars are the live agent sessions and the worktrees they are in. A
+// familiar.Watcher polls the session registry, and a familiar.Cache holds what
+// git last said about each repository, so that the poll runs no git. The cache
+// is written by the requests that list worktrees anyway, and by one background
+// goroutine that lists them when asked: at startup, after a refresh of the
+// repositories, when a session appears in or leaves a directory, and after a
+// worktree removal or prune.
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"net/http"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"udit.ca/arcanum/internal/familiar"
+	"udit.ca/arcanum/internal/git"
+	"udit.ca/arcanum/internal/notification"
+	"udit.ca/arcanum/internal/parallel"
+)
+
+const (
+	// routeFamiliars is both the API route under /api and the page a session
+	// notification opens.
+	routeFamiliars = "/familiars"
+
+	errReadSessions        = "reading the agent sessions failed: "
+	titleFamiliarsChanged  = "Agent sessions changed"
+	titleSessionWaitingFmt = "%s is waiting for you"
+	unnamedSession         = "An agent session"
+	metadataSessionID      = "sessionId"
+
+	// detachedBranch is the branch git.RepoInfo gives a detached HEAD.
+	detachedBranch = "HEAD"
+)
+
+// noSessions is the Source of a server with no session registry.
+type noSessions struct{}
+
+func (noSessions) Sessions() (familiar.Snapshot, error) {
+	return familiar.Snapshot{Sessions: []familiar.Session{}}, nil
+}
+
+// familiarService is the state behind the familiars endpoints and watcher.
+type familiarService struct {
+	cache   *familiar.Cache
+	watcher *familiar.Watcher
+
+	// fetchPRs starts a background fetch of the pull request list. Nil leaves
+	// the list as it is.
+	fetchPRs  func()
+	prMu      sync.Mutex
+	prAttempt time.Time
+
+	// dirty holds the repositories whose worktrees are to be listed again, and
+	// kick wakes the goroutine that lists them.
+	dirtyMu sync.Mutex
+	dirty   map[string]bool
+	kick    chan struct{}
+	// asked holds the unlisted repositories the poll has already requested.
+	asked map[string]bool
+
+	runMu       sync.Mutex
+	cancel      context.CancelFunc
+	unsubscribe func()
+	running     sync.WaitGroup
+}
+
+// repoResponse is a repository as the repository list sends it.
+type repoResponse struct {
+	*git.RepoInfo
+	familiar.RepoSummary
+}
+
+// prKey identifies the branch a pull request is for.
+type prKey struct {
+	repo, branch string
+}
+
+// defaultSessionSource reads the registry Claude Code keeps.
+func defaultSessionSource(logf func(format string, args ...any)) familiar.Source {
+	dir, err := familiar.DefaultRegistryDir()
+	if err != nil {
+		logf("WARNING: familiars: %v\n", err)
+		return noSessions{}
+	}
+	return familiar.NewRegistry(dir, nil)
+}
+
+// initFamiliars sets up the familiars state. Nothing runs until
+// StartFamiliarWatcher.
+func (s *Server) initFamiliars(source familiar.Source, fetchPRs func()) {
+	s.familiars = &familiarService{
+		cache:    familiar.NewCache(),
+		fetchPRs: fetchPRs,
+		dirty:    map[string]bool{},
+		asked:    map[string]bool{},
+		kick:     make(chan struct{}, 1),
+	}
+	s.familiars.watcher = familiar.NewWatcher(source, familiar.WatcherOptions{
+		Repos:      s.watchedRepos,
+		StaleAfter: s.worktreeStaleAfter,
+		Interval:   s.familiarPollEvery,
+		Changed:    s.publishFamiliarChanged,
+		Waiting:    s.publishSessionWaiting,
+		Moved:      s.requestAllWorktrees,
+	})
+}
+
+// StartFamiliarWatcher polls the agent sessions, publishing familiar_changed
+// and session_waiting, until ctx is done or the server is closed. Later calls
+// do nothing.
+func (s *Server) StartFamiliarWatcher(ctx context.Context) {
+	f := s.familiars
+	f.runMu.Lock()
+	defer f.runMu.Unlock()
+	if f.cancel != nil {
+		return
+	}
+	ctx, f.cancel = context.WithCancel(ctx)
+	if s.eventBus != nil {
+		filter := notification.SubscribeFilter{EventTypes: []notification.EventType{notification.EventRefreshComplete}}
+		f.unsubscribe = s.eventBus.Subscribe(filter, func(notification.Event) { s.requestAllWorktrees() })
+	}
+	// The first poll requests every repository that has not been listed.
+	f.running.Add(2)
+	go func() {
+		defer f.running.Done()
+		s.listRequestedWorktrees(ctx)
+	}()
+	go func() {
+		defer f.running.Done()
+		f.watcher.Run(ctx)
+	}()
+}
+
+// stopFamiliarWatcher stops what StartFamiliarWatcher started and waits for it.
+func (s *Server) stopFamiliarWatcher() {
+	f := s.familiars
+	f.runMu.Lock()
+	defer f.runMu.Unlock()
+	if f.cancel == nil {
+		return
+	}
+	f.cancel()
+	if f.unsubscribe != nil {
+		f.unsubscribe()
+	}
+	f.running.Wait()
+}
+
+// liveSessions returns the live sessions, including one the registry has only
+// just lost. When the error is not nil the sessions are unknown: the snapshot
+// then holds those last seen, and no worktree may be taken to be free.
+func (s *Server) liveSessions() (familiar.Snapshot, error) {
+	return s.familiars.watcher.Sessions()
+}
+
+// liveSession returns the live session with the given id. When several entries
+// carry it, the one whose status changed last is returned.
+func (s *Server) liveSession(id string) (familiar.Session, bool, error) {
+	snap, err := s.liveSessions()
+	if err != nil {
+		return familiar.Session{}, false, err
+	}
+	var latest familiar.Session
+	found := false
+	for _, session := range snap.Sessions {
+		if session.ID == id && (!found || session.StatusSince.After(latest.StatusSince)) {
+			latest, found = session, true
+		}
+	}
+	return latest, found, nil
+}
+
+// sessionsUnknown reports whether a failed read left nothing to go by.
+func sessionsUnknown(snap familiar.Snapshot, err error) bool {
+	return err != nil && len(snap.Sessions) == 0
+}
+
+// loadWorktrees lists the worktrees of a repository and remembers them.
+func (s *Server) loadWorktrees(repoPath string) ([]git.WorktreeInfo, error) {
+	cache := s.familiars.cache
+	ticket := cache.Ticket()
+	worktrees, err := s.git.ListWorktrees(repoPath)
+	if err != nil {
+		// Remember a repository that could not be listed, so that the poll
+		// does not ask for it again and again.
+		if _, known := cache.Get(repoPath); !known || !isExistingDir(repoPath) {
+			cache.Store(repoPath, ticket, familiar.RepoState{})
+		}
+		return nil, err
+	}
+	cache.Store(repoPath, ticket, familiar.RepoState{Worktrees: worktrees, Remote: git.GetRepoFullName(repoPath)})
+	return worktrees, nil
+}
+
+// readRepoInfo is GetRepoInfo, remembering the worktrees it found.
+func (s *Server) readRepoInfo(repoPath string) (*git.RepoInfo, error) {
+	cache := s.familiars.cache
+	ticket := cache.Ticket()
+	info, err := s.git.GetRepoInfo(repoPath)
+	if err != nil {
+		return nil, err
+	}
+	state := familiar.RepoState{Worktrees: info.Worktrees, Remote: extractRepoFullName(info.RemoteURL)}
+	if len(state.Worktrees) == 0 {
+		cached, _ := cache.Get(repoPath)
+		state.Worktrees = []git.WorktreeInfo{onlyWorktree(cached.Worktrees, repoPath, info)}
+	}
+	cache.Store(repoPath, ticket, state)
+	return info, nil
+}
+
+// onlyWorktree is the main checkout of a repository without linked worktrees,
+// which git.RepoInfo does not list. What the RepoInfo lacks is kept from the
+// last listing.
+func onlyWorktree(cached []git.WorktreeInfo, repoPath string, info *git.RepoInfo) git.WorktreeInfo {
+	wt := git.WorktreeInfo{IsMain: true}
+	if len(cached) == 1 && cached[0].IsMain {
+		wt = cached[0]
+	} else if resolved, err := filepath.EvalSymlinks(repoPath); err == nil {
+		// Sessions report resolved directories, as git does.
+		wt.Path = resolved
+	} else {
+		wt.Path = repoPath
+	}
+	wt.Branch, wt.Detached = info.Branch, info.Branch == detachedBranch
+	if wt.Detached {
+		wt.Branch = ""
+	}
+	wt.Status, wt.UncommittedChanges = info.Status, info.UncommittedChanges
+	wt.Ahead, wt.Behind = info.Ahead, info.Behind
+	return wt
+}
+
+// loadMissingWorktrees lists the repositories that have not been listed yet. A
+// repository that cannot be listed has no rows.
+func (s *Server) loadMissingWorktrees(paths []string) {
+	parallel.Map(s.familiars.cache.Missing(paths), func(_ int, repoPath string) struct{} {
+		s.loadAndLog(repoPath)
+		return struct{}{}
+	})
+}
+
+func (s *Server) loadAndLog(repoPath string) {
+	if _, err := s.loadWorktrees(repoPath); err != nil {
+		s.logf("familiars: %s: %v\n", repoPath, err)
+	}
+}
+
+func (s *Server) logf(format string, args ...any) {
+	_, _ = fmt.Fprintf(s.logWriter, format, args...)
+}
+
+// requestWorktrees has the background goroutine list these repositories again.
+// It does not block.
+func (s *Server) requestWorktrees(paths ...string) {
+	if len(paths) == 0 {
+		return
+	}
+	f := s.familiars
+	f.dirtyMu.Lock()
+	for _, path := range paths {
+		f.dirty[path] = true
+	}
+	f.dirtyMu.Unlock()
+	select {
+	case f.kick <- struct{}{}:
+	default:
+	}
+}
+
+func (s *Server) requestAllWorktrees() {
+	s.requestWorktrees(s.RepoPaths()...)
+}
+
+// takeRequested returns the repositories waiting to be listed, and clears them.
+func (s *Server) takeRequested() []string {
+	f := s.familiars
+	f.dirtyMu.Lock()
+	defer f.dirtyMu.Unlock()
+	paths := make([]string, 0, len(f.dirty))
+	for path := range f.dirty {
+		paths = append(paths, path)
+	}
+	clear(f.dirty)
+	return paths
+}
+
+// listRequestedWorktrees lists what requestWorktrees asks for until ctx is done.
+func (s *Server) listRequestedWorktrees(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.familiars.kick:
+		}
+		parallel.Map(s.takeRequested(), func(_ int, repoPath string) struct{} {
+			if ctx.Err() == nil {
+				s.loadAndLog(repoPath)
+			}
+			return struct{}{}
+		})
+	}
+}
+
+// refreshingWorktrees runs next, which changes a repository's worktrees, and
+// then has them listed again, so that a change that failed part of the way is
+// not missed.
+func (s *Server) refreshingWorktrees(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		next(w, r)
+		if repoPath := s.findRepoByID(chi.URLParam(r, "id")); repoPath != "" {
+			s.requestWorktrees(repoPath)
+		}
+	}
+}
+
+// watchedRepos is what the poll joins sessions to. It runs no git: a
+// repository that has not been listed yet is requested instead, once.
+func (s *Server) watchedRepos() []familiar.Repo {
+	paths := s.RepoPaths()
+	s.requestWorktrees(s.notYetAsked(s.familiars.cache.Missing(paths))...)
+	return s.familiars.cache.Repos(paths)
+}
+
+// notYetAsked returns the paths it has not returned before.
+func (s *Server) notYetAsked(paths []string) []string {
+	f := s.familiars
+	f.dirtyMu.Lock()
+	defer f.dirtyMu.Unlock()
+	var unasked []string
+	for _, path := range paths {
+		if !f.asked[path] {
+			f.asked[path] = true
+			unasked = append(unasked, path)
+		}
+	}
+	return unasked
+}
+
+func (s *Server) worktreeStaleAfter() (staleAfter time.Duration) {
+	s.readConfig(func() { staleAfter = s.cfg.WorktreeStaleAfter() })
+	return staleAfter
+}
+
+func (s *Server) familiarPollEvery() (interval time.Duration) {
+	s.readConfig(func() { interval = s.cfg.FamiliarPollEvery() })
+	return interval
+}
+
+func (s *Server) joinFamiliars(repos []familiar.Repo, sessions []familiar.Session) familiar.ListResponse {
+	return familiar.Join(repos, sessions, time.Now(), s.worktreeStaleAfter())
+}
+
+func (s *Server) publishFamiliarChanged() {
+	notification.PublishIfBus(s.eventBus, notification.New(
+		familiar.EventFamiliarChanged,
+		notification.SeverityInfo,
+		titleFamiliarsChanged,
+		notification.AsSilent(),
+	))
+}
+
+func (s *Server) publishSessionWaiting(row familiar.Familiar) {
+	notification.PublishIfBus(s.eventBus, notification.New(
+		familiar.EventSessionWaiting,
+		notification.SeverityWarning,
+		fmt.Sprintf(titleSessionWaitingFmt, cmp.Or(row.Session.Name, row.RepoName, unnamedSession)),
+		notification.WithDetail(row.Session.WaitingFor),
+		notification.WithRepoID(row.RepoID),
+		notification.WithMetadata(metadataSessionID, row.Session.ID),
+		notification.WithActionURL(routeFamiliars),
+	))
+}
+
+// handleListFamiliars returns every session and worktree across repositories.
+func (s *Server) handleListFamiliars(w http.ResponseWriter, _ *http.Request) {
+	s.reloadConfigIfChanged()
+	paths := s.RepoPaths()
+	s.loadMissingWorktrees(paths)
+
+	snap, err := s.liveSessions()
+	if sessionsUnknown(snap, err) {
+		writeJSON(w, http.StatusInternalServerError, errorBody(errReadSessions+err.Error()))
+		return
+	}
+
+	resp := s.joinFamiliars(s.familiars.cache.Repos(paths), snap.Sessions)
+	resp.Available = snap.Available
+	s.attachPRs(paths, resp.Rows)
+	s.refreshStalePRs()
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// attachPRs sets the pull request of each row whose branch has one in the
+// cached pull request list.
+func (s *Server) attachPRs(paths []string, rows []familiar.Familiar) {
+	remotes := make(map[string]string, len(paths))
+	for _, path := range paths {
+		state, _ := s.familiars.cache.Get(path)
+		remotes[git.PathToID(path)] = state.Remote
+	}
+	prs := s.prsByBranch()
+	for i := range rows {
+		wt := rows[i].Worktree
+		if wt == nil {
+			continue
+		}
+		if ref, ok := prs[prKey{repo: remotes[rows[i].RepoID], branch: wt.Branch}]; ok {
+			rows[i].PR = &ref
+		}
+	}
+}
+
+// prsByBranch indexes the cached pull requests by the branch they are for.
+func (s *Server) prsByBranch() map[prKey]familiar.PRRef {
+	s.prCacheMu.RLock()
+	defer s.prCacheMu.RUnlock()
+	prs := make(map[prKey]familiar.PRRef, len(s.prCache))
+	for _, pr := range s.prCache {
+		// A head branch named like its base is a fork's default branch, not
+		// the local branch of that name.
+		if pr.RepoFullName == "" || pr.HeadBranch == "" || pr.HeadBranch == pr.BaseBranch {
+			continue
+		}
+		prs[prKey{repo: pr.RepoFullName, branch: pr.HeadBranch}] = familiar.PRRef{
+			Number: pr.Number, URL: pr.URL, State: pr.State, IsDraft: pr.IsDraft,
+		}
+	}
+	return prs
+}
+
+// refreshStalePRs fetches the pull request list in the background when it has
+// outlived its TTL, trying at most once per TTL. Its completion is announced,
+// so the rows pick the pull requests up on the next request.
+func (s *Server) refreshStalePRs() {
+	f := s.familiars
+	if f.fetchPRs == nil {
+		return
+	}
+	ttl := s.prCacheTTL()
+	s.prCacheMu.RLock()
+	stale := time.Since(s.prCacheTime) > ttl
+	s.prCacheMu.RUnlock()
+
+	f.prMu.Lock()
+	due := stale && time.Since(f.prAttempt) > ttl
+	if due {
+		f.prAttempt = time.Now()
+	}
+	f.prMu.Unlock()
+	if due {
+		f.fetchPRs()
+	}
+}
+
+// worktreeViews adds to each worktree of the repository at repoPath its state,
+// most urgent session and pull request. When the sessions are unknown the
+// worktrees are returned without them.
+func (s *Server) worktreeViews(repoPath string, worktrees []git.WorktreeInfo) []familiar.Worktree {
+	views := make([]familiar.Worktree, len(worktrees))
+	for i, wt := range worktrees {
+		views[i] = familiar.Worktree{WorktreeInfo: wt}
+	}
+	snap, err := s.liveSessions()
+	if sessionsUnknown(snap, err) {
+		return views
+	}
+
+	paths := s.RepoPaths()
+	rows := s.repoRows(paths, repoPath, worktrees, snap.Sessions)
+	s.attachPRs(paths, rows)
+
+	byPath := make(map[string]familiar.Familiar, len(rows))
+	// Rows are most urgent first, so the first of a worktree is its state.
+	for i := len(rows) - 1; i >= 0; i-- {
+		byPath[rows[i].Worktree.Path] = rows[i]
+	}
+	for i := range views {
+		row, ok := byPath[views[i].Path]
+		if !ok {
+			continue
+		}
+		views[i].State, views[i].StateSince = row.State, row.StateSince
+		views[i].Session, views[i].PR = row.Session, row.PR
+	}
+	return views
+}
+
+// repoRows are the rows of one repository, joined among all of them so that a
+// session in a nested repository is not counted for the outer one.
+func (s *Server) repoRows(paths []string, repoPath string, worktrees []git.WorktreeInfo, sessions []familiar.Session) []familiar.Familiar {
+	var others []string
+	for _, path := range paths {
+		if path != repoPath {
+			others = append(others, path)
+		}
+	}
+	repo := familiar.NewRepo(repoPath, worktrees)
+	repos := append(s.familiars.cache.Repos(others), repo)
+
+	var rows []familiar.Familiar
+	for _, row := range s.joinFamiliars(repos, sessions).Rows {
+		if row.RepoID == repo.ID {
+			rows = append(rows, row)
+		}
+	}
+	return rows
+}
+
+// summariseRepos adds to each listed repository what its card shows of its
+// worktrees. repos is in the order of paths.
+func (s *Server) summariseRepos(paths []string, repos []*git.RepoInfo) []repoResponse {
+	states := s.repoStates(paths)
+	out := make([]repoResponse, len(repos))
+	for i, info := range repos {
+		out[i] = repoResponse{RepoInfo: info, RepoSummary: familiar.RepoSummary{
+			WorktreeState: states[git.PathToID(paths[i])],
+			WorktreeCount: linkedCount(info.Worktrees),
+		}}
+	}
+	return out
+}
+
+// repoStates is the most urgent worktree state of each repository by id, empty
+// when the sessions are unknown.
+func (s *Server) repoStates(paths []string) map[string]familiar.WorktreeState {
+	states := map[string]familiar.WorktreeState{}
+	snap, err := s.liveSessions()
+	if sessionsUnknown(snap, err) {
+		return states
+	}
+	// Rows are most urgent first.
+	for _, row := range s.joinFamiliars(s.familiars.cache.Repos(paths), snap.Sessions).Rows {
+		if _, seen := states[row.RepoID]; !seen {
+			states[row.RepoID] = row.State
+		}
+	}
+	return states
+}
+
+// linkedCount counts the worktrees other than the main checkout.
+func linkedCount(worktrees []git.WorktreeInfo) int {
+	count := 0
+	for _, wt := range worktrees {
+		if !wt.IsMain {
+			count++
+		}
+	}
+	return count
+}

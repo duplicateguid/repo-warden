@@ -29,6 +29,7 @@ import (
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/copilotmodels"
 	"udit.ca/arcanum/internal/docserver"
+	"udit.ca/arcanum/internal/familiar"
 	"udit.ca/arcanum/internal/git"
 	gh "udit.ca/arcanum/internal/github"
 	"udit.ca/arcanum/internal/notification"
@@ -188,6 +189,9 @@ type Server struct {
 	// rewritten it. Nil in tests, where the config lives only in memory.
 	cfgSource *configSource
 
+	// familiars holds the agent session watcher and the worktree cache.
+	familiars *familiarService
+
 	// PR cache
 	prCache      []prItem
 	prCacheTime  time.Time
@@ -297,6 +301,7 @@ func New(cfg *config.Config, logWriter io.Writer, version string, opts ...Server
 	// Wire event bus to security subsystems so they emit notifications.
 	s.securityScanner.SetEventBus(bus)
 	s.securityFixer.SetEventBus(bus)
+	s.initFamiliars(defaultSessionSource(s.logf), s.triggerPRRefresh)
 
 	for _, o := range opts {
 		o(s)
@@ -384,6 +389,11 @@ func NewWithDeps(cfg *config.Config, gitSvc GitService, scanSvc Scanner, saver C
 	// Wire event bus to security subsystems.
 	s.securityScanner.SetEventBus(bus)
 	s.securityFixer.SetEventBus(bus)
+	if to.sessionSource == nil {
+		// Never the developer's own registry.
+		to.sessionSource = noSessions{}
+	}
+	s.initFamiliars(to.sessionSource, nil)
 
 	s.setupRoutes()
 	return s
@@ -400,6 +410,8 @@ type testOptions struct {
 	version     string
 	authToken   string
 	terminals   *terminal.Manager
+
+	sessionSource familiar.Source
 }
 
 // WithPluginDirs overrides the rune and aspect directories (useful for test isolation).
@@ -442,6 +454,14 @@ func WithTestAuthToken(token string) TestOption {
 func WithTestTerminals(m *terminal.Manager) TestOption {
 	return func(o *testOptions) {
 		o.terminals = m
+	}
+}
+
+// WithTestSessionSource sets where test servers read agent sessions from. By
+// default they have none.
+func WithTestSessionSource(source familiar.Source) TestOption {
+	return func(o *testOptions) {
+		o.sessionSource = source
 	}
 }
 
@@ -632,8 +652,9 @@ func (s *Server) registerAPIRoutes(r chi.Router) {
 			r.Get("/repos/{id}/pr", s.handleRepoPR)
 			r.Post("/repos/{id}/sync", s.handleRepoSync)
 			r.Get("/repos/{id}/worktrees", s.handleListWorktrees)
-			r.Delete("/repos/{id}/worktrees", s.handleRemoveWorktree)
-			r.Post("/repos/{id}/worktrees/prune", s.handlePruneWorktrees)
+			r.Delete("/repos/{id}/worktrees", s.refreshingWorktrees(s.handleRemoveWorktree))
+			r.Post("/repos/{id}/worktrees/prune", s.refreshingWorktrees(s.handlePruneWorktrees))
+			r.Get(routeFamiliars, s.handleListFamiliars)
 			r.Delete("/repos/{id}", s.handleDeleteRepo)
 			r.Post("/repos/{id}/docs", s.handleStartDocs)
 			r.Get("/docs", s.handleDocsStatus)
@@ -781,6 +802,7 @@ func (s *Server) ListenAndServe(addr string) error {
 
 // Close shuts down server resources (terminal sessions, etc.).
 func (s *Server) Close() {
+	s.stopFamiliarWatcher()
 	if s.terminals != nil {
 		s.terminals.CloseAll()
 	}
@@ -839,14 +861,14 @@ func (s *Server) handleListRepos(w http.ResponseWriter, r *http.Request) {
 		info.EcosystemPaths = eco.Paths
 		s.attachSecurityInfo(info)
 	}
-	writeJSON(w, http.StatusOK, repos)
+	writeJSON(w, http.StatusOK, s.summariseRepos(repoPaths, repos))
 }
 
 // repoInfoForList returns the git.RepoInfo for a repo path, synthesizing a
 // placeholder record when the repo is missing or cannot be inspected. It only
 // touches per-repo state, so it is safe to call concurrently across repos.
 func (s *Server) repoInfoForList(repoPath string) *git.RepoInfo {
-	info, err := s.git.GetRepoInfo(repoPath)
+	info, err := s.readRepoInfo(repoPath)
 	if err != nil {
 		status := git.StatusClean
 		if _, statErr := os.Stat(repoPath); os.IsNotExist(statErr) {
@@ -866,7 +888,7 @@ func (s *Server) repoInfoForList(repoPath string) *git.RepoInfo {
 // writeRepoInfo responds with the current state of a repo, or with an error when
 // it cannot be read.
 func (s *Server) writeRepoInfo(w http.ResponseWriter, repoPath string) {
-	info, err := s.git.GetRepoInfo(repoPath)
+	info, err := s.readRepoInfo(repoPath)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return

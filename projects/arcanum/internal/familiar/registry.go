@@ -95,6 +95,11 @@ func NewRegistry(dir string, procs Processes) *Registry {
 	return &Registry{dir: dir, procs: procs}
 }
 
+// Dir is the directory the registry is read from.
+func (r *Registry) Dir() string {
+	return r.dir
+}
+
 // Sessions reads the registry. A directory that does not exist is not an
 // error: the snapshot is then not Available.
 func (r *Registry) Sessions() (Snapshot, error) {

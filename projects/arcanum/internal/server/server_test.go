@@ -33,7 +33,6 @@ type mockGit struct {
 	syncRepo         func(string) (*git.SyncResult, error)
 	listWorktrees    func(string) ([]git.WorktreeInfo, error)
 	removeWorktree   func(string, string, bool) error
-	pruneWorktrees   func(string) error
 }
 
 func (m *mockGit) GetRepoInfo(p string) (*git.RepoInfo, error) { return m.getRepoInfo(p) }
@@ -66,12 +65,6 @@ func (m *mockGit) ListWorktrees(p string) ([]git.WorktreeInfo, error) {
 func (m *mockGit) RemoveWorktree(p, wt string, force bool) error {
 	if m.removeWorktree != nil {
 		return m.removeWorktree(p, wt, force)
-	}
-	return nil
-}
-func (m *mockGit) PruneStaleWorktrees(p string) error {
-	if m.pruneWorktrees != nil {
-		return m.pruneWorktrees(p)
 	}
 	return nil
 }

@@ -225,24 +225,11 @@ func resolveDefaultRef(wtPath, defaultBranch string) string {
 	return ""
 }
 
-// IsStaleWorktree reports whether a worktree should be cleaned up by a prune:
-// either its working directory is gone, or its branch is merged into the
-// default branch and the worktree is clean (no uncommitted changes, conflicts,
-// or lock). Dirty merged worktrees are preserved — work may have continued
-// after the merge.
-func IsStaleWorktree(wt *WorktreeInfo) bool {
-	if wt.IsMain {
-		return false
-	}
-	if wt.Prunable {
-		return true
-	}
-	return wt.Merged && !wt.Locked && wt.UncommittedChanges == 0 && wt.Status != StatusConflict
-}
-
 // RemoveWorktree removes the worktree at worktreePath from the repository at
 // repoPath. When force is true, removal proceeds even if the worktree is dirty
-// or locked. The path follows "--" so git can never read it as an option.
+// or locked; without it git refuses both, whatever the caller last saw of the
+// worktree. A worktree whose directory is gone loses its administrative entry.
+// The path follows "--" so git can never read it as an option.
 func RemoveWorktree(repoPath, worktreePath string, force bool) error {
 	args := []string{gitSubcmdWorktree, "remove"}
 	if force {
@@ -253,35 +240,6 @@ func RemoveWorktree(repoPath, worktreePath string, force bool) error {
 		return fmt.Errorf("removing worktree: %w: %s", err, out)
 	}
 	return nil
-}
-
-// PruneWorktrees removes administrative entries for worktrees whose working
-// directories no longer exist.
-func PruneWorktrees(repoPath string) error {
-	if out, err := runner.Run(repoPath, gitSubcmdWorktree, "prune"); err != nil {
-		return fmt.Errorf("pruning worktrees: %w: %s", err, out)
-	}
-	return nil
-}
-
-// PruneStaleWorktrees cleans up stale worktrees: it removes merged, clean
-// worktrees and prunes administrative entries whose working directories are
-// gone. Dirty, locked, unmerged, or conflicted worktrees are left untouched.
-func PruneStaleWorktrees(repoPath string) error {
-	worktrees, err := ListWorktrees(repoPath)
-	if err != nil {
-		return err
-	}
-	for i := range worktrees {
-		wt := &worktrees[i]
-		if wt.Prunable || !IsStaleWorktree(wt) {
-			continue
-		}
-		if rmErr := RemoveWorktree(repoPath, wt.Path, false); rmErr != nil {
-			return rmErr
-		}
-	}
-	return PruneWorktrees(repoPath)
 }
 
 // shortSHA truncates a full commit SHA to 7 characters.

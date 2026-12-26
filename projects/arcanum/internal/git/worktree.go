@@ -38,6 +38,12 @@ type WorktreeInfo struct {
 
 const (
 	gitRefHead = "HEAD"
+	// showUntrackedFiles is the git setting that decides whether untracked
+	// files count. A user who sets it to "no" would have a worktree holding
+	// only untracked files read as clean, by this package and by git's own
+	// check before a removal, so both name the value they need.
+	showUntrackedFiles   = "status.showUntrackedFiles"
+	untrackedFilesNormal = "normal"
 	// upstreamTrackGone is what %(upstream:track) prints for a deleted upstream.
 	upstreamTrackGone = "[gone]"
 )
@@ -137,7 +143,7 @@ func enrichWorktreeStatus(wt *WorktreeInfo, defaultBranch string) {
 		return
 	}
 
-	statusOut, err := runner.Run(wt.Path, "status", "--porcelain")
+	statusOut, err := runner.Run(wt.Path, "status", "--porcelain", "--untracked-files="+untrackedFilesNormal)
 	if err != nil {
 		wt.Status = StatusClean
 		return
@@ -230,8 +236,12 @@ func resolveDefaultRef(wtPath, defaultBranch string) string {
 // or locked; without it git refuses both, whatever the caller last saw of the
 // worktree. A worktree whose directory is gone loses its administrative entry.
 // The path follows "--" so git can never read it as an option.
+//
+// Git decides whether the worktree is dirty with its own status call, which
+// obeys status.showUntrackedFiles. That setting is overridden for this command,
+// so that untracked files always stop a removal that is not forced.
 func RemoveWorktree(repoPath, worktreePath string, force bool) error {
-	args := []string{gitSubcmdWorktree, "remove"}
+	args := []string{"-c", showUntrackedFiles + "=" + untrackedFilesNormal, gitSubcmdWorktree, "remove"}
 	if force {
 		args = append(args, "--force")
 	}

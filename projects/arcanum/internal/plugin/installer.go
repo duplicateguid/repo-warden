@@ -185,14 +185,21 @@ func isLocalPath(source string) bool {
 	return err == nil && info.IsDir()
 }
 
+// resolveSourceDir returns path made absolute and the real directory it leads to
+// once symlinks are followed. Plugin files are only ever read through the latter.
+func resolveSourceDir(path string) (abs, dir string, err error) {
+	abs, err = filepath.Abs(path)
+	if err != nil {
+		return "", "", err
+	}
+	dir, err = filepath.EvalSymlinks(abs)
+	return abs, dir, err
+}
+
 // stageLocal stages a local directory. Symlinks leading to it are resolved for
 // the copy, while the path as given is recorded so that updates follow them.
 func stageLocal(source string) (*stagedPlugin, error) {
-	absSource, err := filepath.Abs(expandTilde(source))
-	var dir string
-	if err == nil {
-		dir, err = filepath.EvalSymlinks(absSource)
-	}
+	absSource, dir, err := resolveSourceDir(expandTilde(source))
 	if err != nil {
 		return nil, fmt.Errorf("resolving source path: %w", err)
 	}
@@ -409,7 +416,7 @@ func stageLocalUpdate(name string, source SourceInfo) (*stagedPlugin, error) {
 	if source.LocalPath == "" {
 		return nil, nil
 	}
-	dir, err := filepath.EvalSymlinks(source.LocalPath)
+	_, dir, err := resolveSourceDir(source.LocalPath)
 	if err != nil {
 		logWarnFn("local source path no longer exists", logKeyPlugin, name, "path", source.LocalPath)
 		return nil, nil
@@ -637,11 +644,10 @@ func copyDir(src, dst string) error {
 		if err != nil {
 			return err
 		}
-		relPath, err := filepath.Rel(src, path)
+		targetPath, err := copyTarget(src, dst, path)
 		if err != nil {
 			return err
 		}
-		targetPath := filepath.Join(dst, relPath)
 		if info.Mode()&os.ModeSymlink != 0 {
 			return copyLink(path, targetPath)
 		}
@@ -653,6 +659,19 @@ func copyDir(src, dst string) error {
 		}
 		return copyFile(path, targetPath, info.Mode())
 	})
+}
+
+// copyTarget returns where path, found below src, belongs below dst. Only the
+// part of path relative to src is used, and it must not lead out of dst.
+func copyTarget(src, dst, path string) (string, error) {
+	rel, err := filepath.Rel(src, path)
+	if err != nil {
+		return "", err
+	}
+	if !filepath.IsLocal(rel) {
+		return "", fmt.Errorf("path %q is outside the source directory %q", path, src)
+	}
+	return filepath.Join(dst, rel), nil
 }
 
 // copyLink recreates a symlink as written. checkTreeSymlinks decides afterwards

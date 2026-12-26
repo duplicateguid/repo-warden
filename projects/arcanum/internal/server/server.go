@@ -1296,7 +1296,7 @@ func (s *Server) applyPresentConfigFields(raw map[string]json.RawMessage, newCfg
 	apply("pr_expanded_view", func() { s.cfg.PRExpandedView = newCfg.PRExpandedView })
 	apply("pr_layout", func() { s.cfg.PRLayout = config.NormalizePRLayout(newCfg.PRLayout) })
 	apply("auto_update", func() { s.cfg.AutoUpdate = newCfg.AutoUpdate })
-	apply("appearance", func() { s.cfg.Appearance = newCfg.Appearance })
+	apply("appearance", func() { s.cfg.Appearance = s.cfg.Appearance.ReplacedBy(newCfg.Appearance) })
 	apply("agent_cli", func() { s.applyAgentCLIConfig(newCfg) })
 	apply("claude", func() { s.applyClaudeConfig(newCfg) })
 	apply("copilot", func() { s.applyCopilotConfig(newCfg) })

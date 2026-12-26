@@ -757,7 +757,8 @@ Returns the current configuration.
     "workspace_width": "comfortable",
     "density": "comfortable",
     "show_version": true,
-    "card_style": "ledger",
+    "skin": "tarot",
+    "card_style": "",
     "card_font": "im-fell",
     "card_font_size": 18,
     "label_custom": true,
@@ -818,7 +819,8 @@ Accepted keys: `repos`, `scan_roots`, `pinned_repos`, `auto_sync_excluded_repos`
     "sidebar_icon_size": "large",
     "workspace_width": "wide",
     "density": "compact",
-    "show_version": false
+    "show_version": false,
+    "skin": "ledger"
   },
   "agent_cli": "claude",
   "claude": {
@@ -829,6 +831,12 @@ Accepted keys: `repos`, `scan_roots`, `pinned_repos`, `auto_sync_excluded_repos`
   }
 }
 ```
+
+`appearance.skin` is the overall look of the dashboard: `ledger` or `tarot`. It replaces `appearance.card_style`, which is still accepted and is reported as `""` unless the config or the last update set it. An update settles the skin in this order:
+
+1. A `skin` in the request is used, whatever `card_style` says. An unknown value is stored as `tarot`, or follows `card_style` when the request has one.
+2. Without `skin`, `card_style` decides: `tarot` gives the Tarot skin and any other value gives Ledger.
+3. With neither, the stored skin is kept.
 
 `agent_cli` selects the AI coding CLI arcanum drives for agent workflows: `claude` (default) or `copilot`; any other value is normalised to `claude`. `claude.model` is passed to `claude --model` (`default` passes no flag); an empty or unsafe value resets it to `default`.
 

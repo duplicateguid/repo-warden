@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { RepositoriesView, repoCountSubtitle } from './RepositoriesView';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { RepositoriesView, pinnedCount, repoCountSubtitle } from './RepositoriesView';
 import type { RepoWorkspace, SortMode } from './useRepoWorkspace';
 
 vi.mock('../components/RepoCard', () => ({
   RepoCard: (props: any) => <div data-testid="repo-card">{props.repo?.name}</div>,
+}));
+
+vi.mock('../components/RepoCardTarot', () => ({
+  RepoCardTarot: (props: any) => <div data-testid="tarot-card">{props.repo?.name}</div>,
 }));
 
 vi.mock('../components/FleetMenu', () => ({
@@ -18,8 +22,10 @@ vi.mock('../shell/ShellContext', () => ({
   TopbarActions: ({ children }: any) => <div data-testid="header-actions">{children}</div>,
 }));
 
+const look = vi.hoisted(() => ({ skin: 'ledger' }));
+
 vi.mock('../context/AppearanceContext', () => ({
-  useAppearance: () => ({ appearance: { workspaceWidth: 'comfortable' } }),
+  useAppearance: () => ({ appearance: { workspaceWidth: 'comfortable', skin: look.skin } }),
 }));
 
 type Repo = {
@@ -128,6 +134,11 @@ function makeWs(overrides: Partial<RepoWorkspace> = {}): RepoWorkspace {
   } as unknown as RepoWorkspace;
 }
 
+/** Let the lazily loaded presenters arrive; timers are faked, so polling would not advance. */
+async function loaded() {
+  await act(() => vi.dynamicImportSettled());
+}
+
 function renderView(overrides: Partial<RepoWorkspace> = {}) {
   const ws = makeWs(overrides);
   return { ws, ...render(<RepositoriesView ws={ws} />) };
@@ -140,6 +151,7 @@ describe('RepositoriesView rendering', () => {
   });
 
   afterEach(() => {
+    look.skin = 'ledger';
     vi.useRealTimers();
     vi.clearAllMocks();
   });
@@ -151,8 +163,37 @@ describe('RepositoriesView rendering', () => {
     expect(screen.queryByTestId('repo-card')).not.toBeInTheDocument();
   });
 
-  it('renders pinned and unpinned repository grids', () => {
+  // First in the file to draw cards, so their code has not loaded yet.
+  it('holds each card place while the card code loads', async () => {
+    const { container } = renderView();
+
+    expect(container.querySelectorAll('.arc-skeleton').length).toBeGreaterThan(0);
+    await loaded();
+    expect(screen.getAllByTestId('repo-card')).toHaveLength(3);
+    expect(container.querySelector('.arc-skeleton')).toBeNull();
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+  });
+
+  it.each<[string, Partial<RepoWorkspace>]>([
+    ['unpinned', {}],
+    ['pinned', { pinnedRepos: baseRepos as never, unpinnedRepos: [] }],
+  ])('deals Tarot cards with one deck after the last card of the %s grid', async (_grid, overrides) => {
+    look.skin = 'tarot';
+    renderView(overrides);
+    await loaded();
+
+    const cards = screen.getAllByTestId('tarot-card');
+    const deck = screen.getByRole('complementary', { name: 'Deck summary' });
+    expect(cards).toHaveLength(3);
+    expect(deck.previousElementSibling).toBe(cards[2]);
+    expect(deck).toHaveTextContent('3Repositories');
+    expect(deck).toHaveTextContent('1Pinned');
+    expect(deck.parentElement).toHaveClass('grid-cols-[repeat(auto-fill,minmax(14rem,1fr))]');
+  });
+
+  it('renders pinned and unpinned repository grids', async () => {
     renderView();
+    await loaded();
 
     expect(screen.getByText('Pinned')).toBeInTheDocument();
     expect(screen.getByText('All Repositories')).toBeInTheDocument();
@@ -309,6 +350,13 @@ describe('RepositoriesView rendering', () => {
     renderView();
 
     expect(screen.queryByTestId('filter-active-dot')).not.toBeInTheDocument();
+  });
+});
+
+describe('pinnedCount', () => {
+  it('counts only pinned ids that still have a repository', () => {
+    const repositories = [{ id: 'a' }, { id: 'b' }, { id: 'c' }] as Parameters<typeof pinnedCount>[0]['repositories'];
+    expect(pinnedCount({ repositories, pinnedIds: new Set(['a', 'c', 'gone', 'renamed']) })).toBe(2);
   });
 });
 

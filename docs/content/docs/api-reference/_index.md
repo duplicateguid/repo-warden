@@ -747,7 +747,7 @@ Returns the current configuration.
   },
   "pr_layout": "current",
   "appearance": {
-    "ui_font": "system",
+    "ui_font": "inter",
     "ui_font_size": 16,
     "code_font": "jetbrains-mono",
     "code_font_size": 13,
@@ -757,7 +757,8 @@ Returns the current configuration.
     "workspace_width": "comfortable",
     "density": "comfortable",
     "show_version": true,
-    "card_style": "ledger",
+    "skin": "tarot",
+    "card_style": "",
     "card_font": "im-fell",
     "card_font_size": 18,
     "label_custom": true,
@@ -818,7 +819,8 @@ Accepted keys: `repos`, `scan_roots`, `pinned_repos`, `auto_sync_excluded_repos`
     "sidebar_icon_size": "large",
     "workspace_width": "wide",
     "density": "compact",
-    "show_version": false
+    "show_version": false,
+    "skin": "ledger"
   },
   "agent_cli": "claude",
   "claude": {
@@ -829,6 +831,12 @@ Accepted keys: `repos`, `scan_roots`, `pinned_repos`, `auto_sync_excluded_repos`
   }
 }
 ```
+
+`appearance.skin` is the id of the overall look of the dashboard, which has `ledger` and `tarot`. The server checks only the shape of the id (`^[a-z][a-z0-9-]{0,31}$`), and for one the dashboard does not know it draws the default skin, or the one matching `card_style` when that is set. It replaces `appearance.card_style`, which is still accepted and is reported as `""` unless the config or the last update set it. An update settles the skin in this order:
+
+1. A well-formed `skin` in the request is stored as given, whatever `card_style` says. A malformed value is stored as `tarot`, or follows `card_style` when the request has one.
+2. Without `skin`, `card_style` decides: `tarot` gives the Tarot skin and any other value gives Ledger.
+3. With neither, the stored skin is kept.
 
 `agent_cli` selects the AI coding CLI arcanum drives for agent workflows: `claude` (default) or `copilot`; any other value is normalised to `claude`. `claude.model` is passed to `claude --model` (`default` passes no flag); an empty or unsafe value resets it to `default`.
 

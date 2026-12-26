@@ -32,12 +32,15 @@ const VAR_REFERENCE = /var\(\s*(--arc-[a-z0-9-]*[a-z0-9])\s*[,)]/g;
 /** `--arc-foo: value` — how a stylesheet declares one. */
 const CSS_DECLARATION = /(--arc-[a-z0-9-]*[a-z0-9])\s*:/g;
 
-function walk(dir: string, out: string[] = []): string[] {
+/** TypeScript sources, without the tests. */
+const SOURCE_FILE = /(?<!\.(test|spec))\.tsx?$/;
+
+function walk(dir: string, match = SOURCE_FILE, out: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry);
     if (statSync(full).isDirectory()) {
-      walk(full, out);
-    } else if (/\.(ts|tsx)$/.test(entry) && !/\.(test|spec)\.tsx?$/.test(entry)) {
+      walk(full, match, out);
+    } else if (match.test(entry)) {
       out.push(full);
     }
   }
@@ -65,8 +68,8 @@ function appliedTokens(): Set<string> {
 /** Every token declared statically in the shipped stylesheets. */
 function declaredTokens(): Set<string> {
   const names = new Set<string>();
-  for (const file of readdirSync(STYLE_DIR).filter((name: string) => name.endsWith('.css'))) {
-    for (const name of matchAll(readFileSync(join(STYLE_DIR, file), 'utf8'), CSS_DECLARATION)) {
+  for (const file of walk(STYLE_DIR, /\.css$/)) {
+    for (const name of matchAll(readFileSync(file, 'utf8'), CSS_DECLARATION)) {
       names.add(name);
     }
   }

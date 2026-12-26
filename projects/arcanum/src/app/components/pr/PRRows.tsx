@@ -14,7 +14,7 @@ export function isDependabotPR(pr: SearchPRInfo): boolean {
   return pr.author.toLowerCase().includes(DEPENDABOT) || pr.headBranch.toLowerCase().startsWith(`${DEPENDABOT}/`);
 }
 
-function formatAge(createdAt: string): string {
+export function formatAge(createdAt: string): string {
   const diff = Date.now() - new Date(createdAt).getTime();
   const mins = Math.floor(diff / 60000);
   if (mins < 60) return `${mins}m`;
@@ -50,7 +50,7 @@ const cardAccent: Record<string, string> = {
   pending: 'bg-[var(--arc-accent-gold)]',
 };
 
-const DEFAULT_FIELDS: PRDisplayFields = { review_decision: true, ci_status: true, diff_stats: true, age: true, target_branch: true, draft: true };
+export const DEFAULT_DISPLAY_FIELDS: PRDisplayFields = { review_decision: true, ci_status: true, diff_stats: true, age: true, target_branch: true, draft: true };
 
 interface RowProps {
   pr: SearchPRInfo;
@@ -187,7 +187,7 @@ function PRRepoGroupBody({ layout, children }: Readonly<{ layout: PRLayout; chil
 
 export function PRRow({ pr, layout, selected, onToggle, displayFields, expandedView }: Readonly<RowProps>) {
   const dependabot = isDependabotPR(pr);
-  const f = displayFields ?? DEFAULT_FIELDS;
+  const f = displayFields ?? DEFAULT_DISPLAY_FIELDS;
   const rowProps: LayoutRowProps = { pr, f, dependabot, selected, onToggle, expandedView };
 
   switch (layout) {

@@ -1,8 +1,9 @@
 import { useLocation } from 'react-router';
 import type { ReactNode } from 'react';
-import { Dock } from './Dock';
 import { PanelHeader } from './PanelHeader';
+import { ShellDock } from './skinnedNav';
 import { resolveActiveDestination, type DestinationContext } from './destinations';
+import { OpenSurfaces } from '../skins/primitives/Surface';
 
 interface AppShellProps {
   /** Plugin context used to gate destinations and resolve the active title. */
@@ -22,7 +23,7 @@ interface AppShellProps {
  * over the arcane background animation.
  *
  * Inside the panel, the {@link PanelHeader} carries the Arcanum sigil, the
- * active destination title, the primary navigation ({@link Dock}), the shared
+ * active destination title, the primary navigation ({@link ShellDock}), the shared
  * search and the notification bell; the routed destination content scrolls
  * below it. The active destination (and therefore the header title) is derived
  * from the current pathname via the destination registry, so adding a
@@ -48,10 +49,12 @@ export function AppShell({
           title={active.label}
           onNotificationNavigate={onNotificationNavigate}
           buildVersion={buildVersion}
-          navigation={<Dock destinationContext={destinationContext} />}
+          navigation={<ShellDock destinationContext={destinationContext} />}
           status={status}
         />
-        <main className="flex-1 min-h-0 overflow-y-auto relative">{children}</main>
+        <main className="flex-1 min-h-0 overflow-y-auto relative">
+          <OpenSurfaces>{children}</OpenSurfaces>
+        </main>
       </div>
     </div>
   );

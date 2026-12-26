@@ -8,6 +8,8 @@ import { AppearanceProvider } from '../context/AppearanceContext';
 import { SettingsContent, PREVIEW_PRS, pluralize, buildCopilotModelOptions, buildClaudeModelOptions, getAgentCli, isCopilotModelStale, getCopilotSourceNotice } from './SettingsContent';
 import { defaultNotificationPreferences } from '../lib/notification-types';
 import type { AnimationLayers } from './BackgroundAnimation';
+import { HIDDEN_ATTR } from './settingsSearch';
+import { SKINS, type SkinId } from '../skins/registry';
 
 const apiMock = vi.hoisted(() => ({
   getConfig: vi.fn(),
@@ -145,8 +147,9 @@ function renderSettings(props?: {
   onLayersChange?: (layers: AnimationLayers) => void;
   onConfigChanged?: () => void;
   clustersEnabled?: boolean;
+  searchQuery?: string;
 }) {
-  return render(
+  const tree = (searchQuery?: string) => (
     <DndProvider backend={HTML5Backend}>
       <ThemeProvider>
         <AppearanceProvider>
@@ -157,11 +160,14 @@ function renderSettings(props?: {
             onLayersChange={props?.onLayersChange ?? vi.fn()}
             onConfigChanged={props?.onConfigChanged ?? vi.fn()}
             clustersEnabled={props?.clustersEnabled}
+            searchQuery={searchQuery}
           />
         </AppearanceProvider>
       </ThemeProvider>
-    </DndProvider>,
+    </DndProvider>
   );
+  const view = render(tree(props?.searchQuery));
+  return { ...view, search: (query: string) => view.rerender(tree(query)) };
 }
 
 function switchNearText(label: string, occurrence = 0): HTMLElement {
@@ -187,9 +193,15 @@ function openAppearanceSections() {
   }
 }
 
+/** A skin that draws Ledger's pull request list, so `pr_layout` applies. */
+function chooseSkin(skin: SkinId) {
+  localStorage.setItem('arcanum-appearance', JSON.stringify({ skin }));
+}
+
 describe('SettingsContent — PR list layout selector', () => {
   beforeEach(() => {
     setupMocks();
+    chooseSkin('ledger');
   });
 
   it('persists the chosen layout via updateConfig', async () => {
@@ -328,33 +340,86 @@ describe('SettingsContent — scan root concurrency guard', () => {
   }, 15000);
 });
 
+describe('SettingsContent — a skin with its own pull request list', () => {
+  beforeEach(() => {
+    setupMocks();
+  });
+
+  it.each([
+    { skin: 'ledger', shown: true },
+    { skin: 'tarot', shown: false },
+  ] as const)('offers the list layout and its preview under $skin: $shown', async ({ skin, shown }) => {
+    const user = userEvent.setup();
+    chooseSkin(skin);
+    renderSettings();
+
+    await user.click(await screen.findByText('Pull Requests'));
+
+    expect(await screen.findByText('Display Fields')).toBeInTheDocument();
+    expect(screen.queryByText('List Layout') !== null).toBe(shown);
+    expect(screen.queryByTestId('pr-layout-preview') !== null).toBe(shown);
+    expect(screen.queryByText(/the preview above updates/) !== null).toBe(shown);
+    expect(screen.queryByText('Expanded view') !== null).toBe(shown);
+    expect(screen.queryByText(/how much of each PR/) !== null).toBe(shown);
+  });
+});
+
+describe('SettingsContent — Appearance style panel', () => {
+  beforeEach(() => {
+    setupMocks();
+    openAppearanceSections();
+  });
+
+  it('names the Style section once', async () => {
+    const user = userEvent.setup();
+    renderSettings();
+
+    await user.click(await screen.findByText('Appearance'));
+
+    expect(await screen.findAllByText('Style')).toHaveLength(1);
+  });
+
+  it('keeps the skin when the fonts are reset', async () => {
+    const user = userEvent.setup();
+    chooseSkin('ledger');
+    renderSettings();
+
+    await user.click(await screen.findByText('Appearance'));
+    await user.click(screen.getByLabelText('Increase Interface size'));
+    await user.click(screen.getByRole('button', { name: /Reset/ }));
+
+    expect(screen.getByRole('button', { name: SKINS.ledger.label })).toHaveAttribute('aria-pressed', 'true');
+    expect(JSON.parse(localStorage.getItem('arcanum-appearance') ?? '{}').skin).toBe('ledger');
+  });
+});
+
 describe('SettingsContent — Appearance repo-card version toggle', () => {
   beforeEach(() => {
     setupMocks();
   });
 
-  it('keeps the Repository Cards section collapsed by default', async () => {
+  it('keeps the Style section collapsed by default', async () => {
     const user = userEvent.setup();
     renderSettings();
 
     await user.click(await screen.findByText('Appearance'));
 
     // Trigger is present, but its content (the toggle) is hidden until expanded.
-    expect(await screen.findByRole('button', { name: /Repository Cards/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Style' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Show repo version on cards')).not.toBeInTheDocument();
   });
 
-  it('persists the card style via updateConfig when expanded', async () => {
+  it('persists the skin via updateConfig when expanded', async () => {
     const user = userEvent.setup();
     renderSettings();
 
     await user.click(await screen.findByText('Appearance'));
-    await user.click(await screen.findByRole('button', { name: /Repository Cards/ }));
-    await user.click(await screen.findByRole('button', { name: 'Tarot deck' }));
+    await user.click(await screen.findByRole('button', { name: 'Style' }));
+    await user.click(await screen.findByRole('button', { name: 'Ledger' }));
 
     await waitFor(() => {
       expect(apiMock.updateConfig).toHaveBeenCalledWith(
-        expect.objectContaining({ appearance: expect.objectContaining({ card_style: 'tarot' }) }),
+        expect.objectContaining({ appearance: expect.objectContaining({ skin: 'ledger' }) }),
       );
     });
   });
@@ -367,6 +432,30 @@ describe('SettingsContent — Appearance repo-card version toggle', () => {
     await user.click(await screen.findByRole('button', { name: /Fonts/ }));
 
     expect(await screen.findByText('Card title')).toBeInTheDocument();
+  });
+
+  it.each([
+    { skin: 'tarot', shown: true },
+    { skin: 'ledger', shown: false },
+  ])('shows the card font and card labels under $skin: $shown', async ({ skin, shown }) => {
+    const user = userEvent.setup();
+    openAppearanceSections();
+    renderSettings();
+
+    await user.click(await screen.findByText('Appearance'));
+    await user.click(await screen.findByRole('button', { name: SKINS[skin as SkinId].label }));
+
+    expect(screen.queryByText('Card title') !== null).toBe(shown);
+    expect(screen.queryByText('Card labels') !== null).toBe(shown);
+  });
+
+  it('draws the settings blocks open on a paper skin, without a frame each', async () => {
+    renderSettings();
+
+    const block = (await screen.findByLabelText('Server Port')).closest('.arc-block');
+
+    expect(block).not.toBeNull();
+    expect(screen.queryByTestId('surface-frame')).not.toBeInTheDocument();
   });
 
   it('persists the background glyph set', async () => {
@@ -389,7 +478,7 @@ describe('SettingsContent — Appearance repo-card version toggle', () => {
     renderSettings();
 
     await user.click(await screen.findByText('Appearance'));
-    await user.click(await screen.findByRole('button', { name: /Repository Cards/ }));
+    await user.click(await screen.findByRole('button', { name: 'Style' }));
 
     const toggle = await screen.findByLabelText('Show repo version on cards');
     await user.click(toggle);
@@ -442,6 +531,7 @@ describe('SettingsContent — Appearance repo-card version toggle', () => {
 
     it('updates pull request display fields, preview badge, cache, and pane toggles', async () => {
       const user = userEvent.setup();
+      chooseSkin('ledger');
       renderSettings();
 
       await user.click(await screen.findByText('Pull Requests'));
@@ -619,7 +709,7 @@ describe('SettingsContent — Appearance repo-card version toggle', () => {
     renderSettings();
 
     await user.click(await screen.findByText('Appearance'));
-    await user.click(await screen.findByRole('button', { name: /Repository Cards/ }));
+    await user.click(await screen.findByRole('button', { name: 'Style' }));
 
     const commandName = await screen.findByText('gol repo-version');
     expect(commandName.closest('p')).toHaveTextContent(
@@ -980,5 +1070,83 @@ describe('SettingsContent — Copilot model free-text normalization', () => {
     await waitFor(() => {
       expect((select as HTMLSelectElement).value).toBe('claude-opus-5');
     });
+  });
+});
+
+describe('SettingsContent — search', () => {
+  beforeEach(() => {
+    setupMocks();
+  });
+
+  const isShown = (element: HTMLElement) => element.closest(`[${HIDDEN_ATTR}]`) === null;
+  const headings = () =>
+    screen.queryAllByRole('heading', { level: 2 }).filter(isShown).map((h) => h.textContent);
+
+  it.each([
+    { query: 'server port', found: 'Server Port', sections: ['General'] },
+    { query: 'SCAN ROOTS', found: 'Scan Roots', sections: ['Repositories'] },
+    { query: 'compact density', found: 'Compact density', sections: ['Appearance'] },
+    { query: 'constellation flare', found: 'Constellation Flare', sections: ['Appearance'] },
+    { query: 'jagged arcs', found: 'Chain Lightning', sections: ['Appearance'] },
+    { query: 'show version', found: 'Show version', sections: ['Appearance'] },
+    { query: 'card labels', found: 'Card labels', sections: ['Appearance'] },
+    { query: 'target branch', found: 'Target Branch', sections: ['Pull Requests'] },
+    { query: 'auto-reload', found: 'Auto-reload after update', sections: ['Updates'] },
+    { query: 'collapse repeats', found: 'Collapse repeats', sections: ['Notifications'] },
+    { query: 'interval', found: 'Cluster Poll Interval', sections: ['General', 'Pull Requests'] },
+  ])('finds "$query" under $sections', async ({ query, found, sections }) => {
+    renderSettings({ searchQuery: query, clustersEnabled: true });
+
+    await waitFor(() => expect(headings()).toEqual(sections));
+    expect(screen.getAllByText(found).some(isShown)).toBe(true);
+    // The rows are unhidden in the DOM before React re-renders the empty state.
+    await waitFor(() => expect(screen.queryByText(/No settings match/)).not.toBeInTheDocument());
+  });
+
+  it('hides the rows that do not match and the rail', async () => {
+    const view = renderSettings({ searchQuery: 'server port' });
+
+    await waitFor(() => expect(isShown(screen.getByText('Server Port'))).toBe(true));
+    expect(isShown(screen.getByText('Terminal Emulator'))).toBe(false);
+    expect(view.container.querySelector('[role="tablist"]')?.parentElement).toHaveClass('hidden');
+  });
+
+  it('shows an empty state when nothing matches', async () => {
+    renderSettings({ searchQuery: 'zzzz' });
+
+    expect(await screen.findByText(/No settings match/)).toHaveTextContent('zzzz');
+    expect(headings()).toEqual([]);
+  });
+
+  it('opens collapsed sections without remembering them as open', async () => {
+    const user = userEvent.setup();
+    const view = renderSettings({ searchQuery: 'glyph' });
+    const trigger = await screen.findByRole('button', { name: 'Background Animation' });
+
+    await user.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(localStorage.getItem('arcanum-appearance-section-animation')).toBeNull();
+
+    view.search('');
+    await user.click(screen.getByRole('tab', { name: 'Appearance' }));
+    expect(screen.getByRole('button', { name: 'Background Animation' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('restores the selected section when the query is cleared, keeping unsaved input', async () => {
+    const user = userEvent.setup();
+    const view = renderSettings();
+    await user.click(await screen.findByRole('tab', { name: 'Repositories' }));
+    const input = screen.getByLabelText('Scan Roots');
+    await user.type(input, '/half/typed');
+
+    view.search('server port');
+    await waitFor(() => expect(isShown(screen.getByText('Server Port'))).toBe(true));
+    view.search('');
+
+    await waitFor(() => expect(screen.queryByText('Server Port')).not.toBeInTheDocument());
+    expect(screen.getByRole('tab', { name: 'Repositories' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByLabelText('Scan Roots')).toBe(input);
+    expect(input).toHaveValue('/half/typed');
+    expect(view.container.querySelector(`[${HIDDEN_ATTR}]`)).toBeNull();
   });
 });

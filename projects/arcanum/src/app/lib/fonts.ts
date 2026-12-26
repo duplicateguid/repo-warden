@@ -14,6 +14,9 @@
  * lists name common/system families with sensible fallbacks.
  */
 
+import { DEFAULT_SKIN_ID, isSkinId, resolveSkin, type SkinId } from '../skins/registry';
+import type { GlyphSet } from '../components/BackgroundAnimation';
+
 export type FontGroup = 'ui' | 'code' | 'terminal' | 'card';
 
 export interface FontOption {
@@ -23,10 +26,13 @@ export interface FontOption {
   stack: string;
 }
 
+/** The id of the interface font that ships with arcanum, so it needs nothing installed. */
+export const UI_FONT_BUNDLED = 'inter';
+
 /** Sans families offered for the general UI. */
 export const UI_FONTS: FontOption[] = [
   { id: 'system', label: 'System Default', stack: 'system-ui, -apple-system, "Segoe UI", sans-serif' },
-  { id: 'inter', label: 'Inter', stack: '"Inter", system-ui, sans-serif' },
+  { id: UI_FONT_BUNDLED, label: 'Inter', stack: '"Inter Variable", "Inter", system-ui, sans-serif' },
   { id: 'ibm-plex-sans', label: 'IBM Plex Sans', stack: '"IBM Plex Sans", system-ui, sans-serif' },
   { id: 'roboto', label: 'Roboto', stack: '"Roboto", system-ui, sans-serif' },
   { id: 'helvetica', label: 'Helvetica / Arial', stack: '"Helvetica Neue", Helvetica, Arial, sans-serif' },
@@ -95,8 +101,8 @@ export interface AppearanceSettings {
   density: Density;
   /** Whether the resolved repo version is shown on repo cards. */
   showVersion: boolean;
-  /** Which repository card style the Repositories grid draws. */
-  cardStyle: CardStyle;
+  /** The overall look of the dashboard, including which repository card it draws. */
+  skin: SkinId;
   /**
    * Which sources may supply a Tarot card's label. The first that has a text
    * wins, in this order: typed by the user, suggested by the AI CLI, state title.
@@ -114,12 +120,9 @@ export interface AppearanceSettings {
  */
 export type CardStyle = 'ledger' | 'tarot';
 
-/** The valid card styles, used for validation and option lists. */
-export const CARD_STYLES: readonly CardStyle[] = ['ledger', 'tarot'];
-
 /**
- * Which glyph set the animated background draws. `auto` follows the card
- * style: arcane sigils with Tarot cards, classic shapes with Ledger cards.
+ * Which glyph set the animated background draws. `auto` follows the skin:
+ * arcane sigils under Tarot, classic shapes under Ledger.
  */
 export type BackgroundGlyphs = 'auto' | 'classic' | 'arcane';
 
@@ -189,7 +192,7 @@ export const WORKSPACE_WIDTHS: Record<WorkspaceWidth, string> = {
 };
 
 export const DEFAULT_APPEARANCE: AppearanceSettings = {
-  uiFont: 'system',
+  uiFont: UI_FONT_BUNDLED,
   uiFontSize: SIZE_LIMITS.ui.default,
   codeFont: 'jetbrains-mono',
   codeFontSize: SIZE_LIMITS.code.default,
@@ -201,18 +204,20 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   workspaceWidth: 'comfortable',
   density: 'comfortable',
   showVersion: true,
-  cardStyle: 'ledger',
+  skin: DEFAULT_SKIN_ID,
   labelCustom: true,
   labelAi: true,
   labelState: true,
   backgroundGlyphs: 'auto',
 };
 
-/** Resolve a card style, falling back to the default for unknown values. */
-export function resolveCardStyle(value: string): CardStyle {
-  return (CARD_STYLES as readonly string[]).includes(value)
-    ? (value as CardStyle)
-    : DEFAULT_APPEARANCE.cardStyle;
+/**
+ * The skin for stored values. A known `skin` wins; otherwise a card style stored
+ * before skins existed picks the matching one; otherwise the default.
+ */
+export function migrateSkin(skin: string | undefined, cardStyle: string | undefined): SkinId {
+  if (isSkinId(skin) || !cardStyle) return resolveSkin(skin).id;
+  return cardStyle === 'tarot' ? 'tarot' : 'ledger';
 }
 
 /** Resolve a background glyph setting, falling back to the default for unknown values. */
@@ -222,10 +227,9 @@ export function resolveBackgroundGlyphs(value: string): BackgroundGlyphs {
     : DEFAULT_APPEARANCE.backgroundGlyphs;
 }
 
-/** The glyph set actually drawn: `auto` becomes arcane with Tarot cards and classic otherwise. */
-export function effectiveGlyphSet(setting: BackgroundGlyphs, cardStyle: CardStyle): 'classic' | 'arcane' {
-  if (setting !== 'auto') return setting;
-  return cardStyle === 'tarot' ? 'arcane' : 'classic';
+/** The glyph set actually drawn: `auto` becomes the skin's own set. */
+export function effectiveGlyphSet(setting: BackgroundGlyphs, skinGlyphs: GlyphSet): GlyphSet {
+  return setting === 'auto' ? skinGlyphs : setting;
 }
 
 /** Resolve a density, falling back to the default for unknown values. */
@@ -286,4 +290,5 @@ export function applyAppearanceToDOM(settings: AppearanceSettings): void {
   root.style.setProperty('--arc-workspace-max', WORKSPACE_WIDTHS[resolveWorkspaceWidth(settings.workspaceWidth)]);
 
   root.dataset.density = resolveDensity(settings.density);
+  root.dataset.skin = resolveSkin(settings.skin).id;
 }

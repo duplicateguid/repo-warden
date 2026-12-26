@@ -35,6 +35,12 @@ function hoursAgo(h: number): string {
   return new Date(Date.now() - h * 3600_000).toISOString();
 }
 
+// These tests cover the Ledger presenter.
+vi.mock('../skins/useSkin', async () => {
+  const { SKINS } = await import('../skins/registry');
+  return { useSkin: () => SKINS.ledger };
+});
+
 // jsdom in this project doesn't expose localStorage by default; the view reads
 // it for the hide-failing preference, so provide a minimal in-memory stub.
 if (typeof globalThis.localStorage === 'undefined') {

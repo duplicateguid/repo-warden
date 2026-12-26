@@ -3,137 +3,177 @@ import { toast } from 'sonner';
 import { useConfirmDialog } from '@loom/ui/confirm-dialog';
 import { api, type UsageReport } from '../api/client';
 import { useTopbar } from '../shell/ShellContext';
+import { usePaper } from '../skins/primitives/cardParts';
+import { DataTable, type DataColumn } from '../skins/primitives/DataTable';
+import { EntityCard } from '../skins/primitives/EntityCard';
+import { Surface } from '../skins/primitives/Surface';
+import { SurfaceHeader } from '../skins/primitives/SurfaceHeader';
 import { formatAgo, formatDay, formatDuration, share } from '../lib/usageTracking';
 
 const RANGES = [7, 14, 30, 90] as const;
 const DEFAULT_RANGE = 14;
+const FEATURES_TITLE = 'Feature usage';
+const CANTRIPS_TITLE = 'Cantrips';
+const ERRORS_TITLE = 'Errors, grouped';
 const EXPORT_NAME = 'arcanum-stats.json';
+const CHART_LABEL = 'Actions per day';
 
-const SECTION = 'flex min-w-0 flex-col gap-2 overflow-x-auto rounded-lg border border-[var(--arc-border)] bg-[var(--arc-bg-deep)] p-4';
-const TABLE = 'w-full border-separate border-spacing-0 text-[13px]';
-const TH = 'border-b border-[var(--arc-border)] px-2 py-1.5 text-left text-[11px] font-semibold uppercase tracking-wider text-[var(--arc-text-tertiary)]';
-const TD = 'border-b border-[var(--arc-border)]/50 px-2 py-1.5 align-middle text-[var(--arc-text-secondary)] tabular-nums';
-const NUM = 'text-right';
+const SECTION = 'flex min-w-0 flex-col gap-2 overflow-x-auto rounded-lg';
+const PRIMARY = 'text-[var(--arc-text-primary)]';
+const NOWRAP = 'whitespace-nowrap';
 const EMPTY = 'text-xs text-[var(--arc-text-tertiary)]';
 const BUTTON = 'rounded-md border border-[var(--arc-border)] px-2.5 py-1 text-xs font-normal leading-5 text-[var(--arc-text-secondary)] hover:text-[var(--arc-text-primary)] disabled:opacity-50';
 
 function Section({ title, children }: Readonly<{ title: string; children: ReactNode }>) {
   return (
-    <section aria-label={title} className={SECTION}>
-      <h2 className="text-sm font-semibold text-[var(--arc-text-primary)]">{title}</h2>
+    <Surface aria-label={title} className={SECTION}>
+      <SurfaceHeader title={title} />
       {children}
-    </section>
+    </Surface>
   );
 }
 
-function FeatureTable({ report }: Readonly<{ report: UsageReport }>) {
-  const total = useMemo(() => report.features.reduce((sum, row) => sum + row.count, 0), [report.features]);
-  if (report.features.length === 0) return <p className={EMPTY}>Nothing used yet.</p>;
+type FeatureRow = UsageReport['features'][number];
+type CantripRow = UsageReport['cantrips'][number];
+type ErrorRow = UsageReport['errors'][number];
+
+const lastUsed = (row: Readonly<{ last: string }>) => formatAgo(row.last);
+const primary = (text: string) => <span className={PRIMARY}>{text}</span>;
+
+function ShareBar({ percent }: Readonly<{ percent: number }>) {
   return (
-    <table className={TABLE}>
-      <thead>
-        <tr>
-          <th className={TH}>Feature</th>
-          <th className={`${TH} ${NUM}`}>Uses</th>
-          <th className={TH}>Share</th>
-          <th className={`${TH} ${NUM}`}>Last used</th>
-        </tr>
-      </thead>
-      <tbody>
-        {report.features.map((row) => (
-          <tr key={row.name}>
-            <td className={`${TD} text-[var(--arc-text-primary)]`}>{row.name}</td>
-            <td className={`${TD} ${NUM}`}>{row.count}</td>
-            <td className={TD}>
-              <span className="block h-1.5 w-28 overflow-hidden rounded-full bg-[var(--arc-bg-alt)]" title={`${share(row.count, total)}%`}>
-                <span className="block h-full bg-[var(--arc-accent-cyan)]" style={{ width: `${share(row.count, total)}%` }} />
-              </span>
-            </td>
-            <td className={`${TD} ${NUM}`}>{formatAgo(row.last)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <span className="flex items-center gap-2">
+      <span className="arc-share-track block h-1.5 w-28 shrink-0 overflow-hidden rounded-full bg-[var(--arc-bg-alt)]" title={`${percent}%`}>
+        <span className="arc-share-fill block h-full bg-[var(--arc-accent-cyan)]" style={{ width: `${percent}%` }} />
+      </span>
+      <span className="w-8 text-xs tabular-nums">{percent}%</span>
+    </span>
   );
+}
+
+function featureColumns(total: number): DataColumn<FeatureRow>[] {
+  return [
+    { id: 'feature', header: 'Feature', grow: true, title: (row) => row.name, cell: (row) => primary(row.name) },
+    { id: 'uses', header: 'Uses', numeric: true, cell: (row) => row.count },
+    { id: 'share', header: 'Share', cell: (row) => <ShareBar percent={share(row.count, total)} /> },
+    { id: 'last', header: 'Last used', numeric: true, cell: lastUsed },
+  ];
+}
+
+const CANTRIP_COLUMNS: DataColumn<CantripRow>[] = [
+  { id: 'cantrip', header: 'Cantrip', grow: true, title: (row) => row.name, cell: (row) => primary(row.name) },
+  { id: 'runs', header: 'Runs', numeric: true, cell: (row) => row.runs },
+  {
+    id: 'failed',
+    header: 'Failed',
+    numeric: true,
+    cell: (row) => <span className={row.failed > 0 ? 'text-[var(--arc-accent-red)]' : undefined}>{row.failed}</span>,
+  },
+  { id: 'median', header: 'Median', numeric: true, cell: (row) => formatDuration(row.medianMs) },
+  { id: 'last', header: 'Last run', numeric: true, cell: lastUsed },
+];
+
+const ERROR_COLUMNS: DataColumn<ErrorRow>[] = [
+  { id: 'last', header: 'Last seen', cell: (row) => <span className={NOWRAP}>{formatAgo(row.last)}</span> },
+  { id: 'source', header: 'Source', cell: (row) => <span className={NOWRAP}>{row.source}</span> },
+  {
+    id: 'message',
+    header: 'Message',
+    grow: true,
+    title: (row) => row.message,
+    cell: (row) => <span className={`break-words font-mono text-xs ${PRIMARY}`}>{row.message}</span>,
+  },
+  { id: 'count', header: 'Count', numeric: true, cell: (row) => row.count },
+];
+
+function FeatureTable({ report }: Readonly<{ report: UsageReport }>) {
+  const columns = useMemo(() => featureColumns(report.features.reduce((sum, row) => sum + row.count, 0)), [report.features]);
+  return <DataTable label={FEATURES_TITLE} columns={columns} rows={report.features} rowKey={(row) => row.name} empty="Nothing used yet." />;
 }
 
 function ErrorTable({ report }: Readonly<{ report: UsageReport }>) {
-  if (report.errors.length === 0) return <p className={EMPTY}>No errors recorded.</p>;
   return (
-    <table className={TABLE}>
-      <thead>
-        <tr>
-          <th className={TH}>Last seen</th>
-          <th className={TH}>Source</th>
-          <th className={TH}>Message</th>
-          <th className={`${TH} ${NUM}`}>Count</th>
-        </tr>
-      </thead>
-      <tbody>
-        {report.errors.map((row) => (
-          <tr key={`${row.source}|${row.message}`}>
-            <td className={`${TD} whitespace-nowrap`}>{formatAgo(row.last)}</td>
-            <td className={`${TD} whitespace-nowrap`}>{row.source}</td>
-            <td className={`${TD} break-words font-mono text-xs text-[var(--arc-text-primary)]`}>{row.message}</td>
-            <td className={`${TD} ${NUM}`}>{row.count}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <DataTable
+      label={ERRORS_TITLE}
+      columns={ERROR_COLUMNS}
+      rows={report.errors}
+      rowKey={(row) => `${row.source}|${row.message}`}
+      empty="No errors recorded."
+    />
   );
 }
 
 function CantripTable({ report }: Readonly<{ report: UsageReport }>) {
-  if (report.cantrips.length === 0) return <p className={EMPTY}>No cantrips run yet.</p>;
+  return <DataTable label={CANTRIPS_TITLE} columns={CANTRIP_COLUMNS} rows={report.cantrips} rowKey={(row) => row.name} empty="No cantrips run yet." />;
+}
+
+type Days = UsageReport['days'];
+
+const mostInADay = (days: Days) => Math.max(0, ...days.map((day) => day.count));
+
+/** The bars of the chart; the `arc-chart-*` classes are hooks for a skin's stylesheet. */
+function DayBars({ days, className }: Readonly<{ days: Days; className: string }>) {
+  const scale = Math.max(1, mostInADay(days));
   return (
-    <table className={TABLE}>
-      <thead>
-        <tr>
-          <th className={TH}>Cantrip</th>
-          <th className={`${TH} ${NUM}`}>Runs</th>
-          <th className={`${TH} ${NUM}`}>Failed</th>
-          <th className={`${TH} ${NUM}`}>Median</th>
-          <th className={`${TH} ${NUM}`}>Last run</th>
-        </tr>
-      </thead>
-      <tbody>
-        {report.cantrips.map((row) => (
-          <tr key={row.name}>
-            <td className={`${TD} text-[var(--arc-text-primary)]`}>{row.name}</td>
-            <td className={`${TD} ${NUM}`}>{row.runs}</td>
-            <td className={`${TD} ${NUM} ${row.failed > 0 ? 'text-[var(--arc-accent-red)]' : ''}`}>{row.failed}</td>
-            <td className={`${TD} ${NUM}`}>{formatDuration(row.medianMs)}</td>
-            <td className={`${TD} ${NUM}`}>{formatAgo(row.last)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <ul className={`flex items-end ${className}`} aria-label={CHART_LABEL}>
+      {days.map((day) => (
+        <li
+          key={day.date}
+          title={`${formatDay(day.date)}: ${day.count}`}
+          aria-label={`${formatDay(day.date)}: ${day.count}`}
+          className="arc-chart-bar min-w-0 flex-1 rounded-t-sm bg-[var(--arc-accent-cyan)]/60"
+          style={{ height: `${Math.max(2, Math.round((day.count / scale) * 100))}%` }}
+        />
+      ))}
+    </ul>
   );
 }
 
 function DayChart({ report }: Readonly<{ report: UsageReport }>) {
   const days = report.days;
-  const most = Math.max(1, ...days.map((day) => day.count));
   if (days.length === 0) return null;
   return (
-    <div>
-      <ul className="flex h-24 items-end gap-1" aria-label="Actions per day">
-        {days.map((day) => (
-          <li
-            key={day.date}
-            title={`${formatDay(day.date)}: ${day.count}`}
-            aria-label={`${formatDay(day.date)}: ${day.count}`}
-            className="min-w-0 flex-1 rounded-t-sm bg-[var(--arc-accent-cyan)]/60"
-            style={{ height: `${Math.max(2, Math.round((day.count / most) * 100))}%` }}
-          />
-        ))}
-      </ul>
+    <div className="arc-chart-window">
+      <DayBars days={days} className="h-24 gap-1" />
       <div className="mt-1 flex justify-between text-[11px] text-[var(--arc-text-tertiary)]">
         <span>{formatDay(days[0].date)}</span>
-        <span>most in a day: {most === 1 && days.every((day) => day.count === 0) ? 0 : most}</span>
+        <span>most in a day: {mostInADay(days)}</span>
         <span>{formatDay(days[days.length - 1].date)}</span>
       </div>
     </div>
+  );
+}
+
+const FACT = 'flex w-full items-baseline justify-between gap-2 whitespace-nowrap text-left text-[13px]';
+
+/** The chart as a tall card: the bars in the arch, the totals under the name. */
+function DayCard({ report, range }: Readonly<{ report: UsageReport; range: number }>) {
+  const days = report.days;
+  if (days.length === 0) return null;
+  const total = days.reduce((sum, day) => sum + day.count, 0);
+  const facts = [
+    ['Most in a day', String(mostInADay(days))],
+    ['Days with activity', `${days.filter((day) => day.count > 0).length} of ${days.length}`],
+    ['From', formatDay(days[0].date)],
+    ['To', formatDay(days[days.length - 1].date)],
+  ];
+  return (
+    <EntityCard
+      className="!h-auto self-start"
+      name={`${total} actions`}
+      kind={`Last ${range} days`}
+      art={<DayBars days={days} className="h-full w-full gap-px px-4 pt-8 pb-3" />}
+    >
+      {/* Inset, so the first and last lines stay clear of the corner ornaments. */}
+      <div className="flex w-full flex-col gap-1 px-2 pb-4">
+        {facts.map(([label, value]) => (
+          <p key={label} className={FACT}>
+            <span className="text-[var(--arc-text-primary)]">{label}</span>
+            <span className="font-bold tabular-nums text-[var(--arc-text-primary)]">{value}</span>
+          </p>
+        ))}
+      </div>
+    </EntityCard>
   );
 }
 
@@ -151,6 +191,8 @@ function exportReport(report: UsageReport): void {
  * recorded on this machine.
  */
 export function StatsView() {
+  // On a paper skin the chart is a tall card beside the tables, not a panel above them.
+  const paper = usePaper(undefined);
   const [range, setRange] = useState<number>(DEFAULT_RANGE);
   const [report, setReport] = useState<UsageReport | null>(null);
   const [failed, setFailed] = useState(false);
@@ -213,14 +255,16 @@ export function StatsView() {
       {failed && <p className={EMPTY}>Could not load the stats.</p>}
       {!failed && !report && <p className={EMPTY}>Loading…</p>}
       {report && (
-        <>
-          <Section title={`Actions per day, last ${range} days`}><DayChart report={report} /></Section>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Section title="Feature usage"><FeatureTable report={report} /></Section>
-            <Section title="Cantrips"><CantripTable report={report} /></Section>
+        <div className={paper ? 'grid items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]' : 'contents'}>
+          {paper ? <DayCard report={report} range={range} /> : <Section title={`${CHART_LABEL}, last ${range} days`}><DayChart report={report} /></Section>}
+          <div className={paper ? 'flex min-w-0 flex-col gap-6' : 'contents'}>
+            <div className={paper ? 'flex min-w-0 flex-col gap-6' : 'grid gap-4 lg:grid-cols-2'}>
+              <Section title={FEATURES_TITLE}><FeatureTable report={report} /></Section>
+              <Section title={CANTRIPS_TITLE}><CantripTable report={report} /></Section>
+            </div>
+            <Section title={ERRORS_TITLE}><ErrorTable report={report} /></Section>
           </div>
-          <Section title="Errors, grouped"><ErrorTable report={report} /></Section>
-        </>
+        </div>
       )}
       {dialog}
     </div>

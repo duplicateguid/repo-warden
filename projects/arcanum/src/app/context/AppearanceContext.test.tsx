@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { AppearanceProvider, useAppearance } from './AppearanceContext';
+import { DEFAULT_APPEARANCE } from '../lib/fonts';
 
 const getConfig = vi.fn();
 const updateConfig = vi.fn().mockResolvedValue(undefined);
@@ -13,16 +14,17 @@ vi.mock('../api/client', () => ({
 }));
 
 function Probe() {
-  const { appearance, setAppearance } = useAppearance();
+  const { appearance, setAppearance, resetFonts } = useAppearance();
   return (
     <div>
       <span data-testid="icon">{appearance.sidebarIconSize}</span>
       <span data-testid="width">{appearance.workspaceWidth}</span>
       <span data-testid="density">{appearance.density}</span>
       <span data-testid="show-version">{String(appearance.showVersion)}</span>
-      <span data-testid="card-style">{appearance.cardStyle}</span>
+      <span data-testid="skin">{appearance.skin}</span>
       <span data-testid="extras">{[appearance.cardFont, appearance.cardFontSize, appearance.labelCustom, appearance.labelAi, appearance.labelState, appearance.backgroundGlyphs].join(' ')}</span>
-      <button onClick={() => setAppearance({ cardStyle: 'tarot' })}>tarot</button>
+      <button onClick={() => setAppearance({ skin: 'tarot' })}>tarot</button>
+      <button onClick={resetFonts}>reset-fonts</button>
       <button onClick={() => setAppearance({ sidebarIconSize: 'large' })}>grow</button>
       <button onClick={() => setAppearance({ density: 'compact' })}>compact</button>
       <button onClick={() => setAppearance({ showVersion: false })}>hide-version</button>
@@ -69,7 +71,8 @@ describe('AppearanceContext layout settings', () => {
     expect(screen.getByTestId('width')).toHaveTextContent('extra-wide');
     expect(screen.getByTestId('density')).toHaveTextContent('compact');
     expect(screen.getByTestId('show-version')).toHaveTextContent('false');
-    expect(screen.getByTestId('card-style')).toHaveTextContent('tarot');
+    expect(screen.getByTestId('skin')).toHaveTextContent('tarot');
+    expect(document.documentElement.getAttribute('data-skin')).toBe('tarot');
     expect(screen.getByTestId('extras')).toHaveTextContent('palatino 22 true false true arcane');
     await waitFor(() => {
       expect(document.documentElement.style.getPropertyValue('--arc-dock-item')).toBe('60px');
@@ -112,9 +115,16 @@ describe('AppearanceContext layout settings', () => {
     expect(screen.getByTestId('show-version')).toHaveTextContent('false');
   });
 
-  it('defaults to the ledger card style, ignores an unknown one, and persists a change', async () => {
+  it.each<[string, Record<string, string>, string]>([
+    ['a config with neither key', {}, 'tarot'],
+    ['an old tarot card style', { card_style: 'tarot' }, 'tarot'],
+    ['an old ledger card style', { card_style: 'ledger' }, 'ledger'],
+    ['an unknown card style', { card_style: 'grimoire' }, 'ledger'],
+    ['a skin, which wins over the card style', { skin: 'ledger', card_style: 'tarot' }, 'ledger'],
+    ['an unknown skin', { skin: 'grimoire' }, 'tarot'],
+  ])('takes the skin from %s', async (_name, stored, want) => {
     localStorage.clear();
-    getConfig.mockResolvedValue({ appearance: { card_style: 'grimoire' } });
+    getConfig.mockResolvedValue({ appearance: stored });
 
     render(
       <AppearanceProvider>
@@ -123,14 +133,82 @@ describe('AppearanceContext layout settings', () => {
     );
 
     await waitFor(() => expect(getConfig).toHaveBeenCalled());
-    expect(screen.getByTestId('card-style')).toHaveTextContent('ledger');
+    await waitFor(() => expect(document.documentElement.getAttribute('data-skin')).toBe(want));
+    expect(screen.getByTestId('skin')).toHaveTextContent(want);
+  });
 
-    fireEvent.click(screen.getByText('tarot'));
-    expect(screen.getByTestId('card-style')).toHaveTextContent('tarot');
-    await waitFor(() => {
-      expect(updateConfig).toHaveBeenLastCalledWith(
-        expect.objectContaining({ appearance: expect.objectContaining({ card_style: 'tarot' }) }),
-      );
-    });
+  it.each<[string, Record<string, string>, string]>([
+    ['nothing about cards', { density: 'compact' }, 'tarot'],
+    ['a tarot card style', { cardStyle: 'tarot' }, 'tarot'],
+    ['a ledger card style', { cardStyle: 'ledger' }, 'ledger'],
+    ['a skin', { skin: 'ledger' }, 'ledger'],
+  ])('migrates a browser store holding %s, and never writes the old keys', async (_name, stored, want) => {
+    localStorage.clear();
+    localStorage.setItem('arcanum-appearance', JSON.stringify(stored));
+
+    render(
+      <AppearanceProvider>
+        <Probe />
+      </AppearanceProvider>,
+    );
+
+    expect(screen.getByTestId('skin')).toHaveTextContent(want);
+    expect(getConfig).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText('grow'));
+    await waitFor(() => expect(updateConfig).toHaveBeenCalled());
+    const payload = updateConfig.mock.calls.at(-1)?.[0] as { appearance: Record<string, unknown> };
+    expect(payload.appearance.skin).toBe(want);
+    expect(payload.appearance).not.toHaveProperty('card_style');
+    const saved = JSON.parse(localStorage.getItem('arcanum-appearance') ?? '{}') as Record<string, unknown>;
+    expect(saved.skin).toBe(want);
+    expect(saved).not.toHaveProperty('cardStyle');
+  });
+});
+
+describe('AppearanceContext font reset', () => {
+  beforeEach(() => {
+    getConfig.mockReset();
+    updateConfig.mockClear();
+    localStorage.clear();
+  });
+
+  it('restores every font and size, and keeps every other setting', async () => {
+    const others = {
+      skin: 'ledger',
+      sidebarIconSize: 'large',
+      workspaceWidth: 'wide',
+      density: 'compact',
+      showVersion: false,
+      labelCustom: false,
+      labelAi: false,
+      labelState: false,
+      backgroundGlyphs: 'arcane',
+    };
+    const fonts = {
+      uiFont: 'inter',
+      uiFontSize: 16,
+      codeFont: 'fira-code',
+      codeFontSize: 15,
+      terminalFont: 'hack',
+      terminalFontSize: 15,
+      cardFont: 'palatino',
+      cardFontSize: 22,
+    };
+    localStorage.setItem('arcanum-appearance', JSON.stringify({ ...others, ...fonts }));
+    render(
+      <AppearanceProvider>
+        <Probe />
+      </AppearanceProvider>,
+    );
+
+    fireEvent.click(screen.getByText('reset-fonts'));
+
+    await waitFor(() => expect(updateConfig).toHaveBeenCalled());
+    const saved = JSON.parse(localStorage.getItem('arcanum-appearance') ?? '{}') as Record<string, unknown>;
+    const defaults = Object.fromEntries(
+      Object.keys(fonts).map((key) => [key, DEFAULT_APPEARANCE[key as keyof typeof fonts]]),
+    );
+    expect(saved).toMatchObject({ ...others, ...defaults });
   });
 });

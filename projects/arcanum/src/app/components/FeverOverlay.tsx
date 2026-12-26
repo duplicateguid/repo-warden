@@ -50,7 +50,7 @@ function spotStyle([left, top, size]: Spot, stretch = 1) {
  * The fever over a Tarot card whose repository has high or critical
  * vulnerabilities: a hot flush from the edges and beads of sweat, and for
  * critical more sweat and scorch marks along the edges. The colours come from
- * `.arc-paper[data-sick]` in theme.css. It lets the pointer through, so the
+ * `.arc-paper-card[data-sick]` in skins/tarot.css. It lets the pointer through, so the
  * card beneath stays clickable.
  */
 function FeverOverlayComponent({ level }: Readonly<{ level: SickLevel }>) {

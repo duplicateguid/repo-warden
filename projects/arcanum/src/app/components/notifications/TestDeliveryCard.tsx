@@ -6,6 +6,7 @@ import {
   type NotificationCategory,
 } from '../../lib/notification-types';
 import { sendTestNotification, type TestNotificationResult } from '../../api/notifications';
+import { Surface } from '../../skins/primitives/Surface';
 
 /**
  * `desktop` is the server's answer to "may this category raise a desktop
@@ -58,7 +59,7 @@ export function TestDeliveryCard({ disabled }: Readonly<{ disabled: boolean }>) 
   }, []);
 
   return (
-    <div className="rounded-lg border border-[var(--arc-border)]/45 p-3.5 space-y-3">
+    <Surface as="div" className="rounded-lg border border-[var(--arc-border)]/45 p-3.5 space-y-3">
       <p className="text-[11.5px] text-[var(--arc-text-muted)]">
         Send yourself a real notification to confirm a category is getting through.
       </p>
@@ -91,6 +92,6 @@ export function TestDeliveryCard({ disabled }: Readonly<{ disabled: boolean }>) 
           </span>
         </output>
       )}
-    </div>
+    </Surface>
   );
 }

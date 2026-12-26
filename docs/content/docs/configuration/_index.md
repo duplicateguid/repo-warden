@@ -77,7 +77,7 @@ auto_update: true
 terminal_emulator: ghostty
 
 # Dashboard theme, written when you pick one in Settings → Appearance.
-theme: tokyo-night
+theme: arcanum
 
 # Cluster health polling interval in seconds (0 = off).
 cluster_poll_interval: 300
@@ -126,7 +126,7 @@ max_session_size_mb: 2.0
 # Managed from Settings → Appearance. Font values are catalog ids; sizes
 # are in pixels. Omit any field to fall back to its default.
 appearance:
-  ui_font: system            # general UI (sans) font id
+  ui_font: inter             # general UI (sans) font id; Inter ships with arcanum
   ui_font_size: 16           # 12–20
   code_font: jetbrains-mono  # code & log output (monospace) font id
   code_font_size: 13         # 10–18
@@ -136,7 +136,7 @@ appearance:
   workspace_width: comfortable # content panel width: compact | comfortable | wide | extra-wide
   density: comfortable       # list/grid spacing density: comfortable | compact
   show_version: true         # show the resolved repo version on repo cards
-  card_style: ledger         # repository card style: ledger | tarot
+  skin: tarot                # overall look: ledger | tarot
   card_font: im-fell         # Tarot card title font id (im-fell = bundled IM Fell English)
   card_font_size: 18         # 14–26; sets the name, the label scales with it
   label_custom: true         # Tarot card label source 1: typed by you
@@ -178,6 +178,10 @@ notification_preferences:
   desktop_when_hidden: true
   collapse_repeats: true
 ```
+
+## Searching Settings
+
+The search box in the header of the Settings page (**Search settings…**) filters every section at once. It matches any part of a setting's label, description or section title, ignoring case. Matches are listed under their section titles, and clearing the box returns to the section you were on.
 
 ## Options Reference
 
@@ -247,9 +251,9 @@ The development origin is off by default. Setting the `ARCANUM_DEV_ORIGIN` envir
 
 | Field | Type | Default | Range |
 |-------|------|---------|-------|
-| `theme` | `string` | `"tokyo-night"` | `tokyo-night`, `neon-arcana`, `ember-obsidian`, `synthwave`, `rose-pine`, `arcanum`, `obligatory-light` |
+| `theme` | `string` | `"arcanum"` | `tokyo-night`, `neon-arcana`, `ember-obsidian`, `synthwave`, `rose-pine`, `arcanum`, `obligatory-light` |
 
-The dashboard saves the theme chosen in **Settings → Appearance** here; each browser also remembers its own choice and uses that on load.
+The dashboard saves the theme chosen in **Settings → Appearance** here; each browser also remembers its own choice and uses that on load. The default is the theme the default [skin](#appearance) ships with. A theme already in the file is kept, and any skin works with any theme.
 
 ### `cluster_poll_interval`, `zellij_reap_*` and Pull Requests settings
 
@@ -371,7 +375,9 @@ pr_display:
 |-------|------|---------|
 | `pr_layout` | `string` | `current` |
 
-Selects how pull requests are arranged on the cross-repo **Pull Requests** page. The `pr_display` toggles and the expanded-view snippet apply to every layout. Unknown values fall back to `current`.
+Selects how pull requests are arranged on the cross-repo **Pull Requests** page. The `pr_display` toggles and the expanded-view snippet (`pr_expanded_view`) apply to every Ledger layout. Unknown values fall back to `current`.
+
+The layouts apply to the Ledger skin. The Tarot skin ignores `pr_layout`, so Settings hides **List Layout** and **Expanded view** under it, and lists one pull request per line, with state filters and a choice of grouping (mine and theirs, repository or state). The state is Draft, Checks failing, Changes requested, Ready to merge (approved and checks passing) or otherwise Awaiting review. There, the `pr_display` toggles hide columns and `pr_expanded_view` has no effect.
 
 | Value | Name | Description |
 |-------|------|-------------|
@@ -409,7 +415,7 @@ max_session_size_mb: 5.0   # 5 MB per repo
 
 | Field | Type | Default | Range |
 |-------|------|---------|-------|
-| `appearance.ui_font` | `string` | `"system"` | — |
+| `appearance.ui_font` | `string` | `"inter"` | — |
 | `appearance.ui_font_size` | `int` | `16` | 12–20 |
 | `appearance.code_font` | `string` | `"jetbrains-mono"` | — |
 | `appearance.code_font_size` | `int` | `13` | 10–18 |
@@ -419,7 +425,7 @@ max_session_size_mb: 5.0   # 5 MB per repo
 | `appearance.workspace_width` | `string` | `"comfortable"` | `compact` \| `comfortable` \| `wide` \| `extra-wide` |
 | `appearance.density` | `string` | `"comfortable"` | `comfortable` \| `compact` |
 | `appearance.show_version` | `bool` | `true` | — |
-| `appearance.card_style` | `string` | `"ledger"` | `ledger` \| `tarot` |
+| `appearance.skin` | `string` | `"tarot"` | a skin id; the dashboard has `ledger` and `tarot` |
 | `appearance.card_font` | `string` | `"im-fell"` | — |
 | `appearance.card_font_size` | `int` | `18` | 14–26 |
 | `appearance.label_custom` | `bool` | `true` | — |
@@ -433,20 +439,33 @@ Font family and size for the three independently-configurable typographic surfac
 - **Code & Output** (`code_*`) — monospace log and command output panes.
 - **Terminal** (`terminal_*`) — the integrated xterm.js terminal.
 
+`skin` is the overall look of the dashboard, separate from the colour `theme`. It replaces the older `card_style` key, which is still read: a file with no `skin` gets the Tarot skin for `card_style: tarot` and Ledger for `card_style: ledger` (or any other value). With neither key, the skin is `tarot`. When both are present, `skin` wins.
+
+The server checks only the shape of a skin id: a lower-case letter, then up to 31 lower-case letters, digits or hyphens. It keeps a well-formed id as given, and for one the dashboard does not know it draws the default skin, or the one matching `card_style` when that is set. An empty or malformed `skin` is treated as missing.
+
+#### Defaults and existing installs
+
+The default is the Tarot skin with the Arcanum theme. It applies only where nothing is stored:
+
+- Arcanum writes its settings, defaults included, when it saves the file. Versions before skins saved `card_style: ledger` and `theme: tokyo-night`, so an install that ran one of them stays on Ledger and Tokyo Night until you change them in **Settings → Appearance**, even if you never chose them.
+- Each browser also keeps its own theme and appearance, which win over the file. A stored theme or card style there counts as a choice and is kept.
+
+Choosing a skin does not change the theme. The **Reset** button under **Fonts** resets the fonts and font sizes only.
+
 The same **Appearance** section also exposes layout and repo-card controls:
 
 - **Sidebar Icon Size** (`sidebar_icon_size`) — scales the icons in the header navigation (`small` keeps the original sizing).
 - **Workspace Width** (`workspace_width`) — the cap of the centered, floating content panel. The panel stays a **centered float** rather than filling very wide/4K displays: each preset is a viewport-relative `clamp()` with a floor and a per-preset ceiling (`compact` ≈ 78vw → 1100px, `comfortable` ≈ 85vw → 1500px, `wide` ≈ 90vw → 1800px, `extra-wide` ≈ 94vw → 2200px). A `clamp()` ceiling only engages once the viewport reaches `ceiling ÷ vw-fraction`, so the presets settle at ~1410px, ~1765px, 2000px and ~2340px respectively. The default `comfortable` settles at a 1500px float, so 1440p/4K/ultrawide displays still get large balanced gutters that reveal the background animation while windowed laptops fill comfortably. Even the opt-in `extra-wide` stays a bounded float: a 2560px display caps at 2200px and keeps ~360px of total gutter.
 - **Compact density** (`density`) — tightens spacing in lists & grids. `compact` sets a `data-density="compact"` attribute on the document root; cards, lists, and grids that opt in consume the `--arc-density-*` CSS custom properties (card padding, section gap, grid gap, row padding) so a single toggle restyles spacing app-wide without touching the active theme.
 - **Show version** (`show_version`) — toggles the repo version pill on repo cards. The version is resolved per repo from `version.yaml` (falling back to `gol repo-version`) and is always shown on the repo Overview regardless of this toggle.
-- **Card style** (`card_style`) — chooses how repositories are drawn on the Repositories page. `ledger` is the wide card. `tarot` draws tall framed cards at least 14rem wide, as many to a row as fit, each with a sigil generated from the repo's name (the same name always gives the same sigil), a Roman numeral for its position, and an italic title that follows its state: The Still (clean), The Unwritten (uncommitted), The Herald (ahead), The Wanderer (behind), The Crossroads (diverged), The Tower (conflict), The Sleeper (frozen) and The Wheel (syncing). Sigil colour follows the same state. A star between the numerals marks a pinned card and a snowflake a frozen one. The actions (pull, amend, sync, terminal, docs, cantrips, freeze, pin) are a row of icons along the bottom. The live preview in Settings follows the chosen style. Unknown values fall back to `ledger`.
+- **Card style** (set by `skin`) — chooses how repositories are drawn on the Repositories page. `ledger` is the wide card. `tarot` draws tall framed cards at least 14rem wide, as many to a row as fit, each with a sigil generated from the repo's name (the same name always gives the same sigil), a Roman numeral for its position, and an italic title that follows its state: The Still (clean), The Unwritten (uncommitted), The Herald (ahead), The Wanderer (behind), The Crossroads (diverged), The Tower (conflict), The Sleeper (frozen) and The Wheel (syncing). Sigil colour follows the same state. A star between the numerals marks a pinned card and a snowflake a frozen one. The actions (pull, amend, sync, terminal, docs, cantrips, freeze, pin) are a row of icons along the bottom. The live preview in Settings follows the chosen style.
 - **Tarot card finish** — a Tarot card is drawn as printed paper: one paper image tinted by the theme, a dark ink frame with corner ornaments, and the sigil in an arch that keeps the theme's own dark colours, so the sigil shows its state colour and glow. Text, chips and icons on the paper use dark inks derived from the theme. The action icons along the bottom are always shown. A pinned card has a gilt rim in the theme's gold; a frozen card is iced over: cold paper, an ice rim, a sheet of ice with cracks, and short icicles under the top edge, and its sigil does not move on hover. A card whose repository has a high vulnerability runs a fever: amber paper, a hot rim, beads of sweat, an orange sigil and the title *The Ailing*. With a critical vulnerability it is sicker: red paper, scorched edges, a red rim whose glow pulses, and the title *The Afflicted*. A frozen card shows only the ice.
 - **Tarot card hover** — pointing at a Tarot card moves only its sigil: the rays behind it turn slowly and its glow swells and fades. The card takes a purple edge and glow but does not move, so its action icons stay under the pointer. A syncing card keeps its spinning ring instead, and reduced-motion settings switch the motion off.
 - **Card title font** (`card_font`, `card_font_size`) — the typeface and size of the name, label and numerals on Tarot cards, set under **Fonts** beside Interface, Code & Output and Terminal. The size is the repo name; the label and numerals scale with it. The default, `im-fell`, is IM Fell English, an old printing type with a true italic that ships with arcanum (SIL Open Font License 1.1), so it needs nothing installed and works offline. It has one weight, so names are not bold. `serif` is the machine's own serif, `interface` follows the Interface font, and the rest are fonts already on the machine.
 - **Card labels** (`label_custom`, `label_ai`, `label_state`) — the italic line under the name on a Tarot card comes from a fixed chain, and the first source that is switched on and has a text is shown: a label you typed, then the AI suggestion, then the state title. Switch all three off for no label. Labels are set per repository in its detail pane (**Overview → Card label**): type your own and save, or press **Suggest** to have the AI CLI chosen in General settings write one, **Suggest again** to replace it, **Clear** to drop it. **Suggest missing labels** in Settings asks for every repository without a suggestion, one at a time. A suggestion is only ever requested when you press a button, and is saved in `repo_labels` so it is asked for once. For a suggestion the CLI is run with no tools, from an empty directory, and is given the repo's name, its top-level file names and the start of its README; the reply is kept only if it is one to five plain words.
 - **Background glyph set** (`background_glyphs`) — under **Background Animation**. `classic` draws plain outlines and round orbs. `arcane` draws ringed sigils (stars and polygons inside a circle) and small travelling symbols (star, diamond, cross, triangle) in their place, at the same size, glow and theme colours. Plugin glyphs change too: a rune becomes a double ring holding a hexagram, an aspect a ring holding a diamond and a four-point star. `auto` uses `arcane` with Tarot cards and `classic` with Ledger cards. Unknown values fall back to `auto`.
 
-The Appearance settings are grouped into collapsible sections (Theme, Fonts, Layout, Repository Cards, Background Animation) that default to collapsed; each section remembers its open/closed state across sessions.
+The Appearance settings are grouped into collapsible sections (Theme, Fonts, Layout, Style, Background Animation) that default to collapsed; each section remembers its open/closed state across sessions. **Style** picks the skin from one sample card each. The Card title font and Card labels settings are shown only while the skin draws Tarot cards.
 
 Font values are catalog identifiers (e.g. `inter`, `fira-code`, `cascadia-code`) that resolve to a CSS font-family stack on the client; unavailable families fall back gracefully. Apart from IM Fell English for Tarot cards, no fonts are bundled — the curated lists name common/system families. Changes apply live and persist to both the browser and the server config.
 

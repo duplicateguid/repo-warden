@@ -1,0 +1,75 @@
+/*
+ * The Ledger skin: flat panels on the theme's deep ground.
+ *
+ * The rules are in the components layer, so a view can adjust one instance with
+ * a utility class (padding, background, layout).
+ */
+@layer components {
+  [data-skin='ledger'] .arc-surface {
+    border: 1px solid var(--arc-border);
+    border-radius: var(--radius);
+    background-color: var(--arc-bg-deep);
+    padding: 1rem;
+  }
+
+  [data-skin='ledger'] .arc-surface-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  [data-skin='ledger'] .arc-surface-title {
+    font-size: 0.875rem;
+    line-height: calc(1.25 / 0.875);
+    font-weight: 600;
+    color: var(--arc-text-primary);
+  }
+
+  [data-skin='ledger'] .arc-table-wrap {
+    overflow-x: auto;
+  }
+
+  [data-skin='ledger'] .arc-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 13px;
+  }
+
+  [data-skin='ledger'] .arc-table-head-cell {
+    border-bottom: 1px solid var(--arc-border);
+    padding: 0.375rem 0.5rem;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-align: left;
+    text-transform: uppercase;
+    color: var(--arc-text-tertiary);
+  }
+
+  [data-skin='ledger'] .arc-table-cell {
+    border-bottom: 1px solid color-mix(in oklab, var(--arc-border) 50%, transparent);
+    padding: 0.375rem 0.5rem;
+    vertical-align: middle;
+    font-variant-numeric: tabular-nums;
+    color: var(--arc-text-secondary);
+  }
+
+  [data-skin='ledger'] [data-numeric] {
+    text-align: right;
+  }
+
+  [data-skin='ledger'] .arc-table-row[data-selected] {
+    background-color: var(--arc-bg-hover);
+  }
+
+  [data-skin='ledger'] .arc-table-empty {
+    font-size: 0.75rem;
+    color: var(--arc-text-tertiary);
+  }
+
+  [data-skin='ledger'] :is(.arc-entity, .arc-slip)[data-tone='danger'] {
+    border-color: var(--arc-accent-red);
+  }
+}

@@ -297,7 +297,7 @@ describe('RepoCardTarot hover', () => {
   it('is a paper face that never lifts, with the sigil in an arch', () => {
     renderCard(makeRepo());
     const card = document.querySelector('[data-card-style="tarot"]');
-    expect(card).toHaveClass('arc-paper');
+    expect(card).toHaveClass('arc-paper', 'arc-paper-card');
     expect(card).not.toHaveAttribute('data-pinned');
     expect(card).not.toHaveAttribute('data-frozen');
     expect(screen.queryByTestId('frost-overlay')).not.toBeInTheDocument();

@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { CodexPanel, CodexView } from './CodexView';
 import type { Cantrip } from '../api/client';
 
@@ -20,6 +20,13 @@ vi.mock('../api/client', () => ({
   api: apiMock,
   request: requestMock,
 }));
+
+const skinMock = vi.hoisted(() => ({ id: 'ledger' }));
+
+vi.mock('../skins/useSkin', async () => {
+  const { resolveSkin } = await vi.importActual<typeof import('../skins/registry')>('../skins/registry');
+  return { useSkin: () => resolveSkin(skinMock.id) };
+});
 
 vi.mock('../shell/ShellContext', () => ({
   useTopbar: () => {},
@@ -193,18 +200,32 @@ function renderPanel(overrides: Partial<React.ComponentProps<typeof CodexPanel>>
   return { ...render(<CodexPanel {...props} />), props };
 }
 
+/** Under a skin with no rail every section is already on the page. */
 async function switchTo(label: string) {
+  if (skinMock.id !== 'ledger') return;
   fireEvent.click(screen.getByRole('tab', { name: label }));
   await waitFor(() => expect(screen.getByRole('tab', { name: label })).toHaveAttribute('aria-selected', 'true'));
 }
 
-function seedResolvedData() {
-  apiMock.listRunes.mockResolvedValue({ runes });
-  apiMock.listAspects.mockResolvedValue({ aspects });
-  apiMock.getCantrips.mockResolvedValue(cantrips);
+type Section = 'runes' | 'aspects' | 'cantrips';
+
+/**
+ * Seed one section, or all of them. A test of one section empties the others so
+ * that its queries mean the same whether or not they share the page.
+ */
+function seedResolvedData(only?: Section) {
+  const wanted = (section: Section) => only === undefined || only === section;
+  apiMock.listRunes.mockResolvedValue({ runes: wanted('runes') ? runes : [] });
+  apiMock.listAspects.mockResolvedValue({ aspects: wanted('aspects') ? aspects : [] });
+  apiMock.getCantrips.mockResolvedValue(wanted('cantrips') ? cantrips : {});
 }
 
-describe('CodexView tabs', () => {
+// Every skin must offer the same content and actions, so the suite runs under each.
+describe.each(['ledger', 'tarot'])('CodexView tabs under %s', (skin) => {
+  beforeAll(() => {
+    skinMock.id = skin;
+  });
+
   afterEach(() => {
     cleanup();
   });
@@ -217,6 +238,7 @@ describe('CodexView tabs', () => {
   });
 
   it('renders the runes loading state and fetched rune metadata', async () => {
+    seedResolvedData('runes');
     const pending = deferred<{ runes: typeof runes }>();
     apiMock.listRunes.mockReturnValueOnce(pending.promise);
     renderPanel();
@@ -234,6 +256,7 @@ describe('CodexView tabs', () => {
   });
 
   it('enables, disables, and removes runes, then refetches and reports failures', async () => {
+    seedResolvedData('runes');
     apiMock.listRunes
       .mockResolvedValueOnce({ runes })
       .mockResolvedValueOnce({ runes: [{ ...runes[0], enabled: false }] })
@@ -261,6 +284,7 @@ describe('CodexView tabs', () => {
   });
 
   it('handles rune fetch errors, empty results, cancelled delete, and delete errors', async () => {
+    seedResolvedData('runes');
     apiMock.listRunes.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce({ runes: [] });
     const { unmount } = renderPanel();
 
@@ -272,7 +296,7 @@ describe('CodexView tabs', () => {
     vi.resetAllMocks();
     confirmMock.mockResolvedValue(true);
     requestMock.mockResolvedValue({});
-    seedResolvedData();
+    seedResolvedData('runes');
     confirmMock.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     requestMock.mockRejectedValueOnce(new Error('delete failed'));
     renderPanel();
@@ -287,6 +311,7 @@ describe('CodexView tabs', () => {
   });
 
   it('renders aspects and supports enable, disable, remove, and action errors', async () => {
+    seedResolvedData('aspects');
     apiMock.listAspects
       .mockResolvedValueOnce({ aspects })
       .mockResolvedValueOnce({ aspects: [{ ...aspects[0], enabled: false }] })
@@ -321,6 +346,7 @@ describe('CodexView tabs', () => {
   }, 10000);
 
   it('handles aspect fetch errors, empty results, cancelled delete, and delete errors', async () => {
+    seedResolvedData('aspects');
     apiMock.listAspects.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce({ aspects: [] });
     renderPanel();
     await switchTo('Aspects');
@@ -332,7 +358,7 @@ describe('CodexView tabs', () => {
     vi.resetAllMocks();
     confirmMock.mockResolvedValue(true);
     requestMock.mockResolvedValue({});
-    seedResolvedData();
+    seedResolvedData('aspects');
     confirmMock.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     requestMock.mockRejectedValueOnce(new Error('delete failed'));
     renderPanel();
@@ -348,6 +374,7 @@ describe('CodexView tabs', () => {
   });
 
   it('renders cantrips, searches, filters by core and user, and shows empty states', async () => {
+    seedResolvedData('cantrips');
     renderPanel();
     await switchTo('Cantrips');
 
@@ -376,6 +403,7 @@ describe('CodexView tabs', () => {
   });
 
   it('adds, cancels, validates, deletes cantrips, and reports cantrip action failures', async () => {
+    seedResolvedData('cantrips');
     const onCantripsChanged = vi.fn();
     apiMock.getCantrips
       .mockResolvedValueOnce(cantrips)
@@ -426,6 +454,7 @@ describe('CodexView tabs', () => {
   }, 10000);
 
   it('handles cantrip loading, fetch errors, empty results, cancelled delete, and add-disabled state', async () => {
+    seedResolvedData('cantrips');
     const pending = deferred<Record<string, Cantrip>>();
     apiMock.getCantrips.mockReturnValueOnce(pending.promise);
     const { unmount } = renderPanel();
@@ -445,7 +474,7 @@ describe('CodexView tabs', () => {
     vi.resetAllMocks();
     confirmMock.mockResolvedValue(true);
     requestMock.mockResolvedValue({});
-    seedResolvedData();
+    seedResolvedData('cantrips');
     confirmMock.mockResolvedValueOnce(false);
     renderPanel();
     await switchTo('Cantrips');
@@ -462,6 +491,7 @@ describe('CodexView tabs', () => {
   });
 
   it('wires CodexView topbar and CodexPanel unmount callbacks', async () => {
+    seedResolvedData('cantrips');
     const onCantripsChanged = vi.fn();
     const onPluginsChanged = vi.fn();
     apiMock.getCantrips.mockResolvedValueOnce(cantrips).mockResolvedValueOnce(cantrips);
@@ -474,8 +504,8 @@ describe('CodexView tabs', () => {
     unmount();
     expect(onPluginsChanged).toHaveBeenCalledTimes(1);
 
+    seedResolvedData('runes');
     render(<CodexView onCantripsChanged={onCantripsChanged} onPluginsChanged={onPluginsChanged} />);
-    expect(screen.getByRole('tab', { name: 'Runes' })).toBeInTheDocument();
     expect(await screen.findByText('git-tools')).toBeInTheDocument();
   });
 
@@ -491,6 +521,7 @@ describe('CodexView tabs', () => {
   });
 
   it('keeps a bundled optional aspect toggleable but not removable, and refreshes plugin gating on toggle', async () => {
+    seedResolvedData('aspects');
     const clusters = {
       name: 'clusters',
       version: '0.1.0',
@@ -516,5 +547,42 @@ describe('CodexView tabs', () => {
     await waitFor(() => expect(requestMock).toHaveBeenCalledWith('/aspects/clusters/enable', { method: 'POST' }));
     // The dock must gain the Clusters destination now, not when the Codex closes.
     await waitFor(() => expect(props.onPluginsChanged).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('CodexView layout', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    seedResolvedData();
+  });
+  afterEach(cleanup);
+
+  it('shows one section at a time behind a rail under ledger', async () => {
+    skinMock.id = 'ledger';
+    renderPanel();
+
+    expect(await screen.findByText('git-tools')).toBeInTheDocument();
+    expect(screen.getByRole('tablist', { name: 'Codex sections' })).toBeInTheDocument();
+    expect(screen.queryByText('repo-detail')).not.toBeInTheDocument();
+    expect(screen.queryByText('lint')).not.toBeInTheDocument();
+  });
+
+  it('shows every section on one page with no rail under tarot', async () => {
+    skinMock.id = 'tarot';
+    renderPanel();
+
+    const plugins = within(await screen.findByRole('region', { name: 'Runes & Aspects' }));
+    const listed = within(screen.getByRole('region', { name: 'Cantrips' }));
+    expect(await plugins.findByText('git-tools')).toBeInTheDocument();
+    expect(await plugins.findByText('repo-detail')).toBeInTheDocument();
+    expect(await listed.findByText('lint')).toBeInTheDocument();
+    expect(listed.getByText('Quality')).toBeInTheDocument();
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    expect(plugins.getAllByText('Rune')).toHaveLength(runes.length);
+    expect(plugins.getAllByText('Aspect')).toHaveLength(aspects.length);
+    for (const kind of [...plugins.getAllByText('Rune'), ...plugins.getAllByText('Aspect')]) {
+      expect(kind).toHaveClass('uppercase', 'font-[family-name:var(--arc-ui-font)]');
+      expect(kind).not.toHaveClass('italic');
+    }
   });
 });

@@ -7,13 +7,15 @@ description: 'Offer Ledger and Tarot repository cards as a setting, implemented 
 weight: 14
 tags: ["frontend", "repo-cards", "appearance"]
 params:
-  status: "Accepted"
+  status: "Superseded"
   deciders: "udit"
 ---
 
 | Status | Deciders | Date |
 |--------|----------|------|
-| Accepted | udit | 2026-12-24 |
+| Superseded | udit | 2026-12-24 |
+
+> Superseded by [ADR 017](../017-app-skins/): the card-style setting is replaced by the app-wide skin. The rule that both cards take the same props still holds and is carried into ADR 017.
 
 ## Context and Problem Statement
 

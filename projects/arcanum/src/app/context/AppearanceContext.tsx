@@ -8,7 +8,8 @@ import {
   resolveSidebarIconSize,
   resolveWorkspaceWidth,
   resolveDensity,
-  resolveCardStyle, resolveBackgroundGlyphs,
+  resolveBackgroundGlyphs,
+  migrateSkin,
 } from '../lib/fonts';
 import { api, type AppearanceConfig } from '../api/client';
 
@@ -17,17 +18,29 @@ interface AppearanceContextValue {
   /** Resolved terminal font-family stack (for xterm.js). */
   terminalFontStack: string;
   setAppearance: (patch: Partial<AppearanceSettings>) => void;
-  resetAppearance: () => void;
+  /** Restores the fonts and font sizes; every other setting is kept. */
+  resetFonts: () => void;
 }
 
 const AppearanceContext = createContext<AppearanceContextValue>({
   appearance: DEFAULT_APPEARANCE,
   terminalFontStack: resolveFontStack('terminal', DEFAULT_APPEARANCE.terminalFont),
   setAppearance: () => {},
-  resetAppearance: () => {},
+  resetFonts: () => {},
 });
 
 const STORAGE_KEY = 'arcanum-appearance';
+
+const FONT_DEFAULTS: Partial<AppearanceSettings> = {
+  uiFont: DEFAULT_APPEARANCE.uiFont,
+  uiFontSize: DEFAULT_APPEARANCE.uiFontSize,
+  codeFont: DEFAULT_APPEARANCE.codeFont,
+  codeFontSize: DEFAULT_APPEARANCE.codeFontSize,
+  terminalFont: DEFAULT_APPEARANCE.terminalFont,
+  terminalFontSize: DEFAULT_APPEARANCE.terminalFontSize,
+  cardFont: DEFAULT_APPEARANCE.cardFont,
+  cardFontSize: DEFAULT_APPEARANCE.cardFontSize,
+};
 
 function fromConfig(c: AppearanceConfig): AppearanceSettings {
   return {
@@ -43,7 +56,7 @@ function fromConfig(c: AppearanceConfig): AppearanceSettings {
     workspaceWidth: resolveWorkspaceWidth(c.workspace_width || DEFAULT_APPEARANCE.workspaceWidth),
     density: resolveDensity(c.density || DEFAULT_APPEARANCE.density),
     showVersion: c.show_version ?? DEFAULT_APPEARANCE.showVersion,
-    cardStyle: resolveCardStyle(c.card_style || DEFAULT_APPEARANCE.cardStyle),
+    skin: migrateSkin(c.skin, c.card_style),
     labelCustom: c.label_custom ?? DEFAULT_APPEARANCE.labelCustom,
     labelAi: c.label_ai ?? DEFAULT_APPEARANCE.labelAi,
     labelState: c.label_state ?? DEFAULT_APPEARANCE.labelState,
@@ -63,7 +76,7 @@ function toConfig(s: AppearanceSettings): AppearanceConfig {
     workspace_width: s.workspaceWidth,
     density: s.density,
     show_version: s.showVersion,
-    card_style: s.cardStyle,
+    skin: s.skin,
     card_font: s.cardFont,
     card_font_size: s.cardFontSize,
     label_custom: s.labelCustom,
@@ -77,8 +90,9 @@ function readStored(): AppearanceSettings | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<AppearanceSettings>;
-    return { ...DEFAULT_APPEARANCE, ...parsed };
+    // `cardStyle` is the key stored before skins: read, never written back.
+    const { cardStyle, ...parsed } = JSON.parse(raw) as Partial<AppearanceSettings> & { cardStyle?: string };
+    return { ...DEFAULT_APPEARANCE, ...parsed, skin: migrateSkin(parsed.skin, cardStyle) };
   } catch {
     return null;
   }
@@ -118,17 +132,14 @@ export function AppearanceProvider({ children }: Readonly<{ children: React.Reac
     });
   }, [persist]);
 
-  const resetAppearance = useCallback(() => {
-    setAppearance(DEFAULT_APPEARANCE);
-    persist(DEFAULT_APPEARANCE);
-  }, [persist]);
+  const resetFonts = useCallback(() => updateAppearance(FONT_DEFAULTS), [updateAppearance]);
 
   const value = useMemo<AppearanceContextValue>(() => ({
     appearance,
     terminalFontStack: resolveFontStack('terminal', appearance.terminalFont),
     setAppearance: updateAppearance,
-    resetAppearance,
-  }), [appearance, updateAppearance, resetAppearance]);
+    resetFonts,
+  }), [appearance, updateAppearance, resetFonts]);
 
   return (
     <AppearanceContext.Provider value={value}>

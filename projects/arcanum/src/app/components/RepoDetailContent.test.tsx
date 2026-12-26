@@ -316,7 +316,7 @@ describe('RepoDetailContent tabs and persisted default tab', () => {
     const user = userEvent.setup();
     renderRepoDetail(makeRepo({ hasGolem: true, isGitHub: true }), 'terminal');
 
-    expect(screen.getByRole('tablist', { name: 'Repository sections' })).toBeInTheDocument();
+    expect(await screen.findByRole('tablist', { name: 'Repository sections' })).toBeInTheDocument();
     for (const label of ['Overview', 'Terminal', 'Golem', 'Security']) {
       expect(screen.getByRole('tab', { name: label })).toBeInTheDocument();
     }
@@ -333,11 +333,11 @@ describe('RepoDetailContent tabs and persisted default tab', () => {
     expect(screen.getByTestId('security-tab')).toBeInTheDocument();
   });
 
-  it('omits the Golem tab when the repo does not have that plugin', () => {
+  it('omits the Golem tab when the repo does not have that plugin', async () => {
     renderRepoDetail(makeRepo(), 'overview');
 
+    expect(await screen.findByRole('tab', { name: 'Security' })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Golem' })).not.toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Security' })).toBeInTheDocument();
   });
 
   it('stores and resolves the last active tab with plugin fallbacks', () => {

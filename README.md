@@ -15,7 +15,7 @@
 Arcanum keeps every git repository you have cloned in view: which are clean, behind or carrying uncommitted work, what their pull requests and security findings look like, and one place to sync them all. It is a single Go binary with the dashboard embedded, and it needs no database.
 
 - **CLI** (`arc`): scan a directory for repositories, see their status in one table, and pull, refresh or sync all of them at once.
-- **Dashboard**: repository cards in Ledger or Tarot style, pull requests, clusters, security findings and usage stats, served locally by a background service.
+- **Dashboard**: an app-wide Tarot or Ledger style with a choice of colour themes; repository cards, pull requests, clusters, security findings and usage stats, served locally by a background service.
 - **Plugins**: extend it with Runes (CLI commands), Cantrips (scripts run from the Ctrl+K palette) and Aspects (dashboard views).
 
 <p align="center">
@@ -47,7 +47,7 @@ The full documentation is at **[duplicateguid.github.io/repo-warden](https://dup
 |---|---|
 | [Getting Started](https://duplicateguid.github.io/repo-warden/docs/getting-started/) | Prerequisites, install, first scan |
 | [CLI Reference](https://duplicateguid.github.io/repo-warden/docs/cli-reference/) | Every command and flag |
-| [Configuration](https://duplicateguid.github.io/repo-warden/docs/configuration/) | The config file, themes and card styles |
+| [Configuration](https://duplicateguid.github.io/repo-warden/docs/configuration/) | The config file, themes and styles |
 | [Plugin System](https://duplicateguid.github.io/repo-warden/docs/plugins/) | Runes, Cantrips and Aspects |
 | [API Reference](https://duplicateguid.github.io/repo-warden/docs/api-reference/) | REST endpoints |
 | [Architecture](https://duplicateguid.github.io/repo-warden/docs/architecture/) | System design and packages |

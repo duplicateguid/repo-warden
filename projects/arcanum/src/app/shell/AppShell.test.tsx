@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { NotificationProvider } from '../context/NotificationContext';
 import { ShellProvider } from './ShellContext';
+import { Surface } from '../skins/primitives/Surface';
 import { AppShell } from './AppShell';
 
 function renderShell(initialPath: string) {
@@ -33,6 +34,22 @@ describe('AppShell', () => {
     renderShell('/');
     expect(screen.getByText('content')).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Primary' })).toBeInTheDocument();
+  });
+
+  it('draws the panels of the routed content open on a paper skin', () => {
+    localStorage.clear();
+    render(
+      <NotificationProvider>
+        <ShellProvider>
+          <MemoryRouter initialEntries={['/']}>
+            <AppShell destinationContext={{ installedPlugins: [] }}>
+              <Surface data-testid="panel">content</Surface>
+            </AppShell>
+          </MemoryRouter>
+        </ShellProvider>
+      </NotificationProvider>,
+    );
+    expect(screen.getByTestId('panel')).toHaveClass('arc-block');
   });
 
   it('places the primary navigation inside the panel header', () => {

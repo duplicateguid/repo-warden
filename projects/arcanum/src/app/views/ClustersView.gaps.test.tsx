@@ -50,6 +50,12 @@ vi.mock('../components/cluster/ClusterOverview', () => ({
   ),
 }));
 
+// The mocked overview above is the Ledger presenter.
+vi.mock('../skins/useSkin', async () => {
+  const { SKINS } = await import('../skins/registry');
+  return { useSkin: () => SKINS.ledger };
+});
+
 vi.mock('../components/cluster/ClusterDeploys', () => ({
   ClusterDeploys: () => <section>Deploys pane</section>,
 }));

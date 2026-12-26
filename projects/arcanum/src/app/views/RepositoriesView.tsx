@@ -9,35 +9,14 @@ import {
   FolderPlus,
   BookOpen,
 } from 'lucide-react';
-import { RepoCard } from '../components/RepoCard';
-import { RepoCardTarot } from '../components/RepoCardTarot';
 import { FleetMenu } from '../components/FleetMenu';
 import { TopbarActions, useTopbar } from '../shell/ShellContext';
 import { useAppearance } from '../context/AppearanceContext';
 import { BADGE_SKIN, TOOLBAR_ICON, TOOLBAR_PRIMARY, sectionIconButton, toolbarIconButton } from '../lib/controls';
-import type { CardStyle, WorkspaceWidth } from '../lib/fonts';
+import { AWAITING_FIRST_REFRESH } from '../lib/refreshText';
+import { SkinSlot } from '../skins/SkinSlot';
+import { useSkin } from '../skins/useSkin';
 import type { RepoWorkspace, SortMode } from './useRepoWorkspace';
-
-/**
- * Responsive column ladder for the repository card grid. The view itself fills
- * the workspace-width container (the shell caps that at a centered float — see
- * {@link WORKSPACE_WIDTHS}), so columns key off the configured width: the
- * `wide`/`extra-wide` opt-in presets earn a 5th column at the `2xl` breakpoint,
- * while the canonical `compact`/`comfortable` widths stay at 4 to match the 4K
- * mockup's density at the ~1500px float.
- */
-const TAROT_GRID = 'grid gap-4 grid-cols-[repeat(auto-fill,minmax(14rem,1fr))]';
-
-export function repoGridColumnsClass(workspaceWidth: WorkspaceWidth, cardStyle: CardStyle = 'ledger'): string {
-  const wideColumns = workspaceWidth === 'wide' || workspaceWidth === 'extra-wide';
-  if (cardStyle === 'tarot') {
-    // Tarot cards keep a playing-card shape: as many 14rem-wide cards as fit, whatever the preset.
-    return TAROT_GRID;
-  }
-  return `grid gap-3 grid-cols-1 md:grid-cols-2 xl:grid-cols-3 ${
-    wideColumns ? '2xl:grid-cols-5' : '2xl:grid-cols-4'
-  }`;
-}
 
 const SORT_OPTIONS: { value: SortMode; label: string }[] = [
   { value: 'attention', label: 'Needs Attention' },
@@ -70,17 +49,51 @@ function formatRelativeTime(isoString: string): string {
   return `${Math.floor(diffDays / 7)}w ago`;
 }
 
-function RepoGrid({ ws, which }: Readonly<{ ws: RepoWorkspace; which: 'pinned' | 'unpinned' }>) {
-  const repos = which === 'pinned' ? ws.pinnedRepos : ws.unpinnedRepos;
+/** The repository grid's classes under the active skin and configured width. */
+function useRepoGridClass(): string {
   const { appearance } = useAppearance();
-  const Card = appearance.cardStyle === 'tarot' ? RepoCardTarot : RepoCard;
+  return useSkin().repoGrid(appearance.workspaceWidth);
+}
+
+/** A card-shaped placeholder with the real card's rows (title, branch, pills, actions) at the configured density. */
+function RepoCardSkeleton() {
   return (
-    <div className={repoGridColumnsClass(appearance.workspaceWidth, appearance.cardStyle)}>
+    <div className="rounded-md border border-[var(--arc-border)] bg-[var(--arc-bg-surface)] p-[var(--arc-density-card-pad)]">
+      <div className="arc-skeleton h-4 w-2/5 mb-[var(--arc-density-card-gap)]" />
+      <div className="arc-skeleton h-3 w-3/5 mb-[var(--arc-density-card-gap)]" />
+      <div className="flex gap-1.5 mb-[var(--arc-density-card-gap)]">
+        <div className="arc-skeleton h-4 w-16" />
+        <div className="arc-skeleton h-4 w-20" />
+      </div>
+      <div className="flex gap-1.5">
+        <div className="arc-skeleton h-6 w-8" />
+        <div className="arc-skeleton h-6 w-8" />
+        <div className="arc-skeleton h-6 w-8" />
+      </div>
+    </div>
+  );
+}
+
+interface RepoGridProps {
+  ws: RepoWorkspace;
+  which: 'pinned' | 'unpinned';
+  /** Follows the last card, in the same grid. */
+  trailing?: ReactNode;
+}
+
+function RepoGrid({ ws, which, trailing }: Readonly<RepoGridProps>) {
+  const repos = which === 'pinned' ? ws.pinnedRepos : ws.unpinnedRepos;
+  const gridClass = useRepoGridClass();
+  return (
+    <div className={gridClass}>
       {repos.map((repo, position) => {
         const originalIndex = ws.repositories.findIndex(r => r.id === repo.id);
         return (
-          <Card
+          <SkinSlot
             key={repo.id}
+            name="repoCard"
+            // The card's code loads on first use; hold its place so the landing view never blanks.
+            fallback={<RepoCardSkeleton />}
             ordinal={position + 1}
             repo={repo}
             index={originalIndex}
@@ -97,6 +110,7 @@ function RepoGrid({ ws, which }: Readonly<{ ws: RepoWorkspace; which: 'pinned' |
           />
         );
       })}
+      {trailing}
     </div>
   );
 }
@@ -237,7 +251,7 @@ function RefreshStatusLine({ ws }: Readonly<{ ws: RepoWorkspace }>) {
           Last refreshed: <span className="text-[var(--arc-accent-green)]" title={new Date(ws.refreshStatus.lastRefreshed).toLocaleString()}>{formatRelativeTime(ws.refreshStatus.lastRefreshed)}</span>
         </>
       ) : (
-        <span>Awaiting first refresh</span>
+        <span>{AWAITING_FIRST_REFRESH}</span>
       )}
       <span className="ml-1">(every {ws.refreshStatus.interval}m)</span>
     </p>
@@ -267,17 +281,26 @@ function SectionHeader({ kind, children }: Readonly<{ kind: SectionKind; childre
 }
 
 function RepoSections({ ws, hasPinned }: Readonly<{ ws: RepoWorkspace; hasPinned: boolean }>) {
+  const hasUnpinned = ws.unpinnedRepos.length > 0;
+  const deck = (
+    <SkinSlot
+      name="deckSummary"
+      repositoryCount={ws.repositories.length}
+      pinnedCount={pinnedCount(ws)}
+      refreshStatus={ws.refreshStatus}
+    />
+  );
   return (
     <>
       {hasPinned && (
         <div className="mb-6">
-          <RepoGrid ws={ws} which="pinned" />
+          <RepoGrid ws={ws} which="pinned" trailing={hasUnpinned ? null : deck} />
         </div>
       )}
-      {ws.unpinnedRepos.length > 0 && (
+      {hasUnpinned && (
         <>
           {hasPinned && <SectionHeader kind="all" />}
-          <RepoGrid ws={ws} which="unpinned" />
+          <RepoGrid ws={ws} which="unpinned" trailing={deck} />
         </>
       )}
     </>
@@ -289,34 +312,18 @@ function RepoSections({ ws, hasPinned }: Readonly<{ ws: RepoWorkspace; hasPinned
  *
  * A spinner centred in an empty panel tells the user nothing about what is
  * coming and guarantees the layout jumps once it lands. These cards mirror the
- * real card's rows (title, branch, pills, actions) at the configured density, so
- * the grid settles in place instead of snapping into existence.
+ * real card, so the grid settles in place instead of snapping into existence.
  */
 function RepoGridSkeleton({ count = 8 }: Readonly<{ count?: number }>) {
-  const { appearance } = useAppearance();
+  const gridClass = useRepoGridClass();
   return (
     // <output> is the native element for role="status", so the role is left
     // implicit — spelling it out trips Sonar's S6819 (prefer native elements
     // over ARIA roles). The render test asserts getByRole('status') to keep the
     // mapping honest rather than trusting it silently.
-    <output aria-label="Loading repositories" className={repoGridColumnsClass(appearance.workspaceWidth)}>
+    <output aria-label="Loading repositories" className={gridClass}>
       {Array.from({ length: count }, (_, i) => (
-        <div
-          key={i}
-          className="rounded-md border border-[var(--arc-border)] bg-[var(--arc-bg-surface)] p-[var(--arc-density-card-pad)]"
-        >
-          <div className="arc-skeleton h-4 w-2/5 mb-[var(--arc-density-card-gap)]" />
-          <div className="arc-skeleton h-3 w-3/5 mb-[var(--arc-density-card-gap)]" />
-          <div className="flex gap-1.5 mb-[var(--arc-density-card-gap)]">
-            <div className="arc-skeleton h-4 w-16" />
-            <div className="arc-skeleton h-4 w-20" />
-          </div>
-          <div className="flex gap-1.5">
-            <div className="arc-skeleton h-6 w-8" />
-            <div className="arc-skeleton h-6 w-8" />
-            <div className="arc-skeleton h-6 w-8" />
-          </div>
-        </div>
+        <RepoCardSkeleton key={i} />
       ))}
     </output>
   );
@@ -353,6 +360,14 @@ function RepoEmptyState({ ws }: Readonly<{ ws: RepoWorkspace }>) {
 }
 
 /** What the header shows beside the title: how many are shown, and how many are pinned. */
+/**
+ * How many of the listed repositories are pinned. A pinned id can outlive its
+ * repository (removed or renamed), so the stored ids are not counted directly.
+ */
+export function pinnedCount(ws: Pick<RepoWorkspace, 'repositories' | 'pinnedIds'>): number {
+  return ws.repositories.filter((repo) => ws.pinnedIds.has(repo.id)).length;
+}
+
 export function repoCountSubtitle(shown: number, total: number, pinned: number): string {
   const counts = `${shown} of ${total}`;
   return pinned > 0 ? `${counts} · ${pinned} pinned` : counts;
@@ -370,7 +385,7 @@ function firstSectionKind(hasPinned: boolean, pinnedHasUserPins: boolean): Secti
  * Search lives in the shell topbar; this view consumes the shared query.
  */
 export function RepositoriesView({ ws }: Readonly<{ ws: RepoWorkspace }>) {
-  const subtitle = repoCountSubtitle(ws.sortedAndFilteredRepos.length, ws.repositories.length, ws.pinnedIds.size);
+  const subtitle = repoCountSubtitle(ws.sortedAndFilteredRepos.length, ws.repositories.length, pinnedCount(ws));
   useTopbar(
     useMemo(
       () => ({

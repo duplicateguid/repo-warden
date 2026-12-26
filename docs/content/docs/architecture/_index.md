@@ -83,6 +83,7 @@ projects/arcanum/
     ├── app/shell/                 # Header navigation + panel shell (destinations registry, AppShell, Dock, SecondaryRail, PanelHeader, ShellContext)
     ├── app/views/                 # Routed destination views (Repositories, RepoDetail, PullRequests, Clusters, Codex, Stats, Settings)
     ├── app/api/                   # Typed API clients
+    ├── app/skins/                 # Skin registry, slots, primitives and per-skin presenters
     ├── app/context/, app/hooks/, app/lib/
     └── app/components/            # RepoCard, RepoCardTarot, SettingsContent, BackgroundAnimation, …
 ```
@@ -648,6 +649,13 @@ is no longer a sub-section of Settings. A view publishes a header title override
 (and subtitle/search visibility) via `useTopbar`, which is how the Settings page
 sets its own title even though it is not a primary dock destination.
 
+Settings also turns on the shared header search. While a query is set, matches
+from every section are listed together under their section titles, whatever the
+rail had selected; clearing it returns to that section. Matching is a
+case-insensitive substring test over what a setting renders and the titles
+around it, so a new setting only needs marking with `searchable()` (and a titled
+block with `searchGroup()`) from `components/settingsSearch.ts`.
+
 Pressing **Escape** from any destination returns to the home screen (`/`),
 mirroring a click on the dock's Arcanum sigil. This global shortcut
 (`hooks/useEscapeToHome.ts`) yields to higher-priority handlers — it does nothing
@@ -682,15 +690,35 @@ to the `?tab=` query param).
 
 | Shell module | Description |
 |--------------|-------------|
+| `shell/skinnedNav.tsx` | `ShellDock` / `ShellRail`: render the `dock` and `secondaryRail` skin slots, holding their space while the code loads |
 | `shell/destinations.ts` | Destination registry + `dockDestinations()` / `resolveActiveDestination()` (pure, unit-tested) |
 | `shell/ShellContext.tsx` | `ShellProvider` / `useShell` / `useTopbar` / `TopbarActions` — shares the search query and the per-destination header metadata (title override, subtitle, search visibility), and lets a view render its own actions in the header |
 | `shell/AppShell.tsx` | Composes the in-panel header, navigation, and routed content (centered, capped floating panel); derives the active title from the pathname |
-| `shell/Dock.tsx` | Icon-only header navigation with active highlight + run-indicator; Settings link (routed `/settings`) last, after a divider |
-| `shell/SecondaryRail.tsx` | Shared Radix-`Tabs`-backed vertical sub-section rail (`SecondaryNavItem[]`); reused by Settings, Codex, Clusters, and the repo detail view |
+| `shell/Dock.tsx` | Ledger's `dock`: icon-only header navigation with active highlight + run-indicator; Settings link (routed `/settings`) last, after a divider |
+| `shell/SecondaryRail.tsx` | Ledger's `secondaryRail`: shared Radix-`Tabs`-backed vertical sub-section rail (`SecondaryNavItem[]`); reused by Settings, Codex, Clusters, and the repo detail view |
 | `shell/PanelHeader.tsx` | Minimalist in-panel header (title, subtitle, the active view's actions, search, notification bell) |
 | `views/useRepoWorkspace.ts` | Owns all Repositories dashboard state and handlers |
 | `views/RepositoriesView.tsx` | The Repositories destination: Sync All, Scan and Fleet in the header beside the counts, filter and sort as icon buttons on the first section line, then the repo card grids |
 | `views/PullRequestsView.tsx` / `ClustersView.tsx` / `CodexView.tsx` / `StatsView.tsx` / `SettingsView.tsx` / `RepoDetailView.tsx` | Full-page destination views (formerly Sheet/Dialog panes) |
+
+### Skins
+
+A skin is the overall look of the dashboard, separate from the colour theme ([ADR 017](/docs/adrs/017-app-skins/)). The active one is set as `data-skin` on the document root, where its stylesheet (`styles/skins/<id>.css`) styles the primitives in `app/skins/primitives/`. Where the layout differs, a view renders a slot, and the skin supplies the component; Ledger fills any slot a skin leaves out. Tarot fills all of them. See [Adding a skin](/docs/contributing/#adding-a-skin).
+
+The header above describes the Ledger dock. The Tarot dock is a fan of small numbered paper cards, and its rail items are paper strips.
+
+The `codexCatalog` slot also lays out the Codex page. Ledger shows Runes, Aspects and Cantrips one at a time behind a rail; Tarot has no rail and shows them together, and gives a red rim to any cantrip that asks for confirmation.
+
+| Slot | Rendered by | Ledger | Tarot |
+|------|-------------|--------|-------|
+| `dock` | `shell/skinnedNav.tsx` | `shell/Dock.tsx` | `skins/tarot/Dock.tsx` |
+| `secondaryRail` | `shell/skinnedNav.tsx` | `shell/SecondaryRail.tsx` | `skins/tarot/SecondaryRail.tsx` |
+| `repoCard` | `views/RepositoriesView.tsx` | `components/RepoCard.tsx` | `components/RepoCardTarot.tsx` |
+| `deckSummary` | `views/RepositoriesView.tsx` | `skins/ledger/DeckSummary.tsx` (empty) | `skins/tarot/DeckSummary.tsx` |
+| `pullRequestList` | `views/PullRequestsView.tsx` | `skins/ledger/PullRequestList.tsx` | `skins/tarot/PullRequestList.tsx` |
+| `clusterOverview` | `views/ClustersView.tsx` | `components/cluster/ClusterOverview.tsx` | `skins/tarot/ClusterOverview.tsx` |
+| `codexCatalog` | `views/CodexView.tsx` | `skins/ledger/CodexCatalog.tsx` | `skins/tarot/CodexCatalog.tsx` |
+| `golemStats` | `components/GolemStatsPanel.tsx` | `skins/ledger/StatsBoard.tsx` | `skins/tarot/StatsBoard.tsx` |
 
 ### Workspace Packages
 

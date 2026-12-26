@@ -119,6 +119,8 @@ Every session has one **Open** button. What it does depends on where the session
 | In a terminal, and still running | Says where it is running: its process id and directory. Arcanum cannot bring that window forward, and does not start a second process on a running session |
 | In a terminal, and ended since the page was loaded | Opens a terminal window in the session's directory that runs `claude --resume <id>` |
 
+A listed terminal session was running when the page was loaded, so its tooltip reads **Show where it is running**. After a window has been opened for a session, Arcanum refuses to open another for about 30 seconds.
+
 If no terminal window can be opened, the command to resume is copied to the clipboard instead. A path with characters that are unsafe to paste into a shell gets no command to copy. Arcanum then tells you to open a terminal there and resume by hand.
 
 On the Familiars page, group by repository to get a **Prune** button in each repository's heading. On a repository page it is **Prune stale**, above the worktree table.

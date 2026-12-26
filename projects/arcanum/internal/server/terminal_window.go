@@ -3,7 +3,10 @@ package server
 import (
 	"cmp"
 	"fmt"
+	"os"
 	"os/exec"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -12,6 +15,13 @@ const (
 
 	errTerminalNotFoundFmt = "terminal emulator %q not found in PATH"
 	errTerminalFailedFmt   = "failed to open terminal: %w"
+
+	cmdSystemdRun = "systemd-run"
+	// envInvocationID is set by systemd in every process of a service.
+	envInvocationID = "INVOCATION_ID"
+	// flagNoExpand stops systemd-run from rewriting "$$" and "${NAME}" in the
+	// arguments. systemd before 254 does not know it, and does not rewrite.
+	flagNoExpand = "--expand-environment=no"
 )
 
 // terminalStartGrace is how long a terminal emulator is watched for a failure
@@ -36,13 +46,35 @@ func (s *Server) openTerminalWindow(dir string, argv ...string) (terminal string
 	if len(argv) > 0 {
 		args = append(append(args, "-e"), argv...)
 	}
-	cmd := exec.Command(path, args...)
+	name, args := outsideService(path, args, expandedPath)
+	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
 	cmd.Env = buildCmdEnv(expandedPath)
 	if err := startWindow(cmd); err != nil {
 		return "", fmt.Errorf(errTerminalFailedFmt, err)
 	}
 	return terminal, nil
+}
+
+// outsideService is the command line that starts path. A child of a systemd
+// service stays in the service's cgroup, so stopping or restarting the service
+// would kill the window and all that runs in it. There it is started in a scope
+// of its own, which keeps its directory, environment and exit status. Without
+// systemd-run it is started directly.
+func outsideService(path string, args []string, expandedPath string) (string, []string) {
+	if os.Getenv(envInvocationID) == "" {
+		return path, args
+	}
+	systemdRun, err := lookPathFn(cmdSystemdRun, expandedPath)
+	if err != nil {
+		return path, args
+	}
+	wrapped := []string{"--user", "--scope", "--collect", "--quiet"}
+	hasDollar := func(arg string) bool { return strings.Contains(arg, "$") }
+	if slices.ContainsFunc(append([]string{path}, args...), hasDollar) {
+		wrapped = append(wrapped, flagNoExpand)
+	}
+	return systemdRun, append(append(wrapped, "--", path), args...)
 }
 
 // startWindow starts cmd and reports a failure within terminalStartGrace.

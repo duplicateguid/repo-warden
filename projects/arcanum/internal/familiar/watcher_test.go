@@ -347,30 +347,34 @@ func TestWatcherEndedSessions(t *testing.T) {
 		r.source.set(sessions...)
 		r.watcher.Poll()
 	}
+	take := func(why string, wantFound, wantStarting bool) {
+		t.Helper()
+		got, found, starting := r.watcher.TakeEnded(one.ID)
+		if found != wantFound || starting != wantStarting || (found && got != one) {
+			t.Errorf("%s: TakeEnded = %+v, %v, %v, want found %v, starting %v", why, got, found, starting, wantFound, wantStarting)
+		}
+	}
 	poll(one)
-	if _, ok := r.watcher.TakeEnded(one.ID); ok {
-		t.Error("a live session has ended")
-	}
+	take("a live session", false, false)
 	poll()
-	if _, ok := r.watcher.TakeEnded(one.ID); ok {
-		t.Error("a session missed by one poll has ended")
-	}
+	take("a session missed by one poll", false, false)
 	poll()
-	if got, ok := r.watcher.TakeEnded(one.ID); !ok || got != one {
-		t.Fatalf("TakeEnded = %+v, %v", got, ok)
-	}
-	if _, ok := r.watcher.TakeEnded(one.ID); ok {
-		t.Error("taken twice")
-	}
+	take("an ended session", true, false)
+	take("taken twice", true, true)
+	r.now = r.now.Add(restartHold - time.Second)
+	poll()
+	take("within the hold", true, true)
+	r.now = r.now.Add(time.Second)
+	take("after the hold", true, false)
 	r.watcher.ReturnEnded(one)
+	take("returned", true, false)
 	poll(one)
-	if _, ok := r.watcher.TakeEnded(one.ID); ok {
-		t.Error("a session that is live again has ended")
-	}
+	take("live again", false, false)
 	r.watcher.ReturnEnded(one)
-	if _, ok := r.watcher.TakeEnded(one.ID); ok {
-		t.Error("returned a session that is live")
-	}
+	take("returned while live", false, false)
+	poll()
+	poll()
+	take("ended again", true, false)
 }
 
 func TestWatcherForgetsTheOldestEnded(t *testing.T) {
@@ -378,10 +382,10 @@ func TestWatcherForgetsTheOldestEnded(t *testing.T) {
 	for i := range maxEnded + 1 {
 		r.watcher.ReturnEnded(Session{ID: strconv.Itoa(i)})
 	}
-	if _, ok := r.watcher.TakeEnded("0"); ok {
+	if _, found, _ := r.watcher.TakeEnded("0"); found {
 		t.Error("the oldest is still remembered")
 	}
-	if _, ok := r.watcher.TakeEnded("1"); !ok {
+	if _, found, _ := r.watcher.TakeEnded("1"); !found {
 		t.Error("the second oldest is forgotten")
 	}
 }

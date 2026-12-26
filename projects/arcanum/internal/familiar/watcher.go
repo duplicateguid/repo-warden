@@ -52,7 +52,7 @@ type Watcher struct {
 	absent map[sessionKey]bool
 	// ended are the sessions that were live at an earlier poll and are no
 	// longer, oldest first, at most maxEnded of them.
-	ended []Session
+	ended []endedSession
 
 	// last and primed are only used by Poll.
 	last   []byte
@@ -61,6 +61,18 @@ type Watcher struct {
 
 // maxEnded bounds the ended sessions a Watcher remembers.
 const maxEnded = 256
+
+// restartHold is how long a session from TakeEnded is not handed out again: the
+// time its new process has to register. After that it is taken to have failed
+// to start.
+const restartHold = 30 * time.Second
+
+// endedSession is a session that has ended. takenAt is when TakeEnded last
+// handed it out, or zero.
+type endedSession struct {
+	Session
+	takenAt time.Time
+}
 
 // sessionKey identifies a registry entry: ids alone are not unique.
 type sessionKey struct {
@@ -165,33 +177,38 @@ func (w *Watcher) rememberEnded(previous, current []Session) {
 	for _, s := range previous {
 		w.addEnded(s)
 	}
-	w.ended = slices.DeleteFunc(w.ended, func(e Session) bool { return containsID(current, e.ID) })
+	w.ended = slices.DeleteFunc(w.ended, func(e endedSession) bool { return containsID(current, e.ID) })
 }
 
 // addEnded remembers s as the last ended session of its id. The caller holds mu.
 func (w *Watcher) addEnded(s Session) {
-	w.ended = append(slices.DeleteFunc(w.ended, func(e Session) bool { return e.ID == s.ID }), s)
+	w.ended = append(slices.DeleteFunc(w.ended, func(e endedSession) bool { return e.ID == s.ID }), endedSession{Session: s})
 	if excess := len(w.ended) - maxEnded; excess > 0 {
 		w.ended = slices.Delete(w.ended, 0, excess)
 	}
 }
 
-// TakeEnded returns the session with this id that has ended, and forgets it, so
-// that only one caller can start it again. It does not look for a live session:
-// the caller does that first. ReturnEnded undoes it.
-func (w *Watcher) TakeEnded(id string) (Session, bool) {
+// TakeEnded returns the session with this id that has ended, and holds it for
+// restartHold, so that only one caller can start it again. starting is true
+// when another caller holds it: it must not be started. It does not look for a
+// live session: the caller does that first. ReturnEnded releases it.
+func (w *Watcher) TakeEnded(id string) (s Session, found, starting bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	i := slices.IndexFunc(w.ended, func(e Session) bool { return e.ID == id })
+	i := slices.IndexFunc(w.ended, func(e endedSession) bool { return e.ID == id })
 	if i < 0 {
-		return Session{}, false
+		return Session{}, false, false
 	}
-	s := w.ended[i]
-	w.ended = slices.Delete(w.ended, i, i+1)
-	return s, true
+	entry := &w.ended[i]
+	now := w.opts.Now()
+	if !entry.takenAt.IsZero() && now.Sub(entry.takenAt) < restartHold {
+		return entry.Session, true, true
+	}
+	entry.takenAt = now
+	return entry.Session, true, false
 }
 
-// ReturnEnded remembers again a session from TakeEnded that was not started.
+// ReturnEnded releases a session from TakeEnded that was not started.
 func (w *Watcher) ReturnEnded(s Session) {
 	w.mu.Lock()
 	defer w.mu.Unlock()

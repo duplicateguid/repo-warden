@@ -386,7 +386,7 @@ Only sessions that this daemon saw running and then end can be resumed; the 256 
 
 **Response** `400 Bad Request` — The id is not in the accepted form.
 
-**Response** `404 Not Found` — No session with this id is known to have ended. A second request for a session that has just been resumed gets this too.
+**Response** `404 Not Found` — No session with this id is known to have ended.
 
 **Response** `409 Conflict` — The session is still running. `code` is then `session_live`, and `error` names its process id and directory:
 
@@ -394,9 +394,9 @@ Only sessions that this daemon saw running and then end can be resumed; the 256 
 { "error": "This session is already running: process 4242 in /home/user/Git/my-project", "code": "session_live" }
 ```
 
-Without a `code`: the session belongs to the Claude desktop app, or its directory is unknown or gone. Also returned, in place of a `clipboard` response, when the directory has a character other than letters, digits, spaces and `/._-+=:,@%`: quoting differs between shells, so no command is offered for such a path.
+Without a `code`: a window was opened for this session in the last 30 seconds, and it has not yet shown as running; or the session belongs to the Claude desktop app, or its directory is unknown or gone. Also returned, in place of a `clipboard` response, when the directory has a character other than letters, digits, spaces and `/._-+=:,@%`: quoting differs between shells, so no command is offered for such a path.
 
-**Response** `503 Service Unavailable` — The sessions could not all be read, so this one may still be running.
+**Response** `503 Service Unavailable` — The sessions could not all be read, or there is no session registry, so this one may still be running.
 
 ---
 

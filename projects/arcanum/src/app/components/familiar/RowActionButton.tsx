@@ -38,7 +38,8 @@ export function RowActionButton({ label, accent, icon: Icon, target, onClick, di
 
 const OPEN_LABEL = 'Open';
 const OPEN_IN_APP = 'Open in the Claude app';
-const OPEN_IN_TERMINAL = 'Open in a terminal';
+/** Every listed session is live, so no window is opened for a terminal one. */
+const SHOW_RUNNING = 'Show where it is running';
 /** The desktop app shows the session with this id, and does nothing to it. */
 const APP_SESSION_LINK = 'claude://code/continue?session=';
 
@@ -61,7 +62,7 @@ export function OpenSessionButton({ session, target, onOpen }: Readonly<OpenSess
     );
   }
   return (
-    <button type="button" onClick={onOpen} title={OPEN_IN_TERMINAL} {...look}>
+    <button type="button" onClick={onOpen} title={SHOW_RUNNING} {...look}>
       {OPEN_LABEL}
     </button>
   );

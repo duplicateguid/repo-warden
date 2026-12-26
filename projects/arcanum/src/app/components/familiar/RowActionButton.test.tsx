@@ -50,7 +50,7 @@ describe('OpenSessionButton', () => {
     const onOpen = vi.fn();
     render(<OpenSessionButton session={session} target={TARGET} onOpen={onOpen} />);
     const button = screen.getByRole('button', { name: `Open: ${TARGET}` });
-    expect(button).toHaveAttribute('title', 'Open in a terminal');
+    expect(button).toHaveAttribute('title', 'Show where it is running');
     fireEvent.click(button);
     expect(onOpen).toHaveBeenCalledOnce();
   });

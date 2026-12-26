@@ -359,6 +359,8 @@ The terminal emulator to launch when opening a terminal from the web dashboard: 
 
 Arcanum always opens a new window, and never uses Zellij for it. The emulator is started in the directory to open, with `--working-directory=<directory>`, and with `-e <command> <arguments>` when it resumes a session. It must accept those options.
 
+When Arcanum runs as a systemd service, the emulator is started through `systemd-run --user --scope`, so restarting or updating Arcanum does not close its windows. Without `systemd-run` it is started directly, and the windows close with the service.
+
 ```yaml
 terminal_emulator: kitty
 ```

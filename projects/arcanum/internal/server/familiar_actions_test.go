@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/familiar"
@@ -23,9 +25,24 @@ const (
 	recordedArgs = "args"
 )
 
-// useCommands makes lookPathFn find only the given executables.
+// testStartGrace is long enough that a loaded machine does not decide whether a
+// terminal stand-in started.
+const testStartGrace = 10 * time.Second
+
+// useStartGrace sets terminalStartGrace for one test.
+func useStartGrace(t *testing.T, grace time.Duration) {
+	t.Helper()
+	saved := terminalStartGrace
+	terminalStartGrace = grace
+	t.Cleanup(func() { terminalStartGrace = saved })
+}
+
+// useCommands makes lookPathFn find only the given executables, outside any
+// systemd service.
 func useCommands(t *testing.T, paths map[string]string) {
 	t.Helper()
+	useStartGrace(t, testStartGrace)
+	t.Setenv(envInvocationID, "")
 	saved := lookPathFn
 	lookPathFn = func(name, _ string) (string, error) {
 		if path, ok := paths[name]; ok {
@@ -91,8 +108,13 @@ func TestHandleResumeFamiliar_Window(t *testing.T) {
 		t.Fatal(err)
 	}
 	var body map[string]string
-	if status := serve(t, s, http.MethodPost, resumePath(resumeID), "", &body); status != http.StatusNotFound {
-		t.Errorf("second request: status %d, want 404", status)
+	if status := serve(t, s, http.MethodPost, resumePath(resumeID), "", &body); status != http.StatusConflict {
+		t.Errorf("second request: status %d, want 409", status)
+	}
+	// A refused request does not release the first one's hold.
+	if status := serve(t, s, http.MethodPost, resumePath(resumeID), "", &body); status != http.StatusConflict ||
+		body[jsonKeyError] != errSessionStarting || body[jsonKeyCode] != "" {
+		t.Errorf("third request: status %d, body %v", status, body)
 	}
 	if args := recorded(t, record); args != nil {
 		t.Errorf("a second window was opened: %q", args)
@@ -133,6 +155,44 @@ func TestHandleResumeFamiliar_Clipboard(t *testing.T) {
 				t.Errorf("a window was opened: %q", args)
 			}
 		})
+	}
+}
+
+func TestHandleResumeFamiliar_Concurrent(t *testing.T) {
+	const posts = 8
+	dir := t.TempDir()
+	windows := filepath.Join(dir, "windows")
+	terminal := writeScript(t, filepath.Join(dir, defaultTerminalEmulator), "echo window >> "+windows)
+	useCommands(t, map[string]string{defaultTerminalEmulator: terminal, cmdClaude: resumeClaude})
+	s, _ := endedServer(t, famSession(resumeID, dir, familiar.StatusIdle))
+	ts := httptest.NewServer(s.Handler())
+	t.Cleanup(ts.Close)
+
+	statuses := make(chan int, posts)
+	start := make(chan struct{})
+	for range posts {
+		go func() {
+			<-start
+			resp, err := http.Post(ts.URL+resumePath(resumeID), mimeApplicationJSON, nil)
+			if err != nil {
+				statuses <- 0
+				return
+			}
+			_ = resp.Body.Close()
+			statuses <- resp.StatusCode
+		}()
+	}
+	close(start)
+	got := map[int]int{}
+	for range posts {
+		got[<-statuses]++
+	}
+
+	if got[http.StatusOK] != 1 || got[http.StatusConflict] != posts-1 {
+		t.Errorf("statuses = %v, want one 200 and the rest 409", got)
+	}
+	if lines := recorded(t, windows); len(lines) != 1 {
+		t.Errorf("%d windows were opened, want 1", len(lines))
 	}
 }
 
@@ -215,6 +275,7 @@ func TestHandleResumeFamiliar_Rejected(t *testing.T) {
 		{name: "id too long", id: strings.Repeat("a", 129), want: http.StatusBadRequest},
 		{name: "unknown id", id: other, ended: in(resumeID, parent), want: http.StatusNotFound},
 		{name: "sessions unreadable", id: resumeID, after: (*fakeSource).fail, want: http.StatusServiceUnavailable},
+		{name: "no session registry", id: resumeID, after: func(f *fakeSource) { f.missing = true }, want: http.StatusServiceUnavailable},
 		{name: "a registry file unreadable", id: resumeID, after: func(f *fakeSource) { f.skipped = 1 }, want: http.StatusServiceUnavailable},
 		{name: "desktop app session", id: resumeID, ended: inApp, want: http.StatusConflict},
 		{name: "desktop app session without its id", id: resumeID, ended: fromApp, want: http.StatusConflict},

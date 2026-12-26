@@ -218,7 +218,9 @@ A `WorktreeInfo` object has this shape:
 | `status` | string | Working-tree status (same values as repo `status`) |
 | `uncommittedChanges` | int | Number of modified/added/deleted files |
 
-A worktree is considered **stale** (and cleaned up by [Prune Worktrees](#prune-worktrees)) when it is `prunable`, or when it is `merged` **and** clean — no uncommitted changes, conflicts, or lock. A dirty merged worktree is preserved, since work may have continued after the merge.
+A worktree is **stale**, and removed by [Prune Worktrees](#prune-worktrees), when it is landed or orphaned and nothing listed there keeps it. It is landed when its branch is merged into the default branch. It is orphaned when its directory is gone or its branch was deleted on the remote, **even if the branch was never merged**: this is how a squash-merged or rebase-merged branch ends up. The branch and its commits are kept. A worktree with uncommitted changes, untracked files, conflicts or a lock is never pruned.
+
+Removing a worktree, with either endpoint, **also deletes the files in it that git ignores**, such as build output or a local `.env`. Ignored files do not count as uncommitted changes.
 
 #### List Worktrees
 
@@ -278,13 +280,17 @@ Removes the worktrees that are **landed** (branch merged into the default branch
 A worktree is left in place, and listed under `skipped`, when:
 
 - a live agent session's directory is the worktree or below it (compared as written and with symlinks resolved), or a live session's directory is unknown;
-- it is locked;
-- it has uncommitted changes or conflicts;
-- another worktree's directory is inside it;
+- it is a Claude subagent worktree (`.claude/worktrees/agent-*` in the main worktree) and a session is live in any worktree of the repository, since a subagent has no session of its own;
+- it is locked. Arcanum's security fix job locks its worktree for as long as it works there;
+- it has uncommitted changes, untracked files or conflicts. Untracked files count whatever `status.showUntrackedFiles` is set to;
+- another worktree of the repository, another tracked repository or one of that repository's worktrees is inside it;
+- its directory exists but git no longer recognises it as a worktree, for example because its `.git` file was deleted. `git worktree prune` in the repository drops the entry and keeps the directory;
 - it is in any other state (`parked`, `at-risk`);
 - git refuses to remove it, for example because it changed after it was listed. The reason is then git's message.
 
-The main worktree is never a candidate.
+The sessions are read again before each removal. A worktree a session has moved into since the prune started is skipped, and if the sessions can no longer be read, every worktree not yet removed is skipped with that as the reason.
+
+The main worktree is never a candidate. A repository that is not tracked by Arcanum and sits in an ignored directory of a worktree is not detected, and is deleted with it.
 
 **Response** `200 OK`
 

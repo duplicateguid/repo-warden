@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"udit.ca/arcanum/internal/git"
@@ -13,6 +14,10 @@ const (
 	pruneRepo = "/srv/demo/app"
 	pruneTree = "/srv/demo/app-feature"
 )
+
+func pruneRequest(worktrees []git.WorktreeInfo, sessions []Session) PruneRequest {
+	return PruneRequest{Worktrees: worktrees, Sessions: sessions, Now: testNow, StaleAfter: testStaleAfter}
+}
 
 func TestPlanPrune(t *testing.T) {
 	recent := testNow.Add(-1)
@@ -48,7 +53,7 @@ func TestPlanPrune(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			tt.wt.Path = pruneTree
-			remove, skipped := PlanPrune([]git.WorktreeInfo{tt.wt}, tt.sessions, testNow, testStaleAfter)
+			remove, skipped := PlanPrune(pruneRequest([]git.WorktreeInfo{tt.wt}, tt.sessions))
 			if skipped == nil {
 				t.Fatal("skipped is nil")
 			}
@@ -79,7 +84,7 @@ func TestPlanPruneKeepsTheOrder(t *testing.T) {
 		{Path: "/srv/demo/c", Prunable: true},
 		{Path: "/srv/demo/d", Locked: true},
 	}
-	remove, skipped := PlanPrune(worktrees, nil, testNow, testStaleAfter)
+	remove, skipped := PlanPrune(pruneRequest(worktrees, nil))
 	if len(remove) != 2 || remove[0].Path != "/srv/demo/a" || remove[1].Path != "/srv/demo/c" {
 		t.Errorf("remove = %v", remove)
 	}
@@ -96,13 +101,111 @@ func TestPlanPruneKeepsAWorktreeHoldingAnother(t *testing.T) {
 		{Path: inner, UncommittedChanges: 1},
 		{Path: pruneTree + "-two", Merged: true},
 	}
-	remove, skipped := PlanPrune(worktrees, nil, testNow, testStaleAfter)
+	remove, skipped := PlanPrune(pruneRequest(worktrees, nil))
 	if len(remove) != 1 || remove[0].Path != pruneTree+"-two" {
 		t.Errorf("remove = %v", remove)
 	}
 	want := []PruneSkip{{Path: pruneTree + "/", Reason: PruneSkipNested}, {Path: inner, Reason: PruneSkipDirty}}
 	if !slices.Equal(skipped, want) {
 		t.Errorf("skipped = %v, want %v", skipped, want)
+	}
+}
+
+// A subagent's worktree has no session of its own in the registry: it is kept
+// while any session is live in the repository.
+func TestPlanPruneKeepsSubagentWorktrees(t *testing.T) {
+	agents := filepath.Join(pruneRepo, ".claude", "worktrees")
+	subagent := filepath.Join(agents, "agent-a1b2c3")
+	named := filepath.Join(agents, "kite-repair")
+	elsewhere := "/srv/demo/agent-notes"
+	worktrees := []git.WorktreeInfo{
+		{Path: pruneRepo, IsMain: true},
+		{Path: subagent, Merged: true},
+		{Path: named, Merged: true},
+		{Path: elsewhere, Merged: true},
+		{Path: pruneTree, Merged: true},
+	}
+	all := []string{subagent, named, elsewhere, pruneTree}
+
+	tests := []struct {
+		name     string
+		sessions []Session
+		wantSkip map[string]string
+	}{
+		{"no session", nil, map[string]string{}},
+		{"session outside the repository", []Session{{ID: "one", Cwd: "/srv/demo/notes"}}, map[string]string{}},
+		{"session in the main checkout", []Session{{ID: "one", Cwd: filepath.Join(pruneRepo, "pkg")}},
+			map[string]string{subagent: PruneSkipSubagent}},
+		{"session in another worktree", []Session{{ID: "one", Cwd: pruneTree}},
+			map[string]string{subagent: PruneSkipSubagent, pruneTree: PruneSkipSession}},
+		{"session in the subagent worktree", []Session{{ID: "one", Cwd: subagent}},
+			map[string]string{subagent: PruneSkipSession}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			remove, skipped := PlanPrune(pruneRequest(worktrees, tt.sessions))
+			got := map[string]string{}
+			for _, skip := range skipped {
+				got[skip.Path] = skip.Reason
+			}
+			for _, wt := range remove {
+				got[wt.Path] = ""
+			}
+			for _, path := range all {
+				if reason, ok := got[path]; !ok || reason != tt.wantSkip[path] {
+					t.Errorf("%s: reason %q (decided %v), want %q", path, reason, ok, tt.wantSkip[path])
+				}
+			}
+		})
+	}
+}
+
+// A tracked repository or one of its worktrees inside a worktree, where git
+// would take it for ignored files, keeps that worktree.
+func TestPlanPruneKeepsAWorktreeHoldingAProtectedDirectory(t *testing.T) {
+	worktrees := []git.WorktreeInfo{
+		{Path: pruneRepo, IsMain: true},
+		{Path: pruneTree, Merged: true},
+		{Path: pruneTree + "-two", Merged: true},
+		{Path: pruneTree + "-three", Prunable: true},
+	}
+	req := pruneRequest(worktrees, nil)
+	req.Protected = []string{
+		filepath.Join(pruneTree, "vendor", "clone"),
+		pruneTree + "-two",
+		"",
+		"/srv/demo/elsewhere",
+		filepath.Join(pruneTree+"-three", "gone"),
+	}
+	remove, skipped := PlanPrune(req)
+	if len(remove) != 1 || remove[0].Path != pruneTree+"-two" {
+		t.Errorf("remove = %v", remove)
+	}
+	want := []PruneSkip{{Path: pruneTree, Reason: PruneSkipNested}, {Path: pruneTree + "-three", Reason: PruneSkipNested}}
+	if !slices.Equal(skipped, want) {
+		t.Errorf("skipped = %v, want %v", skipped, want)
+	}
+}
+
+// Git lists a directory that lost its .git file as prunable and refuses to
+// remove it. It is left with the way out, and so is its directory.
+func TestPlanPruneLeavesABrokenWorktreeWithTheWayOut(t *testing.T) {
+	broken := t.TempDir()
+	worktrees := []git.WorktreeInfo{
+		{Path: pruneRepo, IsMain: true},
+		{Path: broken, Prunable: true, PrunableReason: "gitdir file points to non-existent location"},
+		{Path: filepath.Join(broken, "missing"), Prunable: true},
+	}
+	remove, skipped := PlanPrune(pruneRequest(worktrees, nil))
+	// The broken one holds the missing one's path, but is refused before that.
+	if len(remove) != 1 || remove[0].Path != filepath.Join(broken, "missing") {
+		t.Errorf("remove = %v", remove)
+	}
+	if want := []PruneSkip{{Path: broken, Reason: PruneSkipBroken}}; !slices.Equal(skipped, want) {
+		t.Errorf("skipped = %v, want %v", skipped, want)
+	}
+	if !strings.Contains(PruneSkipBroken, "git worktree prune") {
+		t.Error("the reason does not name the command to run")
 	}
 }
 

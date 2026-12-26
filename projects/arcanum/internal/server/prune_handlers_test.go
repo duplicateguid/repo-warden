@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/familiar"
 	"udit.ca/arcanum/internal/git"
 )
@@ -42,10 +44,12 @@ type pruneGit struct {
 	listed   []git.WorktreeInfo
 	removals []string
 	forced   bool
+	// afterRemove, when set, runs after each removal that succeeds.
+	afterRemove func()
 }
 
 func newPruneGit(worktrees ...git.WorktreeInfo) *pruneGit {
-	g := &pruneGit{listed: worktrees}
+	g := &pruneGit{listed: slices.Clone(worktrees)}
 	g.listWorktrees = func(string) ([]git.WorktreeInfo, error) {
 		g.mu.Lock()
 		defer g.mu.Unlock()
@@ -60,6 +64,9 @@ func newPruneGit(worktrees ...git.WorktreeInfo) *pruneGit {
 			return errors.New("removing worktree: contains modified or untracked files")
 		}
 		g.listed = slices.DeleteFunc(g.listed, func(wt git.WorktreeInfo) bool { return wt.Path == path })
+		if g.afterRemove != nil {
+			g.afterRemove()
+		}
 		return nil
 	}
 	return g
@@ -150,7 +157,7 @@ func TestHandlePruneWorktrees_Refused(t *testing.T) {
 		{
 			name:     "sessions unreadable",
 			source:   func(f *fakeSource) familiar.Source { f.fail(); return f },
-			wantText: []string{"could not be read", errRegistry.Error()},
+			wantText: []string{errPruneNothing, "could not be read", errRegistry.Error()},
 		},
 		{
 			name: "registry files skipped",
@@ -219,5 +226,138 @@ func TestHandlePruneWorktrees_Errors(t *testing.T) {
 				t.Errorf("status %d, want %d", status, tt.want)
 			}
 		})
+	}
+}
+
+// A removal can take long. What happens to the sessions meanwhile must count
+// for the worktrees still to be removed.
+func TestHandlePruneWorktrees_ReadsSessionsBeforeEachRemoval(t *testing.T) {
+	second := pruneLanded + "-two"
+	third := filepath.Join(famRepo, ".claude", "worktrees", "agent-a1b2c3")
+	fourth := pruneLanded + "-four"
+	worktrees := []git.WorktreeInfo{
+		{Path: famRepo, IsMain: true},
+		{Path: pruneLanded, Merged: true},
+		{Path: second, Merged: true},
+		{Path: third, Merged: true},
+		{Path: fourth, Merged: true},
+	}
+
+	tests := []struct {
+		name string
+		// change is what happens to the sessions during the first removal.
+		change      func(*fakeSource)
+		wantRemoved []string
+		wantReasons map[string]string
+	}{
+		{
+			name:        "nothing changes",
+			change:      func(*fakeSource) {},
+			wantRemoved: []string{pruneLanded, second, third, fourth},
+			wantReasons: map[string]string{},
+		},
+		{
+			name: "a session starts in the next worktree",
+			change: func(f *fakeSource) {
+				f.set(famSession("late", filepath.Join(second, "pkg"), familiar.StatusBusy))
+			},
+			wantRemoved: []string{pruneLanded, fourth},
+			wantReasons: map[string]string{second: familiar.PruneSkipSession, third: familiar.PruneSkipSubagent},
+		},
+		{
+			name:        "the sessions become unreadable",
+			change:      func(f *fakeSource) { f.fail() },
+			wantRemoved: []string{pruneLanded},
+			wantReasons: map[string]string{
+				second: pruneKeptBecause + errPruneSessionsUnknown + errRegistry.Error(),
+				third:  pruneKeptBecause + errPruneSessionsUnknown + errRegistry.Error(),
+				fourth: pruneKeptBecause + errPruneSessionsUnknown + errRegistry.Error(),
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g := newPruneGit(worktrees...)
+			source := &fakeSource{}
+			s := newFamServer(t, g, source)
+			changed := false
+			g.afterRemove = func() {
+				if !changed {
+					changed = true
+					tt.change(source)
+				}
+			}
+
+			var got familiar.PruneResponse
+			if status := serve(t, s, http.MethodPost, prunePath, "", &got); status != http.StatusOK {
+				t.Fatalf("status %d", status)
+			}
+			if !slices.Equal(got.Removed, tt.wantRemoved) {
+				t.Errorf("removed = %v, want %v", got.Removed, tt.wantRemoved)
+			}
+			if !slices.Equal(g.removals, tt.wantRemoved) {
+				t.Errorf("git was asked to remove %v, want %v", g.removals, tt.wantRemoved)
+			}
+			reasons := map[string]string{}
+			for _, skip := range got.Skipped {
+				reasons[skip.Path] = skip.Reason
+			}
+			if len(reasons) != len(tt.wantReasons) {
+				t.Errorf("skipped = %+v", got.Skipped)
+			}
+			for path, want := range tt.wantReasons {
+				if reasons[path] != want {
+					t.Errorf("reason for %s = %q, want %q", path, reasons[path], want)
+				}
+			}
+		})
+	}
+}
+
+// Another tracked repository, or one of its worktrees, may sit in a directory
+// the worktree ignores. Git would delete it with the worktree.
+func TestHandlePruneWorktrees_KeepsWorktreesHoldingOtherRepositories(t *testing.T) {
+	const (
+		otherRepo  = pruneLanded + "/vendor/clone"
+		otherTree  = pruneGone + "/tmp/clone-feature"
+		apart      = "/srv/demo/apart"
+		apartOther = pruneLanded + "-other"
+	)
+	g := newPruneGit()
+	g.listWorktrees = func(path string) ([]git.WorktreeInfo, error) {
+		switch path {
+		case otherRepo:
+			return []git.WorktreeInfo{{Path: otherRepo, IsMain: true}, {Path: otherTree}}, nil
+		case apart:
+			return []git.WorktreeInfo{{Path: apart, IsMain: true}}, nil
+		}
+		return []git.WorktreeInfo{
+			{Path: famRepo, IsMain: true},
+			{Path: pruneLanded, Merged: true},
+			{Path: pruneGone, Merged: true},
+			{Path: apartOther, Merged: true},
+		}, nil
+	}
+	cfg := &config.Config{Repos: []config.RepoEntry{{Path: famRepo}, {Path: otherRepo}, {Path: apart}}}
+	s := NewWithDeps(cfg, g, &mockScanner{}, func(*config.Config) error { return nil },
+		WithSessionDir(t.TempDir()), WithSecurityDir(t.TempDir()), WithPluginDirs(t.TempDir(), t.TempDir()),
+		WithTestSessionSource(&fakeSource{}))
+	s.logWriter = io.Discard
+	t.Cleanup(s.Close)
+	s.loadMissingWorktrees(s.RepoPaths())
+
+	var got familiar.PruneResponse
+	if status := serve(t, s, http.MethodPost, prunePath, "", &got); status != http.StatusOK {
+		t.Fatalf("status %d", status)
+	}
+	if want := []string{apartOther}; !slices.Equal(got.Removed, want) || !slices.Equal(g.removals, want) {
+		t.Errorf("removed = %v, git asked for %v, want %v", got.Removed, g.removals, want)
+	}
+	want := []familiar.PruneSkip{
+		{Path: pruneLanded, Reason: familiar.PruneSkipNested},
+		{Path: pruneGone, Reason: familiar.PruneSkipNested},
+	}
+	if !slices.Equal(got.Skipped, want) {
+		t.Errorf("skipped = %+v, want %+v", got.Skipped, want)
 	}
 }

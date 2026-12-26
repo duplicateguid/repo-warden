@@ -10,12 +10,12 @@ A CLI tool (`arc`) and web dashboard for managing all your cloned git repositori
 - **Refresh** — Fetch all remotes and fast-forward eligible branches across all repos
 - **Sync** — Context-aware fast-forward, merged-branch cleanup, or rebase and push
 - **Web Dashboard** — Visual dashboard with search, filtering (by status, needs-attention, pending PRs), sorting, pinning, and drag-and-drop reordering
-- **Card styles** — Ledger (wide cards) or Tarot (framed cards with a per-repo sigil and an editable or AI-suggested label)
+- **Styles** — Tarot (default: paper panels, framed cards with a per-repo sigil and an editable or AI-suggested label) or Ledger (flat panels, wide cards), across every tab
 - **Views** — Repositories, pull requests, clusters, Codex (plugin registry), stats, settings, and a per-repo page with terminal and security tabs
 - **Cantrip palette** — Ctrl+K (Cmd+K) from anywhere, with a chip showing the target repo
 - **Themes** — Tokyo Night, Neon Arcana, Ember & Obsidian, Synthwave, Rosé Pine, Arcanum, and a light theme
 - **Worktrees** — Linked git worktrees are grouped under their parent repo, with a count badge, per-worktree status, and remove/prune from the detail pane
-- **Settings UI** — Configure terminal emulator, refresh interval, scan roots, appearance, and animation layers from the dashboard
+- **Settings UI** — Configure terminal emulator, refresh interval, scan roots, appearance, and animation layers from the dashboard, with search across all settings
 - **Background Animation** — Arcane Network canvas animation with toggleable layers
 - **Daemon** — Run as a systemd service for always-on access
 

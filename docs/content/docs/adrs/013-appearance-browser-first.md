@@ -17,7 +17,7 @@ params:
 
 ## Context and Problem Statement
 
-Fonts, sizes, density, workspace width, card style and theme are chosen in the dashboard. The right values depend on the screen: a 4K monitor and a laptop reaching the same daemon through a tunnel want different sizes. They should also apply without waiting for the server, and a new browser should not start from nothing. Where do they live?
+Fonts, sizes, density, workspace width, skin and theme are chosen in the dashboard. The right values depend on the screen: a 4K monitor and a laptop reaching the same daemon through a tunnel want different sizes. They should also apply without waiting for the server, and a new browser should not start from nothing. Where do they live?
 
 ## Considered Options
 

@@ -78,6 +78,12 @@ describe('worktreeColumns', () => {
     expect(actions.firstElementChild).not.toHaveClass('w-56');
   });
 
+  it('narrows the name and state minimums of a compact table', () => {
+    const [[, , , state]] = renderRows([WAITING], { ...SPEC, compact: true });
+    expect(state.firstElementChild).toHaveClass('min-w-[8rem]', 'max-w-[11rem]');
+    expect(screen.getByRole('columnheader', { name: 'Session' }).firstElementChild).toHaveClass('min-w-[8rem]');
+  });
+
   it('truncates only the line under the name at its start', () => {
     const [[, name, , state]] = renderRows([WAITING]);
     const location = within(name).getByText('Claude desktop');

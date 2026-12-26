@@ -37,6 +37,8 @@ export interface WorktreeColumnsSpec<Row> {
   stateDetail: (row: Row) => string | undefined;
   /** RFC 3339 time the row entered its state. */
   since: (row: Row) => string | undefined;
+  /** Narrower minimums for the name and state columns, for a table in less room. */
+  compact?: boolean;
   /** Adds the "Ahead / behind" column; leave it out on Familiars. */
   aheadBehind?: (row: Row) => AheadBehind | undefined;
   pr: (row: Row) => PRRef | undefined;
@@ -50,6 +52,13 @@ export interface WorktreeColumnsSpec<Row> {
 }
 
 const hidden = (text: string) => <span className="sr-only">{text}</span>;
+
+const WIDTHS = {
+  roomy: { name: 'min-w-[14rem]', state: 'max-w-[16rem] min-w-[10rem]' },
+  compact: { name: 'min-w-[8rem]', state: 'max-w-[11rem] min-w-[8rem]' },
+} as const;
+
+const widthsFor = ({ compact }: { compact?: boolean }) => (compact ? WIDTHS.compact : WIDTHS.roomy);
 
 /** Truncates a line at its start, keeping the end of a path or branch in view. */
 const KEEP_END = 'text-left [direction:rtl]';
@@ -101,11 +110,12 @@ function glyphColumn<Row>({ state }: WorktreeColumnsSpec<Row>): DataColumn<Row> 
   };
 }
 
-function nameColumn<Row>({ name }: WorktreeColumnsSpec<Row>): DataColumn<Row> {
+function nameColumn<Row>(spec: WorktreeColumnsSpec<Row>): DataColumn<Row> {
+  const { name } = spec;
   return {
     id: 'name',
     // The growing cell has no minimum width of its own, so its heading sets the column's.
-    header: <span className="block min-w-[14rem]">{name.header}</span>,
+    header: <span className={`block ${widthsFor(spec).name}`}>{name.header}</span>,
     grow: true,
     title: (row) => fullText(name.primary(row), name.secondary?.(row)),
     cell: (row) => (
@@ -123,7 +133,8 @@ function ownerColumn<Row>({ owner }: WorktreeColumnsSpec<Row>): DataColumn<Row> 
   };
 }
 
-function stateColumn<Row>({ state, stateDetail }: WorktreeColumnsSpec<Row>): DataColumn<Row> {
+function stateColumn<Row>(spec: WorktreeColumnsSpec<Row>): DataColumn<Row> {
+  const { state, stateDetail } = spec;
   const label = (row: Row) => {
     const value = state(row);
     return value ? STATE_META[value].label : NO_VALUE;
@@ -133,7 +144,7 @@ function stateColumn<Row>({ state, stateDetail }: WorktreeColumnsSpec<Row>): Dat
     header: 'State',
     title: (row) => fullText(label(row), stateDetail(row)),
     cell: (row) => (
-      <span className="block max-w-[16rem] min-w-[10rem]">
+      <span className={`block ${widthsFor(spec).state}`}>
         <TwoLines primary={label(row)} secondary={stateDetail(row)} />
       </span>
     ),

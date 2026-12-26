@@ -11,23 +11,29 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// Names of the core aspects.
+const (
+	pullRequestsAspectName = "pull-requests"
+	familiarsAspectName    = "familiars"
+)
+
 // bundledAspectNames lists every aspect embedded in the binary and seeded to
 // the aspects directory on startup. Bundled aspects cannot be removed (they
 // would simply be re-seeded), but only the core ones are essential.
-var bundledAspectNames = []string{"clusters", "pull-requests"}
+var bundledAspectNames = []string{"clusters", pullRequestsAspectName, familiarsAspectName}
 
 // coreAspectNames lists the bundled aspects that provide essential
 // functionality. The rest of the bundled aspects are optional: they ship
 // disabled (their embedded manifest sets enabled: false) and stay hidden until
 // the user turns them on in the Codex.
-var coreAspectNames = []string{"pull-requests"}
+var coreAspectNames = []string{pullRequestsAspectName, familiarsAspectName}
 
 // aspectManifestFileName is the manifest file name for an aspect on disk.
 const aspectManifestFileName = "aspect.yaml"
 
 // lockedAspectNames lists core aspects that cannot be disabled.
 // These provide essential functionality and are always enabled.
-var lockedAspectNames = []string{"pull-requests"}
+var lockedAspectNames = []string{pullRequestsAspectName, familiarsAspectName}
 
 // CoreAspectNames returns the names of all core aspects that ship with Arcanum.
 func CoreAspectNames() []string {

@@ -4,6 +4,7 @@ import * as client from '../api/client';
 const VIEW_NAMES: Record<string, string> = {
   '': 'Repositories view',
   'pull-requests': 'Pull Requests view',
+  familiars: 'Familiars view',
   clusters: 'Clusters view',
   codex: 'Codex view',
   stats: 'Stats view',

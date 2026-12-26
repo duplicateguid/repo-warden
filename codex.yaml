@@ -22,6 +22,12 @@ aspects:
     source: embedded
     tags: [pull-requests, review, dependabot, dashboard]
     type: full-page
+  - name: familiars
+    description: "Live agent sessions and the worktrees they are in"
+    author: udit
+    source: embedded
+    tags: [familiars, sessions, worktrees, dashboard]
+    type: full-page
 
 cantrips:
   - name: quick-actions

@@ -8,12 +8,16 @@ import (
 	"path/filepath"
 
 	"github.com/go-chi/chi/v5"
+
+	"udit.ca/arcanum/internal/familiar"
+	"udit.ca/arcanum/internal/git"
 )
 
 const (
 	errWorktreeNotFound  = "worktree not found for this repository"
 	errWorktreeMain      = "the main worktree cannot be removed"
 	errWorktreePathEmpty = "worktree path is required"
+	errWorktreeDirGone   = "the worktree's directory does not exist"
 )
 
 // handleListWorktrees returns the worktrees linked to a repository.
@@ -69,26 +73,59 @@ func (s *Server) handleRemoveWorktree(w http.ResponseWriter, r *http.Request) {
 // it, so the requested string itself never reaches a git command. It returns an
 // HTTP status and message when the path is refused, or an empty message on
 // success.
+func (s *Server) resolveWorktreeTarget(repoPath, requested string) (target string, status int, msg string) {
+	wt, status, msg := s.findWorktree(repoPath, requested)
+	if msg != "" {
+		return "", status, msg
+	}
+	if wt.IsMain {
+		return "", http.StatusBadRequest, errWorktreeMain
+	}
+	return wt.Path, 0, ""
+}
+
+// findWorktree returns the worktree of the repository that the requested path
+// names, out of the list git gives, or an HTTP status and message when there is
+// none.
 //
 // The comparison is lexical: a trailing slash or a "." or ".." element does not
 // matter. Relative paths and paths through a symlink match nothing, because git
 // lists absolute, resolved paths, and are therefore refused.
-func (s *Server) resolveWorktreeTarget(repoPath, requested string) (target string, status int, msg string) {
+func (s *Server) findWorktree(repoPath, requested string) (wt git.WorktreeInfo, status int, msg string) {
 	worktrees, err := s.git.ListWorktrees(repoPath)
 	if err != nil {
-		return "", http.StatusInternalServerError, err.Error()
+		return git.WorktreeInfo{}, http.StatusInternalServerError, err.Error()
 	}
 	cleaned := filepath.Clean(requested)
 	for _, wt := range worktrees {
-		if filepath.Clean(wt.Path) != cleaned {
-			continue
+		if filepath.Clean(wt.Path) == cleaned {
+			return wt, 0, ""
 		}
-		if wt.IsMain {
-			return "", http.StatusBadRequest, errWorktreeMain
-		}
-		return wt.Path, 0, ""
 	}
-	return "", http.StatusNotFound, errWorktreeNotFound
+	return git.WorktreeInfo{}, http.StatusNotFound, errWorktreeNotFound
+}
+
+// terminalDir is the directory a terminal request opens: the repository when
+// the body names no path, otherwise the worktree of that repository the path
+// names, as git spells it. The requested string is only ever compared, so it
+// reaches no command. It returns an HTTP status and message when the request
+// is refused.
+func (s *Server) terminalDir(repoPath string, r *http.Request) (dir string, status int, msg string) {
+	var body familiar.TerminalRequest
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+		return "", http.StatusBadRequest, errInvalidJSON
+	}
+	if body.Path == "" {
+		return repoPath, 0, ""
+	}
+	wt, status, msg := s.findWorktree(repoPath, body.Path)
+	if msg != "" {
+		return "", status, msg
+	}
+	if !filepath.IsAbs(wt.Path) || !isExistingDir(wt.Path) {
+		return "", http.StatusConflict, errWorktreeDirGone
+	}
+	return wt.Path, 0, ""
 }
 
 // handlePruneWorktrees removes stale worktrees: merged clean worktrees and

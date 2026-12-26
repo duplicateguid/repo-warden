@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -128,6 +129,8 @@ func serve(t *testing.T, s *Server, method, path, body string, out any) int {
 	switch method {
 	case http.MethodDelete:
 		resp = doDelete(t, ts.URL+path, body)
+	case http.MethodPost:
+		resp, err = http.Post(ts.URL+path, mimeApplicationJSON, strings.NewReader(body))
 	default:
 		resp, err = http.Get(ts.URL + path)
 	}

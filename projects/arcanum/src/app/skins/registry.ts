@@ -20,6 +20,8 @@ export interface SkinDefinition {
   description: string;
   /** Which repository card the skin pairs with. */
   cardStyle: CardStyle;
+  /** Whether the stylesheet puts panels on paper, with the theme's colours remapped to inks. */
+  paperGround: boolean;
   /** Background glyphs drawn while that setting is `auto`. */
   glyphSet: GlyphSet;
   /** The colour theme the skin ships with; used only when no theme is stored. */
@@ -35,6 +37,7 @@ const ledger: CompleteSkin = {
   label: 'Ledger',
   description: 'Ledger is the wide card on flat panels.',
   cardStyle: 'ledger',
+  paperGround: false,
   glyphSet: 'classic',
   defaultTheme: 'tokyo-night',
   slots: {
@@ -47,6 +50,7 @@ const tarot: SkinDefinition = {
   label: 'Tarot',
   description: "Tarot draws tall framed cards with a sigil generated from each repo's name.",
   cardStyle: 'tarot',
+  paperGround: true,
   glyphSet: 'arcane',
   defaultTheme: 'arcanum',
   slots: {

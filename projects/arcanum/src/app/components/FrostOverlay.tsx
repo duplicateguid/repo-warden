@@ -14,7 +14,7 @@ const STRETCH = 'none';
 
 /**
  * The ice over a frozen Tarot card: a sheet with frosted corners (drawn by
- * `.arc-ice-sheet` in theme.css), cracks, and short, translucent icicles under the top edge that leave the numerals readable. It
+ * `.arc-ice-sheet` in skins/tarot.css), cracks, and short, translucent icicles under the top edge that leave the numerals readable. It
  * lets the pointer through, so the card beneath stays clickable.
  */
 function FrostOverlayComponent() {

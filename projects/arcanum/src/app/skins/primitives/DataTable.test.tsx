@@ -1,0 +1,78 @@
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+
+import { DataTable, type DataColumn } from './DataTable';
+
+interface Row {
+  id: number;
+  name: string;
+  count: number;
+}
+
+const LONG_NAME = 'a very long pull request title that cannot fit on one line';
+const ROWS: Row[] = [
+  { id: 1, name: LONG_NAME, count: 3 },
+  { id: 2, name: 'second', count: 0 },
+];
+const LABEL = 'Things';
+const EMPTY = 'Nothing yet.';
+
+const COLUMNS: DataColumn<Row>[] = [
+  { id: 'name', header: 'Name', cell: (row) => row.name, grow: true },
+  { id: 'count', header: 'Count', cell: (row) => row.count, numeric: true },
+  { id: 'badge', header: 'Badge', cell: (row) => <b>{row.id}</b> },
+  { id: 'tip', header: 'Tip', cell: () => <i>x</i>, title: (row) => `row ${row.id}` },
+];
+
+function renderTable(props: Partial<Parameters<typeof DataTable<Row>>[0]> = {}) {
+  return render(<DataTable columns={COLUMNS} rows={ROWS} rowKey={(row) => row.id} label={LABEL} {...props} />);
+}
+
+describe('DataTable', () => {
+  it('renders the semantic classes, headers and one row per item', () => {
+    renderTable({ className: 'mt-1' });
+    const table = screen.getByRole('table', { name: LABEL });
+    expect(table).toHaveClass('arc-table');
+    expect(table.parentElement).toHaveClass('arc-table-wrap', 'mt-1');
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Name', 'Count', 'Badge', 'Tip']);
+    expect(screen.getByRole('columnheader', { name: 'Count' })).toHaveClass('arc-table-head-cell');
+    expect(screen.getAllByRole('row')).toHaveLength(ROWS.length + 1);
+  });
+
+  it.each([
+    ['plain text takes its own text as the tooltip', 0, LONG_NAME],
+    ['a number takes its own text as the tooltip', 1, '3'],
+    ['an element has no tooltip', 2, null],
+    ['a column can name its own tooltip', 3, 'row 1'],
+  ])('%s', (_name, index, title) => {
+    renderTable();
+    expect(screen.getAllByRole('cell')[index].getAttribute('title')).toBe(title);
+  });
+
+  it('marks the growing and numeric columns', () => {
+    renderTable();
+    const [name, count] = screen.getAllByRole('cell');
+    expect(name).toHaveAttribute('data-grow');
+    expect(name).not.toHaveAttribute('data-numeric');
+    expect(count).toHaveAttribute('data-numeric');
+    expect(screen.getByRole('columnheader', { name: 'Count' })).toHaveAttribute('data-numeric');
+  });
+
+  it('marks only the selected rows', () => {
+    renderTable({ isSelected: (row) => row.id === 2 });
+    const [, first, second] = screen.getAllByRole('row');
+    expect(first).not.toHaveAttribute('data-selected');
+    expect(second).toHaveAttribute('data-selected');
+  });
+
+  it('shows the empty content instead of the table', () => {
+    renderTable({ rows: [], empty: EMPTY });
+    expect(screen.getByText(EMPTY)).toHaveClass('arc-table-empty');
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('keeps the headers for an empty table without empty content', () => {
+    renderTable({ rows: [] });
+    expect(screen.getAllByRole('row')).toHaveLength(1);
+  });
+});

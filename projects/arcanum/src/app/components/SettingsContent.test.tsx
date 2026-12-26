@@ -16,6 +16,7 @@ const apiMock = vi.hoisted(() => ({
   updateConfig: vi.fn(),
   getCopilotModels: vi.fn(),
   forceUpdate: vi.fn(),
+  getVersion: vi.fn(),
   scan: vi.fn(),
 }));
 
@@ -120,6 +121,7 @@ function setupMocks(config: typeof baseConfig = baseConfig) {
   );
   apiMock.getCopilotModels.mockResolvedValue(copilotModelsResponse);
   apiMock.forceUpdate.mockResolvedValue({ status: 'noop', version: '0.0.0' });
+  apiMock.getVersion.mockResolvedValue({ version: '0.0.0' });
   apiMock.scan.mockResolvedValue({ found: 0, added: 0 });
   notificationMock.getNotificationPreferences.mockResolvedValue(defaultNotificationPreferences());
   notificationMock.updateNotificationPreferences.mockImplementation((prefs) => Promise.resolve(prefs));
@@ -655,6 +657,45 @@ describe('SettingsContent — Appearance repo-card version toggle', () => {
       } finally {
         setTimeoutSpy.mockRestore();
         clearTimeoutSpy.mockRestore();
+        Object.defineProperty(globalThis, 'location', {
+          configurable: true,
+          value: originalLocation,
+        });
+      }
+    });
+
+    it('reloads after an update only once the server reports the new version', async () => {
+      const versions = [new Error('restarting'), '1.0.0', 'v9.9.9'];
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const reloadSpy = vi.fn();
+      const originalLocation = globalThis.location;
+      Object.defineProperty(globalThis, 'location', {
+        configurable: true,
+        value: { ...originalLocation, reload: reloadSpy },
+      });
+      for (const version of versions) {
+        if (version instanceof Error) apiMock.getVersion.mockRejectedValueOnce(version);
+        else apiMock.getVersion.mockResolvedValueOnce({ version });
+      }
+
+      try {
+        const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+        renderSettings();
+        await user.click(await screen.findByText('Updates'));
+        apiMock.forceUpdate.mockResolvedValueOnce({ status: 'updated', version: '9.9.9' });
+        await user.click(screen.getByRole('button', { name: /Check for Updates/ }));
+        expect(await screen.findByText('Updated to 9.9.9. Reloading...')).toBeInTheDocument();
+
+        // First check after 2s fails, the second sees the old version.
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(apiMock.getVersion).toHaveBeenCalledTimes(2);
+        expect(reloadSpy).not.toHaveBeenCalled();
+
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(apiMock.getVersion).toHaveBeenCalledTimes(3);
+        expect(reloadSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
         Object.defineProperty(globalThis, 'location', {
           configurable: true,
           value: originalLocation,

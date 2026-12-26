@@ -1320,6 +1320,26 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
   );
 }
 
+/** How long the "Updated" message stays readable before the first version check. */
+const RELOAD_DELAY_MS = 2000;
+const RELOAD_RETRY_MS = 1000;
+/** About a minute of waiting for the restarted server before reloading regardless. */
+const RELOAD_MAX_CHECKS = 60;
+
+function withoutVersionPrefix(version: string): string {
+  return version.trim().replace(/^v/, '');
+}
+
+/** Whether the server answering now runs `version`; false while it is restarting. */
+async function serverRunsVersion(version: string): Promise<boolean> {
+  try {
+    const { version: running } = await api.getVersion();
+    return withoutVersionPrefix(running) === withoutVersionPrefix(version);
+  } catch {
+    return false;
+  }
+}
+
 function UpdatesSettings({
   config,
   onSaveConfig,
@@ -1359,13 +1379,35 @@ function UpdatesSettings({
   // timer is still pending — so scheduling must also clear any timer already in flight.
   // Tracking only the most recent one would strand its predecessor past unmount.
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Bumped whenever the pending reload is cancelled, so a version check that is
+  // still in flight cannot schedule another timer afterwards.
+  const reloadGeneration = useRef(0);
   const clearReloadTimer = useCallback(() => {
+    reloadGeneration.current += 1;
     if (reloadTimer.current !== null) {
       clearTimeout(reloadTimer.current);
       reloadTimer.current = null;
     }
   }, []);
   useEffect(() => clearReloadTimer, [clearReloadTimer]);
+
+  // The server keeps serving the old interface until it has restarted on the new
+  // binary, so the reload waits until it reports the new version, or gives up
+  // waiting and reloads anyway.
+  const scheduleReload = useCallback((version: string) => {
+    clearReloadTimer();
+    const generation = reloadGeneration.current;
+    const check = async (attempt: number) => {
+      const ready = await serverRunsVersion(version);
+      if (generation !== reloadGeneration.current) return;
+      if (ready || attempt >= RELOAD_MAX_CHECKS) {
+        globalThis.location.reload();
+        return;
+      }
+      reloadTimer.current = setTimeout(() => void check(attempt + 1), RELOAD_RETRY_MS);
+    };
+    reloadTimer.current = setTimeout(() => void check(1), RELOAD_DELAY_MS);
+  }, [clearReloadTimer]);
 
   const handleForceUpdate = async () => {
     setUpdating(true);
@@ -1376,8 +1418,7 @@ function UpdatesSettings({
       if (result.status === 'updated') {
         setUpdateResult(`Updated to ${result.version}. Reloading...`);
         toast.success(`Updated to ${result.version}`);
-        clearReloadTimer();
-        reloadTimer.current = setTimeout(() => globalThis.location.reload(), 2000);
+        scheduleReload(result.version);
       } else {
         setUpdateResult('Already up to date.');
         toast.info('Already up to date');

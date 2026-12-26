@@ -73,11 +73,20 @@ export interface AchievementGroup {
   achievements: GolemAchievement[];
 }
 
-/** The achievements by group, or all in one when golem did not work them out. */
+const OTHER_GROUP = { id: 'other', title: 'Other' } as const;
+
+/**
+ * The achievements by group, or all in one when golem did not work them out.
+ * One of a group this does not know, from a newer golem, is still shown, last.
+ */
 export function achievementGroups(achievements: GolemAchievement[]): AchievementGroup[] {
   if (!achievements.some((achievement) => achievement.group)) return [{ id: 'all', achievements }];
-  return GROUPS.map(({ id, title }) => ({ id, title, achievements: achievements.filter((a) => a.group === id) }))
-    .filter((group) => group.achievements.length > 0);
+  const known = new Set<string>(GROUPS.map((group) => group.id));
+  const other = achievements.filter((a) => !a.group || !known.has(a.group));
+  return [
+    ...GROUPS.map(({ id, title }) => ({ id, title, achievements: achievements.filter((a) => a.group === id) })),
+    { ...OTHER_GROUP, achievements: other },
+  ].filter((group) => group.achievements.length > 0);
 }
 
 /** What an achievement says about itself beside its name and description. */

@@ -381,9 +381,9 @@ func TestRemoveWorktreeReplacesTheCache(t *testing.T) {
 }
 
 func TestFailedWorktreeChangeRequestsAListing(t *testing.T) {
-	g := newFamGit()
-	g.pruneWorktrees = func(string) error { return errors.New("half done") }
-	s := newFamServer(t, g, &fakeSource{})
+	source := &fakeSource{}
+	source.fail()
+	s := newFamServer(t, newFamGit(), source)
 
 	ts := httptest.NewServer(s.Handler())
 	defer ts.Close()

@@ -63,6 +63,9 @@ func (noSessions) Sessions() (familiar.Snapshot, error) {
 type familiarService struct {
 	cache   *familiar.Cache
 	watcher *familiar.Watcher
+	// registryDir is where the sessions are read from, "" when the source
+	// does not say.
+	registryDir string
 
 	// fetchPRs starts a background fetch of the pull request list. Nil leaves
 	// the list as it is.
@@ -114,6 +117,9 @@ func (s *Server) initFamiliars(source familiar.Source, fetchPRs func()) {
 		dirty:    map[string]bool{},
 		asked:    map[string]bool{},
 		kick:     make(chan struct{}, 1),
+	}
+	if located, ok := source.(interface{ Dir() string }); ok {
+		s.familiars.registryDir = located.Dir()
 	}
 	s.familiars.watcher = familiar.NewWatcher(source, familiar.WatcherOptions{
 		Repos:      s.watchedRepos,

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { UNATTACHED_HINT } from '../../components/familiar/familiarRows';
 import type { FamiliarListProps } from '../../views/useFamiliars';
 import { FIXTURE_FAMILIARS } from '../fixtureFamiliars';
 import { FamiliarList } from './FamiliarList';
@@ -30,6 +31,7 @@ describe('Ledger FamiliarList', () => {
     const groups = within(table).getAllByRole('rowgroup').slice(1);
     expect(groups).toHaveLength(8);
     expect(groups.at(-1)).toHaveAccessibleName('Unattached');
+    expect(within(table).getByRole('rowheader', { name: 'Unattached (1)' })).toHaveAttribute('title', UNATTACHED_HINT);
     expect(within(table).getByRole('link', { name: 'Pull request #12, open' })).toBeInTheDocument();
   });
 

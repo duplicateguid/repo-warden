@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Familiar } from '../../api/client';
 import { FIXTURE_FAMILIARS } from '../../skins/fixtureFamiliars';
-import { familiarGroups, familiarLocation, familiarName, familiarStateDetail, matchesFamiliar } from './familiarRows';
+import { familiarGroups, familiarLocation, familiarName, familiarStateDetail, isPrunable, matchesFamiliar, UNATTACHED_HINT } from './familiarRows';
 
 const { rows, unattached } = FIXTURE_FAMILIARS;
 const [waiting, , , atRisk, parked] = rows;
@@ -49,9 +49,27 @@ describe('familiarGroups', () => {
 
   it('tells two repositories of one name apart and leaves no empty unattached group', () => {
     const twins = [waiting, { ...parked, repoId: 'repo-other' }];
-    expect(familiarGroups(twins, [], 'repo').map((g) => [g.name, g.repoId])).toEqual([
-      ['lantern-service', 'repo-lantern'],
-      ['lantern-service (repo-other)', 'repo-other'],
+    expect(familiarGroups(twins, [], 'repo').map((g) => [g.name, g.repoId, g.repoName])).toEqual([
+      ['lantern-service', 'repo-lantern', 'lantern-service'],
+      ['lantern-service (repo-other)', 'repo-other', 'lantern-service'],
     ]);
+  });
+
+  it('says what the unattached group holds', () => {
+    expect(familiarGroups(rows, unattached, 'state').at(-1)?.title).toBe(UNATTACHED_HINT);
+  });
+});
+
+describe('isPrunable', () => {
+  const [, , , , , landed, orphaned] = rows;
+
+  it.each([
+    { what: 'a landed worktree', row: landed, want: true },
+    { what: 'an orphaned worktree', row: orphaned, want: true },
+    { what: 'a parked worktree', row: parked, want: false },
+    { what: 'a landed worktree with a live session', row: { ...landed, session: waiting.session }, want: false },
+    { what: 'a row without a worktree', row: { ...bare, state: 'landed' as const }, want: false },
+  ])('is $want for $what', ({ row, want }) => {
+    expect(isPrunable(row)).toBe(want);
   });
 });

@@ -1,4 +1,5 @@
 import { authHeaders, fetchWithAuth, getAuthToken } from '../lib/authToken';
+import type { WorktreeState } from '../lib/familiar-constants';
 
 const API_BASE = '/api';
 
@@ -21,10 +22,8 @@ export interface WorktreeInfo {
 // Familiars: live agent sessions and the worktrees they are in. These mirror
 // internal/familiar/types.go.
 
-/** Worktree states, most urgent first. */
-export const WORKTREE_STATES = ['needs-you', 'active', 'resting', 'at-risk', 'parked', 'landed', 'orphaned'] as const;
-
-export type WorktreeState = (typeof WORKTREE_STATES)[number];
+// The values read at module load live in lib/familiar-constants.
+export { NOTIFICATION_FAMILIAR_CHANGED, WORKTREE_STATES, type WorktreeState } from '../lib/familiar-constants';
 
 export type SessionStatus = 'busy' | 'idle' | 'waiting';
 
@@ -35,8 +34,6 @@ export type SessionStatus = 'busy' | 'idle' | 'waiting';
  */
 export type Origin = 'claude-desktop' | 'claude-cli' | 'claude' | 'user' | 'unknown';
 
-/** Silent live-refresh signal: sessions or worktree states changed. */
-export const NOTIFICATION_FAMILIAR_CHANGED = 'familiar_changed';
 /** User-facing notification: a session started waiting for the user. */
 export const NOTIFICATION_SESSION_WAITING = 'session_waiting';
 /**

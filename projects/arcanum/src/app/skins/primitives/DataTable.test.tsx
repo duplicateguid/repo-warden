@@ -102,4 +102,32 @@ describe('GroupedDataTable', () => {
 
     expect(screen.getByRole('rowgroup', { name: 'Bare' })).toHaveTextContent('Bare (0)');
   });
+
+  it('lays a group\'s control over its heading and names what the group holds', () => {
+    interface Tagged {
+      name: string;
+      rows: Row[];
+      title?: string;
+      tag?: string;
+    }
+    const groups: Tagged[] = [
+      { name: 'Tagged', rows: ROWS, tag: 'Sweep', title: 'Rows with a tag' },
+      { name: 'Plain', rows: ROWS },
+    ];
+    render(
+      <GroupedDataTable
+        columns={COLUMNS}
+        groups={groups}
+        rowKey={(row) => row.id}
+        groupAction={(group: Tagged) => group.tag && <button type="button">{group.tag}</button>}
+      />,
+    );
+
+    const tagged = screen.getByRole('rowheader', { name: /^Tagged \(2\)/ });
+    expect(tagged).toHaveAttribute('title', 'Rows with a tag');
+    expect(screen.getByRole('button', { name: 'Sweep' }).parentElement).toHaveClass('arc-table-group-action', 'absolute');
+    const plain = screen.getByRole('rowheader', { name: 'Plain (2)' });
+    expect(plain).not.toHaveAttribute('title');
+    expect(plain.querySelector('.arc-table-group-action')).toBeNull();
+  });
 });

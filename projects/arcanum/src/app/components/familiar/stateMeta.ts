@@ -2,7 +2,8 @@
  * How worktree states, origins and "in state" times are worded and coloured.
  * Shared by the state glyph and the worktree tables.
  */
-import { WORKTREE_STATES, type Origin, type WorktreeState } from '../../api/client';
+import type { Origin } from '../../api/client';
+import { WORKTREE_STATES, type WorktreeState } from '../../lib/familiar-constants';
 
 export interface StateMeta {
   label: string;

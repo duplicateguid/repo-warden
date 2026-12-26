@@ -92,21 +92,42 @@ export function DataTable<Row>({ columns, rows, rowKey, label, empty, isSelected
 export interface DataGroup<Row> {
   name: string;
   rows: ReadonlyArray<Row>;
+  /** Tooltip of the heading, saying what the group holds. */
+  title?: string;
 }
 
-export type GroupedDataTableProps<Row> = Omit<DataTableProps<Row>, 'rows'> & {
-  groups: ReadonlyArray<DataGroup<Row>>;
+export type GroupedDataTableProps<Row, Group extends DataGroup<Row> = DataGroup<Row>> = Omit<DataTableProps<Row>, 'rows'> & {
+  groups: ReadonlyArray<Group>;
+  /**
+   * A control for the whole group, at the right end of its heading. It is laid
+   * over the heading, so a heading is the same height with or without one.
+   */
+  groupAction?: (group: Group) => ReactNode;
 };
 
+type SpanRowProps = Readonly<{ span: number; className: string; header?: boolean; title?: string; children: ReactNode }>;
+
 /** A row spanning every column, for a group's heading or its empty note. */
-function SpanRow({ span, className, header, children }: Readonly<{ span: number; className: string; header?: boolean; children: ReactNode }>) {
+function SpanRow({ span, className, header, title, children }: SpanRowProps) {
   const Cell = header ? 'th' : 'td';
   return (
     <tr>
-      <Cell colSpan={span} scope={header ? 'rowgroup' : undefined} className={className}>
+      <Cell colSpan={span} scope={header ? 'rowgroup' : undefined} title={title} className={className}>
         {children}
       </Cell>
     </tr>
+  );
+}
+
+/** The heading's text, with the group's control laid over its right end. */
+function GroupHeading({ name, count, action }: Readonly<{ name: string; count: number; action: ReactNode }>) {
+  const text = `${name} (${count})`;
+  if (!action) return <>{text}</>;
+  return (
+    <span className="relative block">
+      {text}
+      <span className="arc-table-group-action absolute right-0 top-1/2 flex -translate-y-1/2 items-center">{action}</span>
+    </span>
   );
 }
 
@@ -114,24 +135,38 @@ function SpanRow({ span, className, header, children }: Readonly<{ span: number;
  * One table with a heading row per group, so the columns of all groups line up.
  * `empty` is shown under a group without rows, or alone when there are no groups.
  */
-export function GroupedDataTable<Row>({ columns, groups, rowKey, label, empty, isSelected, className }: Readonly<GroupedDataTableProps<Row>>) {
+export function GroupedDataTable<Row, Group extends DataGroup<Row> = DataGroup<Row>>({
+  columns,
+  groups,
+  rowKey,
+  label,
+  empty,
+  isSelected,
+  className,
+  groupAction,
+}: Readonly<GroupedDataTableProps<Row, Group>>) {
   const span = columns.length;
   if (groups.length === 0 && empty !== undefined) return <div className="arc-table-empty">{empty}</div>;
   return (
     <div className={cn('arc-table-wrap', className)}>
       <table className="arc-table" aria-label={label}>
         <DataHead columns={columns} />
-        {groups.map(({ name, rows }) => (
-          <tbody key={name} aria-label={name}>
-            <SpanRow span={span} header className="arc-table-group-cell border-b border-[var(--arc-border)] px-2 pt-4 pb-1 text-left text-sm font-semibold">
-              {name} ({rows.length})
+        {groups.map((group) => (
+          <tbody key={group.name} aria-label={group.name}>
+            <SpanRow
+              span={span}
+              header
+              title={group.title}
+              className="arc-table-group-cell border-b border-[var(--arc-border)] px-2 pt-4 pb-1 text-left text-sm font-semibold"
+            >
+              <GroupHeading name={group.name} count={group.rows.length} action={groupAction?.(group)} />
             </SpanRow>
-            {rows.length === 0 && empty !== undefined && (
+            {group.rows.length === 0 && empty !== undefined && (
               <SpanRow span={span} className="arc-table-empty px-2 py-2">
                 {empty}
               </SpanRow>
             )}
-            <DataRows columns={columns} rows={rows} rowKey={rowKey} isSelected={isSelected} />
+            <DataRows columns={columns} rows={group.rows} rowKey={rowKey} isSelected={isSelected} />
           </tbody>
         ))}
       </table>

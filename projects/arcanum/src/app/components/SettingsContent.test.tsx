@@ -1038,7 +1038,8 @@ describe('SettingsContent — search', () => {
 
     await waitFor(() => expect(headings()).toEqual(sections));
     expect(screen.getAllByText(found).some(isShown)).toBe(true);
-    expect(screen.queryByText(/No settings match/)).not.toBeInTheDocument();
+    // The rows are unhidden in the DOM before React re-renders the empty state.
+    await waitFor(() => expect(screen.queryByText(/No settings match/)).not.toBeInTheDocument());
   });
 
   it('hides the rows that do not match and the rail', async () => {

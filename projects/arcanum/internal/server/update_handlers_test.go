@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/updater"
@@ -181,6 +182,58 @@ func TestHandleForceUpdate(t *testing.T) {
 			}
 			if body["version"] != tc.wantRespVersion {
 				t.Fatalf("version body = %q, want %q", body["version"], tc.wantRespVersion)
+			}
+		})
+	}
+}
+
+func TestHandleForceUpdateRunsUpdateAppliedHook(t *testing.T) {
+	originalForceUpdate := forceUpdate
+	t.Cleanup(func() { forceUpdate = originalForceUpdate })
+
+	const newTag = "v1.2.4"
+	testCases := []struct {
+		name      string
+		tag       string
+		updateErr error
+		wantHook  bool
+	}{
+		{name: "update applied", tag: newTag, updateErr: updater.ErrUpdateApplied, wantHook: true},
+		{name: "already up to date"},
+		{name: "update failed", updateErr: errors.New("update failed")},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			forceUpdate = func(string) (string, error) { return tc.tag, tc.updateErr }
+
+			applied := make(chan string, 1)
+			srv := NewWithDeps(&config.Config{}, &mockGit{}, &mockScanner{}, func(*config.Config) error { return nil }, WithVersion(testServerVersion))
+			srv.SetUpdateApplied(func(tag string) { applied <- tag })
+			ts := httptest.NewServer(srv.Handler())
+			defer ts.Close()
+
+			resp, err := http.Post(ts.URL+"/api/update", "", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = resp.Body.Close()
+
+			if !tc.wantHook {
+				select {
+				case tag := <-applied:
+					t.Fatalf("hook ran with %q, want it not to run", tag)
+				case <-time.After(50 * time.Millisecond):
+				}
+				return
+			}
+			select {
+			case tag := <-applied:
+				if tag != newTag {
+					t.Fatalf("hook tag = %q, want %q", tag, newTag)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("hook did not run after an applied update")
 			}
 		})
 	}

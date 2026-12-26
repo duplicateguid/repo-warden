@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Session } from '../../api/client';
 import {
   isPrunableWorktree,
+  isSelectableWorktree,
   sortByUrgency,
   worktreeLabel,
   worktreeOrigin,
@@ -108,6 +109,16 @@ describe('isPrunableWorktree', () => {
   });
 });
 
+describe('isSelectableWorktree', () => {
+  it.each([
+    { what: 'a linked worktree', wt: worktree(), want: true },
+    { what: 'a worktree with a live session', wt: worktree({ session }), want: false },
+    { what: 'the main checkout', wt: worktree({ isMain: true }), want: false },
+  ])('is $want for $what', ({ wt, want }) => {
+    expect(isSelectableWorktree(wt)).toBe(want);
+  });
+});
+
 describe('WorktreesTable', () => {
   beforeEach(() => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockResolvedValue(undefined) } });
@@ -126,6 +137,17 @@ describe('WorktreesTable', () => {
     // No state yet: no glyph, and a dash where a value would be.
     expect(within(second).queryByRole('img')).not.toBeInTheDocument();
     expect(within(second).getAllByText('—')).toHaveLength(4);
+  });
+
+  it('offers no checkbox and no removal for a worktree with a live session', () => {
+    const held = worktree({ path: '/srv/demo/held', branch: 'feat/held', session });
+    show([worktree(), held], { isSelected: () => true });
+
+    const row = screen.getByRole('row', { name: /feat\/held/ });
+    expect(within(row).queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: /^Remove/ })).not.toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'Resume: feat/held' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Select worktree feat/tail' })).toBeInTheDocument();
   });
 
   it('selects, and disables a row while its removal is in flight', () => {

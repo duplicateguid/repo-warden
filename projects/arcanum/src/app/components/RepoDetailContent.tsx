@@ -6,10 +6,10 @@ import { ShellRail } from '../shell/skinnedNav';
 import { useConfirmDialog } from '@loom/ui/confirm-dialog';
 import type { Repository, WorktreeInfo } from './RepoCard';
 import { api, type PruneResponse } from '../api/client';
-import { isPrunableWorktree, WORKTREES_LABEL, WorktreesTable, worktreeLabel, type WorktreeRow } from './familiar/WorktreesTable';
+import { isPrunableWorktree, isSelectableWorktree, WORKTREES_LABEL, WorktreesTable, worktreeLabel, type WorktreeRow } from './familiar/WorktreesTable';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { openTerminal, resume } from '../views/useFamiliarActions';
-import { FAMILIAR_LIVE_EVENTS } from '../lib/familiar-constants';
+import { FAMILIAR_LIVE_EVENTS, PRUNE_IGNORED_FILES } from '../lib/familiar-constants';
 import { Checkbox } from './Checkbox';
 import { toast } from 'sonner';
 import { GolemStatsPanel } from './GolemStatsPanel';
@@ -242,6 +242,15 @@ export function bulkRemoveDescription(targets: WorktreeInfo[], force: boolean): 
 const WORKTREE_REFRESH_MS = 300;
 const PRUNE_HINT = 'Remove the landed and orphaned worktrees; any with a live session is kept';
 
+/** The selection less the worktrees that may not be selected; the same set when there are none. */
+function withoutUnselectable(selected: ReadonlySet<string>, worktrees: ReadonlyArray<WorktreeRow>): ReadonlySet<string> {
+  const barred = worktrees.filter((wt) => !isSelectableWorktree(wt) && selected.has(wt.path));
+  if (barred.length === 0) return selected;
+  const next = new Set(selected);
+  for (const { path } of barred) next.delete(path);
+  return next;
+}
+
 /** `Pruned 2, skipped 1`, or the plain words for a server that does not say what it did. */
 function pruneSummary({ removed, skipped }: Partial<Pick<PruneResponse, 'removed' | 'skipped'>>): string {
   if (!removed || !skipped) return 'Pruned stale worktrees';
@@ -330,6 +339,12 @@ function WorktreesSection({ repoId, repoName, initial }: Readonly<{ repoId: stri
   // A session or a pull request fetch changes the rows; the table stays up while it reloads.
   useLiveRefresh(FAMILIAR_LIVE_EVENTS, () => void load(), { debounceMs: WORKTREE_REFRESH_MS, visibilityGated: true });
 
+  // A worktree a session has moved into leaves the selection for good: it
+  // must not come back selected once the session ends.
+  useEffect(() => {
+    setSelectedPaths((prev) => withoutUnselectable(prev, worktrees));
+  }, [worktrees]);
+
   const removeWorktree = async (wt: WorktreeRow) => {
     const dirty = worktreeNeedsForce(wt);
     const detail = dirty
@@ -358,7 +373,7 @@ function WorktreesSection({ repoId, repoName, initial }: Readonly<{ repoId: stri
     const confirmed = await confirm({
       title: 'Prune Stale Worktrees',
       description:
-        'Removes the landed worktrees (merged, with nothing uncommitted) and the orphaned ones (their branch or folder is gone). A worktree with a live agent session is never removed.',
+        `Removes the landed worktrees (merged, with nothing uncommitted) and the orphaned ones (their branch or folder is gone). A worktree with a live agent session is never removed. ${PRUNE_IGNORED_FILES}`,
       confirmLabel: 'Prune',
     });
     if (!confirmed) return;
@@ -379,11 +394,13 @@ function WorktreesSection({ repoId, repoName, initial }: Readonly<{ repoId: stri
   const shown = shownWorktrees(worktrees);
   // Selection is by path and outlives list refreshes, so only count what is
   // still there.
-  const selected = linked.filter((w) => selectedPaths.has(w.path));
-  const allSelected = linked.length > 0 && selected.length === linked.length;
+  // A worktree with a live session is never selected either, so no bulk removal reaches it.
+  const selectable = linked.filter(isSelectableWorktree);
+  const selected = selectable.filter((w) => selectedPaths.has(w.path));
+  const allSelected = selectable.length > 0 && selected.length === selectable.length;
 
   const toggleSelectAll = () => {
-    setSelectedPaths(allSelected ? new Set() : new Set(linked.map((w) => w.path)));
+    setSelectedPaths(allSelected ? new Set() : new Set(selectable.map((w) => w.path)));
   };
 
   const removeSelected = async (force: boolean) => {
@@ -436,7 +453,7 @@ function WorktreesSection({ repoId, repoName, initial }: Readonly<{ repoId: stri
         </div>
       ) : (
         <>
-          {linked.length > 0 && (
+          {selectable.length > 0 && (
             <WorktreeBulkBar
               selected={selected.length}
               allSelected={allSelected}
@@ -447,7 +464,7 @@ function WorktreesSection({ repoId, repoName, initial }: Readonly<{ repoId: stri
           )}
           <WorktreesTable
             rows={shown}
-            isSelected={(wt) => selectedPaths.has(wt.path)}
+            isSelected={(wt) => isSelectableWorktree(wt) && selectedPaths.has(wt.path)}
             isPending={(wt) => pendingPath === wt.path || (bulkRemoving && selectedPaths.has(wt.path))}
             onToggleSelected={toggleSelected}
             onOpenTerminal={(wt) => void openTerminal(target(wt))}

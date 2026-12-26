@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { useConfirmDialog } from '@loom/ui/confirm-dialog';
 import { api, type Familiar, type ResumeResponse, type Session, type WorktreeInfo } from '../api/client';
 import { familiarName } from '../components/familiar/familiarRows';
+import { PRUNE_IGNORED_FILES } from '../lib/familiar-constants';
 
 /** What a Familiars presenter calls back into. */
 export interface FamiliarActions {
@@ -88,7 +89,7 @@ async function remove(row: Familiar, confirm: Confirm, reload: () => void): Prom
 async function prune(repoId: string, repoName: string, confirm: Confirm, reload: () => void): Promise<void> {
   const confirmed = await confirm({
     title: 'Prune Stale Worktrees',
-    description: `Remove the landed and orphaned worktrees of ${repoName}? Worktrees with a live session are kept.`,
+    description: `Remove the landed and orphaned worktrees of ${repoName}? Worktrees with a live session are kept. ${PRUNE_IGNORED_FILES}`,
     confirmLabel: 'Prune',
   });
   if (!confirmed) return;

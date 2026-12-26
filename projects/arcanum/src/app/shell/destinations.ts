@@ -5,14 +5,18 @@ import {
   Globe,
   BookOpen,
   BarChart3,
+  Award,
 } from 'lucide-react';
 import type { InstalledPlugin } from '../api/client';
+import { ACHIEVEMENTS_PATH } from '../lib/achievements';
 
 /**
  * Context passed to a destination's `isAvailable` predicate so the dock can hide
  * destinations whose backing plugin/aspect is not installed.
  */
 export interface DestinationContext {
+  /** Whether a tracked repository is built with golem; absent while unknown. */
+  golemInUse?: boolean;
   installedPlugins: InstalledPlugin[];
 }
 
@@ -34,6 +38,11 @@ export interface Destination {
    * and skips its route.
    */
   isAvailable?: (ctx: DestinationContext) => boolean;
+  /**
+   * The route exists even while the dock hides the tile, so a link to it still
+   * resolves to this destination.
+   */
+  routedWhenHidden?: boolean;
 }
 
 /** Name of the optional Kubernetes clusters aspect. */
@@ -66,6 +75,15 @@ export const DESTINATIONS: Destination[] = [
   },
   { id: 'codex', path: 'codex', label: 'Codex', icon: BookOpen },
   { id: 'stats', path: 'stats', label: 'Stats', icon: BarChart3 },
+  {
+    id: 'achievements',
+    path: ACHIEVEMENTS_PATH,
+    label: 'Achievements',
+    icon: Award,
+    // Only golem has achievements.
+    isAvailable: (ctx) => ctx.golemInUse === true,
+    routedWhenHidden: true,
+  },
 ];
 
 /**
@@ -95,7 +113,7 @@ export function resolveActiveDestination(
   ctx: DestinationContext,
 ): Destination {
   const normalized = normalizePath(pathname);
-  const candidates = dockDestinations(ctx);
+  const candidates = DESTINATIONS.filter((d) => d.routedWhenHidden || isAvailable(d, ctx));
   const root = candidates.find((d) => d.path === '') ?? DESTINATIONS[0];
 
   if (normalized === '') return root;

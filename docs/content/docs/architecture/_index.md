@@ -243,7 +243,7 @@ The background animation also takes its colours from the theme: each theme defin
 - **The animation is the dominant idle cost.** With it on, the dashboard keeps roughly 40% of one main-thread core busy even when nothing changes; with it off the idle cost is near zero. Turn it off in Settings on slower machines.
 - **It pauses itself.** The render loop is cancelled when the page is hidden (`visibilitychange`) and resumed when it is shown again. It also stays off when the OS requests reduced motion (`prefers-reduced-motion: reduce`), and follows that setting live.
 - **Background polling pauses with it.** The version check (every 60 s) and the repository refresh-status poll (every 30 s) skip their ticks while the page is hidden, and run again whenever the window regains focus or the page becomes visible (`useVisibleInterval`).
-- **Views are code-split.** The landing view (Repositories) is eager; Repo detail, Pull Requests, Clusters, Codex, Stats, and Settings are lazy chunks fetched in the background once the browser is idle. Because the UI is embedded in the server binary, a chunk that no longer exists after an update triggers a single automatic page reload.
+- **Views are code-split.** The landing view (Repositories) is eager; Repo detail, Pull Requests, Clusters, Codex, Stats, Achievements and Settings are lazy chunks; all but Stats and Achievements are fetched in the background once the browser is idle. Because the UI is embedded in the server binary, a chunk that no longer exists after an update triggers a single automatic page reload.
 
 ### Typography (Settings → Appearance)
 
@@ -640,8 +640,18 @@ and routing both use `dockDestinations()`, the list of available destinations.
 
 The current destinations are **Repositories** (`/`, the dashboard),
 **Pull Requests** (`/pull-requests`), **Clusters** (`/clusters`),
-**Codex** (`/codex`, the plugin manager), and **Stats** (`/stats`, feature
-usage, errors and cantrip runs recorded on this machine).
+**Codex** (`/codex`, the plugin manager), **Stats** (`/stats`, feature
+usage, errors and cantrip runs recorded on this machine) and **Achievements**
+(`/achievements`, the golem achievements of one repository). Achievements is in
+the dock once a tracked repository is built with golem; its route exists either
+way (`routedWhenHidden`), so a link to it always resolves.
+
+Achievements is three pieces that change apart: the hook `useAchievements`
+(`views/useAchievements.ts`) gets the achievements of a repository over a
+period, the view `AchievementsView` chooses the repository and the period and
+keeps both in the address (`?repo=<id>&days=<n>`), and the skin slot
+`achievementList` draws the typed list it is handed. Only Ledger registers that
+slot, so every skin draws the same rows.
 **Settings** (`/settings`) is a full-page destination reached via the navigation's gear
 (after the destination divider) as a `NavLink`. **Codex** is its own
 top-level dock destination rendering `CodexView` (Runes / Aspects / Cantrips); it

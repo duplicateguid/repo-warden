@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,6 +35,8 @@ func golemStatsServer(t *testing.T, remote string, runs int) (*Server, string) {
 		}
 	}
 
+	// No test reaches the real gol; tests of its answer replace this again.
+	stubGolLookPath(t, "")
 	golemDir := t.TempDir()
 	t.Setenv("GOLEM_CONFIG_DIR", golemDir)
 	statsDir := filepath.Join(golemDir, "stats")
@@ -97,5 +101,65 @@ func TestHandleGolemStats_NotFound(t *testing.T) {
 	srv.Handler().ServeHTTP(rr, newLocalRequest(http.MethodGet, "/api/repos/nonexistent/golem-stats", nil))
 	if rr.Code != http.StatusNotFound {
 		t.Errorf("status = %d, want 404", rr.Code)
+	}
+}
+
+// answeringGol writes a stand-in for gol that prints the given document.
+func answeringGol(t *testing.T, document string) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("needs a shell script")
+	}
+	golPath := filepath.Join(t.TempDir(), cmdGol)
+	writeFakeTool(t, golPath, "#!/bin/sh\ncat <<'END'\n"+document+"\nEND\n")
+	return golPath
+}
+
+func TestHandleGolemStats_FromGol(t *testing.T) {
+	const (
+		remote = "git@github.com:acme/widget.git"
+		empty  = `{"schema":1,"runs":{},"reliability":{},"timing":{},"security":{"available":%t},"achievements":[]}`
+		full   = `{"schema":1,"runs":{"runs":9},"reliability":{},"timing":{},"security":{},"achievements":[{"id":"quick-fix","group":"runs"}]}`
+	)
+	tests := []struct {
+		name          string
+		document      string
+		saved         int
+		wantAvailable bool
+		wantRuns      int
+		wantGolem     bool
+	}{
+		{name: "golem's numbers", document: full, wantAvailable: true, wantRuns: 9, wantGolem: true},
+		{name: "scans only", document: fmt.Sprintf(empty, true), wantAvailable: true, wantGolem: true},
+		{name: "only older runs", document: fmt.Sprintf(empty, false), saved: 2, wantAvailable: true, wantGolem: true},
+		{name: "nothing", document: fmt.Sprintf(empty, false), wantGolem: true},
+		{name: "another schema", document: `{"schema":2}`, saved: 2, wantAvailable: true, wantRuns: 2},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, repoID := golemStatsServer(t, remote, tc.saved)
+			stubGolLookPath(t, answeringGol(t, tc.document))
+			rr := httptest.NewRecorder()
+			srv.Handler().ServeHTTP(rr, newLocalRequest(http.MethodGet, "/api/repos/"+repoID+"/golem-stats?days=0", nil))
+			if rr.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200", rr.Code)
+			}
+			var body golemStatsResponse
+			if err := json.Unmarshal(rr.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if body.Available != tc.wantAvailable || body.Summary.Runs != tc.wantRuns || (body.Golem != nil) != tc.wantGolem {
+				t.Errorf("got available=%v runs=%d golem=%v", body.Available, body.Summary.Runs, body.Golem != nil)
+			}
+		})
+	}
+}
+
+func TestAbsolutePathList(t *testing.T) {
+	first, second := t.TempDir(), t.TempDir()
+	sep := string(os.PathListSeparator)
+	in := strings.Join([]string{".", first, "", "bin", second}, sep)
+	if got, want := absolutePathList(in), first+sep+second; got != want {
+		t.Errorf("absolutePathList(%q) = %q, want %q", in, got, want)
 	}
 }

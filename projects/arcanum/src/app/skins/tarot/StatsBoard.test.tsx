@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import type { GolemStatsSummary } from '../../api/client';
+import { MemoryRouter } from 'react-router';
+import { GOLEM, GOLEM_ACHIEVEMENTS } from '../golemFixture';
 import { renderUnderSkin } from '../primitives/skinFixture';
 import { StatsBoard } from './StatsBoard';
 
@@ -12,6 +14,7 @@ vi.mock('../../api/client', () => ({
 }));
 
 const EARNED_TITLE = 'Quick fix';
+const HREF = '/achievements?repo=repo-1&days=30';
 const OPEN_TITLE = 'Ten in a row';
 
 const SUMMARY: GolemStatsSummary = {
@@ -66,13 +69,17 @@ describe('Tarot golem stats board', () => {
     expect(within(fails).getByText('4 times')).toBeInTheDocument();
   });
 
-  it('draws each achievement as a card with its progress', () => {
+  it('keeps one line of the achievements, linking to all of them', () => {
+    renderUnderSkin('tarot', <MemoryRouter><StatsBoard summary={SUMMARY} achievementsHref={HREF} /></MemoryRouter>);
+    expect(screen.getByText('1 of 3 earned')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See all' })).toHaveAttribute('href', HREF);
+    expect(screen.queryByText(OPEN_TITLE)).not.toBeInTheDocument();
+  });
+
+  it('gives the count without a link when it is told no destination', () => {
     renderBoard();
-    expect(within(card(OPEN_TITLE)).getByText('best 9')).toBeInTheDocument();
-    expect(within(card(OPEN_TITLE)).queryByText('earned')).not.toBeInTheDocument();
-    expect(within(card(EARNED_TITLE)).getByText('earned')).toBeInTheDocument();
-    expect(card('Plain').querySelector('.font-mono')).toBeNull();
-    expect(card(OPEN_TITLE)).toHaveClass('min-h-0');
+    expect(screen.getByText('1 of 3 earned')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
   it('falls back to a sigil and says nothing failed without recent runs', () => {
@@ -86,6 +93,39 @@ describe('Tarot golem stats board', () => {
     renderBoard({ runs: 0, days: 7 });
     expect(screen.getByText('No golem runs in the last 7 days.')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Golem runs' })).not.toBeInTheDocument();
-    expect(screen.getByText(EARNED_TITLE)).toBeInTheDocument();
+    expect(screen.getByText('1 of 3 earned')).toBeInTheDocument();
+  });
+
+  it('draws the security and reliability sections from golem', () => {
+    renderUnderSkin('tarot', <StatsBoard summary={SUMMARY} golem={GOLEM} />);
+    const security = screen.getByRole('region', { name: 'Security' });
+    expect(within(security).getByText('2 high, 1 medium, 1 low')).toBeInTheDocument();
+    expect(within(security).getByRole('img', { name: 'Open findings after each scan: 3, 2, 4' })).toBeInTheDocument();
+    const reliability = screen.getByRole('region', { name: 'Reliability and time' });
+    expect(within(reliability).getByText('52s in failed runs')).toBeInTheDocument();
+    expect(within(screen.getByRole('table', { name: 'Step share' })).getByText('Build container images')).toBeInTheDocument();
+    expect(within(screen.getByRole('table', { name: 'Most vulnerable' })).getByText('web image')).toBeInTheDocument();
+  });
+
+  it('says when a list is cut short, and when there are no scans', () => {
+    const packages = Array.from({ length: 6 }, (_, i) => ({ package: `p${i}`, counts: GOLEM.security.counts }));
+    const { rerender } = renderUnderSkin('tarot', <StatsBoard summary={SUMMARY} golem={{ ...GOLEM, security: { ...GOLEM.security, packages } }} />);
+    expect(screen.getByText('and 1 more')).toBeInTheDocument();
+    rerender(<StatsBoard summary={SUMMARY} golem={{ ...GOLEM, security: { ...GOLEM.security, available: false } }} />);
+    expect(screen.getByText(/No security scans saved yet/)).toBeInTheDocument();
+  });
+
+  it('draws no badge of its own', () => {
+    const { container } = renderBoard({ achievements: GOLEM_ACHIEVEMENTS });
+    expect(screen.getByText('2 of 3 earned')).toBeInTheDocument();
+    expect(container.querySelector('img')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Security' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the board it had when golem did not answer', () => {
+    const { container } = renderBoard();
+    expect(screen.queryByRole('region', { name: 'Security' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Runs' })).not.toBeInTheDocument();
+    expect(container.querySelector('img')).toBeNull();
   });
 });

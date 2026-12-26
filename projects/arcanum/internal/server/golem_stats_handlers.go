@@ -1,8 +1,13 @@
 package server
 
 import (
+	"context"
 	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -17,10 +22,13 @@ const (
 )
 
 // golemStatsResponse is the JSON payload for GET /api/repos/{id}/golem-stats.
-// Available is false when golem has saved no runs for the repository.
+// Available is false when golem has saved nothing for the repository. Golem is
+// absent when `gol stats --json` did not answer and arc worked the summary out
+// itself.
 type golemStatsResponse struct {
 	Available bool               `json:"available"`
 	Summary   golemstats.Summary `json:"summary"`
+	Golem     *golemstats.Golem  `json:"golem,omitempty"`
 }
 
 // golemStatsDays reads the ?days= window: 0 covers every saved run, and a
@@ -33,25 +41,61 @@ func golemStatsDays(r *http.Request) int {
 	return days
 }
 
-// handleGolemStats summarises the golem runs saved on this machine for one
-// repository: how many, how often they pass, how long they take, and what is
-// slowest or fails most.
+// golemStatsFromGol asks golem for the stats of the repository at repoPath.
+func golemStatsFromGol(ctx context.Context, repoPath string, days int) (golemstats.Report, error) {
+	// gol runs inside the repository, so only absolute PATH entries are
+	// searched or handed on: a relative one would name a place in it.
+	path := absolutePathList(buildExpandedPath())
+	golPath, err := lookPathFn(cmdGol, path)
+	if err != nil {
+		return golemstats.Report{}, err
+	}
+	gol := golemstats.Gol{Path: golPath, Env: buildCmdEnv(path)}
+	return gol.Stats(ctx, repoPath, days)
+}
+
+// absolutePathList drops the relative entries of a PATH.
+func absolutePathList(path string) string {
+	dirs := slices.DeleteFunc(filepath.SplitList(path), func(dir string) bool { return !filepath.IsAbs(dir) })
+	return strings.Join(dirs, string(os.PathListSeparator))
+}
+
+// loadGolemRuns reads the runs saved for the repository at repoPath.
+func loadGolemRuns(repoPath string) ([]golemstats.Run, error) {
+	// A repository without a remote has no name arc could file it under.
+	remoteURL, _ := git.GetRemoteURL(repoPath)
+	return golemstats.Load(golemstats.Dir(), golemstats.RepoKey(remoteURL))
+}
+
+// handleGolemStats gives the golem stats saved on this machine for one
+// repository. They come from golem itself; when gol or its stats plugin is
+// missing or too old, arc summarises the saved runs.
 func (s *Server) handleGolemStats(w http.ResponseWriter, r *http.Request) {
 	repoPath := s.findRepoByID(chi.URLParam(r, "id"))
 	if repoPath == "" {
 		writeJSON(w, http.StatusNotFound, errorBody(errRepoNotFound))
 		return
 	}
+	days := golemStatsDays(r)
 
-	// A repository without a remote has no name golem could file it under.
-	remoteURL, _ := git.GetRemoteURL(repoPath)
-	runs, err := golemstats.Load(golemstats.Dir(), golemstats.RepoKey(remoteURL))
+	if report, err := golemStatsFromGol(r.Context(), repoPath, days); err == nil {
+		available := report.HasData()
+		if !available {
+			// Nothing in this window; older runs still count.
+			runs, _ := loadGolemRuns(repoPath)
+			available = len(runs) > 0
+		}
+		writeJSON(w, http.StatusOK, golemStatsResponse{Available: available, Summary: report.Summary, Golem: &report.Golem})
+		return
+	}
+
+	runs, err := loadGolemRuns(repoPath)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
 	writeJSON(w, http.StatusOK, golemStatsResponse{
 		Available: len(runs) > 0,
-		Summary:   golemstats.Summarise(runs, golemStatsDays(r), time.Now()),
+		Summary:   golemstats.Summarise(runs, days, time.Now()),
 	})
 }

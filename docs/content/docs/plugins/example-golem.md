@@ -127,7 +127,15 @@ A repo with a `version.yaml` gets a **Golem** tab on its page. It is built into 
 
 **Skip Validation** adds `--skip-validation` to build and deploy commands. The selected cluster is passed to deploy commands as `--cluster <name>`.
 
-The Overview tab of the same repo shows **Golem stats**, summarised from the runs Golem has saved on this machine.
+The Overview tab of the same repo shows **Golem stats**, from the runs and security scans Golem has saved on this machine. Arcanum asks `gol stats --json` for them, and summarises the saved runs itself when Golem's `stats` plugin is missing or too old.
+
+With the plugin's answer the panel also shows:
+
+- **Security**: what the latest scans found, how that changed over scans, the oldest finding, the most vulnerable targets and packages, and how fresh and complete the scans are. Scans that keep only counts leave out what needs single findings.
+- **Reliability and time**: flaky work, time lost, recovery, stopped runs, the trend against the period before, deploys, runs by hour and weekday, and the time by step and by `gol` version.
+Without it the panel shows the run totals, the recent runs and the slowest and failing steps.
+
+Either way the panel ends with how many achievements are earned and a **See all** link to the **Achievements** destination, opened on the same repository and period. That destination lists every achievement as a row with its badge, what it takes, the tier it reached and the progress to the next, grouped into runs, security and other. Without the plugin's answer it lists the three achievements Arcanum works out itself, each with a star. You can change the repository and the period there (7 days, 30 days or all time).
 
 ## End-to-End Workflow
 

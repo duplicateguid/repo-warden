@@ -68,4 +68,8 @@
     font-size: 0.75rem;
     color: var(--arc-text-tertiary);
   }
+
+  [data-skin='ledger'] :is(.arc-entity, .arc-slip)[data-tone='danger'] {
+    border-color: var(--arc-accent-red);
+  }
 }

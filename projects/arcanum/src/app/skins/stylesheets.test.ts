@@ -42,3 +42,11 @@ describe('paper ground and card finish', () => {
     expect(read('theme.css')).not.toContain(PAPER);
   });
 });
+
+describe('dangerous cards', () => {
+  it.each(skins)('$id gives a danger card and slip a red rim', ({ id }) => {
+    const css = read(`skins/${id}.css`);
+    expect(css).toContain("[data-tone='danger']");
+    expect(css).toContain('accent-red)');
+  });
+});

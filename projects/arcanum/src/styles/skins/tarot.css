@@ -419,3 +419,12 @@ html.dark .arc-paper-card[data-pinned] .arc-arch {
 [data-card-style='tarot']:has(:focus-visible) .arc-sigil-breathe {
   animation: arc-sigil-breathe 2.6s ease-in-out infinite;
 }
+
+/*
+ * A red rim on a dangerous card or slip. The raw accent, since the inked one is
+ * nearly black on paper; the attribute is doubled to outrank the hover rim.
+ */
+.arc-entity[data-tone][data-tone='danger'],
+.arc-slip[data-tone][data-tone='danger'] {
+  border: 2px solid var(--arc-raw-accent-red);
+}

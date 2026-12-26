@@ -8,8 +8,6 @@ import (
 	"path/filepath"
 
 	"github.com/go-chi/chi/v5"
-
-	"udit.ca/arcanum/internal/git"
 )
 
 const (
@@ -26,15 +24,7 @@ func (s *Server) handleListWorktrees(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	worktrees, err := s.git.ListWorktrees(repoPath)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
-		return
-	}
-	if worktrees == nil {
-		worktrees = []git.WorktreeInfo{}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"worktrees": worktrees})
+	s.writeRepoWithWorktrees(w, repoPath)
 }
 
 // handleRemoveWorktree removes a linked worktree. The target path must belong
@@ -118,15 +108,13 @@ func (s *Server) handlePruneWorktrees(w http.ResponseWriter, r *http.Request) {
 	s.writeRepoWithWorktrees(w, repoPath)
 }
 
-// writeRepoWithWorktrees responds with the refreshed worktree list for a repo.
+// writeRepoWithWorktrees responds with the refreshed worktree list for a repo,
+// each with its state and session.
 func (s *Server) writeRepoWithWorktrees(w http.ResponseWriter, repoPath string) {
-	worktrees, err := s.git.ListWorktrees(repoPath)
+	worktrees, err := s.loadWorktrees(repoPath)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	if worktrees == nil {
-		worktrees = []git.WorktreeInfo{}
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"worktrees": worktrees})
+	writeJSON(w, http.StatusOK, map[string]any{"worktrees": s.worktreeViews(repoPath, worktrees)})
 }

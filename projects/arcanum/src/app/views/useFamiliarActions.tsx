@@ -1,16 +1,17 @@
 import { useMemo, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { useConfirmDialog } from '@loom/ui/confirm-dialog';
-import { api, type Familiar, type ResumeResponse, type Session, type WorktreeInfo } from '../api/client';
+import { api, ApiError, SESSION_LIVE_CODE, type Familiar, type ResumeResponse, type Session, type WorktreeInfo } from '../api/client';
 import { familiarName } from '../components/familiar/familiarRows';
 import { PRUNE_IGNORED_FILES } from '../lib/familiar-constants';
+import { openedWindow } from '../lib/openedWindow';
 
 /** What a Familiars presenter calls back into. */
 export interface FamiliarActions {
   /** Open a terminal in the row's worktree. */
   onOpenTerminal: (row: Familiar) => void;
-  /** Resume the row's session in a terminal, or copy the command to do so. */
-  onResume: (row: Familiar) => void;
+  /** Open the row's terminal session, or say where it is running. */
+  onOpenSession: (row: Familiar) => void;
   /** Remove the row's worktree, after confirmation. */
   onRemove: (row: Familiar) => void;
   /** Prune one repository's stale worktrees, after confirmation. */
@@ -33,32 +34,42 @@ async function attempt(failure: string, run: () => Promise<void>): Promise<void>
 /** What the terminal action reads of a row. */
 export interface TerminalTarget {
   repoId?: string;
-  repoName?: string;
   worktree?: Pick<WorktreeInfo, 'isMain' | 'path'>;
 }
 
 /** Opens a terminal in the row's worktree, saying so or why not. */
-export async function openTerminal({ repoId, worktree, repoName }: TerminalTarget): Promise<void> {
+export async function openTerminal({ repoId, worktree }: TerminalTarget): Promise<void> {
   if (!repoId || !worktree) return;
   await attempt('Failed to open terminal', async () => {
-    await api.openTerminal(repoId, worktree.isMain ? undefined : worktree.path);
-    toast.success(`Terminal opened for ${repoName}`);
+    const { terminal } = await api.openTerminal(repoId, worktree.isMain ? undefined : worktree.path);
+    toast.success(openedWindow(terminal));
   });
 }
 
-async function reportResume({ method, session, command }: ResumeResponse): Promise<void> {
-  if (method === 'zellij-pane') {
-    toast.success(session ? `Resumed in Zellij session ${session}` : 'Resumed in a Zellij pane');
+async function reportResume({ method, terminal, command }: ResumeResponse): Promise<void> {
+  if (method === 'terminal-emulator') {
+    toast.success(openedWindow(terminal));
     return;
   }
   await navigator.clipboard.writeText(command ?? '');
-  toast.success('Resume command copied to the clipboard');
+  toast.success('No terminal window could be opened. The command to resume the session is on the clipboard');
 }
 
-/** Resumes the row's session in a terminal, or copies the command to do so. */
-export async function resume({ session }: Readonly<{ session?: Pick<Session, 'id'> }>): Promise<void> {
+/**
+ * Opens a terminal session: resumes one that has ended in a terminal window, or
+ * copies the command to do so. For one that is still running the server says
+ * where, because a second process must not start on it.
+ */
+export async function openSession({ session }: Readonly<{ session?: Pick<Session, 'id'> }>): Promise<void> {
   if (!session) return;
-  await attempt('Failed to resume session', async () => reportResume(await api.resumeSession(session.id)));
+  await attempt('Failed to open session', async () => {
+    try {
+      await reportResume(await api.resumeSession(session.id));
+    } catch (err) {
+      if (!(err instanceof ApiError) || err.code !== SESSION_LIVE_CODE) throw err;
+      toast.info(err.message);
+    }
+  });
 }
 
 /** Whether removing the worktree needs `--force` (dirty, conflicted or locked). */
@@ -106,7 +117,7 @@ export function useFamiliarActions(reload: () => void): { actions: FamiliarActio
   const actions = useMemo<FamiliarActions>(
     () => ({
       onOpenTerminal: (row) => void openTerminal(row),
-      onResume: (row) => void resume(row),
+      onOpenSession: (row) => void openSession(row),
       onRemove: (row) => void remove(row, confirm, reload),
       onPrune: (repoId, repoName) => void prune(repoId, repoName, confirm, reload),
     }),

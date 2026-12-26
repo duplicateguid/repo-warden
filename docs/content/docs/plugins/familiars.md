@@ -104,12 +104,22 @@ The daemon reads the registry every [`familiar_poll_interval`]({{< relref "/docs
 
 | Action | Offered on | What it does |
 |--------|------------|--------------|
-| Terminal | A worktree in a tracked repository | Opens a terminal in it: a new pane of a running Zellij session, otherwise the configured terminal emulator |
-| Resume | A row with a session | Runs `claude --resume <id>` in the session's directory, in a new Zellij pane. Without a running Zellij session the command is copied to the clipboard instead |
+| Terminal | A worktree in a tracked repository | Opens a window of the configured [terminal emulator]({{< relref "/docs/configuration" >}}#terminal_emulator) in it |
+| Open | A row with a session | Opens the session, in one of the ways described [below](#opening-a-session) |
 | Remove | A linked worktree without a session | Removes the worktree after you confirm, with force if it is locked or has uncommitted changes. The branch is kept. Arcanum refuses, with or without force, if a session is live in the worktree by then, or if the sessions cannot all be read |
 | Prune | A repository | Removes its landed and orphaned worktrees |
 
-A path with characters that are unsafe to paste into a shell gets no command to copy. Arcanum then tells you to open a terminal there and resume by hand.
+### Opening a session
+
+Every session has one **Open** button. What it does depends on where the session runs, and its tooltip says which.
+
+| Session | What **Open** does |
+|---------|--------------------|
+| In the Claude desktop app | Follows a `claude://` link that opens the Claude app. Your browser may ask for permission first |
+| In a terminal, and still running | Says where it is running: its process id and directory. Arcanum cannot bring that window forward, and does not start a second process on a running session |
+| In a terminal, and ended since the page was loaded | Opens a terminal window in the session's directory that runs `claude --resume <id>` |
+
+If no terminal window can be opened, the command to resume is copied to the clipboard instead. A path with characters that are unsafe to paste into a shell gets no command to copy. Arcanum then tells you to open a terminal there and resume by hand.
 
 On the Familiars page, group by repository to get a **Prune** button in each repository's heading. On a repository page it is **Prune stale**, above the worktree table.
 

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"log"
 	"maps"
 	"net/http"
 	"os"
@@ -46,15 +45,13 @@ import (
 )
 
 const (
-	errRepoNotFound     = "repository not found"
-	errSaveFailed       = "failed to save config"
-	errNoScanRoots      = "no scan roots configured — add one in Settings or run 'arc scan <path>'"
-	errScanPathPrefix   = "scan path does not exist or is not a directory: "
-	errInvalidJSON      = "invalid JSON"
-	errGHNotFound       = "gh CLI not found"
-	errZellijNotFound   = "zellij not found"
-	errNoZellijSessions = "no active zellij sessions"
-	errReadRepoState    = "reading the repository state failed: "
+	errRepoNotFound   = "repository not found"
+	errSaveFailed     = "failed to save config"
+	errNoScanRoots    = "no scan roots configured — add one in Settings or run 'arc scan <path>'"
+	errScanPathPrefix = "scan path does not exist or is not a directory: "
+	errInvalidJSON    = "invalid JSON"
+	errGHNotFound     = "gh CLI not found"
+	errReadRepoState  = "reading the repository state failed: "
 )
 
 var (
@@ -1733,58 +1730,6 @@ func (s *Server) handlePostSync(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, map[string]string{"status": "accepted"})
 }
 
-// findActiveZellijSession returns the name of the first active Zellij session, or "".
-func findActiveZellijSession(zellijPath string, cmdEnv []string) string {
-	sessions, err := listZellijSessions(zellijPath, cmdEnv)
-	if err != nil {
-		return ""
-	}
-	for _, s := range sessions {
-		if !s.exited {
-			return s.name
-		}
-	}
-	return ""
-}
-
-// zellijPaneTimeout bounds the wait for zellij to confirm a new pane.
-const zellijPaneTimeout = 5 * time.Second
-
-// cmdZellij is the name of the Zellij executable.
-const cmdZellij = "zellij"
-
-// zellijPaneScript starts the user's shell in the directory given as $1.
-const zellijPaneScript = `cd -- "$1" && exec "${SHELL:-bash}"`
-
-// openZellijPane opens a shell at dir as a new pane in the first running
-// Zellij session and returns that session's name, or "" when there is no
-// running session or Zellij refused the pane.
-func openZellijPane(zellijPath, dir string, cmdEnv []string) string {
-	return runInZellijPane(zellijPath, cmdEnv, zellijPaneScript, dir)
-}
-
-// runInZellijPane runs script in a new pane of the first running Zellij
-// session and returns that session's name, or "" when there is no running
-// session or Zellij refused the pane. script must be a constant: args reach it
-// as "$1", "$2" and so on, each one argument of the process, never as part of
-// the script, so nothing in them is expanded or split.
-func runInZellijPane(zellijPath string, cmdEnv []string, script string, args ...string) string {
-	session := findActiveZellijSession(zellijPath, cmdEnv)
-	if session == "" {
-		return ""
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), zellijPaneTimeout)
-	defer cancel()
-	argv := append([]string{"--session", session, "action", "new-pane", "--", "bash", "-c", script, "bash"}, args...)
-	cmd := exec.CommandContext(ctx, zellijPath, argv...)
-	cmd.Env = cmdEnv
-	if out, err := cmd.CombinedOutput(); err != nil {
-		log.Printf("terminal: zellij pane in session %q failed: %v: %s", session, err, strings.TrimSpace(string(out)))
-		return ""
-	}
-	return session
-}
-
 // zellijEnvPrefix marks the variables Zellij sets inside its own panes.
 const zellijEnvPrefix = "ZELLIJ"
 
@@ -1817,51 +1762,12 @@ func (s *Server) handleRepoTerminal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	expandedPath := buildExpandedPath()
-	cmdEnv := buildCmdEnv(expandedPath)
-
-	zellijPath, zellijErr := lookPathFn(cmdZellij, expandedPath)
-
-	// Tier 1: Zellij pane in an active session. A pane that could not be
-	// opened falls through to a terminal window instead of reporting success.
-	if zellijErr == nil {
-		if session := openZellijPane(zellijPath, repoPath, cmdEnv); session != "" {
-			writeJSON(w, http.StatusOK, map[string]string{"method": familiar.ResumeMethodZellij, "session": session})
-			return
-		}
-	}
-
-	// Tier 2 & 3: Terminal emulator (with or without Zellij).
-	var termEmu string
-	s.readConfig(func() { termEmu = s.cfg.TerminalEmulator })
-	if termEmu == "" {
-		termEmu = "ghostty"
-	}
-
-	termPath, err := lookPathFn(termEmu, expandedPath)
+	terminal, err := s.openTerminalWindow(repoPath)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errorBody(fmt.Sprintf("terminal emulator %q not found in PATH", termEmu)))
+		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-
-	var cmd *exec.Cmd
-	method := "terminal-emulator"
-	if zellijErr == nil {
-		// Tier 2: Terminal emulator launching Zellij.
-		cmd = exec.Command(termPath, "--working-directory="+repoPath, "-e", zellijPath)
-		method = "terminal-emulator-zellij"
-	} else {
-		// Tier 3: Terminal emulator standalone.
-		cmd = exec.Command(termPath, "--working-directory="+repoPath)
-	}
-	cmd.Env = cmdEnv
-	if err := cmd.Start(); err != nil {
-		writeJSON(w, http.StatusInternalServerError, errorBody("failed to open terminal: "+err.Error()))
-		return
-	}
-	go cmd.Wait()
-
-	writeJSON(w, http.StatusOK, map[string]string{"method": method, "terminal": termEmu})
+	writeJSON(w, http.StatusOK, familiar.TerminalResponse{Method: familiar.MethodTerminal, Terminal: terminal})
 }
 
 // buildExpandedPath returns a PATH that includes common user-local directories

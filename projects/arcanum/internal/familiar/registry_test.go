@@ -71,17 +71,20 @@ func TestRegistryReadsFixtures(t *testing.T) {
 		Sessions: []Session{
 			{
 				ID: "00000000-0000-4000-8000-000000000101", Name: "Trim the build log",
+				PID: 101, HostSessionID: "local_00000000-0000-4000-8000-0000000000a1",
 				Cwd: "/srv/demo/lantern-service", Status: StatusBusy, Origin: OriginClaudeDesktop,
 				StatusSince: time.Date(2026, 1, 12, 11, 55, 0, 0, time.UTC), StartedAt: started,
 			},
 			{
 				ID: "00000000-0000-4000-8000-000000000102", Name: "Choose a default theme",
+				PID:    102,
 				Cwd:    "/srv/demo/lantern-service/.claude/worktrees/theme-picker",
 				Status: StatusWaiting, WaitingFor: "permission to run a command", Origin: OriginClaudeCLI,
 				StatusSince: time.Date(2026, 1, 12, 11, 57, 0, 0, time.UTC), StartedAt: started,
 			},
 			{
 				ID: "00000000-0000-4000-8000-000000000103", Name: "Sketch a parser",
+				PID: 103,
 				Cwd: "/srv/demo/scratch", Status: StatusIdle, Origin: OriginUnknown,
 				StatusSince: started, StartedAt: started,
 			},
@@ -350,5 +353,54 @@ func TestRegistryDropsOutOfRangeTimes(t *testing.T) {
 				t.Errorf("marshal: %v", err)
 			}
 		})
+	}
+}
+
+func TestRegistryHostSessionID(t *testing.T) {
+	const app = "local_7c8db907-0000-4000-8000-000000000001"
+	tests := []struct {
+		name string
+		raw  string
+		want string
+	}{
+		{"the app's form", `"` + app + `"`, app},
+		{"longest", `"local_` + strings.Repeat("a", 64) + `"`, "local_" + strings.Repeat("a", 64)},
+		{"too long", `"local_` + strings.Repeat("a", 65) + `"`, ""},
+		{"no id", `"local_"`, ""},
+		{"another prefix", `"session_1"`, ""},
+		{"a second parameter", `"local_1&source=x"`, ""},
+		{"a path", `"local_1/../new"`, ""},
+		{"a trailing newline", `"local_1\n"`, ""},
+		{"a leading scheme", `"javascript:local_1"`, ""},
+		{"another type", `1`, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			snap := readOne(t, entryJSON(`,"hostSessionId":`+tt.raw), fakeProcesses{1: ""})
+			if len(snap.Sessions) != 1 {
+				t.Fatalf("got %d sessions", len(snap.Sessions))
+			}
+			if got := snap.Sessions[0]; got.HostSessionID != tt.want || got.PID != 1 {
+				t.Errorf("host session id, pid = %q, %d, want %q, 1", got.HostSessionID, got.PID, tt.want)
+			}
+		})
+	}
+}
+
+// A terminal process on a session of the desktop app does not hide the app.
+func TestAddSessionKeepsHostSessionID(t *testing.T) {
+	app := Session{ID: testID, HostSessionID: "local_1", StatusSince: time.UnixMilli(1000)}
+	cli := Session{ID: testID, StatusSince: time.UnixMilli(2000)}
+	for _, order := range [][]Session{{app, cli}, {cli, app}} {
+		var snap Snapshot
+		for _, s := range order {
+			addSession(&snap, s)
+		}
+		if len(snap.Sessions) != 1 {
+			t.Fatalf("got %d sessions", len(snap.Sessions))
+		}
+		if got := snap.Sessions[0]; got.HostSessionID != app.HostSessionID || !got.StatusSince.Equal(cli.StatusSince) {
+			t.Errorf("kept %+v", got)
+		}
 	}
 }

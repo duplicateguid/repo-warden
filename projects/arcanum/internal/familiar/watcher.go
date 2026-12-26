@@ -50,11 +50,17 @@ type Watcher struct {
 	held []Session
 	// absent marks the held sessions that the last poll did not find.
 	absent map[sessionKey]bool
+	// ended are the sessions that were live at an earlier poll and are no
+	// longer, oldest first, at most maxEnded of them.
+	ended []Session
 
 	// last and primed are only used by Poll.
 	last   []byte
 	primed bool
 }
+
+// maxEnded bounds the ended sessions a Watcher remembers.
+const maxEnded = 256
 
 // sessionKey identifies a registry entry: ids alone are not unique.
 type sessionKey struct {
@@ -149,7 +155,53 @@ func (w *Watcher) settle(fresh []Session) (previous, current []Session) {
 		}
 	}
 	w.held, w.absent = current, absent
+	w.rememberEnded(previous, current)
 	return previous, current
+}
+
+// rememberEnded adds to ended the sessions of previous whose id is no longer in
+// current, and drops those that are live again. The caller holds mu.
+func (w *Watcher) rememberEnded(previous, current []Session) {
+	for _, s := range previous {
+		w.addEnded(s)
+	}
+	w.ended = slices.DeleteFunc(w.ended, func(e Session) bool { return containsID(current, e.ID) })
+}
+
+// addEnded remembers s as the last ended session of its id. The caller holds mu.
+func (w *Watcher) addEnded(s Session) {
+	w.ended = append(slices.DeleteFunc(w.ended, func(e Session) bool { return e.ID == s.ID }), s)
+	if excess := len(w.ended) - maxEnded; excess > 0 {
+		w.ended = slices.Delete(w.ended, 0, excess)
+	}
+}
+
+// TakeEnded returns the session with this id that has ended, and forgets it, so
+// that only one caller can start it again. It does not look for a live session:
+// the caller does that first. ReturnEnded undoes it.
+func (w *Watcher) TakeEnded(id string) (Session, bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	i := slices.IndexFunc(w.ended, func(e Session) bool { return e.ID == id })
+	if i < 0 {
+		return Session{}, false
+	}
+	s := w.ended[i]
+	w.ended = slices.Delete(w.ended, i, i+1)
+	return s, true
+}
+
+// ReturnEnded remembers again a session from TakeEnded that was not started.
+func (w *Watcher) ReturnEnded(s Session) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !containsID(w.held, s.ID) {
+		w.addEnded(s)
+	}
+}
+
+func containsID(sessions []Session, id string) bool {
+	return slices.ContainsFunc(sessions, func(s Session) bool { return s.ID == id })
 }
 
 // notify reports the sessions that started waiting and the movements between

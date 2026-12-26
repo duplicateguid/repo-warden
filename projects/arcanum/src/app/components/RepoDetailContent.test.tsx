@@ -315,13 +315,13 @@ describe('RepoDetailContent worktrees', () => {
     expect(writeText).toHaveBeenCalledWith('/repos/feature');
   });
 
-  it('opens a terminal in a worktree and resumes its session, but never removes one with a live session', async () => {
+  it('opens a terminal in a worktree and opens its session, but never removes one with a live session', async () => {
     const user = userEvent.setup();
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
     const main = detail({ path: '/repos/arcanum', branch: 'main', isMain: true, state: 'active', session: { ...session, status: 'busy', waitingFor: undefined } });
     const idle = detail({ path: '/repos/idle', branch: 'feature/idle', state: 'parked' });
     apiMock.listWorktrees.mockResolvedValueOnce({ worktrees: [idle, main] });
-    apiMock.openTerminal.mockResolvedValueOnce({ method: 'zellij-pane' }).mockRejectedValueOnce(new Error('no terminal'));
+    apiMock.openTerminal.mockResolvedValueOnce({ method: 'terminal-emulator', terminal: 'ghostty' }).mockRejectedValueOnce(new Error('no terminal'));
     apiMock.resumeSession.mockResolvedValueOnce({ method: 'clipboard', command: 'claude --resume s-1' });
 
     render(<OverviewTab repo={makeRepo()} />);
@@ -336,13 +336,13 @@ describe('RepoDetailContent worktrees', () => {
 
     await user.click(screen.getByRole('button', { name: 'Open terminal: feature/idle' }));
     await waitFor(() => expect(apiMock.openTerminal).toHaveBeenCalledWith('r1', '/repos/idle'));
-    await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('Terminal opened for arcanum'));
+    await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('Opened a ghostty window'));
 
     await user.click(screen.getByRole('button', { name: 'Open terminal: main' }));
     await waitFor(() => expect(apiMock.openTerminal).toHaveBeenLastCalledWith('r1', undefined));
     await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Failed to open terminal: no terminal'));
 
-    await user.click(screen.getByRole('button', { name: 'Resume: main' }));
+    await user.click(screen.getByRole('button', { name: 'Open: main' }));
     await waitFor(() => expect(apiMock.resumeSession).toHaveBeenCalledWith('s-1'));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('claude --resume s-1'));
   });

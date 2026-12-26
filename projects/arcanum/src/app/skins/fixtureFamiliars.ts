@@ -23,6 +23,7 @@ export const FIXTURE_FAMILIARS: FamiliarsResponse = {
         statusSince: '2026-01-12T11:57:00Z',
         startedAt: '2026-01-12T08:00:00Z',
         origin: 'claude-desktop',
+        hostSessionId: 'local_00000000-0000-4000-8000-0000000000a1',
       },
       worktree: {
         path: '/srv/demo/lantern-service/.claude/worktrees/theme-picker',

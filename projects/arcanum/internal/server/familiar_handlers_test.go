@@ -542,7 +542,7 @@ func TestWatchedReposRequestsWhatIsMissing(t *testing.T) {
 	}
 }
 
-func TestLiveSession(t *testing.T) {
+func TestLatestSession(t *testing.T) {
 	older := famSession("one", famRepo, familiar.StatusIdle)
 	newer := famSession("one", famTree, familiar.StatusBusy)
 	newer.StatusSince = time.Now()
@@ -551,20 +551,23 @@ func TestLiveSession(t *testing.T) {
 	s := newFamServer(t, newFamGit(), source)
 	source.set(older, newer)
 
-	got, ok, err := s.liveSession("one")
-	if err != nil || !ok || got.Cwd != famTree {
-		t.Errorf("liveSession = %+v, %v, %v", got, ok, err)
+	snap, err := s.liveSessions()
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, ok, err := s.liveSession("other"); ok || err != nil {
-		t.Errorf("unknown id: %v, %v", ok, err)
+	if got, ok := latestSession(snap.Sessions, "one"); !ok || got.Cwd != famTree {
+		t.Errorf("latestSession = %+v, %v", got, ok)
+	}
+	if _, ok := latestSession(snap.Sessions, "other"); ok {
+		t.Error("found an unknown id")
 	}
 	source.skipped = 2
 	if snap, err := s.liveSessions(); err != nil || snap.Skipped != 2 {
 		t.Errorf("liveSessions = %+v, %v, want the skipped files", snap, err)
 	}
 	source.fail()
-	if _, ok, err := s.liveSession("one"); ok || !errors.Is(err, errRegistry) {
-		t.Errorf("failed read: %v, %v", ok, err)
+	if _, err := s.liveSessions(); !errors.Is(err, errRegistry) {
+		t.Errorf("failed read: %v", err)
 	}
 }
 

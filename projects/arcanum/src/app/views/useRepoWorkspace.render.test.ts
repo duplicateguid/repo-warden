@@ -178,9 +178,9 @@ describe('useRepoWorkspace render actions', () => {
   });
 
   it.each([
-    ['terminal', 'openTerminal', 'Terminal opened for repo-one'],
+    ['terminal', 'openTerminal', 'Opened a ghostty window'],
   ] as const)('runs the %s success action', async (action, method, message) => {
-    apiMock[method].mockResolvedValue(undefined);
+    apiMock[method].mockResolvedValue({ method: 'terminal-emulator', terminal: 'ghostty' });
     const rendered = await renderWorkspace();
 
     await runAction(rendered, action);

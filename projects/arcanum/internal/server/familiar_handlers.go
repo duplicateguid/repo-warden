@@ -183,21 +183,15 @@ func (s *Server) liveSessions() (familiar.Snapshot, error) {
 	return s.familiars.watcher.Sessions()
 }
 
-// liveSession returns the live session with the given id. When several entries
+// latestSession returns the session with the given id. When several entries
 // carry it, the one whose status changed last is returned.
-func (s *Server) liveSession(id string) (familiar.Session, bool, error) {
-	snap, err := s.liveSessions()
-	if err != nil {
-		return familiar.Session{}, false, err
-	}
-	var latest familiar.Session
-	found := false
-	for _, session := range snap.Sessions {
+func latestSession(sessions []familiar.Session, id string) (latest familiar.Session, found bool) {
+	for _, session := range sessions {
 		if session.ID == id && (!found || session.StatusSince.After(latest.StatusSince)) {
 			latest, found = session, true
 		}
 	}
-	return latest, found, nil
+	return latest, found
 }
 
 // sessionsUnknown reports whether a failed read left nothing to go by.

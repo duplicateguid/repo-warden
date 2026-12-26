@@ -45,7 +45,7 @@ function show(rows: WorktreeRow[], over: Partial<WorktreesTableProps> = {}) {
     isPending: () => false,
     onToggleSelected: vi.fn(),
     onOpenTerminal: vi.fn(),
-    onResume: vi.fn(),
+    onOpenSession: vi.fn(),
     onRemove: vi.fn(),
     ...over,
   };
@@ -146,7 +146,7 @@ describe('WorktreesTable', () => {
     const row = screen.getByRole('row', { name: /feat\/held/ });
     expect(within(row).queryByRole('checkbox')).not.toBeInTheDocument();
     expect(within(row).queryByRole('button', { name: /^Remove/ })).not.toBeInTheDocument();
-    expect(within(row).getByRole('button', { name: 'Resume: feat/held' })).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'Open: feat/held' })).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Select worktree feat/tail' })).toBeInTheDocument();
   });
 

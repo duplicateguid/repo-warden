@@ -17,7 +17,7 @@ function props(over: Partial<FamiliarListProps> = {}): FamiliarListProps {
     loading: false,
     error: '',
     onRetry: vi.fn(),
-    actions: { onOpenTerminal: vi.fn(), onResume: vi.fn(), onRemove: vi.fn(), onPrune: vi.fn() },
+    actions: { onOpenTerminal: vi.fn(), onOpenSession: vi.fn(), onRemove: vi.fn(), onPrune: vi.fn() },
     ...over,
   };
 }

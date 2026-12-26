@@ -20,7 +20,7 @@ function props(over: Partial<FamiliarListProps> = {}): FamiliarListProps {
     loading: false,
     error: '',
     onRetry: vi.fn(),
-    actions: { onOpenTerminal: vi.fn(), onResume: vi.fn(), onRemove: vi.fn(), onPrune: vi.fn() },
+    actions: { onOpenTerminal: vi.fn(), onOpenSession: vi.fn(), onRemove: vi.fn(), onPrune: vi.fn() },
     ...over,
   };
 }
@@ -57,15 +57,16 @@ describe('Tarot FamiliarList', () => {
     expect(within(row).getByRole('img', { name: 'Needs you' })).toBeInTheDocument();
     expect(within(row).getByText('Needs you')).toBeInTheDocument();
 
-    fireEvent.click(within(row).getByRole('button', { name: 'Resume: Choose a default theme' }));
-    expect(all.actions.onResume).toHaveBeenCalledWith(rows[0]);
+    expect(within(row).getByRole('link', { name: 'Open: Choose a default theme' })).toHaveAttribute('title', 'Open in the Claude app');
+    fireEvent.click(screen.getByRole('button', { name: `Open: ${rows[1].session!.name}` }));
+    expect(all.actions.onOpenSession).toHaveBeenCalledWith(rows[1]);
     fireEvent.click(within(row).getByRole('button', { name: 'Open terminal: Choose a default theme' }));
     expect(all.actions.onOpenTerminal).toHaveBeenCalledWith(rows[0]);
     fireEvent.click(screen.getByRole('button', { name: 'Remove: fix/retries' }));
     expect(all.actions.onRemove).toHaveBeenCalledWith(rows[4]);
 
     const loose = screen.getByRole('row', { name: /Sketch a logo/ });
-    expect(within(loose).getAllByRole('button').map((button) => button.textContent)).toEqual(['Resume']);
+    expect(within(loose).getAllByRole('button').map((button) => button.textContent)).toEqual(['Open']);
   });
 
   it.each([

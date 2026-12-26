@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"fmt"
 	"net/http"
 	"path/filepath"
@@ -17,14 +18,12 @@ const (
 	// cmdClaude is the name of the Claude Code executable.
 	cmdClaude = "claude"
 
-	// zellijResumeScript resumes the session given as $3 with the executable
-	// given as $2, in the directory given as $1.
-	zellijResumeScript = `cd -- "$1" && exec "$2" --resume "$3"`
+	flagResume = "--resume"
 
 	// resumeCommandFmt is the command to copy. It takes a directory that
 	// copyablePath accepts and a session id that sessionIDPattern accepts, and
 	// nothing else may be put into it.
-	resumeCommandFmt = "cd -- '%s' && " + cmdClaude + " --resume %s"
+	resumeCommandFmt = "cd -- '%s' && " + cmdClaude + " " + flagResume + " %s"
 
 	// copyablePunctuation are the characters, besides letters and digits, that
 	// mean nothing to a shell inside single quotes: no quote, no backslash
@@ -32,9 +31,18 @@ const (
 	copyablePunctuation = "/._-+=:,@% "
 
 	errSessionIDForm    = "the session id is not in a form that can be resumed"
-	errSessionNotLive   = "no live agent session has this id"
+	errSessionUnknown   = "no agent session with this id has ended since Arcanum started; reload the page"
+	errSessionLiveFmt   = "This session is already running: process %d in %s"
+	errSessionInApp     = "this session belongs to the Claude desktop app; open it there"
+	errSessionsPartial  = "some agent sessions cannot be read, so this one may still be running"
 	errSessionDirGone   = "the session's directory is unknown or no longer exists"
-	errResumeNotCopyFmt = "there is no Zellij session to resume in, and the session's directory has characters that are not safe to paste into a shell; open a terminal in that directory and run: " + cmdClaude + " --resume %s"
+	errResumeNotCopyFmt = "no terminal window could be opened, and the session's directory has characters that are not safe to paste into a shell; open a terminal in that directory and run: " + cmdClaude + " " + flagResume + " %s"
+
+	// codeSessionLive marks the refusal to resume a session that is running.
+	codeSessionLive = "session_live"
+	jsonKeyCode     = "code"
+
+	unknownDirectory = "an unknown directory"
 )
 
 // sessionIDPattern is the shape of a session id that may be put on a command
@@ -43,62 +51,83 @@ const (
 // shell.
 var sessionIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
 
-// handleResumeFamiliar resumes a live session in a new Zellij pane, in the
-// session's directory. Without a running Zellij session it returns the command
-// to copy instead.
+// handleResumeFamiliar resumes a session that has ended, in a new terminal
+// window in the session's directory. When no window can be opened it returns the
+// command to copy instead.
 //
-// The id is checked for its shape and must be that of a live session, whose
-// directory is the one used: the request names no path. The pane's command is
-// built as arguments, never as a shell string.
+// A second process on a live session would write to the same transcript, so a
+// live one is refused, with where it is running. The id is checked for its
+// shape and must be that of a session the watcher saw end, whose directory is
+// the one used: the request names no path.
 func (s *Server) handleResumeFamiliar(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "sessionId")
 	if !sessionIDPattern.MatchString(id) {
 		writeJSON(w, http.StatusBadRequest, errorBody(errSessionIDForm))
 		return
 	}
-	session, found, err := s.liveSession(id)
-	if err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, errorBody(errReadSessions+err.Error()))
+	// Taken before the live sessions are read, so that a second request cannot
+	// find it ended after the first one has started it.
+	ended, known := s.familiars.watcher.TakeEnded(id)
+	status, body := s.resumeRefusal(id, ended, known)
+	if body != nil {
+		if known {
+			s.familiars.watcher.ReturnEnded(ended)
+		}
+		writeJSON(w, status, body)
 		return
 	}
-	if !found {
-		writeJSON(w, http.StatusNotFound, errorBody(errSessionNotLive))
-		return
-	}
-	if !filepath.IsAbs(session.Cwd) || !isExistingDir(session.Cwd) {
-		writeJSON(w, http.StatusConflict, errorBody(errSessionDirGone))
-		return
-	}
-	dir := filepath.Clean(session.Cwd)
 
-	if zellijSession := resumeInZellij(dir, id); zellijSession != "" {
-		writeJSON(w, http.StatusOK, familiar.ResumeResponse{Method: familiar.ResumeMethodZellij, Session: zellijSession})
+	dir := filepath.Clean(ended.Cwd)
+	terminal, err := s.resumeInWindow(dir, id)
+	if err == nil {
+		writeJSON(w, http.StatusOK, familiar.ResumeResponse{Method: familiar.MethodTerminal, Terminal: terminal})
 		return
 	}
+	s.logf("familiars: resume: %v\n", err)
+	s.familiars.watcher.ReturnEnded(ended)
 	command, ok := resumeCommand(dir, id)
 	if !ok {
 		writeJSON(w, http.StatusConflict, errorBody(fmt.Sprintf(errResumeNotCopyFmt, id)))
 		return
 	}
-	writeJSON(w, http.StatusOK, familiar.ResumeResponse{Method: familiar.ResumeMethodClipboard, Command: command})
+	writeJSON(w, http.StatusOK, familiar.ResumeResponse{Method: familiar.MethodClipboard, Command: command})
 }
 
-// resumeInZellij resumes the session in a new pane of the first running Zellij
-// session and returns that session's name, or "" when there is none or Zellij
-// refused the pane. id must match sessionIDPattern.
-func resumeInZellij(dir, id string) string {
-	expandedPath := buildExpandedPath()
-	zellijPath, err := lookPathFn(cmdZellij, expandedPath)
+// resumeRefusal is the response that refuses to resume the session, or a nil
+// body when it may be resumed: it is known to have ended, no live session has
+// its id, and its directory exists.
+func (s *Server) resumeRefusal(id string, ended familiar.Session, known bool) (status int, body map[string]string) {
+	snap, err := s.liveSessions()
 	if err != nil {
-		return ""
+		return http.StatusServiceUnavailable, errorBody(errReadSessions + err.Error())
 	}
-	// The pane has Zellij's PATH, not this server's, so claude is named in
-	// full when it can be found.
-	claude, err := lookPathFn(cmdClaude, expandedPath)
+	live, found := latestSession(snap.Sessions, id)
+	switch {
+	case found:
+		where := cmp.Or(live.Cwd, unknownDirectory)
+		body = errorBody(fmt.Sprintf(errSessionLiveFmt, live.PID, where))
+		body[jsonKeyCode] = codeSessionLive
+		return http.StatusConflict, body
+	case !known:
+		return http.StatusNotFound, errorBody(errSessionUnknown)
+	case ended.HostSessionID != "" || ended.Origin == familiar.OriginClaudeDesktop:
+		return http.StatusConflict, errorBody(errSessionInApp)
+	case snap.Skipped > 0:
+		return http.StatusServiceUnavailable, errorBody(errSessionsPartial)
+	case !filepath.IsAbs(ended.Cwd) || !isExistingDir(ended.Cwd):
+		return http.StatusConflict, errorBody(errSessionDirGone)
+	}
+	return 0, nil
+}
+
+// resumeInWindow resumes the session in a new terminal window in dir and
+// returns the terminal emulator's name. id must match sessionIDPattern.
+func (s *Server) resumeInWindow(dir, id string) (terminal string, err error) {
+	claude, err := lookPathFn(cmdClaude, buildExpandedPath())
 	if err != nil {
-		claude = cmdClaude
+		return "", err
 	}
-	return runInZellijPane(zellijPath, buildCmdEnv(expandedPath), zellijResumeScript, dir, claude, id)
+	return s.openTerminalWindow(dir, claude, flagResume, id)
 }
 
 // resumeCommand is the command that resumes a session when pasted into a

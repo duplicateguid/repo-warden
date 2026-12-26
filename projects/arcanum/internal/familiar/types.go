@@ -88,6 +88,11 @@ type Session struct {
 	StatusSince time.Time `json:"statusSince"`
 	StartedAt   time.Time `json:"startedAt"`
 	Origin      Origin    `json:"origin"`
+	// HostSessionID is the desktop app's own id for a session it runs, which
+	// its links name. Any other form than the app's is dropped on reading.
+	HostSessionID string `json:"hostSessionId,omitempty"`
+	// PID is the process running the session. It is not sent.
+	PID int `json:"-"`
 }
 
 // PRRef points at the pull request of a worktree's branch.
@@ -158,18 +163,25 @@ type TerminalRequest struct {
 	Path string `json:"path,omitempty"`
 }
 
-// How POST /api/familiars/{sessionId}/resume resumed a session.
+// How a terminal request or POST /api/familiars/{sessionId}/resume was met.
 const (
-	ResumeMethodZellij    = "zellij-pane"
-	ResumeMethodClipboard = "clipboard"
+	MethodTerminal  = "terminal-emulator"
+	MethodClipboard = "clipboard"
 )
+
+// TerminalResponse is the body of POST /api/repos/{id}/terminal.
+type TerminalResponse struct {
+	Method string `json:"method"`
+	// Terminal is the terminal emulator whose window was opened.
+	Terminal string `json:"terminal"`
+}
 
 // ResumeResponse is the body of POST /api/familiars/{sessionId}/resume.
 type ResumeResponse struct {
 	Method string `json:"method"`
-	// Session is the Zellij session that got the pane.
-	Session string `json:"session,omitempty"`
-	// Command is the command to copy when there is no Zellij session.
+	// Terminal is the terminal emulator whose window was opened.
+	Terminal string `json:"terminal,omitempty"`
+	// Command is the command to copy when no window could be opened.
 	Command string `json:"command,omitempty"`
 }
 

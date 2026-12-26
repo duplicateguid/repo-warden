@@ -61,7 +61,7 @@ const FIXTURES: SlotProps = {
     loading: false,
     error: '',
     onRetry: () => {},
-    actions: { onOpenTerminal: () => {}, onResume: () => {}, onRemove: () => {}, onPrune: () => {} },
+    actions: { onOpenTerminal: () => {}, onOpenSession: () => {}, onRemove: () => {}, onPrune: () => {} },
   },
   clusterOverview: {
     cache: EMPTY_CACHE,

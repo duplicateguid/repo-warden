@@ -48,7 +48,7 @@ describe('worktreeColumns', () => {
   ])('keeps the column order %s', (_what, spec, ids) => {
     const columns = worktreeColumns(spec);
     expect(columns.map((column) => column.id)).toEqual(ids);
-    expect(columns.filter((column) => column.grow).map((column) => column.id)).toEqual(['name', 'state']);
+    expect(columns.filter((column) => column.grow).map((column) => column.id)).toEqual(['name']);
     expect(columns.filter((column) => column.numeric).map((column) => column.id)).toEqual(
       ids.filter((id) => id === 'since' || id === 'aheadBehind'),
     );
@@ -69,6 +69,23 @@ describe('worktreeColumns', () => {
     expect(link).toHaveAttribute('href', WAITING.pr!.url);
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     expect(within(actions).getByRole('button')).toBeInTheDocument();
+  });
+
+  it('sizes the state and actions columns by their content', () => {
+    const [[, , , state, , , actions]] = renderRows([WAITING]);
+    expect(state.firstElementChild).toHaveClass('min-w-[10rem]', 'max-w-[16rem]');
+    expect(actions.firstElementChild).toHaveClass('w-max', 'whitespace-nowrap');
+    expect(actions.firstElementChild).not.toHaveClass('w-56');
+  });
+
+  it('truncates only the line under the name at its start', () => {
+    const [[, name, , state]] = renderRows([WAITING]);
+    const location = within(name).getByText('Claude desktop');
+    expect(location.tagName).toBe('BDI');
+    expect(location).toHaveAttribute('dir', 'ltr');
+    expect(location.parentElement).toHaveClass('truncate', 'text-left', '[direction:rtl]');
+    expect(within(name).getByText('Choose a default theme')).not.toHaveClass('[direction:rtl]');
+    expect(state.querySelector('bdi')).toBeNull();
   });
 
   it('keeps a second line where there is no detail, and marks a draft', () => {

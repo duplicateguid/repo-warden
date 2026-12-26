@@ -70,10 +70,20 @@
     padding-inline: 0;
   }
 
-  /* Their two-line cells take the spare width and truncate within it. */
+  /* Their name column takes the spare width and truncates within it. */
   [data-skin='ledger'] .arc-table-cell[data-grow]:has(> .arc-wt-lines) {
     width: 100%;
     max-width: 0;
+  }
+
+  /* Their headings stay on one line, so a column is never narrower than its heading. */
+  [data-skin='ledger'] .arc-table:has(.arc-wt-glyph) .arc-table-head-cell {
+    white-space: nowrap;
+  }
+
+  /* Keeps their screen-reader headings inside the scroller, so only the table scrolls sideways. */
+  [data-skin='ledger'] .arc-table-wrap:has(.arc-wt-glyph) {
+    position: relative;
   }
 
   [data-skin='ledger'] .arc-table-empty {

@@ -55,6 +55,8 @@ func Amend(repoPath, message string) error {
 	// Amend the last commit.
 	args := []string{"commit", "--amend"}
 	if message != "" {
+		// git always consumes the argument after --message as its value, so a
+		// message that starts with "-" is never read as an option.
 		args = append(args, "--message", message)
 	} else {
 		args = append(args, "--no-edit")

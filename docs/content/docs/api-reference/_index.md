@@ -250,7 +250,7 @@ Removes a linked worktree via `git worktree remove`. The branch itself is not de
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `path` | string | Absolute path of the worktree to remove (must belong to the repo) |
+| `path` | string | Absolute path of the worktree to remove, as returned by [List Worktrees](#list-worktrees). Relative paths and paths through a symlink are not matched |
 | `force` | bool | Remove even if the worktree is dirty or locked |
 
 **Response** `200 OK` — Returns the refreshed `{ "worktrees": [...] }` list.

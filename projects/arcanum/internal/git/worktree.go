@@ -179,13 +179,13 @@ func IsStaleWorktree(wt *WorktreeInfo) bool {
 
 // RemoveWorktree removes the worktree at worktreePath from the repository at
 // repoPath. When force is true, removal proceeds even if the worktree is dirty
-// or locked.
+// or locked. The path follows "--" so git can never read it as an option.
 func RemoveWorktree(repoPath, worktreePath string, force bool) error {
 	args := []string{gitSubcmdWorktree, "remove"}
 	if force {
 		args = append(args, "--force")
 	}
-	args = append(args, worktreePath)
+	args = append(args, endOfOptions, worktreePath)
 	if out, err := runner.Run(repoPath, args...); err != nil {
 		return fmt.Errorf("removing worktree: %w: %s", err, out)
 	}

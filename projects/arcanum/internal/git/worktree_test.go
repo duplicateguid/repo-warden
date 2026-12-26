@@ -253,8 +253,8 @@ func TestPruneStaleWorktrees(t *testing.T) {
 		dirtyMerged + " rev-parse --verify --quiet main":    {output: "x"},
 		dirtyMerged + " merge-base --is-ancestor HEAD main": {output: ""},
 
-		"repo worktree remove " + mergedClean: {output: ""},
-		"repo worktree prune":                 {output: ""},
+		"repo worktree remove -- " + mergedClean: {output: ""},
+		"repo worktree prune":                    {output: ""},
 	})
 	useMock(t, m)
 
@@ -291,7 +291,7 @@ func TestPruneStaleWorktreesRemoveError(t *testing.T) {
 		mergedClean + " rev-parse --abbrev-ref @{upstream}": {output: "", err: errors.New("none")},
 		mergedClean + " rev-parse --verify --quiet main":    {output: "x"},
 		mergedClean + " merge-base --is-ancestor HEAD main": {output: ""},
-		"repo worktree remove " + mergedClean:               {output: "busy", err: errors.New("exit 128")},
+		"repo worktree remove -- " + mergedClean:            {output: "busy", err: errors.New("exit 128")},
 	})
 	useMock(t, m)
 
@@ -306,8 +306,8 @@ func TestRemoveWorktree(t *testing.T) {
 		force bool
 		key   string
 	}{
-		{"no force", false, "repo worktree remove /wt"},
-		{"force", true, "repo worktree remove --force /wt"},
+		{"no force", false, "repo worktree remove -- /wt"},
+		{"force", true, "repo worktree remove --force -- /wt"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -322,7 +322,7 @@ func TestRemoveWorktree(t *testing.T) {
 
 func TestRemoveWorktreeError(t *testing.T) {
 	m := newMock(map[string]resp{
-		"repo worktree remove /wt": {output: "is dirty", err: errors.New("exit 128")},
+		"repo worktree remove -- /wt": {output: "is dirty", err: errors.New("exit 128")},
 	})
 	useMock(t, m)
 	if RemoveWorktree("repo", "/wt", false) == nil {

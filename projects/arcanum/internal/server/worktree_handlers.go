@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"path/filepath"
 
 	"github.com/go-chi/chi/v5"
 
@@ -59,12 +60,13 @@ func (s *Server) handleRemoveWorktree(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if status, msg := s.validateWorktreeTarget(repoPath, body.Path); msg != "" {
+	target, status, msg := s.resolveWorktreeTarget(repoPath, body.Path)
+	if msg != "" {
 		writeJSON(w, status, errorBody(msg))
 		return
 	}
 
-	if err := s.git.RemoveWorktree(repoPath, body.Path, body.Force); err != nil {
+	if err := s.git.RemoveWorktree(repoPath, target, body.Force); err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
@@ -72,24 +74,31 @@ func (s *Server) handleRemoveWorktree(w http.ResponseWriter, r *http.Request) {
 	s.writeRepoWithWorktrees(w, repoPath)
 }
 
-// validateWorktreeTarget confirms the path is a known, non-main worktree of the
-// repository. It returns an HTTP status and message when validation fails, or
-// an empty message on success.
-func (s *Server) validateWorktreeTarget(repoPath, target string) (int, string) {
+// resolveWorktreeTarget looks the requested path up in the repository's own
+// worktree list and returns the matching non-main worktree's path as git spells
+// it, so the requested string itself never reaches a git command. It returns an
+// HTTP status and message when the path is refused, or an empty message on
+// success.
+//
+// The comparison is lexical: a trailing slash or a "." or ".." element does not
+// matter. Relative paths and paths through a symlink match nothing, because git
+// lists absolute, resolved paths, and are therefore refused.
+func (s *Server) resolveWorktreeTarget(repoPath, requested string) (target string, status int, msg string) {
 	worktrees, err := s.git.ListWorktrees(repoPath)
 	if err != nil {
-		return http.StatusInternalServerError, err.Error()
+		return "", http.StatusInternalServerError, err.Error()
 	}
+	cleaned := filepath.Clean(requested)
 	for _, wt := range worktrees {
-		if wt.Path != target {
+		if filepath.Clean(wt.Path) != cleaned {
 			continue
 		}
 		if wt.IsMain {
-			return http.StatusBadRequest, errWorktreeMain
+			return "", http.StatusBadRequest, errWorktreeMain
 		}
-		return 0, ""
+		return wt.Path, 0, ""
 	}
-	return http.StatusNotFound, errWorktreeNotFound
+	return "", http.StatusNotFound, errWorktreeNotFound
 }
 
 // handlePruneWorktrees removes stale worktrees: merged clean worktrees and

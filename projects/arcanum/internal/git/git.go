@@ -44,6 +44,7 @@ const (
 	remoteOriginPrefix     = "origin/"
 	remoteRefsOriginPrefix = "refs/remotes/origin/"
 	flagNoMerges           = "--no-merges"
+	endOfOptions           = "--"
 	versionFileName        = "version.yaml"
 )
 

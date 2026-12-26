@@ -327,6 +327,12 @@ html.dark :is([data-skin='tarot'] .arc-surface) .arc-surface-title {
     background-color: var(--arc-bg-hover);
   }
 
+  /* The worktree tables: the glyph column is its 28px content and nothing more. */
+  [data-skin='tarot'] .arc-table-head-cell:has(> .arc-wt-glyph),
+  [data-skin='tarot'] .arc-table-cell:has(> .arc-wt-glyph) {
+    padding-inline: 0;
+  }
+
   [data-skin='tarot'] .arc-table-empty {
     font-size: 0.75rem;
     color: var(--arc-text-muted);

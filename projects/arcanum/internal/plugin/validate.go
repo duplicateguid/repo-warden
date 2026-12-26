@@ -19,15 +19,14 @@ const errFmtHiddenPath = "path %q is hidden"
 var pluginNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
 // gitRefRe restricts git refs (branches/tags) to a safe subset that cannot be
-// mistaken for a git option and cannot traverse.
-var gitRefRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`)
+// mistaken for a git option. The empty ref matches: it selects the default branch.
+var gitRefRe = regexp.MustCompile(`^(?:[A-Za-z0-9][A-Za-z0-9._/-]*)?$`)
 
-// cloneURLRe accepts explicit-scheme URLs (https, http, git, ssh) used to clone
-// plugin repositories.
-var cloneURLRe = regexp.MustCompile(`^(?:https?|git|ssh)://[^\s]+$`)
-
-// scpLikeURLRe accepts scp-like git URLs such as git@github.com:org/repo.git.
-var scpLikeURLRe = regexp.MustCompile(`^[A-Za-z0-9._-]+@[A-Za-z0-9._-]+:[^\s]+$`)
+// cloneSourceRe lists what `git clone` may be given: an https or ssh URL, an
+// scp-like remote such as git@github.com:org/repo.git, or an absolute path. No
+// alternative admits a leading '-' or a "helper::address" remote.
+var cloneSourceRe = regexp.MustCompile(
+	`^(?:(?:https|ssh)://[^\s-]\S*|[A-Za-z0-9._][A-Za-z0-9._-]*@[A-Za-z0-9._-]+:[^\s:]\S*|/.*)$`)
 
 // validatePluginName rejects plugin names that could escape the intended
 // directory via path separators or ".." traversal before the name is used to
@@ -172,30 +171,22 @@ func hasHiddenSegment(path string) bool {
 // validateGitRef rejects refs that could be interpreted as a git option
 // (leading '-'), traverse, or contain unexpected characters. An empty ref is
 // allowed because callers substitute a default branch.
+//
+// Like validateCloneURL, it returns nil only after a single regexp match on its
+// argument. CodeQL's go/command-injection query recognizes that shape as a
+// sanitizer; an early `return nil` or an `a || b` match would hide it.
 func validateGitRef(ref string) error {
-	if ref == "" {
-		return nil
-	}
-	if strings.HasPrefix(ref, "-") || strings.Contains(ref, "..") {
-		return fmt.Errorf("invalid git ref %q", ref)
-	}
-	if !gitRefRe.MatchString(ref) {
+	if strings.Contains(ref, "..") || !gitRefRe.MatchString(ref) {
 		return fmt.Errorf("invalid git ref %q", ref)
 	}
 	return nil
 }
 
-// validateCloneURL ensures a clone URL uses an expected transport and cannot be
-// mistaken for a git option, mitigating argument injection into `git clone`.
+// validateCloneURL ensures a clone source uses an expected transport and cannot
+// be mistaken for a git option, mitigating argument injection into `git clone`.
 func validateCloneURL(url string) error {
-	if url == "" {
-		return fmt.Errorf("clone URL is empty")
+	if !cloneSourceRe.MatchString(url) {
+		return fmt.Errorf("unsupported clone source %q: use an https:// or ssh:// URL, user@host:path or an absolute path", url)
 	}
-	if strings.HasPrefix(url, "-") {
-		return fmt.Errorf("invalid clone URL %q", url)
-	}
-	if cloneURLRe.MatchString(url) || scpLikeURLRe.MatchString(url) {
-		return nil
-	}
-	return fmt.Errorf("unsupported clone URL %q", url)
+	return nil
 }

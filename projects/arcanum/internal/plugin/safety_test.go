@@ -446,6 +446,8 @@ func TestCloneRepoValidatesBeforeRunningGit(t *testing.T) {
 	tests := []struct{ name, url, ref string }{
 		{name: "option as URL", url: "--upload-pack=x"},
 		{name: "unsupported transport", url: "file:///etc"},
+		{name: "remote helper", url: "ext::sh -c x"},
+		{name: "unencrypted transport", url: "http://example.com/o/r"},
 		{name: "option as ref", url: testRepoURL, ref: "-x"},
 		{name: "traversing ref", url: testRepoURL, ref: "a/../b"},
 	}

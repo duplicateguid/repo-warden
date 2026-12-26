@@ -166,6 +166,8 @@ tabs:                               # optional
 
 ## Installation Sources
 
+A source is a local path, a GitHub `org/repo` shorthand, or an `https://`, `ssh://` or `user@host:path` git remote; other transports, including `http://` and `git://`, are not cloned.
+
 Plugins can be installed from three sources (matching Golem conventions):
 
 ### Local Path

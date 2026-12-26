@@ -19,3 +19,5 @@ Manage [aspect plugins](../../plugins/aspects/), which extend the dashboard.
 | `update [name]` | `--all` | Update one or all aspects |
 | `enable <name>` / `disable <name>` | | Turn an aspect on or off |
 | `remove <name>` | `--yes` | Remove an installed aspect (asks first unless `--yes`) |
+
+A source is a local path, a GitHub `org/repo` shorthand, or an `https://`, `ssh://` or `user@host:path` git remote; other transports, including `http://` and `git://`, are not cloned.

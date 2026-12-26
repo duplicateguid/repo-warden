@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -172,8 +173,8 @@ type AppearanceConfig struct {
 	// ShowVersion controls whether the resolved repo version is shown on repo
 	// cards. Nil means unset and defaults to true via GetShowVersion.
 	ShowVersion *bool `yaml:"show_version,omitempty" json:"show_version"`
-	// Skin is the overall look of the dashboard, one of ValidSkins. Loading and
-	// updating a config always settle it: see NormalizeSkin.
+	// Skin is the id of the overall look of the dashboard. Loading and updating
+	// a config always settle it: see NormalizeSkin.
 	Skin string `yaml:"skin,omitempty" json:"skin"`
 	// CardStyle is the repository card style that Skin replaced. It is still
 	// read, to choose the skin when none is set, and is empty otherwise.
@@ -305,12 +306,18 @@ func (a AppearanceConfig) GetDensity() string {
 	return a.Density
 }
 
-// NormalizeSkin returns skin if it is a recognised skin id. Otherwise it follows
-// cardStyle, the setting skins replaced: "tarot" is the Tarot skin and any other
-// value was drawn as Ledger. With neither set it returns DefaultSkin.
+// skinIDPattern is the shape of a skin id: a lower-case slug of at most 32
+// characters.
+var skinIDPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+
+// NormalizeSkin returns skin as given if it is shaped like a skin id. The server
+// does not list the skins: the dashboard holds them and draws its default for an
+// id it does not know. An empty or malformed skin follows cardStyle, the setting
+// skins replaced: "tarot" is the Tarot skin and any other value was drawn as
+// Ledger. With neither set it returns DefaultSkin.
 func NormalizeSkin(skin, cardStyle string) string {
 	switch {
-	case slices.Contains(ValidSkins, skin):
+	case skinIDPattern.MatchString(skin):
 		return skin
 	case cardStyle == "":
 		return DefaultSkin
@@ -560,9 +567,6 @@ const (
 	// DefaultSkin is the skin used when none is configured.
 	DefaultSkin = SkinTarot
 )
-
-// ValidSkins lists the allowed values for Appearance.Skin.
-var ValidSkins = []string{SkinLedger, SkinTarot}
 
 // DefaultPRLayout is the default Pull Requests list layout.
 const DefaultPRLayout = "current"

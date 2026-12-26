@@ -425,7 +425,7 @@ max_session_size_mb: 5.0   # 5 MB per repo
 | `appearance.workspace_width` | `string` | `"comfortable"` | `compact` \| `comfortable` \| `wide` \| `extra-wide` |
 | `appearance.density` | `string` | `"comfortable"` | `comfortable` \| `compact` |
 | `appearance.show_version` | `bool` | `true` | — |
-| `appearance.skin` | `string` | `"tarot"` | `ledger` \| `tarot` |
+| `appearance.skin` | `string` | `"tarot"` | a skin id; the dashboard has `ledger` and `tarot` |
 | `appearance.card_font` | `string` | `"im-fell"` | — |
 | `appearance.card_font_size` | `int` | `18` | 14–26 |
 | `appearance.label_custom` | `bool` | `true` | — |
@@ -439,7 +439,9 @@ Font family and size for the three independently-configurable typographic surfac
 - **Code & Output** (`code_*`) — monospace log and command output panes.
 - **Terminal** (`terminal_*`) — the integrated xterm.js terminal.
 
-`skin` is the overall look of the dashboard, separate from the colour `theme`. It replaces the older `card_style` key, which is still read: a file with no `skin` gets the Tarot skin for `card_style: tarot` and Ledger for `card_style: ledger` (or any other value). With neither key, the skin is `tarot`. When both are present, `skin` wins. An unknown `skin` with no `card_style` falls back to `tarot`.
+`skin` is the overall look of the dashboard, separate from the colour `theme`. It replaces the older `card_style` key, which is still read: a file with no `skin` gets the Tarot skin for `card_style: tarot` and Ledger for `card_style: ledger` (or any other value). With neither key, the skin is `tarot`. When both are present, `skin` wins.
+
+The server checks only the shape of a skin id: a lower-case letter, then up to 31 lower-case letters, digits or hyphens. It keeps a well-formed id as given, and the dashboard draws the default skin for one it does not know. An empty or malformed `skin` is treated as missing.
 
 #### Defaults and existing installs
 

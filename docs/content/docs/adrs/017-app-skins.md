@@ -39,6 +39,7 @@ This supersedes the card-style setting of ADR 014: the `card_style` setting is r
 - Ledger fills every slot, so it is both the contract and the fallback: a slot a skin leaves out is drawn by Ledger's presenter.
 - A view does not ask which skin is active. A difference belongs in a primitive, a slot or a field of the definition, and a test scans the sources for comparisons of the skin id.
 - The dashboard stores `appearance.skin`. A stored `card_style` is still read when no skin is stored, and is not written by the dashboard.
+- The server does not list the skins. It accepts any lower-case slug of up to 32 characters, and the registry decides which ids are known, so adding a skin changes no Go code.
 
 ## Consequences
 
@@ -52,6 +53,6 @@ This supersedes the card-style setting of ADR 014: the `card_style` setting is r
 
 - A feature placed inside one presenter has to be added to the others by hand.
 - Every skin needs testing in every theme.
-- The dashboard server validates skin ids, so a new skin also needs a Go change.
+- The server checks only the shape of a skin id, so a mistyped but well-formed id is stored, and the dashboard draws the default skin for it.
 - The paper classes used by Tarot are not scoped to the skin, so a second skin on paper would have to separate them first.
 - A setting can apply to one skin only: `pr_layout` to Ledger, the card font and card labels to Tarot cards.

@@ -1089,7 +1089,16 @@ func TestAppearanceConfig_GetShowVersion(t *testing.T) {
 	}
 }
 
+const (
+	// unlistedSkin is well formed but not a skin the server has heard of.
+	unlistedSkin = "star-chart-2"
+	// malformedSkin is not shaped like a skin id.
+	malformedSkin = "Not A Skin"
+)
+
 func TestNormalizeSkin(t *testing.T) {
+	longestSkin := "a" + strings.Repeat("b", 31)
+
 	tests := []struct {
 		name      string
 		skin      string
@@ -1104,9 +1113,18 @@ func TestNormalizeSkin(t *testing.T) {
 		{"tarot card style", "", SkinTarot, SkinTarot},
 		{"ledger card style", "", SkinLedger, SkinLedger},
 		{"unknown card style was drawn as ledger", "", "bogus", SkinLedger},
-		{"unknown skin falls back to default", "bogus", "", DefaultSkin},
-		{"unknown skin follows card style", "bogus", SkinLedger, SkinLedger},
-		{"case sensitive", "Ledger", "", DefaultSkin},
+		{"unlisted skin is kept", unlistedSkin, "", unlistedSkin},
+		{"unlisted skin outranks card style", unlistedSkin, SkinLedger, unlistedSkin},
+		{"single letter", "a", "", "a"},
+		{"longest id", longestSkin, "", longestSkin},
+		{"too long", longestSkin + "c", "", DefaultSkin},
+		{"leading digit", "2tarot", "", DefaultSkin},
+		{"leading hyphen", "-tarot", "", DefaultSkin},
+		{"underscore", "star_chart", "", DefaultSkin},
+		{"trailing newline", SkinLedger + "\n", "", DefaultSkin},
+		{"upper case", "Ledger", "", DefaultSkin},
+		{"malformed skin falls back to default", malformedSkin, "", DefaultSkin},
+		{"malformed skin follows card style", malformedSkin, SkinLedger, SkinLedger},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1145,8 +1163,13 @@ func TestAppearanceConfig_ReplacedBy(t *testing.T) {
 			want: AppearanceConfig{Skin: SkinLedger, Density: "compact"},
 		},
 		{
-			name: "unknown skin falls back to default",
-			next: AppearanceConfig{Skin: "bogus"},
+			name: "unlisted skin is kept",
+			next: AppearanceConfig{Skin: unlistedSkin},
+			want: AppearanceConfig{Skin: unlistedSkin},
+		},
+		{
+			name: "malformed skin falls back to default",
+			next: AppearanceConfig{Skin: malformedSkin},
 			want: AppearanceConfig{Skin: DefaultSkin},
 		},
 	}
@@ -1173,7 +1196,9 @@ func TestLoadFrom_SkinMigration(t *testing.T) {
 		{"ledger card style", "appearance:\n  card_style: ledger\n", SkinLedger, SkinLedger},
 		{"skin only", "appearance:\n  skin: ledger\n", SkinLedger, ""},
 		{"skin outranks card style", "appearance:\n  skin: ledger\n  card_style: tarot\n", SkinLedger, SkinTarot},
-		{"unknown skin", "appearance:\n  skin: bogus\n", SkinTarot, ""},
+		{"unlisted skin", "appearance:\n  skin: " + unlistedSkin + "\n", unlistedSkin, ""},
+		{"malformed skin", "appearance:\n  skin: " + malformedSkin + "\n", SkinTarot, ""},
+		{"empty skin with tarot card style", "appearance:\n  skin: \"\"\n  card_style: tarot\n", SkinTarot, SkinTarot},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

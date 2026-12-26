@@ -6,6 +6,9 @@ import { api } from '../api/client';
 import { accentAction } from '../lib/controls';
 import { useAppearance } from '../context/AppearanceContext';
 import { useRepoLabels } from '../context/RepoLabelsContext';
+import { Surface } from '../skins/primitives/Surface';
+import { SurfaceHeader } from '../skins/primitives/SurfaceHeader';
+import { TILE_PANEL_CLASS } from './settingsPanelClasses';
 import type { AppearanceSettings } from '../lib/fonts';
 
 type SourceKey = 'labelCustom' | 'labelAi' | 'labelState';
@@ -74,12 +77,17 @@ export function CardLabelSettings() {
   };
 
   return (
-    <div className="space-y-3 p-4 rounded-lg bg-[var(--arc-bg-surface)] border border-[var(--arc-border)]/50">
+    <Surface as="div" className={`space-y-3 ${TILE_PANEL_CLASS}`}>
       <div className="space-y-0.5">
-        <p className="text-sm font-medium text-[var(--arc-text-secondary)] flex items-center gap-1.5">
-          <Sparkles className="w-3.5 h-3.5 text-[var(--arc-accent-gold)]" />
-          Card labels
-        </p>
+        <SurfaceHeader
+          level={3}
+          title={
+            <span className="flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-[var(--arc-accent-gold)]" />
+              Card labels
+            </span>
+          }
+        />
         <p className="text-xs text-[var(--arc-text-muted)]">The line under each name on a Tarot card. Sources are tried in this order and the first one with a text is shown. Switch all three off for no label.</p>
       </div>
 
@@ -112,6 +120,6 @@ export function CardLabelSettings() {
           </button>
         </div>
       )}
-    </div>
+    </Surface>
   );
 }

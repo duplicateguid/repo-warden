@@ -8,6 +8,7 @@ import { AppearanceProvider } from '../context/AppearanceContext';
 import { SettingsContent, PREVIEW_PRS, pluralize, buildCopilotModelOptions, buildClaudeModelOptions, getAgentCli, isCopilotModelStale, getCopilotSourceNotice } from './SettingsContent';
 import { defaultNotificationPreferences } from '../lib/notification-types';
 import type { AnimationLayers } from './BackgroundAnimation';
+import { SKINS, type SkinId } from '../skins/registry';
 
 const apiMock = vi.hoisted(() => ({
   getConfig: vi.fn(),
@@ -333,14 +334,14 @@ describe('SettingsContent — Appearance repo-card version toggle', () => {
     setupMocks();
   });
 
-  it('keeps the Repository Cards section collapsed by default', async () => {
+  it('keeps the Style section collapsed by default', async () => {
     const user = userEvent.setup();
     renderSettings();
 
     await user.click(await screen.findByText('Appearance'));
 
     // Trigger is present, but its content (the toggle) is hidden until expanded.
-    expect(await screen.findByRole('button', { name: /Repository Cards/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Style' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Show repo version on cards')).not.toBeInTheDocument();
   });
 
@@ -349,7 +350,7 @@ describe('SettingsContent — Appearance repo-card version toggle', () => {
     renderSettings();
 
     await user.click(await screen.findByText('Appearance'));
-    await user.click(await screen.findByRole('button', { name: /Repository Cards/ }));
+    await user.click(await screen.findByRole('button', { name: 'Style' }));
     await user.click(await screen.findByRole('button', { name: 'Ledger' }));
 
     await waitFor(() => {
@@ -367,6 +368,29 @@ describe('SettingsContent — Appearance repo-card version toggle', () => {
     await user.click(await screen.findByRole('button', { name: /Fonts/ }));
 
     expect(await screen.findByText('Card title')).toBeInTheDocument();
+  });
+
+  it.each([
+    { skin: 'tarot', shown: true },
+    { skin: 'ledger', shown: false },
+  ])('shows the card font and card labels under $skin: $shown', async ({ skin, shown }) => {
+    const user = userEvent.setup();
+    openAppearanceSections();
+    renderSettings();
+
+    await user.click(await screen.findByText('Appearance'));
+    await user.click(await screen.findByRole('button', { name: SKINS[skin as SkinId].label }));
+
+    expect(screen.queryByText('Card title') !== null).toBe(shown);
+    expect(screen.queryByText('Card labels') !== null).toBe(shown);
+  });
+
+  it('puts the settings panels on the skin surface', async () => {
+    renderSettings();
+
+    const panel = (await screen.findByLabelText('Server Port')).closest('.arc-surface');
+
+    expect(panel).not.toBeNull();
   });
 
   it('persists the background glyph set', async () => {
@@ -389,7 +413,7 @@ describe('SettingsContent — Appearance repo-card version toggle', () => {
     renderSettings();
 
     await user.click(await screen.findByText('Appearance'));
-    await user.click(await screen.findByRole('button', { name: /Repository Cards/ }));
+    await user.click(await screen.findByRole('button', { name: 'Style' }));
 
     const toggle = await screen.findByLabelText('Show repo version on cards');
     await user.click(toggle);
@@ -619,7 +643,7 @@ describe('SettingsContent — Appearance repo-card version toggle', () => {
     renderSettings();
 
     await user.click(await screen.findByText('Appearance'));
-    await user.click(await screen.findByRole('button', { name: /Repository Cards/ }));
+    await user.click(await screen.findByRole('button', { name: 'Style' }));
 
     const commandName = await screen.findByText('gol repo-version');
     expect(commandName.closest('p')).toHaveTextContent(

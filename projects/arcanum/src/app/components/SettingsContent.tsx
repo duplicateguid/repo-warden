@@ -13,12 +13,15 @@ import { PRGroup } from './pr/PRRows';
 import { defaultPRDisplayFields } from './PRBadge';
 import { AppearancePreview } from './AppearancePreview';
 import { CardLabelSettings } from './CardLabelSettings';
+import { SkinPicker } from './SkinPicker';
+import { BLOCK_PANEL_CLASS, TILE_PANEL_CLASS } from './settingsPanelClasses';
+import { Surface } from '../skins/primitives/Surface';
+import { SurfaceHeader } from '../skins/primitives/SurfaceHeader';
 import { toast } from 'sonner';
 import type { AnimationLayers } from './BackgroundAnimation';
 import { useTheme } from '../context/ThemeContext';
 import { useAppearance } from '../context/AppearanceContext';
 import { FONT_GROUPS, SIZE_LIMITS, resolveFontStack, clampFontSize, type FontGroup, type BackgroundGlyphs, type SidebarIconSize, type WorkspaceWidth } from '../lib/fonts';
-import { SKINS, type SkinId } from '../skins/registry';
 import { useSkin } from '../skins/useSkin';
 import { THEMES, THEME_IDS } from '../lib/themes';
 import { NotificationSettings } from './notifications/NotificationSettings';
@@ -206,8 +209,6 @@ function setLocalStorageBoolean(key: string, value: boolean): void {
   }
 }
 
-const settingsBlockClassName = 'px-3 py-2 rounded-md bg-[var(--arc-bg-surface)]/60 border border-[var(--arc-border)]/30';
-
 type Setter<T> = (value: T) => void;
 type SaveConfig = (partial: Partial<AppConfig>, options?: { showToast?: boolean }) => Promise<AppConfig | null>;
 
@@ -330,7 +331,7 @@ function AgentCliFields({
 }>) {
   return (
     <>
-      <div className={`${settingsBlockClassName} space-y-2`}>
+      <Surface as="div" className={`${BLOCK_PANEL_CLASS} space-y-2`}>
         <label htmlFor="settings-agent-cli" className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
           <Sparkles className="w-4 h-4 text-[var(--arc-accent-purple)]" />
           AI CLI
@@ -346,9 +347,9 @@ function AgentCliFields({
           ))}
         </select>
         <p className="text-xs text-[var(--arc-text-muted)]">{agentCliDescription}</p>
-      </div>
+      </Surface>
       {cli === 'claude' && (
-        <div className={`${settingsBlockClassName} space-y-2`}>
+        <Surface as="div" className={`${BLOCK_PANEL_CLASS} space-y-2`}>
           <label htmlFor="settings-claude-model" className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
             <Sparkles className="w-4 h-4 text-[var(--arc-accent-purple)]" />
             Claude Model
@@ -366,7 +367,7 @@ function AgentCliFields({
           <p className="text-xs text-[var(--arc-text-muted)]">
             Passed to the Claude CLI as <code>--model</code>. &ldquo;CLI default&rdquo; passes no flag and uses whatever model your Claude CLI is configured for.
           </p>
-        </div>
+        </Surface>
       )}
     </>
   );
@@ -394,7 +395,7 @@ function CopilotModelField({
   const sourceNotice = getCopilotSourceNotice(models?.source);
 
   return (
-    <div className={`${settingsBlockClassName} space-y-2`}>
+    <Surface as="div" className={`${BLOCK_PANEL_CLASS} space-y-2`}>
       <label htmlFor="settings-copilot-fix-model" className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
         <Sparkles className="w-4 h-4 text-[var(--arc-accent-purple)]" />
         Copilot Model
@@ -440,7 +441,7 @@ function CopilotModelField({
           {sourceNotice}
         </p>
       ) : null}
-    </div>
+    </Surface>
   );
 }
 
@@ -468,11 +469,8 @@ function CollapsibleSection({
   };
 
   return (
-    <Collapsible
-      open={open}
-      onOpenChange={handleOpenChange}
-      className="rounded-lg border border-[var(--arc-border)]/50 bg-[var(--arc-bg-surface)]/40"
-    >
+    <Collapsible asChild open={open} onOpenChange={handleOpenChange}>
+    <Surface as="div" className="rounded-lg p-0 border-[var(--arc-border)]/50 bg-[var(--arc-bg-surface)]/40">
       <CollapsibleTrigger className="flex w-full items-center justify-between gap-2 px-4 py-3 text-sm font-medium text-[var(--arc-text-primary)] hover:text-[var(--arc-accent-cyan)] transition-colors">
         <span className="flex items-center gap-2">
           {icon}
@@ -483,6 +481,7 @@ function CollapsibleSection({
       <CollapsibleContent className="px-4 pb-4 pt-1 space-y-4">
         {children}
       </CollapsibleContent>
+    </Surface>
     </Collapsible>
   );
 }
@@ -767,7 +766,7 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
             {/* General Tab */}
             <TabsContent value="general" className="px-6 py-5 space-y-6 flex-1 min-w-0 min-h-0 overflow-y-auto">
               {/* Terminal Emulator */}
-              <div className={`${settingsBlockClassName} space-y-2`}>
+              <Surface as="div" className={`${BLOCK_PANEL_CLASS} space-y-2`}>
                 <label htmlFor="settings-terminal-emulator" className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
                   <Terminal className="w-4 h-4 text-[var(--arc-accent-cyan)]" />
                   Terminal Emulator
@@ -781,7 +780,7 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
                   className="w-full px-3 py-2 rounded-md bg-[var(--arc-bg-surface)] border border-[var(--arc-border)] text-[var(--arc-text-primary)] placeholder-[var(--arc-text-muted)] focus:outline-none focus:border-[var(--arc-accent-cyan)] focus:ring-1 focus:ring-[var(--arc-accent-cyan)]/30 transition-colors text-sm"
                 />
                 <p className="text-xs text-[var(--arc-text-muted)]">The terminal emulator used when opening a repository</p>
-              </div>
+              </Surface>
 
               {/* AI CLI + its model */}
               <AgentCliFields
@@ -800,7 +799,7 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
               )}
 
               {/* Auto-Refresh Interval */}
-              <div className={`${settingsBlockClassName} space-y-3`}>
+              <Surface as="div" className={`${BLOCK_PANEL_CLASS} space-y-3`}>
                 <label htmlFor="settings-refresh-interval" className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
                   <Clock className="w-4 h-4 text-[var(--arc-accent-cyan)]" />
                   Auto-Refresh Interval
@@ -831,11 +830,11 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
                   </div>
                 </div>
                 <p className="text-xs text-[var(--arc-text-muted)]">How often to automatically fetch and fast-forward tracked repositories</p>
-              </div>
+              </Surface>
 
               {/* Cluster Poll Interval — only while the optional clusters aspect is on */}
               {clustersEnabled && (
-              <div className={`${settingsBlockClassName} space-y-3`}>
+              <Surface as="div" className={`${BLOCK_PANEL_CLASS} space-y-3`}>
                 <label htmlFor="settings-cluster-poll-interval" className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
                   <Globe className="w-4 h-4 text-[var(--arc-accent-green)]" />
                   Cluster Poll Interval
@@ -866,11 +865,11 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
                   </div>
                 </div>
                 <p className="text-xs text-[var(--arc-text-muted)]">How often to refresh cluster health, pods, and node data in the Cluster panel</p>
-              </div>
+              </Surface>
               )}
 
               {/* Session History Size */}
-              <div className={`${settingsBlockClassName} space-y-3`}>
+              <Surface as="div" className={`${BLOCK_PANEL_CLASS} space-y-3`}>
                 <label htmlFor="settings-session-size" className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
                   <HardDrive className="w-4 h-4 text-[var(--arc-accent-purple)]" />
                   Session History Size
@@ -901,10 +900,10 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
                   </div>
                 </div>
                 <p className="text-xs text-[var(--arc-text-muted)]">Max persisted terminal/golem output per repo. Set to 0 to disable session persistence.</p>
-              </div>
+              </Surface>
 
               {/* Server Port */}
-              <div className={`${settingsBlockClassName} space-y-2`}>
+              <Surface as="div" className={`${BLOCK_PANEL_CLASS} space-y-2`}>
                 <label htmlFor="settings-server-port" className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
                   <Monitor className="w-4 h-4 text-[var(--arc-accent-cyan)]" />
                   Server Port
@@ -922,7 +921,7 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
                   <AlertTriangle className="w-4 h-4 text-[var(--arc-accent-gold)] shrink-0 mt-0.5" />
                   <p className="text-xs text-[var(--arc-accent-gold)]/80">Changing the port requires restarting the server to take effect</p>
                 </div>
-              </div>
+              </Surface>
             </TabsContent>
 
             {/* Repositories Tab */}
@@ -996,15 +995,15 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
                 <LayoutSettings />
               </CollapsibleSection>
 
-              {/* Repository Cards */}
-              <CollapsibleSection title="Repository Cards" icon={<Tag className="w-4 h-4 text-[var(--arc-accent-purple)]" />} storageKey="arcanum-appearance-section-repo-cards">
+              {/* Style (skin and repository cards) */}
+              <CollapsibleSection title={SKIN_LABEL} icon={<Tag className="w-4 h-4 text-[var(--arc-accent-purple)]" />} storageKey="arcanum-appearance-section-repo-cards">
                 <RepoCardSettings />
               </CollapsibleSection>
 
               {/* Background Animation */}
               <CollapsibleSection title="Background Animation" icon={<Sparkles className="w-4 h-4 text-[var(--arc-accent-purple)]" />} storageKey="arcanum-appearance-section-animation">
               {/* Master Animation Toggle */}
-              <div className="flex items-center justify-between p-4 rounded-lg bg-[var(--arc-bg-surface)] border border-[var(--arc-border)]/50">
+              <Surface as="div" className={`flex items-center justify-between ${TILE_PANEL_CLASS}`}>
                 <div className="space-y-1">
                   <span className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
                     <Sparkles className="w-4 h-4 text-[var(--arc-accent-purple)]" />
@@ -1017,7 +1016,7 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
                   onCheckedChange={handleAnimationToggle}
                   className="data-[state=checked]:bg-[var(--arc-accent-purple)] data-[state=unchecked]:bg-[var(--arc-border)]"
                 />
-              </div>
+              </Surface>
 
 
               {/* Layer Toggles */}
@@ -1201,7 +1200,7 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
                   <p className="text-xs text-[var(--arc-text-muted)]">How the Pull Requests list refreshes and how much of each PR it shows.</p>
                 </div>
 
-                <div className={`${settingsBlockClassName} space-y-2`}>
+                <Surface as="div" className={`${BLOCK_PANEL_CLASS} space-y-2`}>
                   <Label className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
                     <Clock className="w-4 h-4 text-[var(--arc-accent-cyan)]" />
                     Auto-refresh interval
@@ -1222,7 +1221,7 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
                     />
                     <span className="text-xs text-[var(--arc-text-muted)]">minutes (default: 120)</span>
                   </div>
-                </div>
+                </Surface>
 
                 <PRFieldToggle
                   label="Expanded view"
@@ -1330,31 +1329,31 @@ function UpdatesSettings({
       </div>
 
       <div className="space-y-4">
-        <div className={`${settingsBlockClassName} flex items-center justify-between`}>
+        <Surface as="div" className={`${BLOCK_PANEL_CLASS} flex items-center justify-between`}>
           <div>
             <Label className="text-sm text-[var(--arc-text-primary)]">Auto-update</Label>
             <p className="text-xs text-[var(--arc-text-muted)]">Automatically check for and install updates</p>
           </div>
           <Switch checked={autoUpdate} onCheckedChange={handleAutoUpdateToggle} />
-        </div>
+        </Surface>
 
-        <div className={`${settingsBlockClassName} flex items-center justify-between`}>
+        <Surface as="div" className={`${BLOCK_PANEL_CLASS} flex items-center justify-between`}>
           <div>
             <Label className="text-sm text-[var(--arc-text-primary)]">Auto-reload after update</Label>
             <p className="text-xs text-[var(--arc-text-muted)]">Reload the dashboard automatically when a safe moment allows, instead of prompting</p>
           </div>
           <Switch checked={autoReload} onCheckedChange={handleAutoReloadToggle} />
-        </div>
+        </Surface>
 
-        <div className={`${settingsBlockClassName} flex items-center justify-between`}>
+        <Surface as="div" className={`${BLOCK_PANEL_CLASS} flex items-center justify-between`}>
           <div>
             <Label className="text-sm text-[var(--arc-text-primary)]">Check frequency</Label>
             <p className="text-xs text-[var(--arc-text-muted)]">How often the daemon checks for new versions</p>
           </div>
           <span className="text-sm text-[var(--arc-text-secondary)]">Every 24 hours</span>
-        </div>
+        </Surface>
 
-        <div className={`${settingsBlockClassName} space-y-2`}>
+        <Surface as="div" className={`${BLOCK_PANEL_CLASS} space-y-2`}>
           <div className="flex items-center justify-between gap-4">
             <div>
               <Label className="text-sm text-[var(--arc-text-primary)]">Manual update</Label>
@@ -1372,7 +1371,7 @@ function UpdatesSettings({
           {updateResult && (
             <p className="text-xs text-[var(--arc-text-muted)]">{updateResult}</p>
           )}
-        </div>
+        </Surface>
       </div>
     </div>
   );
@@ -1402,7 +1401,7 @@ function FontGroupRow({
   const stepSize = (delta: number) => onSizeChange(clampFontSize(group, size + delta));
 
   return (
-    <div className="space-y-2 p-4 rounded-lg bg-[var(--arc-bg-surface)] border border-[var(--arc-border)]/50">
+    <Surface as="div" className={`space-y-2 ${TILE_PANEL_CLASS}`}>
       <div className="space-y-0.5">
         <p className="text-sm font-medium text-[var(--arc-text-secondary)]">{label}</p>
         <p className="text-xs text-[var(--arc-text-muted)]">{description}</p>
@@ -1451,12 +1450,13 @@ function FontGroupRow({
       >
         {sample}
       </div>
-    </div>
+    </Surface>
   );
 }
 
 function FontSettings() {
   const { appearance, setAppearance, resetAppearance } = useAppearance();
+  const { cardStyle } = useSkin();
 
   return (
     <div className="space-y-3">
@@ -1505,16 +1505,18 @@ function FontSettings() {
         onFontChange={(id) => setAppearance({ terminalFont: id })}
         onSizeChange={(s) => setAppearance({ terminalFontSize: s })}
       />
-      <FontGroupRow
-        group="card"
-        label="Card title"
-        description="Name, label and numerals on Tarot repository cards. The size sets the name; the label scales with it."
-        fontId={appearance.cardFont}
-        size={appearance.cardFontSize}
-        sample="arcanum · The Still · XIV"
-        onFontChange={(id) => setAppearance({ cardFont: id })}
-        onSizeChange={(s) => setAppearance({ cardFontSize: s })}
-      />
+      {cardStyle === 'tarot' && (
+        <FontGroupRow
+          group="card"
+          label="Card title"
+          description="Name, label and numerals on Tarot repository cards. The size sets the name; the label scales with it."
+          fontId={appearance.cardFont}
+          size={appearance.cardFontSize}
+          sample="arcanum · The Still · XIV"
+          onFontChange={(id) => setAppearance({ cardFont: id })}
+          onSizeChange={(s) => setAppearance({ cardFontSize: s })}
+        />
+      )}
     </div>
   );
 }
@@ -1614,7 +1616,7 @@ function LayoutSettings() {
         Layout
       </p>
 
-      <div className="space-y-2 p-4 rounded-lg bg-[var(--arc-bg-surface)] border border-[var(--arc-border)]/50">
+      <Surface as="div" className={`space-y-2 ${TILE_PANEL_CLASS}`}>
         <div className="space-y-0.5">
           <p className="text-sm font-medium text-[var(--arc-text-secondary)] flex items-center gap-1.5">
             <PanelLeft className="w-3.5 h-3.5 text-[var(--arc-accent-cyan)]" />
@@ -1628,9 +1630,9 @@ function LayoutSettings() {
           options={SIDEBAR_ICON_OPTIONS}
           onChange={(sidebarIconSize) => setAppearance({ sidebarIconSize })}
         />
-      </div>
+      </Surface>
 
-      <div className="space-y-2 p-4 rounded-lg bg-[var(--arc-bg-surface)] border border-[var(--arc-border)]/50">
+      <Surface as="div" className={`space-y-2 ${TILE_PANEL_CLASS}`}>
         <div className="space-y-0.5">
           <p className="text-sm font-medium text-[var(--arc-text-secondary)] flex items-center gap-1.5">
             <RectangleHorizontal className="w-3.5 h-3.5 text-[var(--arc-accent-purple)]" />
@@ -1644,9 +1646,9 @@ function LayoutSettings() {
           options={WORKSPACE_WIDTH_OPTIONS}
           onChange={(workspaceWidth) => setAppearance({ workspaceWidth })}
         />
-      </div>
+      </Surface>
 
-      <div className="flex items-center justify-between gap-3 p-4 rounded-lg bg-[var(--arc-bg-surface)] border border-[var(--arc-border)]/50">
+      <Surface as="div" className={`flex items-center justify-between gap-3 ${TILE_PANEL_CLASS}`}>
         <div className="space-y-0.5">
           <p className="text-sm font-medium text-[var(--arc-text-secondary)] flex items-center gap-1.5">
             <Rows3 className="w-3.5 h-3.5 text-[var(--arc-accent-green)]" />
@@ -1660,15 +1662,12 @@ function LayoutSettings() {
           onCheckedChange={(checked) => setAppearance({ density: checked ? 'compact' : 'comfortable' })}
           className="data-[state=checked]:bg-[var(--arc-accent-green)] data-[state=unchecked]:bg-[var(--arc-border)]"
         />
-      </div>
+      </Surface>
     </div>
   );
 }
 
 const SKIN_LABEL = 'Style';
-
-const SKIN_OPTIONS: { value: SkinId; label: string }[] = Object.values(SKINS)
-  .map(({ id, label }) => ({ value: id, label }));
 
 /** Repository-card display options in the Appearance tab. */
 function RepoCardSettings() {
@@ -1677,30 +1676,26 @@ function RepoCardSettings() {
 
   return (
     <div className="space-y-3">
-      <p className="text-xs font-medium text-[var(--arc-text-muted)] uppercase tracking-wider flex items-center gap-1.5">
-        <Tag className="w-3.5 h-3.5" />
-        Repository Cards
-      </p>
-
-      <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-lg bg-[var(--arc-bg-surface)] border border-[var(--arc-border)]/50">
-        <div className="space-y-0.5">
-          <p className="text-sm font-medium text-[var(--arc-text-secondary)] flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-[var(--arc-accent-gold)]" />
-            {SKIN_LABEL}
-          </p>
-          <p className="text-xs text-[var(--arc-text-muted)]">{skin.description}</p>
-        </div>
-        <SegmentedControl
-          ariaLabel={SKIN_LABEL}
-          value={appearance.skin}
-          options={SKIN_OPTIONS}
-          onChange={(value) => setAppearance({ skin: value })}
+      <Surface as="div" className={`space-y-3 ${TILE_PANEL_CLASS}`}>
+        <SurfaceHeader
+          level={3}
+          title={
+            <span className="flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-[var(--arc-accent-gold)]" />
+              {SKIN_LABEL}
+            </span>
+          }
         />
-      </div>
+        <SkinPicker
+          ariaLabel={SKIN_LABEL}
+          selected={appearance.skin}
+          onSelect={(value) => setAppearance({ skin: value })}
+        />
+      </Surface>
 
       {skin.cardStyle === 'tarot' && <CardLabelSettings />}
 
-      <div className="flex items-center justify-between gap-3 p-4 rounded-lg bg-[var(--arc-bg-surface)] border border-[var(--arc-border)]/50">
+      <Surface as="div" className={`flex items-center justify-between gap-3 ${TILE_PANEL_CLASS}`}>
         <div className="space-y-0.5">
           <p className="text-sm font-medium text-[var(--arc-text-secondary)] flex items-center gap-1.5">
             <Tag className="w-3.5 h-3.5 text-[var(--arc-accent-purple)]" />
@@ -1714,7 +1709,7 @@ function RepoCardSettings() {
           onCheckedChange={(showVersion) => setAppearance({ showVersion })}
           className="data-[state=checked]:bg-[var(--arc-accent-purple)] data-[state=unchecked]:bg-[var(--arc-border)]"
         />
-      </div>
+      </Surface>
     </div>
   );
 }
@@ -1774,7 +1769,7 @@ function LayerToggle({ icon, label, description, checked, onChange, disabled, co
   compact?: boolean;
 }>) {
   return (
-    <div className={`flex items-center justify-between ${compact ? 'px-3 py-2' : 'p-3'} rounded-md bg-[var(--arc-bg-surface)]/60 border border-[var(--arc-border)]/30 ${disabled ? 'opacity-40' : ''}`}>
+    <Surface as="div" className={`flex items-center justify-between ${compact ? 'px-3 py-2' : 'p-3'} rounded-md bg-[var(--arc-bg-surface)]/60 border-[var(--arc-border)]/30 ${disabled ? 'opacity-40' : ''}`}>
       <div className="space-y-0.5 mr-3">
         <span className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
           <span style={{ color }}>{icon}</span>
@@ -1788,7 +1783,7 @@ function LayerToggle({ icon, label, description, checked, onChange, disabled, co
         disabled={disabled}
         className="data-[state=checked]:bg-[var(--arc-accent-blue)] data-[state=unchecked]:bg-[var(--arc-border)] shrink-0"
       />
-    </div>
+    </Surface>
   );
 }
 
@@ -1800,7 +1795,7 @@ function PRFieldToggle({ label, description, checked, onChange, color }: Readonl
   color: string;
 }>) {
   return (
-    <div className={`flex items-center justify-between ${settingsBlockClassName}`}>
+    <Surface as="div" className={`flex items-center justify-between ${BLOCK_PANEL_CLASS}`}>
       <div className="space-y-0.5 mr-3">
         <span className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
           <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: color }} />
@@ -1813,7 +1808,7 @@ function PRFieldToggle({ label, description, checked, onChange, color }: Readonl
         onCheckedChange={onChange}
         className="data-[state=checked]:bg-[var(--arc-accent-blue)] data-[state=unchecked]:bg-[var(--arc-border)] shrink-0"
       />
-    </div>
+    </Surface>
   );
 }
 
@@ -1887,11 +1882,12 @@ function PRLayoutPreview({ layout, fields, expanded }: Readonly<{ layout: PRLayo
   return (
     <figure className="m-0 space-y-1.5">
       <figcaption className="text-[10px] uppercase tracking-wider text-[var(--arc-text-tertiary)]">Preview</figcaption>
-      <div
+      <Surface
+        as="div"
         inert
         data-testid="pr-layout-preview"
         data-layout={layout}
-        className="rounded-lg overflow-hidden bg-[var(--arc-bg-deep)]/40 border border-[var(--arc-border)]/50"
+        className="rounded-lg overflow-hidden p-0 bg-[var(--arc-bg-deep)]/40 border-[var(--arc-border)]/50"
       >
         <PRGroup
           repoName={PREVIEW_REPO}
@@ -1902,7 +1898,7 @@ function PRLayoutPreview({ layout, fields, expanded }: Readonly<{ layout: PRLayo
           isSelected={neverSelected}
           onToggle={noop}
         />
-      </div>
+      </Surface>
     </figure>
   );
 }

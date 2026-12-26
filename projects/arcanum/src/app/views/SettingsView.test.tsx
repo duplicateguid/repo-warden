@@ -10,7 +10,9 @@ const apiMock = vi.hoisted(() => ({
 }));
 
 vi.mock('../components/SettingsContent', () => ({
-  SettingsContent: () => <div data-testid="settings-content">settings</div>,
+  SettingsContent: ({ searchQuery }: { searchQuery?: string }) => (
+    <div data-testid="settings-content">settings{searchQuery}</div>
+  ),
 }));
 
 vi.mock('../api/client', () => ({
@@ -18,8 +20,17 @@ vi.mock('../api/client', () => ({
 }));
 
 function TitleProbe() {
-  const { topbarMeta } = useShell();
-  return <span data-testid="title">{topbarMeta.title ?? 'none'}</span>;
+  const { topbarMeta, setSearchQuery } = useShell();
+  return (
+    <>
+      <span data-testid="title">{topbarMeta.title ?? 'none'}</span>
+      <input
+        aria-label="query"
+        placeholder={topbarMeta.showSearch ? topbarMeta.searchPlaceholder : ''}
+        onChange={(e) => setSearchQuery(e.target.value)}
+      />
+    </>
+  );
 }
 
 const noopLayers = {} as AnimationLayers;
@@ -54,6 +65,15 @@ describe('SettingsView', () => {
   it('publishes the Settings topbar title', () => {
     renderView();
     expect(screen.getByTestId('title')).toHaveTextContent('Settings');
+  });
+
+  it('turns on the header search and passes the query to the settings', async () => {
+    const user = userEvent.setup();
+    renderView();
+
+    await user.type(screen.getByPlaceholderText('Search settings…'), 'port');
+
+    expect(screen.getByTestId('settings-content')).toHaveTextContent('settingsport');
   });
 
   it('renders the build version in the bottom-left corner', () => {

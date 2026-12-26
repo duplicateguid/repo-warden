@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { Plus, X, FolderOpen, Terminal, Clock, Monitor, Sparkles, AlertTriangle, Zap, Star, Hexagon, Wind, Orbit, GitPullRequest, Gem, HardDrive, Globe, SwatchBook, Bell, LoaderCircle, Download, Type, Minus, RotateCcw, PanelLeft, RectangleHorizontal, Rows3, ChevronDown, Tag } from 'lucide-react';
 import { Tabs, TabsContent } from '@loom/ui/tabs';
 import { SecondaryRail, type SecondaryNavItem } from '../shell/SecondaryRail';
@@ -15,6 +15,7 @@ import { AppearancePreview } from './AppearancePreview';
 import { CardLabelSettings } from './CardLabelSettings';
 import { SkinPicker } from './SkinPicker';
 import { BLOCK_PANEL_CLASS, TILE_PANEL_CLASS } from './settingsPanelClasses';
+import { SEARCH_SKIP, normalizeQuery, searchGroup, searchable, useSettingsSearch } from './settingsSearch';
 import { Surface } from '../skins/primitives/Surface';
 import { SurfaceHeader } from '../skins/primitives/SurfaceHeader';
 import { toast } from 'sonner';
@@ -35,6 +36,8 @@ type SettingsContentProps = Readonly<{
   onConfigChanged?: () => void;
   /** Whether the optional clusters aspect is enabled; gates its settings. */
   clustersEnabled?: boolean;
+  /** Header search text; while set, matches from every section are listed. */
+  searchQuery?: string;
 }>;
 
 export type SettingsConfigSnapshot = {
@@ -331,7 +334,7 @@ function AgentCliFields({
 }>) {
   return (
     <>
-      <Surface as="div" className={`${BLOCK_PANEL_CLASS} space-y-2`}>
+      <Surface as="div" {...searchable()} className={`${BLOCK_PANEL_CLASS} space-y-2`}>
         <label htmlFor="settings-agent-cli" className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
           <Sparkles className="w-4 h-4 text-[var(--arc-accent-purple)]" />
           AI CLI
@@ -349,7 +352,7 @@ function AgentCliFields({
         <p className="text-xs text-[var(--arc-text-muted)]">{agentCliDescription}</p>
       </Surface>
       {cli === 'claude' && (
-        <Surface as="div" className={`${BLOCK_PANEL_CLASS} space-y-2`}>
+        <Surface as="div" {...searchable()} className={`${BLOCK_PANEL_CLASS} space-y-2`}>
           <label htmlFor="settings-claude-model" className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
             <Sparkles className="w-4 h-4 text-[var(--arc-accent-purple)]" />
             Claude Model
@@ -395,7 +398,7 @@ function CopilotModelField({
   const sourceNotice = getCopilotSourceNotice(models?.source);
 
   return (
-    <Surface as="div" className={`${BLOCK_PANEL_CLASS} space-y-2`}>
+    <Surface as="div" {...searchable()} className={`${BLOCK_PANEL_CLASS} space-y-2`}>
       <label htmlFor="settings-copilot-fix-model" className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
         <Sparkles className="w-4 h-4 text-[var(--arc-accent-purple)]" />
         Copilot Model
@@ -445,6 +448,27 @@ function CopilotModelField({
   );
 }
 
+const DISPLAY_FIELDS_TITLE = 'Display Fields';
+const PANE_BEHAVIOUR_TITLE = 'Pane Behaviour';
+const SOFTWARE_UPDATES_TITLE = 'Software Updates';
+
+const SearchingContext = createContext(false);
+
+/**
+ * One section of Settings. While searching it is mounted whichever rail item is
+ * selected, under its own heading.
+ */
+function SettingsPanel({ id, className, children }: Readonly<{ id: SectionId; className: string; children: React.ReactNode }>) {
+  const searching = useContext(SearchingContext);
+  const title = SECTION_LABELS[id];
+  return (
+    <TabsContent value={id} forceMount={searching || undefined} {...searchGroup(title)} className={`flex-1 min-w-0 min-h-0 overflow-y-auto ${className}`}>
+      {searching && <h2 className="mb-4 text-base font-semibold text-[var(--arc-text-primary)]">{title}</h2>}
+      {children}
+    </TabsContent>
+  );
+}
+
 /**
  * A titled, collapsible block for the Appearance tab. Sections default to
  * collapsed to keep the tab short; each section's open/closed state is persisted
@@ -462,15 +486,18 @@ function CollapsibleSection({
   children: React.ReactNode;
 }>) {
   const [open, setOpen] = useState(() => getLocalStorageBoolean(storageKey, false));
+  // A search opens every section without touching the remembered state.
+  const searching = useContext(SearchingContext);
 
   const handleOpenChange = (next: boolean) => {
+    if (searching) return;
     setOpen(next);
     setLocalStorageBoolean(storageKey, next);
   };
 
   return (
-    <Collapsible asChild open={open} onOpenChange={handleOpenChange}>
-    <Surface as="div" className="rounded-lg p-0 border-[var(--arc-border)]/50 bg-[var(--arc-bg-surface)]/40">
+    <Collapsible asChild open={searching || open} onOpenChange={handleOpenChange}>
+    <Surface as="div" {...searchGroup(title)} className="rounded-lg p-0 border-[var(--arc-border)]/50 bg-[var(--arc-bg-surface)]/40">
       <CollapsibleTrigger className="flex w-full items-center justify-between gap-2 px-4 py-3 text-sm font-medium text-[var(--arc-text-primary)] hover:text-[var(--arc-accent-cyan)] transition-colors">
         <span className="flex items-center gap-2">
           {icon}
@@ -486,14 +513,25 @@ function CollapsibleSection({
   );
 }
 
+const SECTION_LABELS = {
+  general: 'General',
+  repositories: 'Repositories',
+  appearance: 'Appearance',
+  'pull-requests': 'Pull Requests',
+  updates: 'Updates',
+  notifications: 'Notifications',
+} as const;
+
+type SectionId = keyof typeof SECTION_LABELS;
+
 function getSettingsSections(): SecondaryNavItem[] {
   return [
-    { id: 'general', label: 'General', icon: Monitor, accent: 'var(--arc-accent-cyan)' },
-    { id: 'repositories', label: 'Repositories', icon: FolderOpen, accent: 'var(--arc-accent-blue)' },
-    { id: 'appearance', label: 'Appearance', icon: Sparkles, accent: 'var(--arc-accent-purple)' },
-    { id: 'pull-requests', label: 'Pull Requests', icon: GitPullRequest, accent: 'var(--arc-accent-cyan)' },
-    { id: 'updates', label: 'Updates', icon: Download, accent: 'var(--arc-accent-cyan)' },
-    { id: 'notifications', label: 'Notifications', icon: Bell, accent: 'var(--arc-accent-green)' },
+    { id: 'general', label: SECTION_LABELS.general, icon: Monitor, accent: 'var(--arc-accent-cyan)' },
+    { id: 'repositories', label: SECTION_LABELS.repositories, icon: FolderOpen, accent: 'var(--arc-accent-blue)' },
+    { id: 'appearance', label: SECTION_LABELS.appearance, icon: Sparkles, accent: 'var(--arc-accent-purple)' },
+    { id: 'pull-requests', label: SECTION_LABELS['pull-requests'], icon: GitPullRequest, accent: 'var(--arc-accent-cyan)' },
+    { id: 'updates', label: SECTION_LABELS.updates, icon: Download, accent: 'var(--arc-accent-cyan)' },
+    { id: 'notifications', label: SECTION_LABELS.notifications, icon: Bell, accent: 'var(--arc-accent-green)' },
   ];
 }
 
@@ -590,7 +628,7 @@ function clampPRCacheTTLInput(value: string): number {
   return Math.max(5, Math.min(1440, Number(value) || 120));
 }
 
-export function SettingsContent({ animationEnabled, onAnimationToggle, animationLayers, onLayersChange, onConfigChanged, clustersEnabled = false }: SettingsContentProps) {
+export function SettingsContent({ animationEnabled, onAnimationToggle, animationLayers, onLayersChange, onConfigChanged, clustersEnabled = false, searchQuery = '' }: SettingsContentProps) {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -756,17 +794,25 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
   };
 
   const sections = getSettingsSections();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const searching = normalizeQuery(searchQuery) !== '';
+  const matches = useSettingsSearch(rootRef, searchQuery);
 
   return (
-    <div className="flex flex-col h-full min-h-0 text-[var(--arc-text-primary)]">
+    <SearchingContext.Provider value={searching}>
+    <div ref={rootRef} className="flex flex-col h-full min-h-0 text-[var(--arc-text-primary)]">
       {renderSettingsBody(loading, (
         <Tabs defaultValue="general" orientation="vertical" className="flex-1 flex flex-row min-h-0">
-            <SecondaryRail items={sections} aria-label="Settings sections" />
+            <div className={searching ? 'hidden' : 'contents'}>
+              <SecondaryRail items={sections} aria-label="Settings sections" />
+            </div>
+            {/* Lays the sections out as one list while searching; otherwise it takes no box of its own. */}
+            <div className={searching ? 'flex-1 min-w-0 min-h-0 overflow-y-auto [&_[data-setting-hidden]]:hidden!' : 'contents'}>
 
             {/* General Tab */}
-            <TabsContent value="general" className="px-6 py-5 space-y-6 flex-1 min-w-0 min-h-0 overflow-y-auto">
+            <SettingsPanel id="general" className="px-6 py-5 space-y-6">
               {/* Terminal Emulator */}
-              <Surface as="div" className={`${BLOCK_PANEL_CLASS} space-y-2`}>
+              <Surface as="div" {...searchable()} className={`${BLOCK_PANEL_CLASS} space-y-2`}>
                 <label htmlFor="settings-terminal-emulator" className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
                   <Terminal className="w-4 h-4 text-[var(--arc-accent-cyan)]" />
                   Terminal Emulator
@@ -799,7 +845,7 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
               )}
 
               {/* Auto-Refresh Interval */}
-              <Surface as="div" className={`${BLOCK_PANEL_CLASS} space-y-3`}>
+              <Surface as="div" {...searchable()} className={`${BLOCK_PANEL_CLASS} space-y-3`}>
                 <label htmlFor="settings-refresh-interval" className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
                   <Clock className="w-4 h-4 text-[var(--arc-accent-cyan)]" />
                   Auto-Refresh Interval
@@ -834,7 +880,7 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
 
               {/* Cluster Poll Interval — only while the optional clusters aspect is on */}
               {clustersEnabled && (
-              <Surface as="div" className={`${BLOCK_PANEL_CLASS} space-y-3`}>
+              <Surface as="div" {...searchable()} className={`${BLOCK_PANEL_CLASS} space-y-3`}>
                 <label htmlFor="settings-cluster-poll-interval" className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
                   <Globe className="w-4 h-4 text-[var(--arc-accent-green)]" />
                   Cluster Poll Interval
@@ -869,7 +915,7 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
               )}
 
               {/* Session History Size */}
-              <Surface as="div" className={`${BLOCK_PANEL_CLASS} space-y-3`}>
+              <Surface as="div" {...searchable()} className={`${BLOCK_PANEL_CLASS} space-y-3`}>
                 <label htmlFor="settings-session-size" className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
                   <HardDrive className="w-4 h-4 text-[var(--arc-accent-purple)]" />
                   Session History Size
@@ -903,7 +949,7 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
               </Surface>
 
               {/* Server Port */}
-              <Surface as="div" className={`${BLOCK_PANEL_CLASS} space-y-2`}>
+              <Surface as="div" {...searchable()} className={`${BLOCK_PANEL_CLASS} space-y-2`}>
                 <label htmlFor="settings-server-port" className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
                   <Monitor className="w-4 h-4 text-[var(--arc-accent-cyan)]" />
                   Server Port
@@ -922,15 +968,15 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
                   <p className="text-xs text-[var(--arc-accent-gold)]/80">Changing the port requires restarting the server to take effect</p>
                 </div>
               </Surface>
-            </TabsContent>
+            </SettingsPanel>
 
             {/* Repositories Tab */}
-            <TabsContent value="repositories" className="px-6 py-5 flex-1 min-w-0 min-h-0 overflow-y-auto">
+            <SettingsPanel id="repositories" className="px-6 py-5">
               {/* A column as tall as the tab, so the tracked list takes whatever
                   height the scan roots leave instead of a fixed box. */}
               <div className="flex h-full flex-col gap-6">
               {/* Scan Roots */}
-              <div className="space-y-3 shrink-0">
+              <div {...searchable()} className="space-y-3 shrink-0">
                 <label htmlFor="settings-new-scan-root" className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
                   <FolderOpen className="w-4 h-4 text-[var(--arc-accent-blue)]" />
                   Scan Roots
@@ -959,7 +1005,7 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
               </div>
 
               {/* Tracked Repositories */}
-              <div className="flex flex-1 min-h-64 flex-col gap-3">
+              <div {...searchable()} className="flex flex-1 min-h-64 flex-col gap-3">
                 <div className="flex items-center justify-between">
                   <span className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
                     <FolderOpen className="w-4 h-4 text-[var(--arc-accent-blue)]" />
@@ -971,12 +1017,12 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
                 {renderTrackedRepos(config, handleRemoveRepo)}
               </div>
               </div>
-            </TabsContent>
+            </SettingsPanel>
 
             {/* Appearance Tab */}
-            <TabsContent value="appearance" className="px-6 pt-0 pb-5 space-y-5 flex-1 min-w-0 min-h-0 overflow-y-auto">
+            <SettingsPanel id="appearance" className="px-6 pt-0 pb-5 space-y-5">
               {/* Always-visible live preview, pinned to the top while scrolling */}
-              <div className="sticky top-0 z-10 -mx-6 px-6 pt-5 pb-3 bg-[var(--arc-bg-deep)] border-b border-[var(--arc-border)]">
+              <div {...searchable()} className={`${searching ? '' : 'sticky top-0 z-10'} -mx-6 px-6 pt-5 pb-3 bg-[var(--arc-bg-deep)] border-b border-[var(--arc-border)]`}>
                 <AppearancePreview />
               </div>
 
@@ -1003,7 +1049,7 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
               {/* Background Animation */}
               <CollapsibleSection title="Background Animation" icon={<Sparkles className="w-4 h-4 text-[var(--arc-accent-purple)]" />} storageKey="arcanum-appearance-section-animation">
               {/* Master Animation Toggle */}
-              <Surface as="div" className={`flex items-center justify-between ${TILE_PANEL_CLASS}`}>
+              <Surface as="div" {...searchable()} className={`flex items-center justify-between ${TILE_PANEL_CLASS}`}>
                 <div className="space-y-1">
                   <span className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
                     <Sparkles className="w-4 h-4 text-[var(--arc-accent-purple)]" />
@@ -1020,7 +1066,7 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
 
 
               {/* Layer Toggles */}
-              <div className={`space-y-3 transition-opacity ${getDimmedClass(animationEnabled)}`}>
+              <div {...searchGroup('Layers')} className={`space-y-3 transition-opacity ${getDimmedClass(animationEnabled)}`}>
                 <p className="text-xs font-medium text-[var(--arc-text-muted)] uppercase tracking-wider">Layers</p>
 
                 <BackgroundGlyphsControl />
@@ -1069,7 +1115,7 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
                 />
 
                 {/* Arrival Effects (nested under orbs) */}
-                <div className={`ml-6 space-y-2 transition-opacity ${getDimmedClass(areArrivalEffectsEnabled(animationLayers))}`}>
+                <div {...searchGroup('Arrival Effects')} className={`ml-6 space-y-2 transition-opacity ${getDimmedClass(areArrivalEffectsEnabled(animationLayers))}`}>
                   <p className="text-xs font-medium text-[var(--arc-text-muted)] uppercase tracking-wider">Arrival Effects</p>
                   <LayerToggle
                     icon={<Star className="w-3.5 h-3.5" />}
@@ -1119,11 +1165,11 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
                 </div>
               </div>
               </CollapsibleSection>
-            </TabsContent>
+            </SettingsPanel>
 
             {/* Pull Requests Tab */}
-            <TabsContent value="pull-requests" className="px-6 py-5 space-y-6 flex-1 min-w-0 min-h-0 overflow-y-auto">
-              <section className="space-y-4">
+            <SettingsPanel id="pull-requests" className="px-6 py-5 space-y-6">
+              <section {...searchable()} className="space-y-4">
                 <div className="space-y-1">
                   <h3 className="text-sm font-medium text-[var(--arc-text-primary)]">List Layout</h3>
                   <p className="text-xs text-[var(--arc-text-muted)]">Choose how pull requests are arranged in the list. Display field toggles below apply to every layout.</p>
@@ -1143,9 +1189,9 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
                 <PRLayoutPreview layout={prLayout} fields={prDisplay} expanded={prExpanded} />
               </section>
 
-              <section className="space-y-4">
+              <section {...searchGroup(DISPLAY_FIELDS_TITLE)} className="space-y-4">
                 <div className="space-y-1">
-                  <h3 className="text-sm font-medium text-[var(--arc-text-primary)]">Display Fields</h3>
+                  <h3 className="text-sm font-medium text-[var(--arc-text-primary)]">{DISPLAY_FIELDS_TITLE}</h3>
                   <p className="text-xs text-[var(--arc-text-muted)]">PR number is always shown. Toggle optional fields below; the preview above updates as you change them.</p>
                 </div>
                 <div className="space-y-3">
@@ -1194,13 +1240,13 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
                 </div>
               </section>
 
-              <section className="space-y-4">
+              <section {...searchGroup(PANE_BEHAVIOUR_TITLE)} className="space-y-4">
                 <div className="space-y-1">
-                  <h3 className="text-sm font-medium text-[var(--arc-text-primary)]">Pane Behaviour</h3>
+                  <h3 className="text-sm font-medium text-[var(--arc-text-primary)]">{PANE_BEHAVIOUR_TITLE}</h3>
                   <p className="text-xs text-[var(--arc-text-muted)]">How the Pull Requests list refreshes and how much of each PR it shows.</p>
                 </div>
 
-                <Surface as="div" className={`${BLOCK_PANEL_CLASS} space-y-2`}>
+                <Surface as="div" {...searchable()} className={`${BLOCK_PANEL_CLASS} space-y-2`}>
                   <Label className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
                     <Clock className="w-4 h-4 text-[var(--arc-accent-cyan)]" />
                     Auto-refresh interval
@@ -1234,19 +1280,26 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
                   color="var(--arc-accent-purple)"
                 />
               </section>
-            </TabsContent>
+            </SettingsPanel>
 
-            <TabsContent value="updates" className="px-6 py-5 space-y-6 flex-1 min-w-0 min-h-0 overflow-y-auto">
+            <SettingsPanel id="updates" className="px-6 py-5 space-y-6">
               <UpdatesSettings config={config} onSaveConfig={saveConfig} />
-            </TabsContent>
+            </SettingsPanel>
 
             {/* Notifications Tab */}
-            <TabsContent value="notifications" className="px-6 py-5 space-y-6 flex-1 min-w-0 min-h-0 overflow-y-auto">
+            <SettingsPanel id="notifications" className="px-6 py-5 space-y-6">
               <NotificationSettings />
-            </TabsContent>
+            </SettingsPanel>
+            </div>
           </Tabs>
         ))}
+      {searching && !loading && matches === 0 && (
+        <p role="status" className="flex-1 py-16 text-center text-sm text-[var(--arc-text-muted)]">
+          No settings match &ldquo;{searchQuery.trim()}&rdquo;
+        </p>
+      )}
     </div>
+    </SearchingContext.Provider>
   );
 }
 
@@ -1322,14 +1375,14 @@ function UpdatesSettings({
   };
 
   return (
-    <div className="space-y-6">
+    <div {...searchGroup(SOFTWARE_UPDATES_TITLE)} className="space-y-6">
       <div className="space-y-1">
-        <h3 className="text-sm font-medium text-[var(--arc-text-primary)]">Software Updates</h3>
+        <h3 className="text-sm font-medium text-[var(--arc-text-primary)]">{SOFTWARE_UPDATES_TITLE}</h3>
         <p className="text-xs text-[var(--arc-text-muted)]">Configure how Arcanum checks for and applies updates.</p>
       </div>
 
       <div className="space-y-4">
-        <Surface as="div" className={`${BLOCK_PANEL_CLASS} flex items-center justify-between`}>
+        <Surface as="div" {...searchable()} className={`${BLOCK_PANEL_CLASS} flex items-center justify-between`}>
           <div>
             <Label className="text-sm text-[var(--arc-text-primary)]">Auto-update</Label>
             <p className="text-xs text-[var(--arc-text-muted)]">Automatically check for and install updates</p>
@@ -1337,7 +1390,7 @@ function UpdatesSettings({
           <Switch checked={autoUpdate} onCheckedChange={handleAutoUpdateToggle} />
         </Surface>
 
-        <Surface as="div" className={`${BLOCK_PANEL_CLASS} flex items-center justify-between`}>
+        <Surface as="div" {...searchable()} className={`${BLOCK_PANEL_CLASS} flex items-center justify-between`}>
           <div>
             <Label className="text-sm text-[var(--arc-text-primary)]">Auto-reload after update</Label>
             <p className="text-xs text-[var(--arc-text-muted)]">Reload the dashboard automatically when a safe moment allows, instead of prompting</p>
@@ -1345,7 +1398,7 @@ function UpdatesSettings({
           <Switch checked={autoReload} onCheckedChange={handleAutoReloadToggle} />
         </Surface>
 
-        <Surface as="div" className={`${BLOCK_PANEL_CLASS} flex items-center justify-between`}>
+        <Surface as="div" {...searchable()} className={`${BLOCK_PANEL_CLASS} flex items-center justify-between`}>
           <div>
             <Label className="text-sm text-[var(--arc-text-primary)]">Check frequency</Label>
             <p className="text-xs text-[var(--arc-text-muted)]">How often the daemon checks for new versions</p>
@@ -1353,7 +1406,7 @@ function UpdatesSettings({
           <span className="text-sm text-[var(--arc-text-secondary)]">Every 24 hours</span>
         </Surface>
 
-        <Surface as="div" className={`${BLOCK_PANEL_CLASS} space-y-2`}>
+        <Surface as="div" {...searchable()} className={`${BLOCK_PANEL_CLASS} space-y-2`}>
           <div className="flex items-center justify-between gap-4">
             <div>
               <Label className="text-sm text-[var(--arc-text-primary)]">Manual update</Label>
@@ -1401,7 +1454,7 @@ function FontGroupRow({
   const stepSize = (delta: number) => onSizeChange(clampFontSize(group, size + delta));
 
   return (
-    <Surface as="div" className={`space-y-2 ${TILE_PANEL_CLASS}`}>
+    <Surface as="div" {...searchable()} className={`space-y-2 ${TILE_PANEL_CLASS}`}>
       <div className="space-y-0.5">
         <p className="text-sm font-medium text-[var(--arc-text-secondary)]">{label}</p>
         <p className="text-xs text-[var(--arc-text-muted)]">{description}</p>
@@ -1445,6 +1498,7 @@ function FontGroupRow({
       </div>
 
       <div
+        {...SEARCH_SKIP}
         className="px-3 py-2 rounded-md bg-[var(--arc-bg-deep)] border border-[var(--arc-border)]/40 text-[var(--arc-text-primary)] truncate"
         style={{ fontFamily: previewStack, fontSize: `${size}px` }}
       >
@@ -1531,7 +1585,7 @@ const BACKGROUND_GLYPH_OPTIONS: { value: BackgroundGlyphs; label: string }[] = [
 function BackgroundGlyphsControl() {
   const { appearance, setAppearance } = useAppearance();
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
+    <div {...searchable()} className="flex flex-wrap items-center justify-between gap-3">
       <div className="space-y-0.5">
         <p className="text-sm text-[var(--arc-text-secondary)]">Glyph set</p>
         <p className="text-xs text-[var(--arc-text-muted)]">Classic draws plain shapes and round orbs. Arcane draws ringed sigils and small travelling symbols at the same size, glow and colours. Match cards uses Arcane with Tarot cards.</p>
@@ -1616,7 +1670,7 @@ function LayoutSettings() {
         Layout
       </p>
 
-      <Surface as="div" className={`space-y-2 ${TILE_PANEL_CLASS}`}>
+      <Surface as="div" {...searchable()} className={`space-y-2 ${TILE_PANEL_CLASS}`}>
         <div className="space-y-0.5">
           <p className="text-sm font-medium text-[var(--arc-text-secondary)] flex items-center gap-1.5">
             <PanelLeft className="w-3.5 h-3.5 text-[var(--arc-accent-cyan)]" />
@@ -1632,7 +1686,7 @@ function LayoutSettings() {
         />
       </Surface>
 
-      <Surface as="div" className={`space-y-2 ${TILE_PANEL_CLASS}`}>
+      <Surface as="div" {...searchable()} className={`space-y-2 ${TILE_PANEL_CLASS}`}>
         <div className="space-y-0.5">
           <p className="text-sm font-medium text-[var(--arc-text-secondary)] flex items-center gap-1.5">
             <RectangleHorizontal className="w-3.5 h-3.5 text-[var(--arc-accent-purple)]" />
@@ -1648,7 +1702,7 @@ function LayoutSettings() {
         />
       </Surface>
 
-      <Surface as="div" className={`flex items-center justify-between gap-3 ${TILE_PANEL_CLASS}`}>
+      <Surface as="div" {...searchable()} className={`flex items-center justify-between gap-3 ${TILE_PANEL_CLASS}`}>
         <div className="space-y-0.5">
           <p className="text-sm font-medium text-[var(--arc-text-secondary)] flex items-center gap-1.5">
             <Rows3 className="w-3.5 h-3.5 text-[var(--arc-accent-green)]" />
@@ -1676,7 +1730,7 @@ function RepoCardSettings() {
 
   return (
     <div className="space-y-3">
-      <Surface as="div" className={`space-y-3 ${TILE_PANEL_CLASS}`}>
+      <Surface as="div" {...searchable()} className={`space-y-3 ${TILE_PANEL_CLASS}`}>
         <SurfaceHeader
           level={3}
           title={
@@ -1695,7 +1749,7 @@ function RepoCardSettings() {
 
       {skin.cardStyle === 'tarot' && <CardLabelSettings />}
 
-      <Surface as="div" className={`flex items-center justify-between gap-3 ${TILE_PANEL_CLASS}`}>
+      <Surface as="div" {...searchable()} className={`flex items-center justify-between gap-3 ${TILE_PANEL_CLASS}`}>
         <div className="space-y-0.5">
           <p className="text-sm font-medium text-[var(--arc-text-secondary)] flex items-center gap-1.5">
             <Tag className="w-3.5 h-3.5 text-[var(--arc-accent-purple)]" />
@@ -1717,7 +1771,7 @@ function RepoCardSettings() {
 function ThemePicker() {
   const { themeId, setThemeId } = useTheme();
   return (
-    <div className="space-y-3">
+    <div {...searchable()} className="space-y-3">
       <p className="text-xs font-medium text-[var(--arc-text-muted)] uppercase tracking-wider flex items-center gap-1.5">
         <SwatchBook className="w-3.5 h-3.5" />
         Theme
@@ -1769,7 +1823,7 @@ function LayerToggle({ icon, label, description, checked, onChange, disabled, co
   compact?: boolean;
 }>) {
   return (
-    <Surface as="div" className={`flex items-center justify-between ${compact ? 'px-3 py-2' : 'p-3'} rounded-md bg-[var(--arc-bg-surface)]/60 border-[var(--arc-border)]/30 ${disabled ? 'opacity-40' : ''}`}>
+    <Surface as="div" {...searchable(compact ? description : '')} className={`flex items-center justify-between ${compact ? 'px-3 py-2' : 'p-3'} rounded-md bg-[var(--arc-bg-surface)]/60 border-[var(--arc-border)]/30 ${disabled ? 'opacity-40' : ''}`}>
       <div className="space-y-0.5 mr-3">
         <span className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
           <span style={{ color }}>{icon}</span>
@@ -1795,7 +1849,7 @@ function PRFieldToggle({ label, description, checked, onChange, color }: Readonl
   color: string;
 }>) {
   return (
-    <Surface as="div" className={`flex items-center justify-between ${BLOCK_PANEL_CLASS}`}>
+    <Surface as="div" {...searchable()} className={`flex items-center justify-between ${BLOCK_PANEL_CLASS}`}>
       <div className="space-y-0.5 mr-3">
         <span className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
           <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: color }} />
@@ -1880,7 +1934,7 @@ const neverSelected = () => false;
  */
 function PRLayoutPreview({ layout, fields, expanded }: Readonly<{ layout: PRLayout; fields: PRDisplayFields; expanded: boolean }>) {
   return (
-    <figure className="m-0 space-y-1.5">
+    <figure {...SEARCH_SKIP} className="m-0 space-y-1.5">
       <figcaption className="text-[10px] uppercase tracking-wider text-[var(--arc-text-tertiary)]">Preview</figcaption>
       <Surface
         as="div"

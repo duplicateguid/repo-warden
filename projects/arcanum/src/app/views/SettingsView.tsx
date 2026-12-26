@@ -30,7 +30,9 @@ export function SettingsView({
   buildVersion,
   clustersEnabled,
 }: Readonly<SettingsViewProps>) {
-  useTopbar(useMemo(() => ({ title: 'Settings', showSearch: false }), []));
+  const { searchQuery } = useTopbar(
+    useMemo(() => ({ title: 'Settings', showSearch: true, searchPlaceholder: 'Search settings…' }), []),
+  );
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
 
   return (
@@ -44,6 +46,7 @@ export function SettingsView({
             onLayersChange={onLayersChange}
             onConfigChanged={onConfigChanged}
             clustersEnabled={clustersEnabled}
+            searchQuery={searchQuery}
           />
         </div>
         {buildVersion ? (

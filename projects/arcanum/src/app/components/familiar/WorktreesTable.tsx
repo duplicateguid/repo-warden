@@ -184,6 +184,8 @@ const upstream = ({ ahead, behind }: WorktreeRow) =>
 
 function columnsFor(props: WorktreesTableProps) {
   return worktreeColumns<WorktreeRow>({
+    // The repository page has a side rail, so less room than Familiars.
+    compact: true,
     state: (row) => row.state,
     name: {
       header: 'Worktree',
@@ -206,7 +208,6 @@ export function WorktreesTable(props: Readonly<WorktreesTableProps>) {
     <Surface as="div" className="border-0 bg-transparent p-0">
       <DataTable
         label={WORKTREES_LABEL}
-        className="[&_table]:min-w-[60rem]"
         columns={columnsFor(props)}
         rows={sortByUrgency(props.rows)}
         rowKey={(row) => row.path}

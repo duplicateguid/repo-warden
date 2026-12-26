@@ -46,7 +46,8 @@ describe('useFamiliars', () => {
     const { result } = await loaded();
     mocks.listFamiliars.mockRejectedValue(new Error('gone'));
     const [events, onChange] = mocks.refresh.mock.lastCall!;
-    expect(events).toEqual(['familiar_changed']);
+    // A pull request fetch counts as a change: it is how a row's PR first appears.
+    expect(events).toEqual(['familiar_changed', 'refresh.pr.complete']);
     await act(async () => { onChange(); });
     expect(mocks.listFamiliars).toHaveBeenCalledTimes(2);
     expect(result.current).toMatchObject({ data: FIXTURE_FAMILIARS, available: true, error: 'gone' });

@@ -252,6 +252,12 @@ html.dark :is([data-skin='tarot'] .arc-surface) .arc-surface-title {
   text-transform: uppercase;
 }
 
+/* A group's control keeps its own lettering, not the heading's. */
+[data-skin='tarot'] .arc-table-group-action {
+  letter-spacing: normal;
+  text-transform: none;
+}
+
 @layer components {
   [data-skin='tarot'] .arc-surface {
     border-radius: var(--radius);

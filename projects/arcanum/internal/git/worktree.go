@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 )
 
 // WorktreeInfo describes a single git worktree linked to a repository.
@@ -21,6 +22,14 @@ type WorktreeInfo struct {
 	Merged             bool       `json:"merged"`
 	Status             RepoStatus `json:"status"`
 	UncommittedChanges int        `json:"uncommittedChanges"`
+	// Ahead and Behind count commits against the branch's upstream; both are
+	// zero when it has none.
+	Ahead  int `json:"ahead"`
+	Behind int `json:"behind"`
+	// LastCommitAt is the committer time of HEAD, zero when unknown.
+	LastCommitAt time.Time `json:"lastCommitAt,omitzero"`
+	// RemoteGone reports that the upstream branch was deleted on the remote.
+	RemoteGone bool `json:"remoteGone"`
 }
 
 // ListWorktrees returns the worktrees linked to the repository at repoPath,

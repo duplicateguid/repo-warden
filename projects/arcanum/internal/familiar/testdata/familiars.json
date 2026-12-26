@@ -1,0 +1,258 @@
+{
+  "available": true,
+  "rows": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "state": "needs-you",
+      "stateSince": "2026-01-12T11:57:00Z",
+      "origin": "claude-desktop",
+      "repoId": "repo-lantern",
+      "repoName": "lantern-service",
+      "session": {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "name": "Choose a default theme",
+        "cwd": "/srv/demo/lantern-service/.claude/worktrees/theme-picker",
+        "status": "waiting",
+        "waitingFor": "permission to run a command",
+        "statusSince": "2026-01-12T11:57:00Z",
+        "startedAt": "2026-01-12T08:00:00Z",
+        "origin": "claude-desktop"
+      },
+      "worktree": {
+        "path": "/srv/demo/lantern-service/.claude/worktrees/theme-picker",
+        "branch": "feat/theme-picker",
+        "head": "a1b2c3d",
+        "isMain": false,
+        "isBare": false,
+        "detached": false,
+        "locked": false,
+        "prunable": false,
+        "merged": false,
+        "status": "clean",
+        "uncommittedChanges": 0,
+        "ahead": 4,
+        "behind": 0,
+        "lastCommitAt": "2026-01-10T09:00:00Z",
+        "remoteGone": false
+      },
+      "pr": {
+        "number": 12,
+        "url": "https://github.com/example-org/lantern-service/pull/12",
+        "state": "OPEN",
+        "isDraft": false
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "state": "active",
+      "stateSince": "2026-01-12T11:19:00Z",
+      "origin": "claude-cli",
+      "repoId": "repo-kite",
+      "repoName": "paper-kite",
+      "session": {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "name": "Add export endpoint",
+        "cwd": "/srv/demo/paper-kite",
+        "status": "busy",
+        "statusSince": "2026-01-12T11:19:00Z",
+        "startedAt": "2026-01-12T08:00:00Z",
+        "origin": "claude-cli"
+      },
+      "worktree": {
+        "path": "/srv/demo/paper-kite",
+        "branch": "main",
+        "head": "a1b2c3d",
+        "isMain": true,
+        "isBare": false,
+        "detached": false,
+        "locked": false,
+        "prunable": false,
+        "merged": false,
+        "status": "clean",
+        "uncommittedChanges": 0,
+        "ahead": 0,
+        "behind": 0,
+        "lastCommitAt": "2026-01-10T09:00:00Z",
+        "remoteGone": false
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "state": "resting",
+      "stateSince": "2026-01-12T07:00:00Z",
+      "origin": "claude-desktop",
+      "repoId": "repo-lantern",
+      "repoName": "lantern-service",
+      "session": {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "name": "Tidy the changelog",
+        "cwd": "/srv/demo/lantern-service/.claude/worktrees/tidy-changelog",
+        "status": "idle",
+        "statusSince": "2026-01-12T07:00:00Z",
+        "startedAt": "2026-01-12T08:00:00Z",
+        "origin": "claude-desktop"
+      },
+      "worktree": {
+        "path": "/srv/demo/lantern-service/.claude/worktrees/tidy-changelog",
+        "branch": "chore/tidy-changelog",
+        "head": "a1b2c3d",
+        "isMain": false,
+        "isBare": false,
+        "detached": false,
+        "locked": false,
+        "prunable": false,
+        "merged": false,
+        "status": "clean",
+        "uncommittedChanges": 0,
+        "ahead": 1,
+        "behind": 2,
+        "lastCommitAt": "2026-01-10T09:00:00Z",
+        "remoteGone": false
+      },
+      "pr": {
+        "number": 9,
+        "url": "https://github.com/example-org/lantern-service/pull/9",
+        "state": "OPEN",
+        "isDraft": true
+      }
+    },
+    {
+      "id": "repo-kite:/srv/demo/paper-kite/.claude/worktrees/offline-cache",
+      "state": "at-risk",
+      "stateSince": "2026-01-01T10:00:00Z",
+      "origin": "claude",
+      "repoId": "repo-kite",
+      "repoName": "paper-kite",
+      "worktree": {
+        "path": "/srv/demo/paper-kite/.claude/worktrees/offline-cache",
+        "branch": "spike/offline-cache",
+        "head": "a1b2c3d",
+        "isMain": false,
+        "isBare": false,
+        "detached": false,
+        "locked": false,
+        "prunable": false,
+        "merged": false,
+        "status": "uncommitted",
+        "uncommittedChanges": 3,
+        "ahead": 3,
+        "behind": 14,
+        "lastCommitAt": "2026-01-01T10:00:00Z",
+        "remoteGone": false
+      }
+    },
+    {
+      "id": "repo-lantern:/srv/demo/lantern-retries",
+      "state": "parked",
+      "stateSince": "2026-01-10T09:00:00Z",
+      "origin": "user",
+      "repoId": "repo-lantern",
+      "repoName": "lantern-service",
+      "worktree": {
+        "path": "/srv/demo/lantern-retries",
+        "branch": "fix/retries",
+        "head": "a1b2c3d",
+        "isMain": false,
+        "isBare": false,
+        "detached": false,
+        "locked": false,
+        "prunable": false,
+        "merged": false,
+        "status": "ahead",
+        "uncommittedChanges": 0,
+        "ahead": 2,
+        "behind": 0,
+        "lastCommitAt": "2026-01-10T09:00:00Z",
+        "remoteGone": false
+      }
+    },
+    {
+      "id": "repo-kite:/srv/demo/paper-kite/.claude/worktrees/bump-deps",
+      "state": "landed",
+      "stateSince": "2026-01-08T10:00:00Z",
+      "origin": "claude",
+      "repoId": "repo-kite",
+      "repoName": "paper-kite",
+      "worktree": {
+        "path": "/srv/demo/paper-kite/.claude/worktrees/bump-deps",
+        "branch": "chore/bump-deps",
+        "head": "a1b2c3d",
+        "isMain": false,
+        "isBare": false,
+        "detached": false,
+        "locked": false,
+        "prunable": false,
+        "merged": true,
+        "status": "clean",
+        "uncommittedChanges": 0,
+        "ahead": 0,
+        "behind": 0,
+        "lastCommitAt": "2026-01-08T10:00:00Z",
+        "remoteGone": false
+      },
+      "pr": {
+        "number": 7,
+        "url": "https://github.com/example-org/paper-kite/pull/7",
+        "state": "MERGED",
+        "isDraft": false
+      }
+    },
+    {
+      "id": "repo-lantern:/srv/demo/lantern-docs",
+      "state": "orphaned",
+      "stateSince": "2026-01-03T10:00:00Z",
+      "origin": "user",
+      "repoId": "repo-lantern",
+      "repoName": "lantern-service",
+      "worktree": {
+        "path": "/srv/demo/lantern-docs",
+        "branch": "docs/base-path",
+        "head": "a1b2c3d",
+        "isMain": false,
+        "isBare": false,
+        "detached": false,
+        "locked": false,
+        "prunable": false,
+        "merged": false,
+        "status": "clean",
+        "uncommittedChanges": 0,
+        "ahead": 0,
+        "behind": 0,
+        "lastCommitAt": "2026-01-03T10:00:00Z",
+        "remoteGone": true
+      },
+      "pr": {
+        "number": 5,
+        "url": "https://github.com/example-org/lantern-service/pull/5",
+        "state": "CLOSED",
+        "isDraft": false
+      }
+    }
+  ],
+  "unattached": [
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "state": "active",
+      "stateSince": "2026-01-12T11:50:00Z",
+      "origin": "claude-desktop",
+      "session": {
+        "id": "00000000-0000-4000-8000-000000000004",
+        "name": "Sketch a logo",
+        "cwd": "/srv/demo/scratch",
+        "status": "busy",
+        "statusSince": "2026-01-12T11:50:00Z",
+        "startedAt": "2026-01-12T08:00:00Z",
+        "origin": "claude-desktop"
+      }
+    }
+  ],
+  "counts": {
+    "needs-you": 1,
+    "active": 2,
+    "resting": 1,
+    "at-risk": 1,
+    "parked": 1,
+    "landed": 1,
+    "orphaned": 1
+  }
+}

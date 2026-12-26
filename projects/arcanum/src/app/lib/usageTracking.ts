@@ -7,6 +7,7 @@ const VIEW_NAMES: Record<string, string> = {
   clusters: 'Clusters view',
   codex: 'Codex view',
   stats: 'Stats view',
+  achievements: 'Achievements view',
   settings: 'Settings view',
   repo: 'Repository details',
 };

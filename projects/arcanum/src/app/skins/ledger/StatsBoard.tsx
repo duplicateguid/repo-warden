@@ -1,12 +1,9 @@
-import type { GolemAchievement, GolemStatsSummary } from '../../api/client';
+import type { GolemStatsSummary } from '../../api/client';
 import type { StatsBoardProps } from '../../components/GolemStatsPanel';
 import { formatSeconds, timesLabel } from '../../lib/golemStats';
 import { golemSections, type StatList, type StatSection } from '../golemSections';
 import {
-  AchievementMark,
-  ACHIEVEMENTS_TITLE,
-  achievementGroups,
-  achievementState,
+  AchievementsLine,
   FAILS_TITLE,
   latestCaption,
   longestCaption,
@@ -14,7 +11,6 @@ import {
   MUTED_NOTE,
   noRunsText,
   NOTHING_FAILED,
-  ProgressBar,
   RunBars,
   SLOWEST_TITLE,
   Sparkline,
@@ -76,39 +72,6 @@ function StepLists({ summary }: Readonly<{ summary: GolemStatsSummary }>) {
         )}
       </div>
     </>
-  );
-}
-
-function AchievementRow({ achievement }: Readonly<{ achievement: GolemAchievement }>) {
-  const tone = achievement.earned ? 'text-[var(--arc-accent-gold)]' : 'text-[var(--arc-text-tertiary)]';
-  const { status, hasProgress, detail } = achievementState(achievement);
-  return (
-    <li className="flex items-center gap-2 text-xs">
-      <AchievementMark achievement={achievement} className={achievement.icon ? 'h-6 w-6 shrink-0' : 'h-3.5 w-3.5 shrink-0'} starClassName={tone} />
-      <span className="shrink-0 font-semibold text-[var(--arc-text-primary)]">{achievement.title}</span>
-      <span className="min-w-0 flex-1 truncate text-[var(--arc-text-tertiary)]">{achievement.description}</span>
-      {status && <span className="shrink-0 text-[var(--arc-accent-gold)]">{status}</span>}
-      {hasProgress && <ProgressBar progress={achievement.progress} className="w-16 shrink-0" />}
-      {detail && <span className="shrink-0 font-mono text-[var(--arc-text-secondary)]">{detail}</span>}
-    </li>
-  );
-}
-
-function Achievements({ achievements }: Readonly<{ achievements: GolemAchievement[] }>) {
-  return (
-    <div>
-      <span className={LABEL}>{ACHIEVEMENTS_TITLE}</span>
-      {achievementGroups(achievements).map((group) => (
-        <div key={group.id} className="mt-1.5">
-          {group.title && <span className={LABEL}>{group.title}</span>}
-          <ul className="mt-1 space-y-1.5" aria-label={group.title}>
-            {group.achievements.map((achievement) => (
-              <AchievementRow key={achievement.id} achievement={achievement} />
-            ))}
-          </ul>
-        </div>
-      ))}
-    </div>
   );
 }
 
@@ -176,15 +139,15 @@ function Summary({ summary }: Readonly<{ summary: GolemStatsSummary }>) {
   );
 }
 
-/** The Ledger golem stats: tiles, lists, the sections golem adds and one line per achievement. */
-export function StatsBoard({ summary, golem }: Readonly<StatsBoardProps>) {
+/** The Ledger golem stats: tiles, lists, the sections golem adds and how many achievements are earned. */
+export function StatsBoard({ summary, golem, achievementsHref }: Readonly<StatsBoardProps>) {
   return (
     <>
       <Summary summary={summary} />
       {golemSections(golem, summary.days).map((section) => (
         <Section key={section.title} section={section} />
       ))}
-      <Achievements achievements={summary.achievements} />
+      <AchievementsLine achievements={summary.achievements} href={achievementsHref} className={LABEL} />
     </>
   );
 }

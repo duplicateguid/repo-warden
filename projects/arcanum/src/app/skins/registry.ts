@@ -57,6 +57,7 @@ const ledger: CompleteSkin = {
     clusterOverview: lazy(() => import('../components/cluster/ClusterOverview').then((m) => ({ default: m.ClusterOverview }))),
     codexCatalog: lazy(() => import('./ledger/CodexCatalog').then((m) => ({ default: m.CodexCatalog }))),
     golemStats: lazy(() => import('./ledger/StatsBoard').then((m) => ({ default: m.StatsBoard }))),
+    achievementList: lazy(() => import('./ledger/AchievementList').then((m) => ({ default: m.AchievementList }))),
     dock: lazy(() => import('../shell/Dock').then((m) => ({ default: m.Dock }))),
     secondaryRail: lazy(() => import('../shell/SecondaryRail').then((m) => ({ default: m.SecondaryRail }))),
   },

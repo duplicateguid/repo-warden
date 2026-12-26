@@ -18,6 +18,7 @@ Aspects are implemented with a **manifest-driven discovery** model. Each aspect 
 | Aspect | Type | State |
 |--------|------|-------|
 | `pull-requests` | `full-page` | Core and locked: always enabled |
+| `achievements` | `full-page` | Core and locked: always enabled. Its destination shows in the dock once a tracked repository is built with golem |
 | [`clusters`]({{< ref "cluster-aspect" >}}) | `dashboard-widget` | Optional: disabled until you enable it |
 
 The repo page's **Security** tab is built into the app and is not toggled by an aspect.
@@ -168,7 +169,7 @@ Bundled aspects are seeded to disk on server startup and cannot be removed via t
 
 | Kind | Registered in | Behaviour |
 |------|---------------|-----------|
-| **Core** | `coreAspectNames` (and `lockedAspectNames` to forbid disabling) | Essential. Enabled by default; locked ones cannot be disabled. Today: `pull-requests`. |
+| **Core** | `coreAspectNames` (and `lockedAspectNames` to forbid disabling) | Essential. Enabled by default; locked ones cannot be disabled. Today: `pull-requests` and `achievements`. |
 | **Optional** | `bundledAspectNames` only, with `enabled: false` in the manifest | Ships disabled and hidden until the user enables it in the Codex. Today: `clusters`. |
 
 An `enabled` value the user set explicitly survives upgrades; a manifest with no `enabled` key takes the embedded default.
@@ -179,7 +180,7 @@ An `enabled` value the user set explicitly survives upgrades; a manifest with no
 |------|-------------|---------|
 | `detail-pane` | Adds tabs to the repo detail side panel | — |
 | `dashboard-widget` | Adds a panel or destination to the dashboard | `clusters` |
-| `full-page` | Adds a dashboard destination of its own | `pull-requests` |
+| `full-page` | Adds a dashboard destination of its own | `pull-requests`, `achievements` |
 
 The manifest parser also accepts the types `animation-layer` and `theme`, but the dashboard renders nothing for them.
 
@@ -311,6 +312,8 @@ Aspects can also be enabled and disabled in the Codex view in the dashboard, whi
 
 ```
 ~/.config/arcanum/aspects/
+├── achievements/
+│   └── aspect.yaml
 ├── clusters/
 │   └── aspect.yaml               # Manifest (metadata only for inline aspects)
 ├── pull-requests/

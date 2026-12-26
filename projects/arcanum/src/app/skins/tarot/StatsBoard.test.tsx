@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import type { GolemStatsSummary } from '../../api/client';
-import { GOLEM, GOLEM_ACHIEVEMENTS, ICON } from '../golemFixture';
+import { MemoryRouter } from 'react-router';
+import { GOLEM, GOLEM_ACHIEVEMENTS } from '../golemFixture';
 import { renderUnderSkin } from '../primitives/skinFixture';
 import { StatsBoard } from './StatsBoard';
 
@@ -13,6 +14,7 @@ vi.mock('../../api/client', () => ({
 }));
 
 const EARNED_TITLE = 'Quick fix';
+const HREF = '/achievements?repo=repo-1&days=30';
 const OPEN_TITLE = 'Ten in a row';
 
 const SUMMARY: GolemStatsSummary = {
@@ -67,13 +69,17 @@ describe('Tarot golem stats board', () => {
     expect(within(fails).getByText('4 times')).toBeInTheDocument();
   });
 
-  it('draws each achievement as a card with its progress', () => {
+  it('keeps one line of the achievements, linking to all of them', () => {
+    renderUnderSkin('tarot', <MemoryRouter><StatsBoard summary={SUMMARY} achievementsHref={HREF} /></MemoryRouter>);
+    expect(screen.getByText('1 of 3 earned')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See all' })).toHaveAttribute('href', HREF);
+    expect(screen.queryByText(OPEN_TITLE)).not.toBeInTheDocument();
+  });
+
+  it('gives the count without a link when it is told no destination', () => {
     renderBoard();
-    expect(within(card(OPEN_TITLE)).getByText('best 9')).toBeInTheDocument();
-    expect(within(card(OPEN_TITLE)).queryByText('earned')).not.toBeInTheDocument();
-    expect(within(card(EARNED_TITLE)).getByText('earned')).toBeInTheDocument();
-    expect(card('Plain').querySelector('.font-mono')).toBeNull();
-    expect(card(OPEN_TITLE)).toHaveClass('min-h-0');
+    expect(screen.getByText('1 of 3 earned')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
   it('falls back to a sigil and says nothing failed without recent runs', () => {
@@ -87,7 +93,7 @@ describe('Tarot golem stats board', () => {
     renderBoard({ runs: 0, days: 7 });
     expect(screen.getByText('No golem runs in the last 7 days.')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Golem runs' })).not.toBeInTheDocument();
-    expect(screen.getByText(EARNED_TITLE)).toBeInTheDocument();
+    expect(screen.getByText('1 of 3 earned')).toBeInTheDocument();
   });
 
   it('draws the security and reliability sections from golem', () => {
@@ -109,16 +115,11 @@ describe('Tarot golem stats board', () => {
     expect(screen.getByText(/No security scans saved yet/)).toBeInTheDocument();
   });
 
-  it('shows a badge as an image from a data URI, grouped and with its tier', () => {
+  it('draws no badge of its own', () => {
     const { container } = renderBoard({ achievements: GOLEM_ACHIEVEMENTS });
-    const badge = card('Ten in a row').querySelector('img');
-    expect(badge).toHaveAttribute('src', `data:image/svg+xml;charset=utf-8,${encodeURIComponent(ICON)}`);
-    expect(container.querySelector('circle[fill="#c90"]')).toBeNull();
-    expect(within(card('Ten in a row')).getByText('earned · bronze')).toBeInTheDocument();
-    expect(within(card('Ten in a row')).getByText('best 10')).toBeInTheDocument();
-    expect(card('Diet').querySelector('img')).toBeNull();
-    expect(card('Diet').querySelector('svg')).not.toBeNull();
-    expect(within(screen.getByRole('list', { name: 'Security' })).getByRole('heading', { name: 'Diet' })).toBeInTheDocument();
+    expect(screen.getByText('2 of 3 earned')).toBeInTheDocument();
+    expect(container.querySelector('img')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Security' })).not.toBeInTheDocument();
   });
 
   it('keeps the board it had when golem did not answer', () => {

@@ -9,6 +9,7 @@ import { BackgroundAnimation } from './components/BackgroundAnimation';
 import { UpdateBanner } from './components/UpdateBanner';
 import { api } from './api/client';
 import { CantripPaletteProvider } from './context/CantripPaletteContext';
+import { ACHIEVEMENTS_PATH } from './lib/achievements';
 import { installErrorReporting, useTrackView } from './lib/usageTracking';
 import { useTheme } from './context/ThemeContext';
 import { useAppearance } from './context/AppearanceContext';
@@ -33,6 +34,7 @@ const loadPullRequestsView = () => import('./views/PullRequestsView');
 const loadClustersView = () => import('./views/ClustersView');
 const loadCodexView = () => import('./views/CodexView');
 const loadStatsView = () => import('./views/StatsView');
+const loadAchievementsView = () => import('./views/AchievementsView');
 const loadSettingsView = () => import('./views/SettingsView');
 
 /** Warmed once the app is idle, so the first navigation rarely shows the fallback. */
@@ -49,6 +51,7 @@ const PullRequestsView = lazy(() => loadPullRequestsView().then((m) => ({ defaul
 const ClustersView = lazy(() => loadClustersView().then((m) => ({ default: m.ClustersView })));
 const CodexView = lazy(() => loadCodexView().then((m) => ({ default: m.CodexView })));
 const StatsView = lazy(() => loadStatsView().then((m) => ({ default: m.StatsView })));
+const AchievementsView = lazy(() => loadAchievementsView().then((m) => ({ default: m.AchievementsView })));
 const SettingsView = lazy(() => loadSettingsView().then((m) => ({ default: m.SettingsView })));
 
 const PREFETCH_FALLBACK_DELAY_MS = 2_000;
@@ -100,6 +103,7 @@ function AppInner() {
   useDeepLinkNavigation();
 
   const destinationContext: DestinationContext = {
+    golemInUse: ws.repositories.some((repo) => repo.hasGolem),
     installedPlugins: ws.installedPlugins,
   };
   const clustersEnabled = isAspectEnabled(ws.installedPlugins, CLUSTERS_ASPECT);
@@ -164,6 +168,7 @@ function AppInner() {
               }
             />
             <Route path="stats" element={<StatsView />} />
+            <Route path={ACHIEVEMENTS_PATH} element={<AchievementsView repos={ws.repositories} />} />
             <Route
               path="settings"
               element={

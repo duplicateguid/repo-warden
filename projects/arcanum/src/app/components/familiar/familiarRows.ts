@@ -10,10 +10,14 @@ export const FAMILIAR_GROUPINGS = ['state', 'repo', 'origin'] as const;
 export type FamiliarGroupBy = (typeof FAMILIAR_GROUPINGS)[number];
 
 export const UNATTACHED_GROUP = 'Unattached';
+/** What the unattached group holds; the tooltip of its heading. */
+export const UNATTACHED_HINT = 'Agent sessions whose directory is in no tracked repository';
 
 export interface FamiliarGroup extends DataGroup<Familiar> {
   /** Set when the group is one repository's. */
   repoId?: string;
+  /** That repository's name, without the id that tells same names apart. */
+  repoName?: string;
 }
 
 const lastSegment = (path: string) => path.replace(/\/+$/, '').split('/').pop() || path;
@@ -37,6 +41,11 @@ export function familiarStateDetail({ session, worktree, origin }: Familiar): st
   const changes = worktree?.uncommittedChanges ?? 0;
   if (!session && changes > 0) return `${changes} uncommitted ${changes === 1 ? 'change' : 'changes'}`;
   return ORIGIN_LABELS[origin];
+}
+
+/** Whether Prune would take the row: a landed or orphaned worktree without a live session. */
+export function isPrunable({ state, session, worktree }: Familiar): boolean {
+  return Boolean(worktree) && !session && (state === 'landed' || state === 'orphaned');
 }
 
 /** Whether a row matches the topbar search. */
@@ -79,7 +88,7 @@ function byRepo(rows: ReadonlyArray<Familiar>): FamiliarGroup[] {
     const label = grouped[0].repoName ?? NO_VALUE;
     const name = seen.has(label) ? `${label} (${repoId})` : label;
     seen.add(label);
-    return { name, repoId, rows: grouped };
+    return { name, repoId, repoName: label, rows: grouped };
   });
 }
 
@@ -96,5 +105,5 @@ export function familiarGroups(
   groupBy: FamiliarGroupBy,
 ): FamiliarGroup[] {
   const groups = GROUPERS[groupBy](rows);
-  return unattached.length > 0 ? [...groups, { name: UNATTACHED_GROUP, rows: unattached }] : groups;
+  return unattached.length > 0 ? [...groups, { name: UNATTACHED_GROUP, title: UNATTACHED_HINT, rows: unattached }] : groups;
 }

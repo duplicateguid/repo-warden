@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, NOTIFICATION_FAMILIAR_CHANGED, type Familiar, type FamiliarsResponse } from '../api/client';
+import { api, type Familiar, type FamiliarsResponse } from '../api/client';
 import type { FamiliarGroupBy } from '../components/familiar/familiarRows';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
+import { FAMILIAR_LIVE_EVENTS } from '../lib/familiar-constants';
 import type { FamiliarActions } from './useFamiliarActions';
 
-const LIVE_EVENTS = [NOTIFICATION_FAMILIAR_CHANGED];
 const DEBOUNCE_MS = 300;
 const LOAD_FAILED = 'Failed to load familiars';
 
@@ -65,7 +65,7 @@ export function useFamiliars(): FamiliarsState {
   const reload = useCallback(() => { void load(); }, [load]);
 
   useEffect(reload, [reload]);
-  useLiveRefresh(LIVE_EVENTS, reload, { debounceMs: DEBOUNCE_MS, visibilityGated: true });
+  useLiveRefresh(FAMILIAR_LIVE_EVENTS, reload, { debounceMs: DEBOUNCE_MS, visibilityGated: true });
 
   return { data, available: data?.available === true, loading, error, reload };
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"udit.ca/arcanum/internal/config"
+	"udit.ca/arcanum/internal/safepath"
 )
 
 // protectedCount is the number of most-recent entries always kept intact.
@@ -64,8 +65,14 @@ func NewStoreWithDir(dir string, maxSizeMB float64) *Store {
 	return &Store{dir: dir, maxSizeMB: maxSizeMB}
 }
 
-func (s *Store) filePath(repoID string) string {
-	return filepath.Join(s.dir, repoID+".json")
+// filePath locates a repo's session file, rejecting an ID that is not a single
+// local path element.
+func (s *Store) filePath(repoID string) (string, error) {
+	path, err := safepath.Join(s.dir, "", repoID, ".json")
+	if err != nil {
+		return "", fmt.Errorf("locating session: %w", err)
+	}
+	return path, nil
 }
 
 // SetMaxSizeMB changes the per-repo size limit used by later appends. As with
@@ -148,7 +155,11 @@ func (s *Store) Delete(repoID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	err := os.Remove(s.filePath(repoID))
+	fp, err := s.filePath(repoID)
+	if err != nil {
+		return err
+	}
+	err = os.Remove(fp)
 	if err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("deleting session: %w", err)
 	}
@@ -157,7 +168,11 @@ func (s *Store) Delete(repoID string) error {
 
 // loadUnlocked reads a session without acquiring the mutex (caller holds it).
 func (s *Store) loadUnlocked(repoID string) (*RepoSession, error) {
-	data, err := os.ReadFile(s.filePath(repoID))
+	fp, err := s.filePath(repoID)
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(fp)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return &RepoSession{RepoID: repoID, Entries: []SessionEntry{}}, nil
@@ -177,6 +192,11 @@ func (s *Store) loadUnlocked(repoID string) (*RepoSession, error) {
 
 // saveUnlocked writes a session atomically without acquiring the mutex.
 func (s *Store) saveUnlocked(repoID string, sess *RepoSession) error {
+	fp, err := s.filePath(repoID)
+	if err != nil {
+		return err
+	}
+
 	if err := os.MkdirAll(s.dir, 0o755); err != nil {
 		return fmt.Errorf("creating session dir: %w", err)
 	}
@@ -186,12 +206,12 @@ func (s *Store) saveUnlocked(repoID string, sess *RepoSession) error {
 		return fmt.Errorf("marshaling session: %w", err)
 	}
 
-	tmp := s.filePath(repoID) + ".tmp"
+	tmp := fp + ".tmp"
 	if err := os.WriteFile(tmp, data, 0o644); err != nil {
 		return fmt.Errorf("writing session tmp: %w", err)
 	}
 
-	if err := os.Rename(tmp, s.filePath(repoID)); err != nil {
+	if err := os.Rename(tmp, fp); err != nil {
 		os.Remove(tmp)
 		return fmt.Errorf("renaming session: %w", err)
 	}

@@ -314,7 +314,7 @@ func TestLoadKeepsUnknownTab(t *testing.T) {
 
 func TestLoadReturnsParseError(t *testing.T) {
 	s := tempStore(t, 2.0)
-	if err := os.WriteFile(s.filePath("bad"), []byte("{"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(s.dir, "bad.json"), []byte("{"), 0o644); err != nil {
 		t.Fatalf("WriteFile error: %v", err)
 	}
 	if _, err := s.Load("bad"); err == nil {

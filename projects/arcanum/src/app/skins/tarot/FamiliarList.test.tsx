@@ -59,7 +59,7 @@ describe('Tarot FamiliarList', () => {
 
     fireEvent.click(within(row).getByRole('button', { name: 'Resume: Choose a default theme' }));
     expect(all.actions.onResume).toHaveBeenCalledWith(rows[0]);
-    fireEvent.click(within(row).getByRole('button', { name: 'Terminal: Choose a default theme' }));
+    fireEvent.click(within(row).getByRole('button', { name: 'Open terminal: Choose a default theme' }));
     expect(all.actions.onOpenTerminal).toHaveBeenCalledWith(rows[0]);
     fireEvent.click(screen.getByRole('button', { name: 'Remove: fix/retries' }));
     expect(all.actions.onRemove).toHaveBeenCalledWith(rows[4]);

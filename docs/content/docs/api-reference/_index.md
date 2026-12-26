@@ -246,7 +246,7 @@ Each entry is a `WorktreeInfo` that may also carry `state`, `stateSince`, `sessi
 DELETE /api/repos/:id/worktrees
 ```
 
-Removes a linked worktree via `git worktree remove`. The branch itself is not deleted.
+Removes a linked worktree via `git worktree remove`. The branch itself is not deleted. A worktree with a live agent session in it is never removed, whatever `force` is.
 
 **Request body:**
 
@@ -257,7 +257,7 @@ Removes a linked worktree via `git worktree remove`. The branch itself is not de
 | Field | Type | Description |
 |-------|------|-------------|
 | `path` | string | Absolute path of the worktree to remove, as returned by [List Worktrees](#list-worktrees). Relative paths and paths through a symlink are not matched |
-| `force` | bool | Remove even if the worktree is dirty or locked |
+| `force` | bool | Remove even if the worktree is dirty or locked. It does not override a live session |
 
 **Response** `200 OK` — Returns the refreshed `{ "worktrees": [...] }` list.
 
@@ -268,6 +268,12 @@ Removes a linked worktree via `git worktree remove`. The branch itself is not de
 ```
 
 **Response** `404 Not Found` — The path is not a worktree of this repository.
+
+**Response** `409 Conflict` — The worktree was not removed because of the agent sessions, with or without `force`. Either a live session's directory is the worktree or below it (compared as written and with symlinks resolved) or is unknown, or the live sessions are not all known: the session registry could not be read, or some of its files could not be read or understood. The message then names the registry directory.
+
+```json
+{ "error": "the worktree was not removed, because a live agent session is in it; end the session first" }
+```
 
 #### Prune Worktrees
 

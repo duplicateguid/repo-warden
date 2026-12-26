@@ -131,27 +131,29 @@ to include `info` necessarily swept in `success` too.
 
 #### Categories
 
-Categories are derived from the event-type prefix (the text before the first dot). There are four emitted categories.
+Categories are derived from the event-type prefix (the text before the first dot). The exception is `session_waiting`, which has no prefix and is looked up: it belongs to `system`. There are four emitted categories.
 
 | Category    | Display label | Notes |
 |-------------|---------------|-------|
 | `refresh`   | Git           | Background git refresh + sync |
 | `security`  | Security      | CVE scans and fixes |
 | `command`   | Commands      | Long-running command completion |
-| `system`    | System        | Server lifecycle |
+| `system`    | System        | Server lifecycle, self-update and agent sessions waiting for you |
 
 `CategoryLabel` is the canonical display name and lives on the server so digest titles rendered server-side read the same as headings rendered in the UI (note `refresh` renders as **Git**).
 
 #### Event types
 
-The concrete event types are the ones actually emitted; dead constants were removed. Two of the refresh events are silent signals rather than user-visible notifications:
+The concrete event types are the ones actually emitted; dead constants were removed. Two of the refresh events and `familiar_changed` are silent signals rather than user-visible notifications:
 
 | Category  | Event types |
 |-----------|-------------|
 | refresh   | `complete`, `error`, `diverged`, `pr.complete` *(silent)*, `ecosystem.complete` *(silent)* |
 | security  | `scan.complete`, `scan.failed`, `fix.complete`, `fix.failed` |
 | command   | `complete` — failures reuse this type with an `error` severity rather than a separate `command.failed` |
-| system    | `update` |
+| system    | `update`, `session_waiting` |
+
+`familiar_changed` *(silent)* says that [agent sessions or worktree states]({{< relref "/docs/plugins/familiars" >}}) changed. It has no category of its own, which does not matter for a signal that is only pushed to clients.
 
 On top of these, the digester publishes one synthetic event per category, `<category>.digest` (e.g. `refresh.digest`), built by appending `EventDigestSuffix`. `IsDigest()` recognises them and `DigestEventType(cat)` constructs them.
 
@@ -202,6 +204,8 @@ The `Digester` collapses a burst of notifications into one summary per category.
 - On `Stop()`, any open windows are flushed so a shutdown does not silently swallow buffered notifications.
 
 `ShouldDigest(prefs, n)` decides whether a given notification is buffered instead of delivered immediately. A notification is **not** digested when digest mode is off, when it is `Silent`, when it is itself a digest event, when it is `session_waiting` (a session is stopped until you answer it, so it is never held back), or — if `BreakOutErrors` is set — when it is an `error`. Otherwise it is digested only if it would pass `ShouldDeliver`. The frontend applies the same rule so a notification is never both digested and toasted.
+
+With digest mode off, the frontend can collapse repeats of the same event on the same repository into one toast. `session_waiting` is excluded from this too, because each waiting session needs its own answer.
 
 ### How the preference checks compose (`internal/notification/preferences.go`)
 
@@ -277,6 +281,7 @@ Background operations emit events via `PublishIfBus()`:
 | **Security fixer** (`internal/security/fixer.go`) | `security.fix.complete`, `security.fix.failed` |
 | **Command runner** (`internal/server/command_runner.go`) | `command.complete` (for commands over the duration threshold; failures carry an `error` severity) |
 | **Daemon** (`cmd/daemon_foreground.go`) | `system.update` |
+| **Familiar watcher** (`internal/server/familiar_handlers.go`) | `session_waiting`, `familiar_changed` *(silent)* |
 
 ## Server Wiring
 
@@ -303,11 +308,12 @@ The digester reads preferences through `s.notificationPrefs`, so digest settings
 
 ### Event-Driven UI Refresh (`src/app/hooks/useLiveRefresh.ts`)
 
-The same WebSocket stream that drives notifications keeps data views live. Every socket message is re-broadcast on a window event, and `useLiveRefresh(eventTypes, handler, opts)` subscribes to a chosen set of event types, debounces bursts, and optionally gates on tab visibility. This is what makes the two *silent* refresh signals useful:
+The same WebSocket stream that drives notifications keeps data views live. Every socket message is re-broadcast on a window event, and `useLiveRefresh(eventTypes, handler, opts)` subscribes to a chosen set of event types, debounces bursts, and optionally gates on tab visibility. This is what makes the *silent* signals useful:
 
 - **Repo list** (`views/useRepoWorkspace.ts`) refetches on `refresh.complete`, `refresh.ecosystem.complete`, and `security.scan.complete`; in-flight repos are preserved so background refreshes don't clobber optimistic state.
 - **Security tab** (`SecurityTab.tsx`) refetches on `security.scan.complete`/`security.fix.complete` for its repo.
 - **Pull Requests view** (`PullRequestsView.tsx`) refetches on the silent `refresh.pr.complete` signal, but only while the tab is visible.
+- **Familiars and repository worktrees** (`views/useFamiliars.ts`, `RepoDetailContent.tsx`) refetch on `familiar_changed` and `refresh.pr.complete`, but only while the tab is visible.
 
 ### Bell & Panel
 

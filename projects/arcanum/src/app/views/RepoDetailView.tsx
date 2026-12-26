@@ -116,7 +116,6 @@ export function RepoDetailView({ ws }: Readonly<{ ws: RepoWorkspace }>) {
         onTabChange={handleTabChange}
         initialCommand={terminalState?.command}
         commandKey={terminalState?.key}
-        prDisplayFields={ws.prDisplayFields}
       />
     </div>
   );

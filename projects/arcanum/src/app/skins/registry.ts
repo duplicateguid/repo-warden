@@ -43,6 +43,7 @@ const ledger: CompleteSkin = {
   slots: {
     repoCard: lazy(() => import('../components/RepoCard').then((m) => ({ default: m.RepoCard }))),
     pullRequestList: lazy(() => import('./ledger/PullRequestList').then((m) => ({ default: m.PullRequestList }))),
+    clusterOverview: lazy(() => import('../components/cluster/ClusterOverview').then((m) => ({ default: m.ClusterOverview }))),
   },
 };
 
@@ -56,6 +57,7 @@ const tarot: SkinDefinition = {
   defaultTheme: 'arcanum',
   slots: {
     repoCard: lazy(() => import('../components/RepoCardTarot').then((m) => ({ default: m.RepoCardTarot }))),
+    clusterOverview: lazy(() => import('./tarot/ClusterOverview').then((m) => ({ default: m.ClusterOverview }))),
   },
 };
 

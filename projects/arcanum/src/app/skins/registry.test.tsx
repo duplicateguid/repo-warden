@@ -5,6 +5,7 @@ import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { THEME_IDS } from '../lib/themes';
 import { DEFAULT_DISPLAY_FIELDS } from '../components/pr/PRRows';
+import { EMPTY_CACHE } from '../components/cluster/types';
 import { FIXTURE_PR } from './fixturePR';
 import { FIXTURE_REPO as REPO } from './fixtureRepo';
 import { DEFAULT_SKIN_ID, SKINS, isSkinId, resolveSkin, resolveSlot } from './registry';
@@ -16,6 +17,8 @@ vi.mock('../api/client', () => ({
     updateConfig: vi.fn().mockResolvedValue(undefined),
   },
 }));
+
+const FIXTURE_CLUSTER = { name: 'fixture-cluster', kubeContext: '', registries: [] };
 
 /** Props every presenter must render with; a new slot needs an entry to compile. */
 const FIXTURES: SlotProps = {
@@ -42,6 +45,23 @@ const FIXTURES: SlotProps = {
     onRefresh: () => {},
     onRetry: () => {},
   },
+  clusterOverview: {
+    cache: EMPTY_CACHE,
+    onNavigate: () => {},
+    clusters: [FIXTURE_CLUSTER],
+    activeCluster: FIXTURE_CLUSTER.name,
+    activeClusterData: FIXTURE_CLUSTER,
+    onSwitchCluster: () => {},
+    onSwitchContext: () => {},
+    running: false,
+  },
+};
+
+/** Text each presenter must show from its fixture. */
+const EXPECTED: Record<SlotName, string> = {
+  repoCard: REPO.name,
+  pullRequestList: REPO.name,
+  clusterOverview: FIXTURE_CLUSTER.name,
 };
 
 const SLOT_NAMES = Object.keys(FIXTURES) as SlotName[];
@@ -68,7 +88,7 @@ describe('skin registry', () => {
           </Suspense>
         </DndProvider>,
       );
-      expect(await screen.findByText(REPO.name)).toBeInTheDocument();
+      expect(await screen.findByText(EXPECTED[slot])).toBeInTheDocument();
     },
   );
 

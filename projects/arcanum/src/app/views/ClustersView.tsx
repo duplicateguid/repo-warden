@@ -6,11 +6,11 @@ import { SessionOutputPane } from '../components/SessionOutputPane';
 import { type OutputLine } from '../lib/session-output';
 import { streamCommand, buildStreamCallbacks, nowTimestamp } from '../lib/command-stream';
 import { EMPTY_CACHE, type ClusterSubTab, type ClusterDataCache } from '../components/cluster/types';
-import { ClusterOverview } from '../components/cluster/ClusterOverview';
 import { ClusterDeploys } from '../components/cluster/ClusterDeploys';
 import { ClusterHealth } from '../components/cluster/ClusterHealth';
 import { SecondaryRail, type SecondaryNavItem } from '../shell/SecondaryRail';
 import { useTopbar } from '../shell/ShellContext';
+import { SkinSlot } from '../skins/SkinSlot';
 
 const SUBTABS: SecondaryNavItem[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -35,6 +35,14 @@ interface ClusterPanesProps {
   outputRef: RefObject<HTMLDivElement | null>;
 }
 
+function PaneSpinner() {
+  return (
+    <div className="flex items-center justify-center py-12 text-[var(--arc-text-secondary)]">
+      <Loader2 className="w-5 h-5 animate-spin" />
+    </div>
+  );
+}
+
 function ClusterPanes({
   clustersLoading,
   error,
@@ -51,11 +59,7 @@ function ClusterPanes({
   outputRef,
 }: Readonly<ClusterPanesProps>) {
   if (clustersLoading) {
-    return (
-      <div className="flex items-center justify-center py-12 text-[var(--arc-text-secondary)]">
-        <Loader2 className="w-5 h-5 animate-spin" />
-      </div>
-    );
+    return <PaneSpinner />;
   }
 
   if (error && !cache.loaded) {
@@ -65,7 +69,9 @@ function ClusterPanes({
   return (
     <>
       <TabsContent value="overview" className="flex-1 min-h-0 overflow-hidden">
-        <ClusterOverview
+        <SkinSlot
+          name="clusterOverview"
+          fallback={<PaneSpinner />}
           cache={cache}
           onNavigate={onNavigate}
           clusters={clusters}

@@ -7,6 +7,7 @@
  * `<SkinSlot name="..." />` from the view.
  */
 import type { ComponentType, LazyExoticComponent } from 'react';
+import type { ClusterOverviewProps } from '../components/cluster/ClusterOverview';
 import type { RepoCardProps } from '../components/RepoCard';
 import type { PullRequestListProps } from '../views/usePullRequests';
 
@@ -15,6 +16,8 @@ export interface SlotProps {
   repoCard: Readonly<RepoCardProps>;
   /** The Pull Requests destination below the topbar. */
   pullRequestList: Readonly<PullRequestListProps>;
+  /** The Overview pane of the Clusters destination. */
+  clusterOverview: Readonly<ClusterOverviewProps>;
 }
 
 export type SlotName = keyof SlotProps;

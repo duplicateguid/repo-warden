@@ -18,17 +18,29 @@ interface AppearanceContextValue {
   /** Resolved terminal font-family stack (for xterm.js). */
   terminalFontStack: string;
   setAppearance: (patch: Partial<AppearanceSettings>) => void;
-  resetAppearance: () => void;
+  /** Restores the fonts and font sizes; every other setting is kept. */
+  resetFonts: () => void;
 }
 
 const AppearanceContext = createContext<AppearanceContextValue>({
   appearance: DEFAULT_APPEARANCE,
   terminalFontStack: resolveFontStack('terminal', DEFAULT_APPEARANCE.terminalFont),
   setAppearance: () => {},
-  resetAppearance: () => {},
+  resetFonts: () => {},
 });
 
 const STORAGE_KEY = 'arcanum-appearance';
+
+const FONT_DEFAULTS: Partial<AppearanceSettings> = {
+  uiFont: DEFAULT_APPEARANCE.uiFont,
+  uiFontSize: DEFAULT_APPEARANCE.uiFontSize,
+  codeFont: DEFAULT_APPEARANCE.codeFont,
+  codeFontSize: DEFAULT_APPEARANCE.codeFontSize,
+  terminalFont: DEFAULT_APPEARANCE.terminalFont,
+  terminalFontSize: DEFAULT_APPEARANCE.terminalFontSize,
+  cardFont: DEFAULT_APPEARANCE.cardFont,
+  cardFontSize: DEFAULT_APPEARANCE.cardFontSize,
+};
 
 function fromConfig(c: AppearanceConfig): AppearanceSettings {
   return {
@@ -120,17 +132,14 @@ export function AppearanceProvider({ children }: Readonly<{ children: React.Reac
     });
   }, [persist]);
 
-  const resetAppearance = useCallback(() => {
-    setAppearance(DEFAULT_APPEARANCE);
-    persist(DEFAULT_APPEARANCE);
-  }, [persist]);
+  const resetFonts = useCallback(() => updateAppearance(FONT_DEFAULTS), [updateAppearance]);
 
   const value = useMemo<AppearanceContextValue>(() => ({
     appearance,
     terminalFontStack: resolveFontStack('terminal', appearance.terminalFont),
     setAppearance: updateAppearance,
-    resetAppearance,
-  }), [appearance, updateAppearance, resetAppearance]);
+    resetFonts,
+  }), [appearance, updateAppearance, resetFonts]);
 
   return (
     <AppearanceContext.Provider value={value}>

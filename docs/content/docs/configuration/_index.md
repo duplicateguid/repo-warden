@@ -375,9 +375,9 @@ pr_display:
 |-------|------|---------|
 | `pr_layout` | `string` | `current` |
 
-Selects how pull requests are arranged on the cross-repo **Pull Requests** page. The `pr_display` toggles and the expanded-view snippet apply to every layout. Unknown values fall back to `current`.
+Selects how pull requests are arranged on the cross-repo **Pull Requests** page. The `pr_display` toggles and the expanded-view snippet (`pr_expanded_view`) apply to every Ledger layout. Unknown values fall back to `current`.
 
-The layouts apply to the Ledger skin. The Tarot skin ignores `pr_layout` and lists one pull request per line, with state filters and a choice of grouping (mine and theirs, repository or state). The state is Draft, Checks failing, Changes requested, Ready to merge (approved and checks passing) or otherwise Awaiting review. There, the `pr_display` toggles hide columns and `pr_expanded_view` has no effect.
+The layouts apply to the Ledger skin. The Tarot skin ignores `pr_layout`, so Settings hides **List Layout** and **Expanded view** under it, and lists one pull request per line, with state filters and a choice of grouping (mine and theirs, repository or state). The state is Draft, Checks failing, Changes requested, Ready to merge (approved and checks passing) or otherwise Awaiting review. There, the `pr_display` toggles hide columns and `pr_expanded_view` has no effect.
 
 | Value | Name | Description |
 |-------|------|-------------|
@@ -450,7 +450,7 @@ The default is the Tarot skin with the Arcanum theme. It applies only where noth
 - Arcanum writes its settings, defaults included, when it saves the file. Versions before skins saved `card_style: ledger` and `theme: tokyo-night`, so an install that ran one of them stays on Ledger and Tokyo Night until you change them in **Settings → Appearance**, even if you never chose them.
 - Each browser also keeps its own theme and appearance, which win over the file. A stored theme or card style there counts as a choice and is kept.
 
-Choosing a skin does not change the theme. The **Reset** button under **Fonts** resets all appearance settings, the skin included, and leaves the theme.
+Choosing a skin does not change the theme. The **Reset** button under **Fonts** resets the fonts and font sizes only.
 
 The same **Appearance** section also exposes layout and repo-card controls:
 

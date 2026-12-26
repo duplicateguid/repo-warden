@@ -261,6 +261,7 @@ In `src/app/skins/registry.ts`, add the id to the `SkinId` type and add a `SkinD
 | `cardStyle` | Which repository card the skin pairs with: `ledger` or `tarot`. It also picks the sample drawn in Settings, and `tarot` shows the card label settings. |
 | `repoGrid` | A function from the workspace width to the classes of the repository grid (see `repoGrid.ts`). |
 | `paperGround` | Whether the stylesheet puts panels on paper. It turns on the paper checks in the contrast suite, and the card primitives draw paper faces. |
+| `ownPullRequestList` | Whether the skin has its own `pullRequestList` presenter. Settings then hides **List Layout** (`pr_layout`) and **Expanded view** (`pr_expanded_view`). |
 | `glyphSet` | Background glyphs drawn while that setting is `auto`: `classic` or `arcane`. |
 | `defaultTheme` | The theme the skin ships with. It is used only while this skin is the default and no theme is stored. |
 | `slots` | The presenters the skin replaces. `{}` keeps Ledger's layouts. |

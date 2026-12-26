@@ -18,6 +18,133 @@ export interface WorktreeInfo {
   uncommittedChanges: number;
 }
 
+// Familiars: live agent sessions and the worktrees they are in. These mirror
+// internal/familiar/types.go.
+
+/** Worktree states, most urgent first. */
+export const WORKTREE_STATES = ['needs-you', 'active', 'resting', 'at-risk', 'parked', 'landed', 'orphaned'] as const;
+
+export type WorktreeState = (typeof WORKTREE_STATES)[number];
+
+export type SessionStatus = 'busy' | 'idle' | 'waiting';
+
+/**
+ * Who made a session or worktree. A row with a session takes the session's
+ * origin; a worktree without one is `claude` when it is under
+ * `<repo>/.claude/worktrees`, otherwise `user`.
+ */
+export type Origin = 'claude-desktop' | 'claude-cli' | 'claude' | 'user' | 'unknown';
+
+/** Silent live-refresh signal: sessions or worktree states changed. */
+export const NOTIFICATION_FAMILIAR_CHANGED = 'familiar_changed';
+/** User-facing notification: a session started waiting for the user. */
+export const NOTIFICATION_SESSION_WAITING = 'session_waiting';
+/**
+ * Preference category of NOTIFICATION_SESSION_WAITING. The type name has no
+ * "category." prefix, so the category cannot be derived from it.
+ */
+export const SESSION_WAITING_CATEGORY = 'system';
+
+/** One live agent session. Times are RFC 3339 strings. */
+export interface Session {
+  id: string;
+  name: string;
+  cwd: string;
+  status: SessionStatus;
+  /** Set only while `status` is `waiting`. */
+  waitingFor?: string;
+  statusSince: string;
+  startedAt: string;
+  origin: Origin;
+}
+
+export interface PRRef {
+  number: number;
+  url: string;
+  /** As GitHub reports it: OPEN, CLOSED or MERGED. */
+  state: string;
+  isDraft: boolean;
+}
+
+/** A worktree with its upstream and commit details. */
+export interface WorktreeDetail extends WorktreeInfo {
+  ahead: number;
+  behind: number;
+  lastCommitAt?: string;
+  /** The upstream branch was deleted on the remote. */
+  remoteGone: boolean;
+}
+
+/** One entry of the per-repo worktrees response. */
+export interface RepoWorktree extends WorktreeDetail {
+  /** Absent for the main or a bare worktree that has no live session. */
+  state?: WorktreeState;
+  stateSince?: string;
+  /** The most urgent live session in this worktree. */
+  session?: Session;
+  pr?: PRRef;
+}
+
+/**
+ * One row of GET /api/familiars: a live session (with its worktree when it is in
+ * a tracked repo), or a linked worktree that has no live session.
+ */
+export interface Familiar {
+  /** The session id, or `<repoId>:<worktree path>` for a row without a session. */
+  id: string;
+  state: WorktreeState;
+  /** The session's `statusSince`, or the last commit time without a session. */
+  stateSince?: string;
+  origin: Origin;
+  /** `repoId`, `repoName` and `worktree` are absent for an unattached session. */
+  repoId?: string;
+  repoName?: string;
+  session?: Session;
+  worktree?: WorktreeDetail;
+  pr?: PRRef;
+}
+
+export interface FamiliarsResponse {
+  /** False when there is no session registry, so the destination is hidden. */
+  available: boolean;
+  /** Rows in tracked repos, most urgent first. */
+  rows: Familiar[];
+  /** Sessions whose directory is in no tracked repo. */
+  unattached: Familiar[];
+  /**
+   * Rows plus unattached, per state, with every state present. `needs-you` is
+   * therefore the number of waiting sessions (the Summons count).
+   */
+  counts: Record<WorktreeState, number>;
+}
+
+/** Body of POST /repos/{id}/terminal; without a path the main checkout opens. */
+export interface TerminalRequest {
+  path?: string;
+}
+
+/** Response of POST /familiars/{sessionId}/resume. */
+export interface ResumeResponse {
+  method: 'zellij-pane' | 'clipboard';
+  /** The Zellij session that got the pane. */
+  session?: string;
+  /** The command to copy when there is no Zellij session. */
+  command?: string;
+}
+
+export interface PruneSkip {
+  path: string;
+  reason: string;
+}
+
+/** Response of POST /repos/{id}/worktrees/prune. */
+export interface PruneResponse {
+  worktrees: RepoWorktree[];
+  /** Paths of the removed worktrees. */
+  removed: string[];
+  skipped: PruneSkip[];
+}
+
 export interface Repository {
   id: string;
   name: string;
@@ -41,6 +168,13 @@ export interface Repository {
   isWorktree?: boolean;
   mainRepoPath?: string;
   worktrees?: WorktreeInfo[];
+  /**
+   * The most urgent state among the repo's worktrees. Only the repo list sends
+   * this and `worktreeCount`; single-repo responses omit them.
+   */
+  worktreeState?: WorktreeState;
+  /** Linked worktrees, not counting the main checkout. */
+  worktreeCount?: number;
   version?: string;
 }
 
@@ -582,19 +716,19 @@ export const api = {
     });
   },
 
-  listWorktrees(id: string): Promise<{ worktrees: WorktreeInfo[] }> {
-    return request<{ worktrees: WorktreeInfo[] }>(`/repos/${encodeURIComponent(id)}/worktrees`);
+  listWorktrees(id: string): Promise<{ worktrees: RepoWorktree[] }> {
+    return request<{ worktrees: RepoWorktree[] }>(`/repos/${encodeURIComponent(id)}/worktrees`);
   },
 
-  removeWorktree(id: string, path: string, force: boolean): Promise<{ worktrees: WorktreeInfo[] }> {
-    return request<{ worktrees: WorktreeInfo[] }>(`/repos/${encodeURIComponent(id)}/worktrees`, {
+  removeWorktree(id: string, path: string, force: boolean): Promise<{ worktrees: RepoWorktree[] }> {
+    return request<{ worktrees: RepoWorktree[] }>(`/repos/${encodeURIComponent(id)}/worktrees`, {
       method: 'DELETE',
       body: JSON.stringify({ path, force }),
     });
   },
 
-  pruneWorktrees(id: string): Promise<{ worktrees: WorktreeInfo[] }> {
-    return request<{ worktrees: WorktreeInfo[] }>(`/repos/${encodeURIComponent(id)}/worktrees/prune`, {
+  pruneWorktrees(id: string): Promise<PruneResponse> {
+    return request<PruneResponse>(`/repos/${encodeURIComponent(id)}/worktrees/prune`, {
       method: 'POST',
     });
   },

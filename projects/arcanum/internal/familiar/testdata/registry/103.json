@@ -1,0 +1,10 @@
+{
+  "pid": 103,
+  "sessionId": "00000000-0000-4000-8000-000000000103",
+  "cwd": "/srv/demo/scratch",
+  "name": "Sketch a parser",
+  "status": "idle",
+  "waitingFor": "left over from an earlier status",
+  "startedAt": 1768204800000,
+  "procStart": "5103"
+}

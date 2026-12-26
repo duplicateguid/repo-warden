@@ -1,0 +1,8 @@
+{
+  "pid": 105,
+  "sessionId": "00000000-0000-4000-8000-000000000105",
+  "cwd": "/srv/demo/lantern-service",
+  "name": "A session whose pid was reused",
+  "status": "busy",
+  "procStart": "5105"
+}

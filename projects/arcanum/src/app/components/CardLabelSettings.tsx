@@ -9,6 +9,7 @@ import { useRepoLabels } from '../context/RepoLabelsContext';
 import { Surface } from '../skins/primitives/Surface';
 import { SurfaceHeader } from '../skins/primitives/SurfaceHeader';
 import { TILE_PANEL_CLASS } from './settingsPanelClasses';
+import { searchable } from './settingsSearch';
 import type { AppearanceSettings } from '../lib/fonts';
 
 type SourceKey = 'labelCustom' | 'labelAi' | 'labelState';
@@ -77,7 +78,7 @@ export function CardLabelSettings() {
   };
 
   return (
-    <Surface as="div" className={`space-y-3 ${TILE_PANEL_CLASS}`}>
+    <Surface as="div" {...searchable()} className={`space-y-3 ${TILE_PANEL_CLASS}`}>
       <div className="space-y-0.5">
         <SurfaceHeader
           level={3}

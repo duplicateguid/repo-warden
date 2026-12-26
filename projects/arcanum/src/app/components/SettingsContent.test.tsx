@@ -8,6 +8,7 @@ import { AppearanceProvider } from '../context/AppearanceContext';
 import { SettingsContent, PREVIEW_PRS, pluralize, buildCopilotModelOptions, buildClaudeModelOptions, getAgentCli, isCopilotModelStale, getCopilotSourceNotice } from './SettingsContent';
 import { defaultNotificationPreferences } from '../lib/notification-types';
 import type { AnimationLayers } from './BackgroundAnimation';
+import { HIDDEN_ATTR } from './settingsSearch';
 import { SKINS, type SkinId } from '../skins/registry';
 
 const apiMock = vi.hoisted(() => ({
@@ -146,8 +147,9 @@ function renderSettings(props?: {
   onLayersChange?: (layers: AnimationLayers) => void;
   onConfigChanged?: () => void;
   clustersEnabled?: boolean;
+  searchQuery?: string;
 }) {
-  return render(
+  const tree = (searchQuery?: string) => (
     <DndProvider backend={HTML5Backend}>
       <ThemeProvider>
         <AppearanceProvider>
@@ -158,11 +160,14 @@ function renderSettings(props?: {
             onLayersChange={props?.onLayersChange ?? vi.fn()}
             onConfigChanged={props?.onConfigChanged ?? vi.fn()}
             clustersEnabled={props?.clustersEnabled}
+            searchQuery={searchQuery}
           />
         </AppearanceProvider>
       </ThemeProvider>
-    </DndProvider>,
+    </DndProvider>
   );
+  const view = render(tree(props?.searchQuery));
+  return { ...view, search: (query: string) => view.rerender(tree(query)) };
 }
 
 function switchNearText(label: string, occurrence = 0): HTMLElement {
@@ -1004,5 +1009,82 @@ describe('SettingsContent — Copilot model free-text normalization', () => {
     await waitFor(() => {
       expect((select as HTMLSelectElement).value).toBe('claude-opus-5');
     });
+  });
+});
+
+describe('SettingsContent — search', () => {
+  beforeEach(() => {
+    setupMocks();
+  });
+
+  const isShown = (element: HTMLElement) => element.closest(`[${HIDDEN_ATTR}]`) === null;
+  const headings = () =>
+    screen.queryAllByRole('heading', { level: 2 }).filter(isShown).map((h) => h.textContent);
+
+  it.each([
+    { query: 'server port', found: 'Server Port', sections: ['General'] },
+    { query: 'SCAN ROOTS', found: 'Scan Roots', sections: ['Repositories'] },
+    { query: 'compact density', found: 'Compact density', sections: ['Appearance'] },
+    { query: 'constellation flare', found: 'Constellation Flare', sections: ['Appearance'] },
+    { query: 'jagged arcs', found: 'Chain Lightning', sections: ['Appearance'] },
+    { query: 'show version', found: 'Show version', sections: ['Appearance'] },
+    { query: 'card labels', found: 'Card labels', sections: ['Appearance'] },
+    { query: 'target branch', found: 'Target Branch', sections: ['Pull Requests'] },
+    { query: 'auto-reload', found: 'Auto-reload after update', sections: ['Updates'] },
+    { query: 'collapse repeats', found: 'Collapse repeats', sections: ['Notifications'] },
+    { query: 'interval', found: 'Cluster Poll Interval', sections: ['General', 'Pull Requests'] },
+  ])('finds "$query" under $sections', async ({ query, found, sections }) => {
+    renderSettings({ searchQuery: query, clustersEnabled: true });
+
+    await waitFor(() => expect(headings()).toEqual(sections));
+    expect(screen.getAllByText(found).some(isShown)).toBe(true);
+    expect(screen.queryByText(/No settings match/)).not.toBeInTheDocument();
+  });
+
+  it('hides the rows that do not match and the rail', async () => {
+    const view = renderSettings({ searchQuery: 'server port' });
+
+    await waitFor(() => expect(isShown(screen.getByText('Server Port'))).toBe(true));
+    expect(isShown(screen.getByText('Terminal Emulator'))).toBe(false);
+    expect(view.container.querySelector('[role="tablist"]')?.parentElement).toHaveClass('hidden');
+  });
+
+  it('shows an empty state when nothing matches', async () => {
+    renderSettings({ searchQuery: 'zzzz' });
+
+    expect(await screen.findByText(/No settings match/)).toHaveTextContent('zzzz');
+    expect(headings()).toEqual([]);
+  });
+
+  it('opens collapsed sections without remembering them as open', async () => {
+    const user = userEvent.setup();
+    const view = renderSettings({ searchQuery: 'glyph' });
+    const trigger = await screen.findByRole('button', { name: 'Background Animation' });
+
+    await user.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(localStorage.getItem('arcanum-appearance-section-animation')).toBeNull();
+
+    view.search('');
+    await user.click(screen.getByRole('tab', { name: 'Appearance' }));
+    expect(screen.getByRole('button', { name: 'Background Animation' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('restores the selected section when the query is cleared, keeping unsaved input', async () => {
+    const user = userEvent.setup();
+    const view = renderSettings();
+    await user.click(await screen.findByRole('tab', { name: 'Repositories' }));
+    const input = screen.getByLabelText('Scan Roots');
+    await user.type(input, '/half/typed');
+
+    view.search('server port');
+    await waitFor(() => expect(isShown(screen.getByText('Server Port'))).toBe(true));
+    view.search('');
+
+    await waitFor(() => expect(screen.queryByText('Server Port')).not.toBeInTheDocument());
+    expect(screen.getByRole('tab', { name: 'Repositories' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByLabelText('Scan Roots')).toBe(input);
+    expect(input).toHaveValue('/half/typed');
+    expect(view.container.querySelector(`[${HIDDEN_ATTR}]`)).toBeNull();
   });
 });

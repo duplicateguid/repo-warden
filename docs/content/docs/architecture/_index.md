@@ -648,6 +648,13 @@ is no longer a sub-section of Settings. A view publishes a header title override
 (and subtitle/search visibility) via `useTopbar`, which is how the Settings page
 sets its own title even though it is not a primary dock destination.
 
+Settings also turns on the shared header search. While a query is set, matches
+from every section are listed together under their section titles, whatever the
+rail had selected; clearing it returns to that section. Matching is a
+case-insensitive substring test over what a setting renders and the titles
+around it, so a new setting only needs marking with `searchable()` (and a titled
+block with `searchGroup()`) from `components/settingsSearch.ts`.
+
 Pressing **Escape** from any destination returns to the home screen (`/`),
 mirroring a click on the dock's Arcanum sigil. This global shortcut
 (`hooks/useEscapeToHome.ts`) yields to higher-priority handlers — it does nothing

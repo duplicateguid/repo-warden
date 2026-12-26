@@ -3,6 +3,7 @@ import { useAppearance } from '../context/AppearanceContext';
 import { MONO_FONT } from '../lib/session-output';
 import { Surface } from '../skins/primitives/Surface';
 import { SampleRepoCard } from './SampleRepoCard';
+import { SEARCH_SKIP } from './settingsSearch';
 
 const CODE_SAMPLE = `export const sum = (a: number, b: number) =>
   a + b; // 0123456789 -> {}[]()<>`;
@@ -62,7 +63,7 @@ export function AppearancePreview() {
         <Eye className="w-3.5 h-3.5" />
         Live Preview
       </p>
-      <div className="grid gap-3 md:grid-cols-2">
+      <div {...SEARCH_SKIP} className="grid gap-3 md:grid-cols-2">
         <div className="space-y-2 min-w-0">
           <PreviewLabel>Interface</PreviewLabel>
           <SampleRepoCard />

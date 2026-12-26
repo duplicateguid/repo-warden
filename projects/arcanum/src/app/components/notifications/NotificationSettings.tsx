@@ -13,6 +13,9 @@ import {
 import { useNotificationPreferencesEditor } from '../../hooks/useNotificationPreferencesEditor';
 import { CategoryMatrixRow } from './CategoryMatrixRow';
 import { TestDeliveryCard } from './TestDeliveryCard';
+import { searchGroup, searchable } from '../settingsSearch';
+
+const DELIVERY_TITLE = 'Delivery';
 
 const CATEGORY_META: Record<NotificationCategory, { desc: string; accent: string }> = {
   refresh: { desc: 'Git fetch/pull sweeps and divergence', accent: 'var(--arc-accent-blue)' },
@@ -38,7 +41,7 @@ interface RowCardProps {
 
 function ToggleCard({ title, description, checked, disabled, onChange }: Readonly<RowCardProps>) {
   return (
-    <div className="flex items-center justify-between gap-4 p-3 rounded-lg border border-[var(--arc-border)]/40 bg-[var(--arc-bg-surface)]/45">
+    <div {...searchable()} className="flex items-center justify-between gap-4 p-3 rounded-lg border border-[var(--arc-border)]/40 bg-[var(--arc-bg-surface)]/45">
       <div className="min-w-0">
         <div className="text-[13px] font-medium text-[var(--arc-text-secondary)]">{title}</div>
         <div className="text-[11.5px] text-[var(--arc-text-muted)]">{description}</div>
@@ -205,7 +208,7 @@ export function NotificationSettings() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4 p-3.5 rounded-lg border border-[var(--arc-accent-green)]/25 bg-[var(--arc-accent-green)]/[0.06]">
+      <div {...searchable()} className="flex items-center justify-between gap-4 p-3.5 rounded-lg border border-[var(--arc-accent-green)]/25 bg-[var(--arc-accent-green)]/[0.06]">
         <div className="min-w-0">
           <div className="flex items-center gap-2 text-[13px] font-semibold text-[var(--arc-text-secondary)]">
             <Bell className="w-4 h-4 text-[var(--arc-accent-green)]" />
@@ -222,7 +225,7 @@ export function NotificationSettings() {
         />
       </div>
 
-      <div className="space-y-2">
+      <div {...searchable()} className="space-y-2">
         <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--arc-text-muted)]">
           <AlertTriangle className="w-3.5 h-3.5 text-[var(--arc-accent-gold)]" />
           Per-category delivery
@@ -258,13 +261,13 @@ export function NotificationSettings() {
         </div>
       </div>
 
-      <div className="space-y-2">
+      <div {...searchable()} className="space-y-2">
         <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--arc-text-muted)]">Digest mode</div>
         <DigestCard digest={prefs.digest} disabled={!prefs.enabled} onChange={updateDigest} />
       </div>
 
-      <div className="space-y-2">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--arc-text-muted)]">Delivery</div>
+      <div {...searchGroup(DELIVERY_TITLE)} className="space-y-2">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--arc-text-muted)]">{DELIVERY_TITLE}</div>
         {permission === 'denied' && (
           <p className="text-[11.5px] text-[var(--arc-accent-red)]">
             Desktop notifications are blocked in your browser. Grant permission in the site settings to use a
@@ -287,7 +290,7 @@ export function NotificationSettings() {
         />
       </div>
 
-      <div className="space-y-2">
+      <div {...searchable()} className="space-y-2">
         <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--arc-text-muted)]">Test delivery</div>
         <TestDeliveryCard disabled={!prefs.enabled} />
       </div>

@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { DataTable, type DataColumn } from './DataTable';
+import { DataTable, GroupedDataTable, type DataColumn } from './DataTable';
 
 interface Row {
   id: number;
@@ -74,5 +74,32 @@ describe('DataTable', () => {
   it('keeps the headers for an empty table without empty content', () => {
     renderTable({ rows: [] });
     expect(screen.getAllByRole('row')).toHaveLength(1);
+  });
+});
+
+describe('GroupedDataTable', () => {
+  const renderGroups = (groups: { name: string; rows: Row[] }[], empty?: string) =>
+    render(<GroupedDataTable columns={COLUMNS} groups={groups} rowKey={(row) => row.id} label={LABEL} empty={empty} />);
+
+  it('heads each group in one table and notes an empty one', () => {
+    renderGroups([{ name: 'Full', rows: ROWS }, { name: 'Bare', rows: [] }], EMPTY);
+
+    expect(screen.getAllByRole('table')).toHaveLength(1);
+    expect(screen.getByRole('rowheader', { name: 'Full (2)' })).toHaveAttribute('colspan', String(COLUMNS.length));
+    expect(screen.getByRole('rowheader', { name: 'Bare (0)' })).toBeInTheDocument();
+    expect(screen.getByRole('rowgroup', { name: 'Bare' })).toHaveTextContent(EMPTY);
+  });
+
+  it('shows only the empty note when there are no groups', () => {
+    renderGroups([], EMPTY);
+
+    expect(screen.getByText(EMPTY)).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('keeps the headings without an empty note', () => {
+    renderGroups([{ name: 'Bare', rows: [] }]);
+
+    expect(screen.getByRole('rowgroup', { name: 'Bare' })).toHaveTextContent('Bare (0)');
   });
 });

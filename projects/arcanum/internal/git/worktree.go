@@ -3,6 +3,7 @@ package git
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -30,7 +31,16 @@ type WorktreeInfo struct {
 	LastCommitAt time.Time `json:"lastCommitAt,omitzero"`
 	// RemoteGone reports that the upstream branch was deleted on the remote.
 	RemoteGone bool `json:"remoteGone"`
+	// Unpushed reports that HEAD has commits that are on no remote, which Ahead
+	// misses for a branch without an upstream. It is not part of the API.
+	Unpushed bool `json:"-"`
 }
+
+const (
+	gitRefHead = "HEAD"
+	// upstreamTrackGone is what %(upstream:track) prints for a deleted upstream.
+	upstreamTrackGone = "[gone]"
+)
 
 // ListWorktrees returns the worktrees linked to the repository at repoPath,
 // including per-worktree working-tree status. The first entry is always the
@@ -97,7 +107,7 @@ func parseWorktreeList(out string) []WorktreeInfo {
 func applyWorktreeAttr(wt *WorktreeInfo, line string) {
 	attr, rest, _ := strings.Cut(line, " ")
 	switch attr {
-	case "HEAD":
+	case gitRefHead:
 		wt.Head = shortSHA(rest)
 	case "branch":
 		wt.Branch = strings.TrimPrefix(rest, "refs/heads/")
@@ -133,15 +143,59 @@ func enrichWorktreeStatus(wt *WorktreeInfo, defaultBranch string) {
 		return
 	}
 	wt.UncommittedChanges = countUncommitted(statusOut)
+	enrichWorktreeHistory(wt)
 	if detectConflicts(statusOut) {
 		wt.Status = StatusConflict
 		return
 	}
-	ahead, behind := parseAheadBehind(wt.Path)
-	wt.Status = determineStatus(wt.UncommittedChanges, ahead, behind)
+	wt.Status = determineStatus(wt.UncommittedChanges, wt.Ahead, wt.Behind)
 	if !wt.IsMain {
 		wt.Merged = worktreeMerged(wt.Path, wt.Branch, defaultBranch)
 	}
+}
+
+// enrichWorktreeHistory fills in the commit and upstream details of a worktree
+// whose directory exists.
+func enrichWorktreeHistory(wt *WorktreeInfo) {
+	wt.Ahead, wt.Behind = parseAheadBehind(wt.Path)
+	wt.LastCommitAt = lastCommitTime(wt.Path)
+	wt.RemoteGone = upstreamGone(wt.Path, wt.Branch)
+	wt.Unpushed = hasUnpushedCommits(wt.Path)
+}
+
+// lastCommitTime returns the committer time of HEAD in UTC, or the zero time
+// when there is none.
+func lastCommitTime(wtPath string) time.Time {
+	out, err := runner.Run(wtPath, "log", "-1", "--format=%ct", gitRefHead)
+	if err != nil {
+		return time.Time{}
+	}
+	seconds, err := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
+	if err != nil {
+		return time.Time{}
+	}
+	return time.Unix(seconds, 0).UTC()
+}
+
+// upstreamGone reports whether branch tracks an upstream whose ref no longer
+// exists, as after a pruning fetch of a deleted remote branch.
+func upstreamGone(wtPath, branch string) bool {
+	if branch == "" {
+		return false
+	}
+	out, err := runner.Run(wtPath, "for-each-ref", "--format=%(upstream:track)", "refs/heads/"+branch)
+	return err == nil && strings.TrimSpace(out) == upstreamTrackGone
+}
+
+// hasUnpushedCommits reports whether HEAD has commits that no remote-tracking
+// ref contains. It is false when git cannot tell.
+func hasUnpushedCommits(wtPath string) bool {
+	out, err := runner.Run(wtPath, "rev-list", "--count", gitRefHead, "--not", "--remotes")
+	if err != nil {
+		return false
+	}
+	count, err := strconv.Atoi(strings.TrimSpace(out))
+	return err == nil && count > 0
 }
 
 // worktreeMerged reports whether the worktree's HEAD has already been merged
@@ -155,7 +209,7 @@ func worktreeMerged(wtPath, branch, defaultBranch string) bool {
 	if target == "" {
 		return false
 	}
-	_, err := runner.Run(wtPath, "merge-base", "--is-ancestor", "HEAD", target)
+	_, err := runner.Run(wtPath, "merge-base", "--is-ancestor", gitRefHead, target)
 	return err == nil
 }
 

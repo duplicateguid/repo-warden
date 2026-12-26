@@ -1,0 +1,8 @@
+{
+  "pid": 104,
+  "sessionId": "00000000-0000-4000-8000-000000000104",
+  "cwd": "/srv/demo/lantern-service",
+  "name": "A session whose process has ended",
+  "status": "busy",
+  "procStart": "5104"
+}

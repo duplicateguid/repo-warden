@@ -1,0 +1,16 @@
+{
+  "pid": 101,
+  "sessionId": "00000000-0000-4000-8000-000000000101",
+  "cwd": "/srv/demo/lantern-service",
+  "name": "Trim the build log",
+  "nameSource": "generated",
+  "status": "busy",
+  "startedAt": 1768204800000,
+  "statusUpdatedAt": 1768218900000,
+  "updatedAt": 1768218960000,
+  "procStart": "5101",
+  "kind": "interactive",
+  "entrypoint": "claude-desktop",
+  "version": "9.9.9",
+  "aFieldAddedLater": { "nested": [1, 2, 3] }
+}

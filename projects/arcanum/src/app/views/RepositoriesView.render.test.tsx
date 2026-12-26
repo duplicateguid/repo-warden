@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { RepositoriesView, repoCountSubtitle } from './RepositoriesView';
+import { RepositoriesView, pinnedCount, repoCountSubtitle } from './RepositoriesView';
 import type { RepoWorkspace, SortMode } from './useRepoWorkspace';
 
 vi.mock('../components/RepoCard', () => ({
@@ -350,6 +350,13 @@ describe('RepositoriesView rendering', () => {
     renderView();
 
     expect(screen.queryByTestId('filter-active-dot')).not.toBeInTheDocument();
+  });
+});
+
+describe('pinnedCount', () => {
+  it('counts only pinned ids that still have a repository', () => {
+    const repositories = [{ id: 'a' }, { id: 'b' }, { id: 'c' }] as Parameters<typeof pinnedCount>[0]['repositories'];
+    expect(pinnedCount({ repositories, pinnedIds: new Set(['a', 'c', 'gone', 'renamed']) })).toBe(2);
   });
 });
 

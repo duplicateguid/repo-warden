@@ -286,7 +286,7 @@ function RepoSections({ ws, hasPinned }: Readonly<{ ws: RepoWorkspace; hasPinned
     <SkinSlot
       name="deckSummary"
       repositoryCount={ws.repositories.length}
-      pinnedCount={ws.pinnedIds.size}
+      pinnedCount={pinnedCount(ws)}
       refreshStatus={ws.refreshStatus}
     />
   );
@@ -360,6 +360,14 @@ function RepoEmptyState({ ws }: Readonly<{ ws: RepoWorkspace }>) {
 }
 
 /** What the header shows beside the title: how many are shown, and how many are pinned. */
+/**
+ * How many of the listed repositories are pinned. A pinned id can outlive its
+ * repository (removed or renamed), so the stored ids are not counted directly.
+ */
+export function pinnedCount(ws: Pick<RepoWorkspace, 'repositories' | 'pinnedIds'>): number {
+  return ws.repositories.filter((repo) => ws.pinnedIds.has(repo.id)).length;
+}
+
 export function repoCountSubtitle(shown: number, total: number, pinned: number): string {
   const counts = `${shown} of ${total}`;
   return pinned > 0 ? `${counts} · ${pinned} pinned` : counts;
@@ -377,7 +385,7 @@ function firstSectionKind(hasPinned: boolean, pinnedHasUserPins: boolean): Secti
  * Search lives in the shell topbar; this view consumes the shared query.
  */
 export function RepositoriesView({ ws }: Readonly<{ ws: RepoWorkspace }>) {
-  const subtitle = repoCountSubtitle(ws.sortedAndFilteredRepos.length, ws.repositories.length, ws.pinnedIds.size);
+  const subtitle = repoCountSubtitle(ws.sortedAndFilteredRepos.length, ws.repositories.length, pinnedCount(ws));
   useTopbar(
     useMemo(
       () => ({

@@ -1218,7 +1218,7 @@ POST   /api/notifications/test           # { "category" } → { "delivered", "de
 
 Categories are `refresh`, `security`, `command` and `system`.
 
-`session_waiting` is sent once each time an [agent session](#familiars) starts waiting for you, in the `system` category, with the session's id in `metadata.sessionId`. `familiar_changed` is a silent signal that sessions or worktree states changed; it is pushed over the WebSocket and never stored.
+`session_waiting` is sent once each time an [agent session](#familiars) starts waiting for you, in the `system` category, with the session's id in `metadata.sessionId`. It is never held for a digest. `familiar_changed` is a silent signal that sessions or worktree states changed; it is pushed over the WebSocket and never stored.
 
 ---
 

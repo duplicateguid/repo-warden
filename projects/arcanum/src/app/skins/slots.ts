@@ -8,10 +8,13 @@
  */
 import type { ComponentType, LazyExoticComponent } from 'react';
 import type { RepoCardProps } from '../components/RepoCard';
+import type { PullRequestListProps } from '../views/usePullRequests';
 
 export interface SlotProps {
   /** One repository on the Repositories grid. */
   repoCard: Readonly<RepoCardProps>;
+  /** The Pull Requests destination below the topbar. */
+  pullRequestList: Readonly<PullRequestListProps>;
 }
 
 export type SlotName = keyof SlotProps;

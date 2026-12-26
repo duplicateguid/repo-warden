@@ -39,6 +39,7 @@ const ledger: CompleteSkin = {
   defaultTheme: 'tokyo-night',
   slots: {
     repoCard: lazy(() => import('../components/RepoCard').then((m) => ({ default: m.RepoCard }))),
+    pullRequestList: lazy(() => import('./ledger/PullRequestList').then((m) => ({ default: m.PullRequestList }))),
   },
 };
 
@@ -70,5 +71,7 @@ export function resolveSkin(value: string | undefined): SkinDefinition {
 
 /** The presenter for a slot under a skin, or Ledger's when the skin has none. */
 export function resolveSlot<N extends SlotName>(skin: SkinDefinition, name: N): Presenter<N> {
-  return skin.slots[name] ?? ledger.slots[name];
+  const own: Partial<SkinSlots> = skin.slots;
+  const fallback: SkinSlots = ledger.slots;
+  return own[name] ?? fallback[name];
 }

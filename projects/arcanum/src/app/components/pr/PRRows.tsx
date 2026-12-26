@@ -50,7 +50,7 @@ const cardAccent: Record<string, string> = {
   pending: 'bg-[var(--arc-accent-gold)]',
 };
 
-const DEFAULT_FIELDS: PRDisplayFields = { review_decision: true, ci_status: true, diff_stats: true, age: true, target_branch: true, draft: true };
+export const DEFAULT_DISPLAY_FIELDS: PRDisplayFields = { review_decision: true, ci_status: true, diff_stats: true, age: true, target_branch: true, draft: true };
 
 interface RowProps {
   pr: SearchPRInfo;
@@ -187,7 +187,7 @@ function PRRepoGroupBody({ layout, children }: Readonly<{ layout: PRLayout; chil
 
 export function PRRow({ pr, layout, selected, onToggle, displayFields, expandedView }: Readonly<RowProps>) {
   const dependabot = isDependabotPR(pr);
-  const f = displayFields ?? DEFAULT_FIELDS;
+  const f = displayFields ?? DEFAULT_DISPLAY_FIELDS;
   const rowProps: LayoutRowProps = { pr, f, dependabot, selected, onToggle, expandedView };
 
   switch (layout) {

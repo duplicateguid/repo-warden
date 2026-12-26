@@ -10,6 +10,9 @@ export const WORKTREE_STATES = ['needs-you', 'active', 'resting', 'at-risk', 'pa
 
 export type WorktreeState = (typeof WORKTREE_STATES)[number];
 
+/** Said before every prune: git removes what it ignores along with the worktree. */
+export const PRUNE_IGNORED_FILES = 'Files git ignores in them, such as build output or a local .env, are deleted too.';
+
 /** Silent live-refresh signal: sessions or worktree states changed. */
 export const NOTIFICATION_FAMILIAR_CHANGED = 'familiar_changed';
 

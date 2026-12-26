@@ -86,6 +86,10 @@ cluster_poll_interval: 300
 zellij_reap_interval_minutes: 5
 zellij_reap_min_age_minutes: 2
 
+# Days after its last commit before a worktree with unpushed or uncommitted
+# work and no live agent session counts as at risk.
+worktree_stale_after_days: 7
+
 # Cross-repo Pull Requests page.
 pr_cache_ttl_minutes: 120
 pr_expanded_view: false
@@ -290,6 +294,14 @@ refresh_interval: 15
 # Disable auto-refresh
 refresh_interval: 0
 ```
+
+### `worktree_stale_after_days`
+
+| Field | Type | Default |
+|-------|------|---------|
+| `worktree_stale_after_days` | `int` | `7` |
+
+How many days after its last commit a worktree with no live agent session, and with unpushed or uncommitted work, is classified as at risk instead of parked. A value of `0` or less uses the default. It is read from the config file only; `PUT /api/config` ignores it.
 
 ### `auto_update`
 

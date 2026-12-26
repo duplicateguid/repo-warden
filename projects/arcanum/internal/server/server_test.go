@@ -1906,6 +1906,7 @@ func TestHandleUpdateConfig_AppearancePersistence(t *testing.T) {
 }
 
 func TestHandleUpdateConfig_SkinPersistence(t *testing.T) {
+	const unlistedSkin = "star-chart-2"
 	tests := []struct {
 		name string
 		body string
@@ -1915,7 +1916,8 @@ func TestHandleUpdateConfig_SkinPersistence(t *testing.T) {
 		{"skin outranks card style", `{"appearance":{"skin":"tarot","card_style":"ledger"}}`, config.SkinTarot},
 		{"older client sends card style", `{"appearance":{"card_style":"tarot"}}`, config.SkinTarot},
 		{"neither keeps the stored skin", `{"appearance":{"density":"compact"}}`, config.SkinLedger},
-		{"unknown normalised", `{"appearance":{"skin":"bogus"}}`, config.DefaultSkin},
+		{"unlisted kept", `{"appearance":{"skin":"` + unlistedSkin + `"}}`, unlistedSkin},
+		{"malformed normalised", `{"appearance":{"skin":"Not A Skin"}}`, config.DefaultSkin},
 		{"unrelated update", `{"theme":"synthwave"}`, config.SkinLedger},
 	}
 

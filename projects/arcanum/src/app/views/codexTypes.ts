@@ -1,4 +1,5 @@
 /** The data the Codex view hands to its presenters. */
+import type { ReactNode } from 'react';
 import type { Cantrip } from '../api/client';
 
 export interface RuneInfo {
@@ -38,8 +39,13 @@ interface PluginHandlers {
   onRemove: (name: string) => void;
 }
 
-/** One Codex section's listing; `section` says which. */
+/**
+ * What the Codex asks of its skin; `section` says which piece. `page` arranges
+ * the three sections, already wired to their data, and owns the navigation
+ * between them; the others list one section's contents.
+ */
 export type CodexCatalogProps =
+  | { section: 'page'; runes: ReactNode; aspects: ReactNode; cantrips: ReactNode }
   | (PluginHandlers & { section: 'runes'; runes: RuneInfo[] })
   | (PluginHandlers & { section: 'aspects'; aspects: AspectInfo[] })
   | {

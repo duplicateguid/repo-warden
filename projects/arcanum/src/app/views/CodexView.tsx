@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Package, Zap, Palette, Loader2, Plus, Search } from 'lucide-react';
-import { Tabs, TabsContent } from '@loom/ui/tabs';
 import { ScrollArea } from '@loom/ui/scroll-area';
 import { useConfirmDialog } from '@loom/ui/confirm-dialog';
 import { api, request, type Cantrip } from '../api/client';
@@ -8,8 +7,6 @@ import { SkinSlot } from '../skins/SkinSlot';
 import { Surface } from '../skins/primitives/Surface';
 import type { AspectInfo, CantripGroup, RuneInfo } from './codexTypes';
 import { useTopbar } from '../shell/ShellContext';
-import type { SecondaryNavItem } from '../shell/SecondaryRail';
-import { ShellRail } from '../shell/skinnedNav';
 import { toast } from 'sonner';
 
 interface CodexViewProps {
@@ -95,17 +92,15 @@ function RunesTab() {
   return (
     <>
     {confirmDialog}
-    <ScrollArea className="h-[500px]">
-      <SkinSlot
-        name="codexCatalog"
-        fallback={LOADING}
-        section="runes"
-        runes={runes}
-        busy={actionLoading}
-        onToggle={toggleEnabled}
-        onRemove={removeRune}
-      />
-    </ScrollArea>
+    <SkinSlot
+      name="codexCatalog"
+      fallback={LOADING}
+      section="runes"
+      runes={runes}
+      busy={actionLoading}
+      onToggle={toggleEnabled}
+      onRemove={removeRune}
+    />
     </>
   );
 }
@@ -183,17 +178,15 @@ function AspectsTab({ onChanged }: Readonly<{ onChanged?: () => void }>) {
   return (
     <>
     {confirmDialog}
-    <ScrollArea className="h-[500px]">
-      <SkinSlot
-        name="codexCatalog"
-        fallback={LOADING}
-        section="aspects"
-        aspects={aspects}
-        busy={actionLoading}
-        onToggle={toggleEnabled}
-        onRemove={removeAspect}
-      />
-    </ScrollArea>
+    <SkinSlot
+      name="codexCatalog"
+      fallback={LOADING}
+      section="aspects"
+      aspects={aspects}
+      busy={actionLoading}
+      onToggle={toggleEnabled}
+      onRemove={removeAspect}
+    />
     </>
   );
 }
@@ -472,12 +465,6 @@ function CantripsTab({ onCantripsChanged }: Readonly<{ onCantripsChanged: () => 
 
 // ─── Main CodexView ───
 
-const sections: SecondaryNavItem[] = [
-  { id: 'runes', label: 'Runes', icon: Package, accent: 'var(--arc-accent-cyan)' },
-  { id: 'aspects', label: 'Aspects', icon: Palette, accent: 'var(--arc-accent-purple)' },
-  { id: 'cantrips', label: 'Cantrips', icon: Zap, accent: 'var(--arc-accent-cyan)' },
-];
-
 /**
  * The Codex content (Runes / Aspects / Cantrips inner tab strip), extracted so it
  * can be rendered both standalone and nested inside the Settings destination's
@@ -492,18 +479,15 @@ export function CodexPanel({ onCantripsChanged, onPluginsChanged }: Readonly<Cod
 
   return (
     <div className="flex flex-col h-full min-h-0 text-[var(--arc-text-primary)]">
-      <Tabs defaultValue="runes" orientation="vertical" className="flex-1 flex flex-row min-h-0">
-        <ShellRail items={sections} aria-label="Codex sections" />
-        <TabsContent value="runes" className="flex-1 min-w-0 overflow-hidden mt-0 px-4 pt-3">
-          <RunesTab />
-        </TabsContent>
-        <TabsContent value="aspects" className="flex-1 min-w-0 overflow-hidden mt-0 px-4 pt-3">
-          <AspectsTab onChanged={onPluginsChanged} />
-        </TabsContent>
-        <TabsContent value="cantrips" className="flex-1 min-w-0 overflow-hidden mt-0 px-4 pt-3">
-          <CantripsTab onCantripsChanged={onCantripsChanged} />
-        </TabsContent>
-      </Tabs>
+      {/* The skin decides how the three sections are laid out and navigated. */}
+      <SkinSlot
+        name="codexCatalog"
+        fallback={LOADING}
+        section="page"
+        runes={<RunesTab />}
+        aspects={<AspectsTab onChanged={onPluginsChanged} />}
+        cantrips={<CantripsTab onCantripsChanged={onCantripsChanged} />}
+      />
     </div>
   );
 }

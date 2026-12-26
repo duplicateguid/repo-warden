@@ -10,9 +10,14 @@ type Props = Readonly<CodexCatalogProps>;
 type SectionProps<S extends CodexCatalogProps['section']> = Readonly<Extract<CodexCatalogProps, { section: S }>>;
 type Handlers = Pick<SectionProps<'runes'>, 'busy' | 'onToggle' | 'onRemove'>;
 
-/** The cantrip group whose members destroy work; its slips get the red rim. */
-const DANGEROUS_GROUP = 'Dangerous';
 const CARD_GRID = 'grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4 p-1 pb-3';
+// Runes and aspects share one grid: their own wrappers take no box, so the cards
+// flow together, and anything else in it (loading, nothing installed) takes a row.
+const SHARED_GRID = `${CARD_GRID} [&>*]:col-span-full`;
+const SHARED_ITEMS = 'contents';
+const SLIP_GRID = 'grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-2';
+const PLUGINS_TITLE = 'Runes & Aspects';
+const CANTRIPS_TITLE = 'Cantrips';
 // Outlined, not filled: the ink of a filled chip would be lost in the paper's border colour.
 const CHIP = 'rounded border border-[var(--arc-border)] px-1 py-0.5 text-[10px] leading-none text-[var(--arc-text-primary)]';
 
@@ -26,18 +31,20 @@ interface PluginCardProps {
   version: string;
   description: string;
   author?: string;
-  badge?: string;
+  badges: readonly string[];
   items: ReadonlyArray<{ key: string; label: string }>;
   actions: ReactNode;
 }
 
 /** The tall card of a rune or an aspect. */
-function PluginCard({ name, kind, version, description, author, badge, items, actions }: Readonly<PluginCardProps>) {
+function PluginCard({ name, kind, version, description, author, badges, items, actions }: Readonly<PluginCardProps>) {
   return (
     <EntityCard name={name} nameTitle={name} kind={kind} sigil={name}>
       <Chips>
         <span className={CHIP}>v{version}</span>
-        {badge && <span className={CHIP}>{badge}</span>}
+        {badges.map((badge) => (
+          <span key={badge} className={CHIP}>{badge}</span>
+        ))}
       </Chips>
       <p className="text-xs text-[var(--arc-text-muted)]">{description}</p>
       {author && <p className="text-[10px] text-[var(--arc-text-muted)]">by {author}</p>}
@@ -61,7 +68,7 @@ function RuneCard({ rune, busy, onToggle, onRemove }: Readonly<{ rune: RuneInfo 
       version={rune.version}
       description={rune.shortDescription}
       author={rune.author}
-      badge={rune.source?.type}
+      badges={rune.source ? [rune.source.type] : []}
       items={(rune.subcommands ?? []).map((sub) => ({ key: sub, label: sub }))}
       actions={<PluginActions name={rune.name} enabled={rune.enabled} locked={rune.locked} removable={!rune.locked} busy={busy} onToggle={onToggle} onRemove={onRemove} />}
     />
@@ -72,11 +79,11 @@ function AspectCard({ aspect, busy, onToggle, onRemove }: Readonly<{ aspect: Asp
   return (
     <PluginCard
       name={aspect.name}
-      kind={aspect.type}
+      kind="Aspect"
       version={aspect.version}
       description={aspect.shortDescription}
       author={aspect.author}
-      badge={aspect.core ? 'core' : undefined}
+      badges={aspect.core ? [aspect.type, 'core'] : [aspect.type]}
       items={(aspect.tabs ?? []).map((tab) => ({ key: tab.id, label: tab.label }))}
       actions={<PluginActions name={aspect.name} enabled={aspect.enabled} locked={aspect.locked} removable={!aspect.core && !aspect.bundled} busy={busy} onToggle={onToggle} onRemove={onRemove} />}
     />
@@ -107,13 +114,12 @@ function CantripDetails({ cantrip }: Readonly<{ cantrip: Cantrip }>) {
 type GroupProps = Readonly<CantripGroup & Pick<SectionProps<'cantrips'>, 'deleting' | 'onDelete'>>;
 
 function Group({ group, items, deleting, onDelete }: GroupProps) {
-  const tone = group === DANGEROUS_GROUP ? 'danger' : 'default';
   return (
     <div className="mb-3">
       <h3 className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-[var(--arc-text-muted)]">{group}</h3>
-      <div className="grid grid-cols-1 gap-2 xl:grid-cols-2">
+      <div className={SLIP_GRID}>
         {items.map(([name, cantrip]) => (
-          <Slip key={name} name={name} nameTitle={name} sigil={name} tone={tone} caption={<CantripDetails cantrip={cantrip} />}>
+          <Slip key={name} name={name} nameTitle={name} sigil={name} tone={cantrip.confirm ? 'danger' : 'default'} caption={<CantripDetails cantrip={cantrip} />}>
             {!cantrip.core && <CantripRemove name={name} deleting={deleting} onDelete={onDelete} />}
           </Slip>
         ))}
@@ -122,12 +128,40 @@ function Group({ group, items, deleting, onDelete }: GroupProps) {
   );
 }
 
-/** The Tarot Codex listing: runes and aspects as cards, cantrips as slips. */
+function CatalogSection({ title, children }: Readonly<{ title: string; children: ReactNode }>) {
+  return (
+    <section aria-label={title} className="min-w-0">
+      <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-[var(--arc-text-secondary)]">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+/** Everything at once: the cards on the left, the slips on the right. */
+function SinglePage({ runes, aspects, cantrips }: Readonly<Omit<SectionProps<'page'>, 'section'>>) {
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+        <CatalogSection title={PLUGINS_TITLE}>
+          <div className={SHARED_GRID}>
+            {runes}
+            {aspects}
+          </div>
+        </CatalogSection>
+        <CatalogSection title={CANTRIPS_TITLE}>{cantrips}</CatalogSection>
+      </div>
+    </div>
+  );
+}
+
+/** The Tarot Codex: one page, runes and aspects as cards, cantrips as slips. */
 export function CodexCatalog(props: Props) {
   switch (props.section) {
+    case 'page':
+      return <SinglePage runes={props.runes} aspects={props.aspects} cantrips={props.cantrips} />;
     case 'runes':
       return (
-        <div className={CARD_GRID}>
+        <div className={SHARED_ITEMS}>
           {props.runes.map((rune) => (
             <RuneCard key={rune.name} rune={rune} busy={props.busy} onToggle={props.onToggle} onRemove={props.onRemove} />
           ))}
@@ -135,7 +169,7 @@ export function CodexCatalog(props: Props) {
       );
     case 'aspects':
       return (
-        <div className={CARD_GRID}>
+        <div className={SHARED_ITEMS}>
           {props.aspects.map((aspect) => (
             <AspectCard key={aspect.name} aspect={aspect} busy={props.busy} onToggle={props.onToggle} onRemove={props.onRemove} />
           ))}

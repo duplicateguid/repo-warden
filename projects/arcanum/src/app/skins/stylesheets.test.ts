@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { stripComments } from '../lib/jsxScan';
 import { SKINS } from './registry';
 
 // Vitest runs with the package root as cwd (see vitest.config.ts).
@@ -21,7 +22,7 @@ describe('skin stylesheets', () => {
   });
 
   it.each(skins)('$id declares a paper ground exactly when its panels are paper', ({ id, paperGround }) => {
-    const panelOnPaper = read(`skins/${id}.css`).includes(`.${PAPER},\n[data-skin='${id}'] .arc-surface {`);
+    const panelOnPaper = read(`skins/${id}.css`).includes(`[data-skin='${id}'] .${PAPER},\n[data-skin='${id}'] .arc-surface {`);
     expect(panelOnPaper).toBe(paperGround);
   });
 });
@@ -36,6 +37,25 @@ describe('paper ground and card finish', () => {
   it('gives no card behaviour to plain paper', () => {
     expect(tarot).not.toMatch(/\.arc-paper(:hover|:has|\[data-)/);
     expect(tarot).toContain('.arc-paper-card:hover');
+  });
+
+  it('scopes every paper and card rule to the skin', () => {
+    const selectors = [...stripComments(tarot).matchAll(/([^{}]+)\{[^{}]*\}/g)]
+      .flatMap(([, list]) => list.split(',\n'))
+      .map((selector) => selector.trim())
+      .filter((selector) => selector.includes('.arc-'));
+    expect(selectors.length).toBeGreaterThan(0);
+    expect(selectors.filter((selector) => !selector.includes("[data-skin='tarot']"))).toEqual([]);
+  });
+
+  it('stretches the paper on cards and tiles it at a fixed size on panels', () => {
+    expect(tarot).toContain("url('../../assets/tarot-paper.webp') center / 100% 100%");
+    expect(tarot).toContain("url('../../assets/tarot-paper-tile.webp')");
+    expect(tarot).toContain('background-size: 330px 330px, auto;');
+  });
+
+  it('keeps panel content clear of the corner ornaments, except where a panel has no padding', () => {
+    expect(tarot).toContain("[data-skin='tarot'] .arc-surface:not(.p-0) {\n  padding-inline: 1rem;\n}");
   });
 
   it('leaves no Tarot rule behind in the theme stylesheet', () => {

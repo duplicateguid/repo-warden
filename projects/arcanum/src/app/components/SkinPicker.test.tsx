@@ -30,4 +30,10 @@ describe('SkinPicker', () => {
     expect(screen.getByRole('button', { name: SKINS.tarot.label }).querySelector('.arc-paper')).not.toBeNull();
     expect(screen.getByRole('button', { name: SKINS.ledger.label }).querySelector('.arc-paper')).toBeNull();
   });
+
+  it.each(skins)('draws the $label sample under its own skin, so its paper rules apply under either', ({ id, label }) => {
+    render(<SkinPicker ariaLabel="Style" selected="ledger" onSelect={vi.fn()} />);
+
+    expect(screen.getByRole('button', { name: label }).querySelector('[aria-hidden]')).toHaveAttribute('data-skin', id);
+  });
 });

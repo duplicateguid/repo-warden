@@ -87,20 +87,22 @@ interface PaperElement {
   hovers: boolean;
 }
 
+const scoped = (skin: SkinId, selector: string) => `[data-skin='${skin}'] ${selector}`;
 const CARD_FROZEN = '.arc-paper-card[data-frozen]';
 const CARD_SICK = '.arc-paper-card[data-sick]';
 const CARD_CRITICAL = ".arc-paper-card[data-sick='critical']";
 
 const ELEMENTS: PaperElement[] = [
-  { name: 'panel', selectors: (skin) => [`[data-skin='${skin}'] .arc-surface`], hovers: true },
+  { name: 'panel', selectors: (skin) => [scoped(skin, '.arc-surface')], hovers: true },
   { name: 'card', selectors: () => [], hovers: true },
-  { name: 'frozen card', selectors: () => [CARD_FROZEN], hovers: false },
-  { name: 'sick card', selectors: () => [CARD_SICK], hovers: false },
-  { name: 'critical card', selectors: () => [CARD_SICK, CARD_CRITICAL], hovers: false },
+  { name: 'frozen card', selectors: (skin) => [scoped(skin, CARD_FROZEN)], hovers: false },
+  { name: 'sick card', selectors: (skin) => [scoped(skin, CARD_SICK)], hovers: false },
+  { name: 'critical card', selectors: (skin) => [scoped(skin, CARD_SICK), scoped(skin, CARD_CRITICAL)], hovers: false },
 ];
 
-const paperSelector = (skin: SkinId) => `.arc-paper, [data-skin='${skin}'] .arc-surface`;
-const lightSelector = (skin: SkinId) => `html:not(.dark) .arc-paper, html:not(.dark)[data-skin='${skin}'] .arc-surface`;
+const paperSelector = (skin: SkinId) => `${scoped(skin, '.arc-paper')}, ${scoped(skin, '.arc-surface')}`;
+const lightSelector = (skin: SkinId) =>
+  `html:not(.dark) :is(${scoped(skin, '.arc-paper')}), html:not(.dark) :is(${scoped(skin, '.arc-surface')})`;
 
 function declarationsOf(rules: Rules, selector: string): Declarations {
   const found = rules.get(selector);
@@ -192,7 +194,7 @@ describe('paper skins clear the contrast floors in every theme', () => {
   });
 
   it.each(paperSkins)('$id draws the whole-card focus ring in the theme ink, on the page', ({ id }) => {
-    const ring = declarationsOf(readRules(`skins/${id}.css`), '.arc-paper-card > button:focus-visible');
+    const ring = declarationsOf(readRules(`skins/${id}.css`), scoped(id, '.arc-paper-card > button:focus-visible'));
     expect(ring['outline-color']).toBe('var(--arc-raw-text-primary)');
   });
 });

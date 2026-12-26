@@ -1,4 +1,4 @@
-/** What {@link EntityCard} and {@link Slip} share. */
+/** What {@link EntityCard}, {@link Slip} and a paper {@link Surface} share. */
 import type { ReactNode } from 'react';
 import { cn } from '@loom/utils';
 import { RepoSigil } from '../../components/RepoSigil';
@@ -50,6 +50,23 @@ export function paperClassName(interactive: boolean | undefined): string {
     'arc-paper',
     interactive &&
       'arc-paper-card cursor-pointer transition-[border-color,box-shadow] duration-[var(--arc-duration-base)] ease-[var(--arc-ease-out)]',
+  );
+}
+
+const CORNERS = ['top-1 left-1', 'top-1 right-1 rotate-90', 'bottom-1 right-1 rotate-180', 'bottom-1 left-1 -rotate-90'];
+
+/** The four printed corner ornaments of a frame. */
+export function FrameCorners({ size = 'h-6 w-6' }: Readonly<{ size?: string }>) {
+  return (
+    <>
+      {CORNERS.map((position) => (
+        <svg key={position} aria-hidden="true" data-testid="frame-corner" viewBox="0 0 30 30" fill="none" stroke="currentColor" strokeWidth={1.3} className={cn('pointer-events-none absolute text-[var(--arc-text-primary)]/80', size, position)}>
+          <path d="M2 28V10a8 8 0 0 1 8-8h18" />
+          <path d="M6 24V12a6 6 0 0 1 6-6h12" />
+          <circle cx="12.5" cy="12.5" r="1.4" fill="currentColor" stroke="none" />
+        </svg>
+      ))}
+    </>
   );
 }
 

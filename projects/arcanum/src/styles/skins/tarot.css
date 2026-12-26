@@ -13,9 +13,12 @@
  *    rules): hover glow, pinned, frozen and sick. A panel is paper without
  *    behaving like a card.
  *
- * The paper and card classes are not scoped to `data-skin`, so a Tarot card looks
- * the same wherever it is drawn. What this skin does to the shared primitives is
- * scoped to `[data-skin='tarot']`.
+ * Every rule is scoped to `[data-skin='tarot']`, so another paper skin can define
+ * its own paper. A Tarot sample drawn under another skin sets that attribute on
+ * its wrapper.
+ *
+ * A card stretches the paper image to its own size. A panel can be any width, so
+ * it repeats a seamless tile of the same paper at a fixed size instead.
  *
  * A custom property cannot be redefined in terms of itself, so the theme's
  * values are first copied to --arc-raw-* on the root.
@@ -38,7 +41,7 @@
   --arc-raw-accent-bright: var(--arc-accent-bright);
 }
 
-.arc-paper,
+[data-skin='tarot'] .arc-paper,
 [data-skin='tarot'] .arc-surface {
   /* One parchment for every dark theme. Deriving it from the theme's text
      colours gave pale or blue-grey paper in themes with bright or cool text. */
@@ -95,8 +98,8 @@
 }
 
 /* A light theme's text is already dark: the paper comes from its ground instead. */
-html:not(.dark) .arc-paper,
-html:not(.dark)[data-skin='tarot'] .arc-surface {
+html:not(.dark) :is([data-skin='tarot'] .arc-paper),
+html:not(.dark) :is([data-skin='tarot'] .arc-surface) {
   --arc-paper-warm: color-mix(in srgb, var(--arc-raw-bg-deep) 88%, var(--arc-raw-accent-gold));
   --arc-paper-ink: var(--arc-raw-text-primary);
   --arc-paper-accent-share: 48%;
@@ -105,6 +108,21 @@ html:not(.dark)[data-skin='tarot'] .arc-surface {
 /* Panels on paper set their own text colour; a card colours its own parts. */
 [data-skin='tarot'] .arc-surface {
   color: var(--arc-text-primary);
+}
+
+/* The grain keeps one size at any panel width. */
+[data-skin='tarot'] .arc-surface {
+  background-image:
+    url('../../assets/tarot-paper-tile.webp'),
+    linear-gradient(var(--arc-paper), var(--arc-paper));
+  background-position: top left;
+  background-size: 330px 330px, auto;
+  background-repeat: repeat;
+}
+
+/* Keeps content clear of the corner ornaments; unlayered, to outrank a view's tighter padding. */
+[data-skin='tarot'] .arc-surface:not(.p-0) {
+  padding-inline: 1rem;
 }
 
 @layer components {
@@ -187,8 +205,8 @@ html:not(.dark)[data-skin='tarot'] .arc-surface {
 
 /* ── The card finish ─────────────────────────────────────────────────────── */
 
-.arc-paper-card:hover,
-.arc-paper-card:has(:focus-visible) {
+[data-skin='tarot'] .arc-paper-card:hover,
+[data-skin='tarot'] .arc-paper-card:has(:focus-visible) {
   box-shadow:
     0 2px 0 color-mix(in srgb, var(--arc-paper) 70%, black),
     0 3px 0 var(--arc-paper-ink),
@@ -198,18 +216,18 @@ html:not(.dark)[data-skin='tarot'] .arc-surface {
     0 14px 20px -8px rgb(0 0 0 / 0.7);
 }
 
-.arc-paper-card:not([data-pinned]):hover,
-.arc-paper-card:not([data-pinned]):has(:focus-visible) {
+[data-skin='tarot'] .arc-paper-card:not([data-pinned]):hover,
+[data-skin='tarot'] .arc-paper-card:not([data-pinned]):has(:focus-visible) {
   border-color: var(--arc-raw-accent-purple);
 }
 
 /* The whole-card button's ring is drawn outside the paper, on the page, so it keeps the theme's ink. */
-.arc-paper-card > button:focus-visible {
+[data-skin='tarot'] .arc-paper-card > button:focus-visible {
   outline-color: var(--arc-raw-text-primary);
 }
 
 /* Pinned: a gilt rim in the theme's gold. */
-.arc-paper-card[data-pinned] {
+[data-skin='tarot'] .arc-paper-card[data-pinned] {
   --arc-gilt: var(--arc-raw-accent-gold);
   border: 3px solid transparent;
   background:
@@ -228,7 +246,7 @@ html:not(.dark)[data-skin='tarot'] .arc-surface {
   background-blend-mode: multiply, normal, normal;
 }
 
-.arc-paper-card[data-pinned]:not(:hover, :has(:focus-visible)) {
+[data-skin='tarot'] .arc-paper-card[data-pinned]:not(:hover, :has(:focus-visible)) {
   box-shadow:
     0 3px 0 color-mix(in srgb, var(--arc-gilt) 45%, black),
     0 0 16px color-mix(in srgb, var(--arc-gilt) 35%, transparent),
@@ -241,7 +259,7 @@ html:not(.dark)[data-skin='tarot'] .arc-surface {
  * a frozen card reads as frozen in every theme. Declared after the pinned rules
  * so a card that is both shows the ice.
  */
-.arc-paper-card[data-frozen] {
+[data-skin='tarot'] .arc-paper-card[data-frozen] {
   --arc-ice: #9fd4ff;
   --arc-paper: color-mix(in srgb, var(--arc-paper-warm) 35%, #cfe4f2);
   border: 3px solid transparent;
@@ -252,7 +270,7 @@ html:not(.dark)[data-skin='tarot'] .arc-surface {
   background-blend-mode: multiply, normal, normal;
 }
 
-.arc-paper-card[data-frozen]:not(:hover, :has(:focus-visible)) {
+[data-skin='tarot'] .arc-paper-card[data-frozen]:not(:hover, :has(:focus-visible)) {
   box-shadow:
     0 0 20px color-mix(in srgb, var(--arc-ice) 55%, transparent),
     0 14px 20px -8px rgb(0 0 0 / 0.7);
@@ -265,7 +283,7 @@ html:not(.dark)[data-skin='tarot'] .arc-surface {
  * colours are fixed, so a sick card reads as sick in every theme. A frozen card
  * never carries data-sick, so the two looks do not meet.
  */
-.arc-paper-card[data-sick] {
+[data-skin='tarot'] .arc-paper-card[data-sick] {
   --arc-fever: #ff9a2e;
   --arc-fever-rim: linear-gradient(135deg, #ffb04a 0%, #7a3a08 24%, #ff9a2e 46%, #6a2c06 64%, #ffc46a 84%, #7a3a08 100%);
   --arc-paper: color-mix(in srgb, var(--arc-paper-warm) 62%, #f0a444);
@@ -277,13 +295,13 @@ html:not(.dark)[data-skin='tarot'] .arc-surface {
   background-blend-mode: multiply, normal, normal;
 }
 
-.arc-paper-card[data-sick='critical'] {
+[data-skin='tarot'] .arc-paper-card[data-sick='critical'] {
   --arc-fever: #ff3a2a;
   --arc-fever-rim: linear-gradient(135deg, #ff5a3a 0%, #5a0a06 24%, #ff3a2a 46%, #4a0604 64%, #ff7a5a 84%, #5a0a06 100%);
   --arc-paper: color-mix(in srgb, var(--arc-paper-warm) 55%, #e86a50);
 }
 
-.arc-paper-card[data-sick]:not(:hover, :has(:focus-visible)) {
+[data-skin='tarot'] .arc-paper-card[data-sick]:not(:hover, :has(:focus-visible)) {
   box-shadow:
     0 0 20px color-mix(in srgb, var(--arc-fever) 60%, transparent),
     0 14px 20px -8px rgb(0 0 0 / 0.7);
@@ -304,36 +322,36 @@ html:not(.dark)[data-skin='tarot'] .arc-surface {
   }
 }
 
-.arc-paper-card[data-sick='critical']:not(:hover, :has(:focus-visible)) {
+[data-skin='tarot'] .arc-paper-card[data-sick='critical']:not(:hover, :has(:focus-visible)) {
   animation: arc-fever-pulse 2.4s ease-in-out infinite;
 }
 
-.arc-fever-flush {
+[data-skin='tarot'] .arc-fever-flush {
   opacity: 0.6;
   background: radial-gradient(ellipse at 50% 30%, transparent 40%, color-mix(in srgb, var(--arc-fever) 33%, transparent) 100%);
   box-shadow: inset 0 0 46px var(--arc-fever);
 }
 
-[data-sick='critical'] .arc-fever-flush {
+[data-skin='tarot'] [data-sick='critical'] .arc-fever-flush {
   opacity: 0.8;
   box-shadow: inset 0 0 60px var(--arc-fever);
 }
 
-.arc-fever-bead {
+[data-skin='tarot'] .arc-fever-bead {
   position: absolute;
   border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
   background: radial-gradient(circle at 35% 30%, #fff 0%, rgb(255 255 255 / 0.55) 35%, rgb(255 210 170 / 0.35) 100%);
   box-shadow: 0 1px 1px rgb(80 20 0 / 0.5);
 }
 
-.arc-fever-scorch {
+[data-skin='tarot'] .arc-fever-scorch {
   position: absolute;
   border-radius: 50%;
   background: radial-gradient(circle, #120303 0%, #3a0a06 40%, rgb(194 52 26 / 0.8) 58%, transparent 72%);
   transform: translate(-50%, -50%);
 }
 
-.arc-ice-sheet {
+[data-skin='tarot'] .arc-ice-sheet {
   background:
     radial-gradient(circle at 0% 0%, rgb(255 255 255 / 0.6) 0%, rgb(225 240 255 / 0.27) 16%, transparent 30%),
     radial-gradient(circle at 100% 0%, rgb(255 255 255 / 0.6) 0%, rgb(225 240 255 / 0.27) 16%, transparent 30%),
@@ -349,19 +367,19 @@ html:not(.dark)[data-skin='tarot'] .arc-surface {
     );
 }
 
-.arc-ice-cracks {
+[data-skin='tarot'] .arc-ice-cracks {
   stroke: rgb(255 255 255 / 0.8);
   filter: drop-shadow(0 1px 0 rgb(60 90 130 / 0.5));
 }
 
-.arc-icicles {
+[data-skin='tarot'] .arc-icicles {
   overflow: visible;
   stroke: rgb(255 255 255 / 0.9);
   stroke-width: 0.6;
   filter: drop-shadow(0 2px 2px rgb(20 40 70 / 0.55));
 }
 
-.arc-arch {
+[data-skin='tarot'] .arc-arch {
   --arc-text-primary: var(--arc-raw-text-primary);
   --arc-accent-blue: var(--arc-raw-accent-blue);
   --arc-accent-cyan: var(--arc-raw-accent-cyan);
@@ -380,14 +398,14 @@ html:not(.dark)[data-skin='tarot'] .arc-surface {
     0 1px 0 rgb(255 255 255 / 0.35);
 }
 
-html:not(.dark) .arc-arch {
+html:not(.dark) :is([data-skin='tarot'] .arc-arch) {
   background: radial-gradient(circle at 50% 46%, var(--arc-raw-bg-surface) 0%, var(--arc-raw-bg-hover) 85%);
   box-shadow:
     inset 0 4px 12px rgb(0 0 0 / 0.35),
     0 1px 0 rgb(255 255 255 / 0.35);
 }
 
-html.dark .arc-paper-card[data-pinned] .arc-arch {
+html.dark :is([data-skin='tarot'] .arc-paper-card[data-pinned] .arc-arch) {
   border-color: var(--arc-gilt);
 }
 
@@ -422,20 +440,20 @@ html.dark .arc-paper-card[data-pinned] .arc-arch {
   }
 }
 
-.arc-sigil-rays {
+[data-skin='tarot'] .arc-sigil-rays {
   opacity: 0.3;
   transform-origin: center;
   transition: opacity var(--arc-duration-base) var(--arc-ease-out);
 }
 
-[data-card-style='tarot']:hover .arc-sigil-rays,
-[data-card-style='tarot']:has(:focus-visible) .arc-sigil-rays {
+[data-skin='tarot'] [data-card-style='tarot']:hover .arc-sigil-rays,
+[data-skin='tarot'] [data-card-style='tarot']:has(:focus-visible) .arc-sigil-rays {
   opacity: 0.8;
   animation: arc-sigil-rays 14s linear infinite;
 }
 
-[data-card-style='tarot']:hover .arc-sigil-breathe,
-[data-card-style='tarot']:has(:focus-visible) .arc-sigil-breathe {
+[data-skin='tarot'] [data-card-style='tarot']:hover .arc-sigil-breathe,
+[data-skin='tarot'] [data-card-style='tarot']:has(:focus-visible) .arc-sigil-breathe {
   animation: arc-sigil-breathe 2.6s ease-in-out infinite;
 }
 
@@ -443,7 +461,7 @@ html.dark .arc-paper-card[data-pinned] .arc-arch {
  * A red rim on a dangerous card or slip. The raw accent, since the inked one is
  * nearly black on paper; the attribute is doubled to outrank the hover rim.
  */
-.arc-entity[data-tone][data-tone='danger'],
-.arc-slip[data-tone][data-tone='danger'] {
+[data-skin='tarot'] .arc-entity[data-tone][data-tone='danger'],
+[data-skin='tarot'] .arc-slip[data-tone][data-tone='danger'] {
   border: 2px solid var(--arc-raw-accent-red);
 }

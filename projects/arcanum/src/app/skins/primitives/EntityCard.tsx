@@ -5,6 +5,7 @@ import {
   archContent,
   CARD_FONT,
   FRAME_INK,
+  FrameCorners,
   KindLine,
   paperClassName,
   usePaper,
@@ -24,23 +25,6 @@ export type EntityCardProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> &
     /** Sits between the numerals. */
     mark?: ReactNode;
   };
-
-const CORNERS = ['top-1 left-1', 'top-1 right-1 rotate-90', 'bottom-1 right-1 rotate-180', 'bottom-1 left-1 -rotate-90'];
-
-/** The four printed corner ornaments of the frame. */
-function FrameCorners() {
-  return (
-    <>
-      {CORNERS.map((position) => (
-        <svg key={position} aria-hidden="true" data-testid="frame-corner" viewBox="0 0 30 30" fill="none" stroke="currentColor" strokeWidth={1.3} className={`pointer-events-none absolute h-6 w-6 text-[var(--arc-text-primary)]/80 ${position}`}>
-          <path d="M2 28V10a8 8 0 0 1 8-8h18" />
-          <path d="M6 24V12a6 6 0 0 1 6-6h12" />
-          <circle cx="12.5" cy="12.5" r="1.4" fill="currentColor" stroke="none" />
-        </svg>
-      ))}
-    </>
-  );
-}
 
 type FaceProps = Omit<EntityCardProps, keyof CardLook | 'className' | 'ref' | 'underlay' | 'overlay'>;
 

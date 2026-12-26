@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
@@ -188,6 +188,14 @@ describe('RepoCardTarot', () => {
     expect(screen.getAllByText('IV')).toHaveLength(2);
     expect(screen.getByText('v1.2.3')).toBeInTheDocument();
     expect(container.querySelector('[data-repo-card="r1"]')).toHaveAttribute('data-card-style', 'tarot');
+  });
+
+  it('shows one state glyph and the count on the worktree chip', () => {
+    renderCard(makeRepo({ worktreeState: 'at-risk', worktreeCount: 2 }));
+    const chip = screen.getByTitle('2 linked worktrees; most urgent: At risk');
+    expect(within(chip).getAllByRole('img')).toHaveLength(1);
+    expect(within(chip).getByRole('img', { name: 'At risk' })).toBeInTheDocument();
+    expect(chip).toHaveTextContent('2');
   });
 
   it('omits the numeral when no position is given', () => {

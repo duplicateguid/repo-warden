@@ -7,6 +7,8 @@ import { CantripMenu } from './CantripMenu';
 import { CardDocsControls } from './DocsControls';
 import { useAppearance } from '../context/AppearanceContext';
 import type { PRDisplayFields, PRInfo, Repository as ApiRepository } from '../api/client';
+import { StateGlyph } from './familiar/StateGlyph';
+import { STATE_META } from './familiar/stateMeta';
 
 export type RepoStatus = 'clean' | 'uncommitted' | 'ahead' | 'behind' | 'diverged' | 'conflict';
 
@@ -223,19 +225,27 @@ export function RepoCardHandle({ isDndEnabled, isPinned, dragRef, onPin }: Reado
   );
 }
 
+/** `3 linked worktrees`. */
+const linkedWorktrees = (count: number) => `${count} linked ${count === 1 ? 'worktree' : 'worktrees'}`;
+
+/**
+ * The worktree chip: the glyph of the most urgent state among the repo's
+ * worktrees, and how many there are. The glyph carries the state's name and the
+ * tooltip spells it out, so the state is never told by colour alone.
+ */
 export function WorktreeBadge({ repo }: Readonly<{ repo: Repository }>) {
-  const wt = worktreeSummary(repo);
-  if (wt.count === 0) return null;
-  const cls = wt.dirty > 0
-    ? 'bg-[var(--arc-accent-gold)]/10 text-[var(--arc-accent-gold)] border-[var(--arc-accent-gold)]/30'
-    : 'bg-[var(--arc-accent-purple)]/10 text-[var(--arc-accent-purple)] border-[var(--arc-accent-purple)]/30';
-  const title = wt.dirty > 0
-    ? `${wt.count} worktrees — ${wt.dirty} with uncommitted changes`
-    : `${wt.count} linked worktrees`;
+  // Only the repo list sends the count and state; a single-repo response has the worktrees.
+  const count = repo.worktreeCount ?? worktreeSummary(repo).count;
+  if (count === 0) return null;
+  const state = repo.worktreeState;
+  const title = state ? `${linkedWorktrees(count)}; most urgent: ${STATE_META[state].label}` : linkedWorktrees(count);
   return (
-    <div className={`${CHIP_BASE} ${CHIP_TEXT} border ${cls}`} title={title}>
-      <GitMerge className={CHIP_ICON} />
-      <span>{wt.count}{wt.dirty > 0 ? ` · ⚠${wt.dirty}` : ''}</span>
+    <div
+      title={title}
+      className={`${CHIP_BASE} ${CHIP_TEXT} border border-[var(--arc-border)] bg-[var(--arc-bg-alt)] text-[var(--arc-text-secondary)]`}
+    >
+      {state ? <StateGlyph state={state} /> : <GitMerge className={CHIP_ICON} />}
+      <span className="tabular-nums">{count}</span>
     </div>
   );
 }

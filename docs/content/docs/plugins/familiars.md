@@ -106,7 +106,7 @@ The daemon reads the registry every [`familiar_poll_interval`]({{< relref "/docs
 |--------|------------|--------------|
 | Terminal | A worktree in a tracked repository | Opens a terminal in it: a new pane of a running Zellij session, otherwise the configured terminal emulator |
 | Resume | A row with a session | Runs `claude --resume <id>` in the session's directory, in a new Zellij pane. Without a running Zellij session the command is copied to the clipboard instead |
-| Remove | A linked worktree without a session | Removes the worktree after you confirm, with force if it is locked or has uncommitted changes. The branch is kept |
+| Remove | A linked worktree without a session | Removes the worktree after you confirm, with force if it is locked or has uncommitted changes. The branch is kept. Arcanum refuses, with or without force, if a session is live in the worktree by then, or if the sessions cannot all be read |
 | Prune | A repository | Removes its landed and orphaned worktrees |
 
 A path with characters that are unsafe to paste into a shell gets no command to copy. Arcanum then tells you to open a terminal there and resume by hand.
@@ -117,7 +117,7 @@ On the Familiars page, group by repository to get a **Prune** button in each rep
 Removing a worktree, by hand or by prune, **also deletes its git-ignored files**, such as `.env` files and build output. Ignored files do not make a worktree count as having uncommitted work.
 {{< /notice >}}
 
-The repository page can also remove several selected worktrees at once. A worktree with a live session cannot be selected.
+The repository page can also remove several selected worktrees at once. A worktree with a live session cannot be selected, and Arcanum refuses to remove one that a session has since moved into.
 
 ### What prune keeps
 

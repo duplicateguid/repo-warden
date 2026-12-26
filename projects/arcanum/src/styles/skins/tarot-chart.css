@@ -1,0 +1,29 @@
+/*
+ * The Tarot "Actions per day" chart: a dark window cut into the paper, with the
+ * ground and inner shadow of the card arch (`.arc-arch`) in a rectangle. Grey
+ * bars straight on the parchment were hard to read.
+ *
+ * Inside the window the paper's inks would be dark on dark, so the text tokens
+ * go back to the theme's own values.
+ */
+[data-skin='tarot'] .arc-chart-window {
+  --arc-text-tertiary: var(--arc-raw-text-secondary);
+  padding: 12px 12px 8px;
+  border: 1.5px solid var(--arc-paper-ink);
+  border-radius: 6px;
+  background: radial-gradient(circle at 50% 46%, var(--arc-raw-bg-hover) 0%, var(--arc-raw-bg-deep) 80%);
+  box-shadow:
+    inset 0 4px 12px rgb(0 0 0 / 0.85),
+    0 1px 0 rgb(255 255 255 / 0.35);
+}
+
+html:not(.dark)[data-skin='tarot'] .arc-chart-window {
+  background: radial-gradient(circle at 50% 46%, var(--arc-raw-bg-surface) 0%, var(--arc-raw-bg-hover) 85%);
+  box-shadow:
+    inset 0 4px 12px rgb(0 0 0 / 0.35),
+    0 1px 0 rgb(255 255 255 / 0.35);
+}
+
+[data-skin='tarot'] .arc-chart-window .arc-chart-bar {
+  background-color: var(--arc-raw-accent-gold);
+}

@@ -105,15 +105,16 @@ function DayChart({ report }: Readonly<{ report: UsageReport }>) {
   const days = report.days;
   const most = Math.max(1, ...days.map((day) => day.count));
   if (days.length === 0) return null;
+  // The `arc-chart-*` classes are hooks for a skin's stylesheet.
   return (
-    <div>
+    <div className="arc-chart-window">
       <ul className="flex h-24 items-end gap-1" aria-label="Actions per day">
         {days.map((day) => (
           <li
             key={day.date}
             title={`${formatDay(day.date)}: ${day.count}`}
             aria-label={`${formatDay(day.date)}: ${day.count}`}
-            className="min-w-0 flex-1 rounded-t-sm bg-[var(--arc-accent-cyan)]/60"
+            className="arc-chart-bar min-w-0 flex-1 rounded-t-sm bg-[var(--arc-accent-cyan)]/60"
             style={{ height: `${Math.max(2, Math.round((day.count / most) * 100))}%` }}
           />
         ))}

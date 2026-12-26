@@ -271,7 +271,7 @@ Then add the id to `ValidSkins` in `internal/config/config.go`. Without this the
 
 Create `src/styles/skins/<id>.css` and import it in `src/styles/index.css`. Scope rules to `[data-skin='<id>']`, which the app sets on the root element, and put them in `@layer components` so that a view's utility classes can still adjust one instance.
 
-Style the classes the primitives render. The stylesheet test requires at least `.arc-surface`, `.arc-surface-header`, `.arc-table-head-cell` and `.arc-table-cell`, and a red rim for `[data-tone='danger']` cards and slips. `ledger.css` is the shortest complete example.
+Style the classes the primitives render. The stylesheet test requires at least `.arc-surface`, `.arc-surface-header`, `.arc-table-head-cell` and `.arc-table-cell`, and a red rim for `[data-tone='danger']` cards and slips. `ledger.css` is the shortest complete example. The Stats day chart also carries `.arc-chart-window` and `.arc-chart-bar`, which are optional: `tarot-chart.css` uses them to draw the bars in a dark window.
 
 A paper skin (`paperGround: true`) has more to do. The contrast suite reads the paper, light-theme, frozen-card and sick-card rules from the skin's own stylesheet. The `.arc-paper` classes in `tarot.css` are global, so a second paper skin first has to scope or share them.
 

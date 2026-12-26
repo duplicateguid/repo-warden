@@ -35,15 +35,20 @@ type prItem struct {
 	IsTracked bool `json:"isTracked"`
 }
 
+// prCacheTTL is how long the cached pull request list stays fresh.
+func (s *Server) prCacheTTL() time.Duration {
+	var ttlMinutes int
+	s.readConfig(func() { ttlMinutes = s.cfg.PRCacheTTLMinutes })
+	if ttlMinutes <= 0 {
+		ttlMinutes = config.DefaultPRCacheTTLMinutes
+	}
+	return time.Duration(ttlMinutes) * time.Minute
+}
+
 func (s *Server) handleListPRs(w http.ResponseWriter, r *http.Request) {
 	forceRefresh := r.URL.Query().Get("refresh") == "true"
 
-	var ttlMinutes int
-	s.readConfig(func() { ttlMinutes = s.cfg.PRCacheTTLMinutes })
-	ttl := time.Duration(ttlMinutes) * time.Minute
-	if ttl <= 0 {
-		ttl = time.Duration(config.DefaultPRCacheTTLMinutes) * time.Minute
-	}
+	ttl := s.prCacheTTL()
 
 	s.prCacheMu.RLock()
 	cached := s.prCache

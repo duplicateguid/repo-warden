@@ -1,0 +1,13 @@
+apiVersion: arcanum.dev/v1
+name: achievements
+version: 0.1.0
+shortDescription: "The golem achievements of a repository, with badge, tier and progress"
+longDescription: >
+  Adds an Achievements destination listing every golem achievement of one
+  tracked repository: its badge, what it takes, the tier it reached and how far
+  the next one is. The list comes from golem's stats plugin and is grouped into
+  runs and security; without the plugin it holds the achievements Arcanum works
+  out itself.
+author: udit
+type: full-page
+entrypoint: inline

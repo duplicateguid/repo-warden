@@ -16,6 +16,12 @@ aspects:
     source: embedded
     tags: [kubernetes, cluster, deploy, health, monitoring]
     type: dashboard-widget
+  - name: achievements
+    description: "The golem achievements of a repository, with badge, tier and progress"
+    author: udit
+    source: embedded
+    tags: [achievements, golem, stats, dashboard]
+    type: full-page
   - name: pull-requests
     description: "Cross-repo PR tracking, review queue, and bulk Dependabot actions"
     author: udit

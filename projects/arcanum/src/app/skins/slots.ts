@@ -13,6 +13,7 @@ import type { RepoCardProps } from '../components/RepoCard';
 import type { Dock } from '../shell/Dock';
 import type { SecondaryRail } from '../shell/SecondaryRail';
 import type { CodexCatalogProps } from '../views/codexTypes';
+import type { AchievementListProps } from '../views/useAchievements';
 import type { PullRequestListProps } from '../views/usePullRequests';
 import type { DeckSummaryProps } from './deckSummary';
 
@@ -27,8 +28,10 @@ export interface SlotProps {
   clusterOverview: Readonly<ClusterOverviewProps>;
   /** The listing of one Codex section. */
   codexCatalog: Readonly<CodexCatalogProps>;
-  /** The golem summary and achievements of one repository. */
+  /** The golem summary of one repository. */
   golemStats: Readonly<StatsBoardProps>;
+  /** The list of the Achievements destination, below its repository and period. */
+  achievementList: Readonly<AchievementListProps>;
   /** The primary navigation in the panel header. */
   dock: Readonly<ComponentProps<typeof Dock>>;
   /** The sub-section rail of a destination. */

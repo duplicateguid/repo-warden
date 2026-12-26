@@ -3,7 +3,7 @@ import { PRGroup } from '../../components/pr/PRRows';
 import { PRListSkeleton } from '../../components/pr/PRListSkeleton';
 import { TOOLBAR_ICON, toolbarIconButton } from '../../lib/controls';
 import type { PullRequestListProps } from '../../views/usePullRequests';
-import { groupPRs, PR_TEXT } from '../pullRequestShared';
+import { groupPRs, offersBulkActions, PR_TEXT } from '../pullRequestShared';
 
 type Props = Readonly<PullRequestListProps>;
 
@@ -32,7 +32,7 @@ function Toolbar({ hideFailing, onToggleHideFailing, loading, onRefresh }: Props
   );
 }
 
-function DependabotBar({ dependabotOnly, onToggleDependabotOnly, selectedCount, bulkLoading, onBulkAction }: Props) {
+function DependabotBar({ hasDependabot, dependabotOnly, onToggleDependabotOnly, selectedCount, bulkLoading, onBulkAction }: Props) {
   return (
     <div className="px-4 py-2 border-b border-[var(--arc-border)] flex items-center gap-2 flex-wrap">
       <button
@@ -46,7 +46,7 @@ function DependabotBar({ dependabotOnly, onToggleDependabotOnly, selectedCount, 
         <Bot className="w-3 h-3 inline mr-1" />
         {PR_TEXT.dependabotOnly}
       </button>
-      {selectedCount > 0 && (
+      {offersBulkActions(hasDependabot, selectedCount) && (
         <>
           <button
             onClick={() => onBulkAction('auto-approve')}

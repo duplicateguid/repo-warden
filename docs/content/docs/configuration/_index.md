@@ -377,7 +377,7 @@ pr_display:
 
 Selects how pull requests are arranged on the cross-repo **Pull Requests** page. The `pr_display` toggles and the expanded-view snippet apply to every layout. Unknown values fall back to `current`.
 
-The layouts apply to the Ledger skin. The Tarot skin ignores `pr_layout` and lists one pull request per line, with state filters and a choice of grouping (mine and theirs, repository or state). There, the `pr_display` toggles hide columns.
+The layouts apply to the Ledger skin. The Tarot skin ignores `pr_layout` and lists one pull request per line, with state filters and a choice of grouping (mine and theirs, repository or state). The state is Draft, Checks failing, Changes requested, Ready to merge (approved and checks passing) or otherwise Awaiting review. There, the `pr_display` toggles hide columns and `pr_expanded_view` has no effect.
 
 | Value | Name | Description |
 |-------|------|-------------|

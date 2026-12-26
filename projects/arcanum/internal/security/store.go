@@ -8,6 +8,12 @@ import (
 	"sync"
 
 	"udit.ca/arcanum/internal/config"
+	"udit.ca/arcanum/internal/safepath"
+)
+
+const (
+	stateFileExt  = ".json"
+	fixFilePrefix = "fix-"
 )
 
 // Store manages persistent security scan results on disk.
@@ -29,8 +35,8 @@ func NewStoreWithDir(dir string) *Store {
 	return &Store{dir: dir}
 }
 
-func (s *Store) filePath(repoID string) string {
-	return filepath.Join(s.dir, repoID+".json")
+func (s *Store) filePath(repoID string) (string, error) {
+	return repoFilePath(s.dir, "", repoID)
 }
 
 // Dir returns the directory scan results are persisted in.
@@ -49,6 +55,11 @@ func (s *Store) Save(result *ScanResult) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	fp, err := s.filePath(result.RepoID)
+	if err != nil {
+		return err
+	}
+
 	if err := os.MkdirAll(s.dir, 0o755); err != nil {
 		return fmt.Errorf("creating security dir: %w", err)
 	}
@@ -58,7 +69,6 @@ func (s *Store) Save(result *ScanResult) error {
 		return fmt.Errorf("marshaling security result: %w", err)
 	}
 
-	fp := s.filePath(result.RepoID)
 	tmp := fp + ".tmp"
 	if err := os.WriteFile(tmp, data, 0o644); err != nil {
 		return fmt.Errorf("writing security tmp: %w", err)
@@ -76,7 +86,11 @@ func (s *Store) Delete(repoID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	err := os.Remove(s.filePath(repoID))
+	fp, err := s.filePath(repoID)
+	if err != nil {
+		return err
+	}
+	err = os.Remove(fp)
 	if err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("deleting security result: %w", err)
 	}
@@ -103,7 +117,11 @@ func (s *Store) GetSummary(repoID string) (*ScanSummary, *ScanStatus, error) {
 
 // readResult reads and unmarshals a scan result without acquiring the mutex.
 func (s *Store) readResult(repoID string) (*ScanResult, error) {
-	data, err := os.ReadFile(s.filePath(repoID))
+	fp, err := s.filePath(repoID)
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(fp)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil
@@ -118,14 +136,29 @@ func (s *Store) readResult(repoID string) (*ScanResult, error) {
 	return &result, nil
 }
 
-func (s *Store) fixFilePath(repoID string) string {
-	return filepath.Join(s.dir, "fix-"+repoID+".json")
+func (s *Store) fixFilePath(repoID string) (string, error) {
+	return repoFilePath(s.dir, fixFilePrefix, repoID)
+}
+
+// repoFilePath locates a repo's state file, rejecting an ID that is not a
+// single local path element.
+func repoFilePath(dir, prefix, repoID string) (string, error) {
+	path, err := safepath.Join(dir, prefix, repoID, stateFileExt)
+	if err != nil {
+		return "", fmt.Errorf("locating security state: %w", err)
+	}
+	return path, nil
 }
 
 // SaveFixState persists a fix job state atomically (write to .tmp, then rename).
 func (s *Store) SaveFixState(state *FixJobState) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	fp, err := s.fixFilePath(state.RepoID)
+	if err != nil {
+		return err
+	}
 
 	if err := os.MkdirAll(s.dir, 0o755); err != nil {
 		return fmt.Errorf("creating security dir: %w", err)
@@ -136,7 +169,6 @@ func (s *Store) SaveFixState(state *FixJobState) error {
 		return fmt.Errorf("marshaling fix state: %w", err)
 	}
 
-	fp := s.fixFilePath(state.RepoID)
 	tmp := fp + ".tmp"
 	if err := os.WriteFile(tmp, data, 0o644); err != nil {
 		return fmt.Errorf("writing fix state tmp: %w", err)
@@ -155,7 +187,11 @@ func (s *Store) GetFixState(repoID string) (*FixJobState, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	data, err := os.ReadFile(s.fixFilePath(repoID))
+	fp, err := s.fixFilePath(repoID)
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(fp)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil
@@ -175,7 +211,11 @@ func (s *Store) DeleteFixState(repoID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	err := os.Remove(s.fixFilePath(repoID))
+	fp, err := s.fixFilePath(repoID)
+	if err != nil {
+		return err
+	}
+	err = os.Remove(fp)
 	if err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("deleting fix state: %w", err)
 	}
@@ -188,7 +228,7 @@ func (s *Store) ListFixStates() ([]*FixJobState, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	pattern := filepath.Join(s.dir, "fix-*.json")
+	pattern := filepath.Join(s.dir, fixFilePrefix+"*"+stateFileExt)
 	matches, err := filepath.Glob(pattern)
 	if err != nil {
 		return nil, fmt.Errorf("listing fix states: %w", err)

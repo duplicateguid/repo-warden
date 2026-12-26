@@ -48,13 +48,13 @@ Each linked worktree has one of seven states, listed here from most to least urg
 | At risk | Unfinished work, no session, and the last commit is `worktree_stale_after_days` (default 7) or more old |
 | Parked | No session, and nothing that puts it in another state |
 | Landed | No session, nothing uncommitted, and its commit is already in the default branch |
-| Orphaned | No session, and its directory is gone or its upstream branch was deleted |
+| Orphaned | No session, and its directory is gone, git no longer recognises it, or its upstream branch was deleted |
 
-**Unfinished work** means uncommitted or untracked files, conflicts, or commits that are not pushed. Ignored files do not count.
+**Unfinished work** means uncommitted or untracked files, conflicts, or commits that are not pushed. Untracked files count whatever `status.showUntrackedFiles` is set to. Ignored files do not count.
 
 With live sessions, the most urgent session decides the state. Without one, the first rule that matches applies:
 
-1. The directory is gone: **orphaned**.
+1. The directory is gone, or git no longer recognises it as a worktree: **orphaned**.
 2. There are uncommitted changes or conflicts: **at risk** or **parked**, by the age of the last commit.
 3. The commit is in the default branch: **landed**.
 4. The upstream branch was deleted: **orphaned**.
@@ -117,20 +117,23 @@ On the Familiars page, group by repository to get a **Prune** button in each rep
 Removing a worktree, by hand or by prune, **also deletes its git-ignored files**, such as `.env` files and build output. Ignored files do not make a worktree count as having uncommitted work.
 {{< /notice >}}
 
-The repository page can also remove several selected worktrees at once. Selection does not take sessions into account, so check the State column first.
+The repository page can also remove several selected worktrees at once. A worktree with a live session cannot be selected.
 
 ### What prune keeps
 
-Prune removes only landed and orphaned worktrees, never with force. It reports how many it removed and how many it skipped. It keeps a worktree that:
+Prune removes only landed and orphaned worktrees, never with force, and never the main checkout. It reports how many it removed and how many it skipped. It keeps a worktree when:
 
-- has a live session in it, or has any live session with an unknown directory;
-- is under `.claude/worktrees/agent-*` while a session is live anywhere in the same repository;
-- is locked, including by the security fix job while it works there;
-- has uncommitted changes or conflicts;
-- holds another worktree or repository inside it;
-- is refused by git, for example because it changed after it was listed.
+- a live session is in it, or any live session has an unknown directory;
+- it is a Claude subagent worktree (`agent-*` directly under the main checkout's `.claude/worktrees`) and a session is live in any worktree of the repository, the main checkout included;
+- it is locked. The security fix job locks its worktree while it works there and releases that lock when the run ends or fails. A lock you set yourself is never removed;
+- it has uncommitted changes, untracked files or conflicts;
+- another worktree of the repository, another tracked repository or one of that repository's worktrees is inside it;
+- its directory exists but git no longer recognises it as a worktree, for example because its `.git` file was deleted. Run `git worktree prune` in the repository to drop the entry and keep the directory;
+- git refuses to remove it, for example because it changed after it was listed.
 
-Sessions are checked again before each removal. If they cannot all be read, nothing more is removed.
+A repository that Arcanum does not track, in an ignored directory of a worktree, is **not** detected and is deleted with the worktree.
+
+The sessions are read again before each removal. A worktree that a session has moved into is skipped. If the sessions can no longer all be read, every worktree not yet removed is skipped.
 
 ## Configuration
 

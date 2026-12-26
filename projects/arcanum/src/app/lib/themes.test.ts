@@ -59,6 +59,7 @@ describe('THEMES registry', () => {
   it('exposes a default theme that exists in the registry', () => {
     expect(THEME_IDS).toContain(DEFAULT_THEME_ID);
     expect(THEMES[DEFAULT_THEME_ID]).toBeDefined();
+    expect(DEFAULT_THEME_ID).toBe('arcanum');
   });
 
   it.each(Object.entries(THEMES))('theme %s has all colour tokens populated', (id, theme) => {

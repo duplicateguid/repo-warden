@@ -1,6 +1,6 @@
 import { RepoCard, type Repository } from './RepoCard';
 import { RepoCardTarot } from './RepoCardTarot';
-import { useAppearance } from '../context/AppearanceContext';
+import { useSkin } from '../skins/useSkin';
 
 /** Static, representative repo used purely to preview appearance/font settings. */
 const SAMPLE_REPO: Repository = {
@@ -31,8 +31,7 @@ const noop = () => {};
  * `isGitHub` is false so it never triggers a pull-request network fetch.
  */
 export function SampleRepoCard() {
-  const { appearance } = useAppearance();
-  const tarot = appearance.cardStyle === 'tarot';
+  const tarot = useSkin().cardStyle === 'tarot';
   const Card = tarot ? RepoCardTarot : RepoCard;
   return (
     <div className={`pointer-events-none select-none w-full ${tarot ? 'max-w-[224px]' : 'max-w-[340px]'}`} aria-hidden="true">

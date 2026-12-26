@@ -1,4 +1,5 @@
 import type { RGB } from '../components/BackgroundAnimation';
+import { DEFAULT_SKIN_ID, SKINS } from '../skins/registry';
 
 export interface ArcanumTheme {
   id: string;
@@ -229,7 +230,7 @@ const obligatoryLight = makeTheme(
 
 // ── Exports ───────────────────────────────────────────────────────────────
 
-export const THEMES: Record<string, ArcanumTheme> = {
+const BUILTIN_THEMES = {
   'tokyo-night': tokyoNight,
   'neon-arcana': neonArcana,
   'ember-obsidian': emberObsidian,
@@ -237,10 +238,15 @@ export const THEMES: Record<string, ArcanumTheme> = {
   'rose-pine': rosePine,
   'arcanum': arcanum,
   'obligatory-light': obligatoryLight,
-};
+} satisfies Record<string, ArcanumTheme>;
+
+export type ThemeId = keyof typeof BUILTIN_THEMES;
+
+export const THEMES: Record<string, ArcanumTheme> = BUILTIN_THEMES;
 
 export const THEME_IDS = Object.keys(THEMES);
-export const DEFAULT_THEME_ID = 'tokyo-night';
+/** The default skin's own theme, so a new default skin brings its theme with it. */
+export const DEFAULT_THEME_ID: ThemeId = SKINS[DEFAULT_SKIN_ID].defaultTheme;
 
 /**
  * Map of CSS variable name → ArcanumTheme property key.

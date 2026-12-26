@@ -19,7 +19,7 @@ vi.mock('../shell/ShellContext', () => ({
 }));
 
 vi.mock('../context/AppearanceContext', () => ({
-  useAppearance: () => ({ appearance: { workspaceWidth: 'comfortable' } }),
+  useAppearance: () => ({ appearance: { workspaceWidth: 'comfortable', skin: 'ledger' } }),
 }));
 
 type Repo = {

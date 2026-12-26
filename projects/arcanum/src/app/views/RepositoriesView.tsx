@@ -16,6 +16,7 @@ import { TopbarActions, useTopbar } from '../shell/ShellContext';
 import { useAppearance } from '../context/AppearanceContext';
 import { BADGE_SKIN, TOOLBAR_ICON, TOOLBAR_PRIMARY, sectionIconButton, toolbarIconButton } from '../lib/controls';
 import type { CardStyle, WorkspaceWidth } from '../lib/fonts';
+import { useSkin } from '../skins/useSkin';
 import type { RepoWorkspace, SortMode } from './useRepoWorkspace';
 
 /**
@@ -73,9 +74,10 @@ function formatRelativeTime(isoString: string): string {
 function RepoGrid({ ws, which }: Readonly<{ ws: RepoWorkspace; which: 'pinned' | 'unpinned' }>) {
   const repos = which === 'pinned' ? ws.pinnedRepos : ws.unpinnedRepos;
   const { appearance } = useAppearance();
-  const Card = appearance.cardStyle === 'tarot' ? RepoCardTarot : RepoCard;
+  const { cardStyle } = useSkin();
+  const Card = cardStyle === 'tarot' ? RepoCardTarot : RepoCard;
   return (
-    <div className={repoGridColumnsClass(appearance.workspaceWidth, appearance.cardStyle)}>
+    <div className={repoGridColumnsClass(appearance.workspaceWidth, cardStyle)}>
       {repos.map((repo, position) => {
         const originalIndex = ws.repositories.findIndex(r => r.id === repo.id);
         return (

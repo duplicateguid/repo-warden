@@ -8,7 +8,8 @@ import {
   resolveSidebarIconSize,
   resolveWorkspaceWidth,
   resolveDensity,
-  resolveCardStyle, resolveBackgroundGlyphs,
+  resolveBackgroundGlyphs,
+  migrateSkin,
 } from '../lib/fonts';
 import { api, type AppearanceConfig } from '../api/client';
 
@@ -43,7 +44,7 @@ function fromConfig(c: AppearanceConfig): AppearanceSettings {
     workspaceWidth: resolveWorkspaceWidth(c.workspace_width || DEFAULT_APPEARANCE.workspaceWidth),
     density: resolveDensity(c.density || DEFAULT_APPEARANCE.density),
     showVersion: c.show_version ?? DEFAULT_APPEARANCE.showVersion,
-    cardStyle: resolveCardStyle(c.card_style || DEFAULT_APPEARANCE.cardStyle),
+    skin: migrateSkin(c.skin, c.card_style),
     labelCustom: c.label_custom ?? DEFAULT_APPEARANCE.labelCustom,
     labelAi: c.label_ai ?? DEFAULT_APPEARANCE.labelAi,
     labelState: c.label_state ?? DEFAULT_APPEARANCE.labelState,
@@ -63,7 +64,7 @@ function toConfig(s: AppearanceSettings): AppearanceConfig {
     workspace_width: s.workspaceWidth,
     density: s.density,
     show_version: s.showVersion,
-    card_style: s.cardStyle,
+    skin: s.skin,
     card_font: s.cardFont,
     card_font_size: s.cardFontSize,
     label_custom: s.labelCustom,
@@ -77,8 +78,9 @@ function readStored(): AppearanceSettings | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<AppearanceSettings>;
-    return { ...DEFAULT_APPEARANCE, ...parsed };
+    // `cardStyle` is the key stored before skins: read, never written back.
+    const { cardStyle, ...parsed } = JSON.parse(raw) as Partial<AppearanceSettings> & { cardStyle?: string };
+    return { ...DEFAULT_APPEARANCE, ...parsed, skin: migrateSkin(parsed.skin, cardStyle) };
   } catch {
     return null;
   }

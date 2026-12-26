@@ -344,17 +344,17 @@ describe('SettingsContent — Appearance repo-card version toggle', () => {
     expect(screen.queryByLabelText('Show repo version on cards')).not.toBeInTheDocument();
   });
 
-  it('persists the card style via updateConfig when expanded', async () => {
+  it('persists the skin via updateConfig when expanded', async () => {
     const user = userEvent.setup();
     renderSettings();
 
     await user.click(await screen.findByText('Appearance'));
     await user.click(await screen.findByRole('button', { name: /Repository Cards/ }));
-    await user.click(await screen.findByRole('button', { name: 'Tarot deck' }));
+    await user.click(await screen.findByRole('button', { name: 'Ledger' }));
 
     await waitFor(() => {
       expect(apiMock.updateConfig).toHaveBeenCalledWith(
-        expect.objectContaining({ appearance: expect.objectContaining({ card_style: 'tarot' }) }),
+        expect.objectContaining({ appearance: expect.objectContaining({ skin: 'ledger' }) }),
       );
     });
   });

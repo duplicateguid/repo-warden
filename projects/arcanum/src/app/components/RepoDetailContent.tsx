@@ -9,7 +9,7 @@ import { PRBadge } from './PRBadge';
 import { Checkbox } from './Checkbox';
 import { toast } from 'sonner';
 import { GolemStatsPanel } from './GolemStatsPanel';
-import { useAppearance } from '../context/AppearanceContext';
+import { useSkin } from '../skins/useSkin';
 import { RepoLabelEditor } from './RepoLabelEditor';
 import { tarotTitle } from './RepoCardTarot';
 import { GolemOpsTab } from './GolemOpsTab';
@@ -73,10 +73,10 @@ const statusColors: Record<string, string> = {
 };
 
 export function OverviewTab({ repo, prDisplayFields }: Readonly<{ repo: Repository; prDisplayFields?: PRDisplayFields }>) {
-  const { appearance } = useAppearance();
+  const { cardStyle } = useSkin();
   return (
     <div className="space-y-4 p-4">
-      {appearance.cardStyle === 'tarot' && (
+      {cardStyle === 'tarot' && (
         <RepoLabelEditor repoId={repo.id} repoName={repo.name} stateTitle={tarotTitle(repo.status, false, false)} />
       )}
 

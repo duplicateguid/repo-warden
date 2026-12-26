@@ -1,0 +1,23 @@
+/**
+ * The named pieces of UI a skin may replace, with the props each one takes.
+ *
+ * A presenter receives data and callbacks and fetches nothing. To add a slot:
+ * add one line to {@link SlotProps}, register the Ledger presenter in
+ * `registry.ts` (the compiler insists, since Ledger is the fallback), and render
+ * `<SkinSlot name="..." />` from the view.
+ */
+import type { ComponentType, LazyExoticComponent } from 'react';
+import type { RepoCardProps } from '../components/RepoCard';
+
+export interface SlotProps {
+  /** One repository on the Repositories grid. */
+  repoCard: Readonly<RepoCardProps>;
+}
+
+export type SlotName = keyof SlotProps;
+
+/** The lazily loaded component filling one slot. */
+export type Presenter<N extends SlotName> = LazyExoticComponent<ComponentType<SlotProps[N]>>;
+
+/** A presenter for every slot; a skin that is not the fallback registers a subset. */
+export type SkinSlots = { [N in SlotName]: Presenter<N> };

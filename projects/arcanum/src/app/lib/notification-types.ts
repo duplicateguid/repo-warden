@@ -54,6 +54,15 @@ const CATEGORY_LABELS: Record<NotificationCategory, string> = {
   system: 'System',
 };
 
+/** User-facing notification: an agent session started waiting for the user. */
+export const NOTIFICATION_SESSION_WAITING = 'session_waiting';
+/**
+ * Preference category of NOTIFICATION_SESSION_WAITING. The type name has no
+ * "category." prefix, so the category cannot be derived from it. Mirrors
+ * familiar.SessionWaitingCategory.
+ */
+export const SESSION_WAITING_CATEGORY: NotificationCategory = 'system';
+
 function isKnownCategory(value: string): value is NotificationCategory {
   return (ALL_CATEGORIES as string[]).includes(value);
 }
@@ -61,13 +70,16 @@ function isKnownCategory(value: string): value is NotificationCategory {
 /**
  * Extract the category prefix from a notification type
  * (e.g. "security.scan.complete" → "security"), or null if it names no category
- * this build knows about.
+ * this build knows about. `session_waiting` has no prefix and belongs to
+ * "system".
  *
  * Unknown prefixes are not folded into "system". Go's ShouldDeliver drops them,
  * so filing a stale `cluster.*` row under System would show the user something
  * the server has already decided does not exist.
  */
 export function getCategoryFromType(type: string): NotificationCategory | null {
+  // The one type named without a category prefix; the server files it the same way.
+  if (type === NOTIFICATION_SESSION_WAITING) return SESSION_WAITING_CATEGORY;
   const prefix = type.split('.')[0];
   return isKnownCategory(prefix) ? prefix : null;
 }
@@ -255,6 +267,9 @@ export function shouldDesktopNotify(prefs: NotificationPreferences, notif: Notif
  */
 export function shouldDigest(prefs: NotificationPreferences, notif: NotificationData): boolean {
   if (!prefs.digest.enabled || notif.silent || isDigestType(notif.type)) return false;
+  // A session waiting for the user is always delivered on its own: held back
+  // for a digest window, it would tell them too late.
+  if (notif.type === NOTIFICATION_SESSION_WAITING) return false;
   if (prefs.digest.breakOutErrors && notif.severity === 'error') return false;
   return shouldDeliver(prefs, notif);
 }

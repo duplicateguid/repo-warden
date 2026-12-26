@@ -14,6 +14,8 @@ interface AppShellProps {
   buildVersion?: string;
   /** App-wide status shown in the header after the title. */
   status?: ReactNode;
+  /** How many agent sessions are waiting for the user, for the header's Summons count. */
+  summons?: number;
   /** Active destination route content. */
   children: ReactNode;
 }
@@ -24,7 +26,7 @@ interface AppShellProps {
  *
  * Inside the panel, the {@link PanelHeader} carries the Arcanum sigil, the
  * active destination title, the primary navigation ({@link ShellDock}), the shared
- * search and the notification bell; the routed destination content scrolls
+ * search, the Summons count and the notification bell; the routed destination content scrolls
  * below it. The active destination (and therefore the header title) is derived
  * from the current pathname via the destination registry, so adding a
  * destination never requires touching the shell.
@@ -34,6 +36,7 @@ export function AppShell({
   onNotificationNavigate,
   buildVersion,
   status,
+  summons,
   children,
 }: Readonly<AppShellProps>) {
   const location = useLocation();
@@ -51,6 +54,7 @@ export function AppShell({
           buildVersion={buildVersion}
           navigation={<ShellDock destinationContext={destinationContext} />}
           status={status}
+          summons={summons}
         />
         <main className="flex-1 min-h-0 overflow-y-auto relative">
           <OpenSurfaces>{children}</OpenSurfaces>

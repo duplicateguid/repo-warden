@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"path/filepath"
@@ -359,5 +360,109 @@ func TestHandlePruneWorktrees_KeepsWorktreesHoldingOtherRepositories(t *testing.
 	}
 	if !slices.Equal(got.Skipped, want) {
 		t.Errorf("skipped = %+v, want %+v", got.Skipped, want)
+	}
+}
+
+var removePath = strings.TrimSuffix(prunePath, "/prune")
+
+func removeBody(path string, force bool) string {
+	return fmt.Sprintf(`{"path":%q,"force":%t}`, path, force)
+}
+
+// A worktree an agent is working in is not removed, forced or not, and neither
+// is any worktree while the sessions are not all known.
+func TestHandleRemoveWorktree_RefusedForSessions(t *testing.T) {
+	inBusy := famSession("one", filepath.Join(pruneBusy, "pkg"), familiar.StatusIdle)
+	tests := []struct {
+		name     string
+		source   func(*fakeSource) familiar.Source
+		path     string
+		wantText []string
+	}{
+		{
+			name:     "a session below the worktree",
+			source:   func(f *fakeSource) familiar.Source { f.set(inBusy); return f },
+			path:     pruneBusy,
+			wantText: []string{errRemoveRefused, familiar.PruneSkipSession, removeEndSession},
+		},
+		{
+			name: "a session whose directory is unknown",
+			source: func(f *fakeSource) familiar.Source {
+				f.set(famSession("two", "", familiar.StatusBusy))
+				return f
+			},
+			path:     pruneLanded,
+			wantText: []string{familiar.PruneSkipSession},
+		},
+		{
+			name:     "sessions unreadable",
+			source:   func(f *fakeSource) familiar.Source { f.fail(); return f },
+			path:     pruneLanded,
+			wantText: []string{errRemoveRefused, errPruneSessionsUnknown, errRegistry.Error()},
+		},
+		{
+			name: "registry files skipped",
+			source: func(f *fakeSource) familiar.Source {
+				f.skipped = 2
+				return locatedSource{fakeSource: f, dir: pruneRegDir}
+			},
+			path:     pruneLanded,
+			wantText: []string{"2 session registry file(s) in " + pruneRegDir + " could not be read"},
+		},
+	}
+	for _, tt := range tests {
+		for _, force := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, force %t", tt.name, force), func(t *testing.T) {
+				g := newPruneGit(pruneWorktrees()...)
+				s := newFamServer(t, g, tt.source(&fakeSource{}))
+
+				var body map[string]string
+				status := serve(t, s, http.MethodDelete, removePath, removeBody(tt.path, force), &body)
+				if status != http.StatusConflict {
+					t.Fatalf("status %d, want 409", status)
+				}
+				for _, want := range tt.wantText {
+					if !strings.Contains(body[jsonKeyError], want) {
+						t.Errorf("error %q does not say %q", body[jsonKeyError], want)
+					}
+				}
+				if len(g.removals) != 0 {
+					t.Errorf("git was asked to remove %v", g.removals)
+				}
+			})
+		}
+	}
+}
+
+// A session elsewhere, in a sibling worktree or in one whose name merely
+// starts the same, keeps nothing but its own worktree.
+func TestHandleRemoveWorktree_RemovesAWorktreeWithoutASession(t *testing.T) {
+	for _, force := range []bool{false, true} {
+		t.Run(fmt.Sprintf("force %t", force), func(t *testing.T) {
+			g := newPruneGit(pruneWorktrees()...)
+			source := &fakeSource{}
+			s := newFamServer(t, g, source)
+			source.set(
+				famSession("one", pruneBusy, familiar.StatusBusy),
+				famSession("two", pruneLanded+"-other", familiar.StatusIdle),
+			)
+
+			var got struct {
+				Worktrees []git.WorktreeInfo `json:"worktrees"`
+			}
+			status := serve(t, s, http.MethodDelete, removePath, removeBody(pruneLanded, force), &got)
+			if status != http.StatusOK {
+				t.Fatalf("status %d", status)
+			}
+			if want := []string{pruneLanded}; !slices.Equal(g.removals, want) {
+				t.Errorf("git was asked to remove %v, want %v", g.removals, want)
+			}
+			if g.forced != force {
+				t.Errorf("forced = %t, want %t", g.forced, force)
+			}
+			if len(got.Worktrees) != len(pruneWorktrees())-1 {
+				t.Errorf("worktrees = %+v", got.Worktrees)
+			}
+		})
 	}
 }

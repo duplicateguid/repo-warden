@@ -22,13 +22,18 @@ const (
 	errWorktreePathEmpty = "worktree path is required"
 	errWorktreeDirGone   = "the worktree's directory does not exist"
 
+	// Why a single worktree is not removed, with or without force. It is
+	// followed by the reason.
+	errRemoveRefused = "the worktree was not removed, because "
+	removeEndSession = "; end the session first"
+
 	// Why no worktree may be taken to be free of a session. A prune that finds
 	// this at its start removes nothing; one that finds it later leaves the
 	// worktrees it has not yet removed.
 	errPruneNothing         = "nothing was pruned, because "
 	pruneKeptBecause        = "it was left, because "
 	errPruneSessionsUnknown = "the agent sessions could not be read, so no worktree can be taken to be free of one: "
-	errPruneRegistrySkipped = "%d session registry file(s) in %s could not be read, so a live agent session may be missing from the list; repair or delete the unreadable files there and prune again"
+	errPruneRegistrySkipped = "%d session registry file(s) in %s could not be read, so a live agent session may be missing from the list; repair or delete the unreadable files there and try again"
 	unknownRegistryDir      = "the session registry directory"
 )
 
@@ -44,7 +49,8 @@ func (s *Server) handleListWorktrees(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleRemoveWorktree removes a linked worktree. The target path must belong
-// to the repository and must not be the main worktree.
+// to the repository, must not be the main worktree, and must have no live
+// agent session in it.
 func (s *Server) handleRemoveWorktree(w http.ResponseWriter, r *http.Request) {
 	repoPath := s.findRepoByID(chi.URLParam(r, "id"))
 	if repoPath == "" {
@@ -72,12 +78,33 @@ func (s *Server) handleRemoveWorktree(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if refusal := s.removeRefusal(target); refusal != "" {
+		writeJSON(w, http.StatusConflict, errorBody(errRemoveRefused+refusal))
+		return
+	}
+
 	if err := s.git.RemoveWorktree(repoPath, target, body.Force); err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
 
 	s.writeRepoWithWorktrees(w, repoPath)
+}
+
+// removeRefusal says why the worktree at path may not be removed given the
+// live agent sessions, or "" when it may. It is the rule a prune applies:
+// a session in the worktree or below it keeps it, and so do sessions that
+// could not all be read. Force does not change it, since force is about the
+// worktree's files, not about an agent working in them.
+func (s *Server) removeRefusal(path string) string {
+	snap, err := s.liveSessions()
+	if refusal := s.pruneRefusal(snap, err); refusal != "" {
+		return refusal
+	}
+	if familiar.HasSessionIn(path, snap.Sessions) {
+		return familiar.PruneSkipSession + removeEndSession
+	}
+	return ""
 }
 
 // resolveWorktreeTarget looks the requested path up in the repository's own

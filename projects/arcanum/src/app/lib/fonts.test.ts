@@ -10,13 +10,12 @@ import {
   resolveBackgroundGlyphs,
   resolveFontStack,
   type BackgroundGlyphs,
-  type CardStyle,
   DEFAULT_APPEARANCE,
   DENSITIES,
   SIDEBAR_ICON_SIZES,
   WORKSPACE_WIDTHS,
   applyAppearanceToDOM,
-  resolveCardStyle,
+  migrateSkin,
   resolveDensity,
   resolveSidebarIconSize,
   resolveWorkspaceWidth,
@@ -141,15 +140,23 @@ describe('resolveDensity', () => {
   });
 });
 
-describe('resolveCardStyle', () => {
-  it.each(['ledger', 'tarot'] as const)('passes through the known value %s', (value) => {
-    expect(resolveCardStyle(value)).toBe(value);
+describe('migrateSkin', () => {
+  it.each<[string | undefined, string | undefined, string]>([
+    ['ledger', 'tarot', 'ledger'],
+    ['tarot', undefined, 'tarot'],
+    [undefined, 'tarot', 'tarot'],
+    [undefined, 'ledger', 'ledger'],
+    [undefined, 'grimoire', 'ledger'],
+    ['grimoire', 'ledger', 'ledger'],
+    ['grimoire', undefined, 'tarot'],
+    ['', '', 'tarot'],
+    [undefined, undefined, 'tarot'],
+  ])('reads skin %j and card style %j as %s', (skin, cardStyle, want) => {
+    expect(migrateSkin(skin, cardStyle)).toBe(want);
   });
 
-  it('falls back to ledger for unknown values and defaults to it', () => {
-    expect(resolveCardStyle('grimoire')).toBe('ledger');
-    expect(resolveCardStyle('')).toBe('ledger');
-    expect(DEFAULT_APPEARANCE.cardStyle).toBe('ledger');
+  it('defaults to the Tarot skin', () => {
+    expect(DEFAULT_APPEARANCE.skin).toBe('tarot');
   });
 });
 
@@ -235,16 +242,16 @@ describe('background glyph set', () => {
     expect(resolveBackgroundGlyphs(value)).toBe(want);
   });
 
-  it.each<[BackgroundGlyphs, CardStyle, string]>([
-    ['auto', 'tarot', 'arcane'],
-    ['auto', 'ledger', 'classic'],
-    ['classic', 'tarot', 'classic'],
-    ['arcane', 'ledger', 'arcane'],
-  ])('draws %s with %s cards as %s', (setting, style, want) => {
-    expect(effectiveGlyphSet(setting, style)).toBe(want);
+  it.each<[BackgroundGlyphs, 'classic' | 'arcane', string]>([
+    ['auto', 'arcane', 'arcane'],
+    ['auto', 'classic', 'classic'],
+    ['classic', 'arcane', 'classic'],
+    ['arcane', 'classic', 'arcane'],
+  ])('draws %s over a %s skin as %s', (setting, skinGlyphs, want) => {
+    expect(effectiveGlyphSet(setting, skinGlyphs)).toBe(want);
   });
 
-  it('defaults to following the card style, with every label source on', () => {
+  it('defaults to following the skin, with every label source on', () => {
     expect(DEFAULT_APPEARANCE.backgroundGlyphs).toBe('auto');
     expect([DEFAULT_APPEARANCE.labelCustom, DEFAULT_APPEARANCE.labelAi, DEFAULT_APPEARANCE.labelState]).toEqual([true, true, true]);
   });

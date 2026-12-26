@@ -174,6 +174,8 @@ export interface AppearanceConfig {
   workspace_width: string;
   density: string;
   show_version?: boolean;
+  skin?: string;
+  /** Superseded by `skin`: still read from an older config, never written. */
   card_style?: string;
   card_font?: string;
   card_font_size?: number;

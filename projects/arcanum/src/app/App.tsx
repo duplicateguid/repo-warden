@@ -13,6 +13,7 @@ import { installErrorReporting, useTrackView } from './lib/usageTracking';
 import { useTheme } from './context/ThemeContext';
 import { useAppearance } from './context/AppearanceContext';
 import { effectiveGlyphSet } from './lib/fonts';
+import { useSkin } from './skins/useSkin';
 import { useVersionCheck } from './hooks/useVersionCheck';
 import { useAutoReloadOnUpdate } from './hooks/useAutoReloadOnUpdate';
 import { useDeepLinkNavigation } from './hooks/useDeepLinkNavigation';
@@ -79,6 +80,7 @@ export function RouteFallback() {
 function AppInner() {
   const { theme } = useTheme();
   const { appearance } = useAppearance();
+  const skin = useSkin();
   const { searchQuery } = useShell();
   const ws = useRepoWorkspace(searchQuery);
   const { buildVersion, isStale, serverVersion } = useVersionCheck();
@@ -129,7 +131,7 @@ function AppInner() {
           animAccent={theme.animAccent}
           lightMode={theme.light}
           plugins={ws.installedPlugins}
-          glyphSet={effectiveGlyphSet(appearance.backgroundGlyphs, appearance.cardStyle)}
+          glyphSet={effectiveGlyphSet(appearance.backgroundGlyphs, skin.glyphSet)}
         />
       )}
 

@@ -125,6 +125,6 @@ describe('ThemeContext branch coverage', () => {
     render(<DefaultProbe />);
 
     expect(screen.getByTestId('default-theme-id')).toHaveTextContent(DEFAULT_THEME_ID);
-    expect(screen.getByTestId('default-theme-label')).toHaveTextContent('Tokyo Night');
+    expect(screen.getByTestId('default-theme-label')).toHaveTextContent('Arcanum');
   });
 });

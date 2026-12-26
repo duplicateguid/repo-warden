@@ -1,0 +1,68 @@
+import { Suspense } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { DndProvider } from 'react-dnd';
+import { HTML5Backend } from 'react-dnd-html5-backend';
+import { THEME_IDS } from '../lib/themes';
+import { FIXTURE_REPO as REPO } from './fixtureRepo';
+import { DEFAULT_SKIN_ID, SKINS, isSkinId, resolveSkin, resolveSlot } from './registry';
+import type { SlotName, SlotProps } from './slots';
+
+vi.mock('../api/client', () => ({
+  api: {
+    getConfig: vi.fn().mockResolvedValue({}),
+    updateConfig: vi.fn().mockResolvedValue(undefined),
+  },
+}));
+
+/** Props every presenter must render with; a new slot needs an entry to compile. */
+const FIXTURES: SlotProps = {
+  repoCard: { repo: REPO, index: 0, ordinal: 1, onAction: () => {}, moveRepo: () => {} },
+};
+
+const SLOT_NAMES = Object.keys(FIXTURES) as SlotName[];
+const SKIN_LIST = Object.values(SKINS);
+
+describe('skin registry', () => {
+  afterEach(() => localStorage.clear());
+
+  it.each(SKIN_LIST)('$id is registered under its own id with a real theme', (skin) => {
+    expect(SKINS[skin.id]).toBe(skin);
+    expect(skin.label).not.toBe('');
+    expect(skin.description).not.toBe('');
+    expect(THEME_IDS).toContain(skin.defaultTheme);
+  });
+
+  it.each(SKIN_LIST.flatMap((skin) => SLOT_NAMES.map((slot) => ({ id: skin.id, skin, slot }))))(
+    '$id renders its $slot presenter with fixture props',
+    async ({ skin, slot }) => {
+      const Presenter = resolveSlot(skin, slot);
+      render(
+        <DndProvider backend={HTML5Backend}>
+          <Suspense fallback={null}>
+            <Presenter {...FIXTURES[slot]} />
+          </Suspense>
+        </DndProvider>,
+      );
+      expect(await screen.findByText(REPO.name)).toBeInTheDocument();
+    },
+  );
+
+  it.each([
+    ['ledger', 'ledger'],
+    ['tarot', 'tarot'],
+    ['grimoire', DEFAULT_SKIN_ID],
+    ['toString', DEFAULT_SKIN_ID],
+    ['', DEFAULT_SKIN_ID],
+    [undefined, DEFAULT_SKIN_ID],
+  ])('resolves %j to %s', (value, want) => {
+    expect(resolveSkin(value).id).toBe(want);
+    expect(isSkinId(value)).toBe(value === want);
+  });
+
+  it('pairs each skin with its card, glyphs and theme', () => {
+    expect(SKINS.ledger).toMatchObject({ cardStyle: 'ledger', glyphSet: 'classic', defaultTheme: 'tokyo-night' });
+    expect(SKINS.tarot).toMatchObject({ cardStyle: 'tarot', glyphSet: 'arcane', defaultTheme: 'arcanum' });
+    expect(DEFAULT_SKIN_ID).toBe('tarot');
+  });
+});

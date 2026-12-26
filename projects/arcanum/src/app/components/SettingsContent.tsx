@@ -17,7 +17,9 @@ import { toast } from 'sonner';
 import type { AnimationLayers } from './BackgroundAnimation';
 import { useTheme } from '../context/ThemeContext';
 import { useAppearance } from '../context/AppearanceContext';
-import { FONT_GROUPS, SIZE_LIMITS, resolveFontStack, clampFontSize, type FontGroup, type BackgroundGlyphs, type CardStyle, type SidebarIconSize, type WorkspaceWidth } from '../lib/fonts';
+import { FONT_GROUPS, SIZE_LIMITS, resolveFontStack, clampFontSize, type FontGroup, type BackgroundGlyphs, type SidebarIconSize, type WorkspaceWidth } from '../lib/fonts';
+import { SKINS, type SkinId } from '../skins/registry';
+import { useSkin } from '../skins/useSkin';
 import { THEMES, THEME_IDS } from '../lib/themes';
 import { NotificationSettings } from './notifications/NotificationSettings';
 import { isAutoReloadEnabled, setAutoReloadEnabled } from '../hooks/useAutoReloadOnUpdate';
@@ -1663,14 +1665,15 @@ function LayoutSettings() {
   );
 }
 
-const CARD_STYLE_OPTIONS: { value: CardStyle; label: string }[] = [
-  { value: 'ledger', label: 'Ledger' },
-  { value: 'tarot', label: 'Tarot deck' },
-];
+const SKIN_LABEL = 'Style';
+
+const SKIN_OPTIONS: { value: SkinId; label: string }[] = Object.values(SKINS)
+  .map(({ id, label }) => ({ value: id, label }));
 
 /** Repository-card display options in the Appearance tab. */
 function RepoCardSettings() {
   const { appearance, setAppearance } = useAppearance();
+  const skin = useSkin();
 
   return (
     <div className="space-y-3">
@@ -1683,19 +1686,19 @@ function RepoCardSettings() {
         <div className="space-y-0.5">
           <p className="text-sm font-medium text-[var(--arc-text-secondary)] flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5 text-[var(--arc-accent-gold)]" />
-            Card style
+            {SKIN_LABEL}
           </p>
-          <p className="text-xs text-[var(--arc-text-muted)]">Ledger is the wide card. Tarot deck draws tall framed cards with a sigil generated from each repo&apos;s name.</p>
+          <p className="text-xs text-[var(--arc-text-muted)]">{skin.description}</p>
         </div>
         <SegmentedControl
-          ariaLabel="Repository card style"
-          value={appearance.cardStyle}
-          options={CARD_STYLE_OPTIONS}
-          onChange={(cardStyle) => setAppearance({ cardStyle })}
+          ariaLabel={SKIN_LABEL}
+          value={appearance.skin}
+          options={SKIN_OPTIONS}
+          onChange={(value) => setAppearance({ skin: value })}
         />
       </div>
 
-      {appearance.cardStyle === 'tarot' && <CardLabelSettings />}
+      {skin.cardStyle === 'tarot' && <CardLabelSettings />}
 
       <div className="flex items-center justify-between gap-3 p-4 rounded-lg bg-[var(--arc-bg-surface)] border border-[var(--arc-border)]/50">
         <div className="space-y-0.5">

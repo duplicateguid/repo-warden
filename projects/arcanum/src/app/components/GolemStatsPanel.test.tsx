@@ -5,6 +5,10 @@ import type { GolemStatsResponse, GolemStatsSummary } from '../api/client';
 
 const apiMock = vi.hoisted(() => ({ getGolemStats: vi.fn() }));
 vi.mock('../api/client', () => ({ api: apiMock }));
+vi.mock('../skins/useSkin', async () => {
+  const { SKINS } = await import('../skins/registry');
+  return { useSkin: () => SKINS.ledger };
+});
 
 import { GolemStatsPanel } from './GolemStatsPanel';
 

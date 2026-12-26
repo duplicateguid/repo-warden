@@ -63,6 +63,21 @@ const FIXTURES: SlotProps = {
     onToggle: () => {},
     onRemove: () => {},
   },
+  golemStats: {
+    summary: {
+      days: 30,
+      runs: 0,
+      passRate: 0,
+      totalSeconds: 0,
+      typicalSeconds: 0,
+      latest: [],
+      longestSeconds: 0,
+      latestFailed: 0,
+      slowest: [],
+      failsMost: [],
+      achievements: [{ id: 'fixture', title: REPO.name, description: '', earned: true, progress: 1 }],
+    },
+  },
 };
 
 /** Text each presenter must show from its fixture. */
@@ -72,6 +87,7 @@ const EXPECTED: Record<SlotName, string> = {
   deckSummary: 'Repositories',
   clusterOverview: FIXTURE_CLUSTER.name,
   codexCatalog: REPO.name,
+  golemStats: REPO.name,
 };
 
 /** Slots a skin deliberately leaves empty. */

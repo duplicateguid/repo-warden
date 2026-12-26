@@ -8,6 +8,7 @@
  */
 import type { ComponentType, LazyExoticComponent } from 'react';
 import type { ClusterOverviewProps } from '../components/cluster/ClusterOverview';
+import type { StatsBoardProps } from '../components/GolemStatsPanel';
 import type { RepoCardProps } from '../components/RepoCard';
 import type { CodexCatalogProps } from '../views/codexTypes';
 import type { PullRequestListProps } from '../views/usePullRequests';
@@ -24,6 +25,8 @@ export interface SlotProps {
   clusterOverview: Readonly<ClusterOverviewProps>;
   /** The listing of one Codex section. */
   codexCatalog: Readonly<CodexCatalogProps>;
+  /** The golem summary and achievements of one repository. */
+  golemStats: Readonly<StatsBoardProps>;
 }
 
 export type SlotName = keyof SlotProps;

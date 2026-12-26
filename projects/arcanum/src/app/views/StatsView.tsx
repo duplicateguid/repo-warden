@@ -3,112 +3,102 @@ import { toast } from 'sonner';
 import { useConfirmDialog } from '@loom/ui/confirm-dialog';
 import { api, type UsageReport } from '../api/client';
 import { useTopbar } from '../shell/ShellContext';
+import { DataTable, type DataColumn } from '../skins/primitives/DataTable';
+import { Surface } from '../skins/primitives/Surface';
+import { SurfaceHeader } from '../skins/primitives/SurfaceHeader';
 import { formatAgo, formatDay, formatDuration, share } from '../lib/usageTracking';
 
 const RANGES = [7, 14, 30, 90] as const;
 const DEFAULT_RANGE = 14;
+const FEATURES_TITLE = 'Feature usage';
+const CANTRIPS_TITLE = 'Cantrips';
+const ERRORS_TITLE = 'Errors, grouped';
 const EXPORT_NAME = 'arcanum-stats.json';
 
-const SECTION = 'flex min-w-0 flex-col gap-2 overflow-x-auto rounded-lg border border-[var(--arc-border)] bg-[var(--arc-bg-deep)] p-4';
-const TABLE = 'w-full border-separate border-spacing-0 text-[13px]';
-const TH = 'border-b border-[var(--arc-border)] px-2 py-1.5 text-left text-[11px] font-semibold uppercase tracking-wider text-[var(--arc-text-tertiary)]';
-const TD = 'border-b border-[var(--arc-border)]/50 px-2 py-1.5 align-middle text-[var(--arc-text-secondary)] tabular-nums';
-const NUM = 'text-right';
+const SECTION = 'flex min-w-0 flex-col gap-2 overflow-x-auto rounded-lg';
+const PRIMARY = 'text-[var(--arc-text-primary)]';
+const NOWRAP = 'whitespace-nowrap';
 const EMPTY = 'text-xs text-[var(--arc-text-tertiary)]';
 const BUTTON = 'rounded-md border border-[var(--arc-border)] px-2.5 py-1 text-xs font-normal leading-5 text-[var(--arc-text-secondary)] hover:text-[var(--arc-text-primary)] disabled:opacity-50';
 
 function Section({ title, children }: Readonly<{ title: string; children: ReactNode }>) {
   return (
-    <section aria-label={title} className={SECTION}>
-      <h2 className="text-sm font-semibold text-[var(--arc-text-primary)]">{title}</h2>
+    <Surface aria-label={title} className={SECTION}>
+      <SurfaceHeader title={title} />
       {children}
-    </section>
+    </Surface>
   );
 }
 
-function FeatureTable({ report }: Readonly<{ report: UsageReport }>) {
-  const total = useMemo(() => report.features.reduce((sum, row) => sum + row.count, 0), [report.features]);
-  if (report.features.length === 0) return <p className={EMPTY}>Nothing used yet.</p>;
+type FeatureRow = UsageReport['features'][number];
+type CantripRow = UsageReport['cantrips'][number];
+type ErrorRow = UsageReport['errors'][number];
+
+const lastUsed = (row: Readonly<{ last: string }>) => formatAgo(row.last);
+const primary = (text: string) => <span className={PRIMARY}>{text}</span>;
+
+function ShareBar({ percent }: Readonly<{ percent: number }>) {
   return (
-    <table className={TABLE}>
-      <thead>
-        <tr>
-          <th className={TH}>Feature</th>
-          <th className={`${TH} ${NUM}`}>Uses</th>
-          <th className={TH}>Share</th>
-          <th className={`${TH} ${NUM}`}>Last used</th>
-        </tr>
-      </thead>
-      <tbody>
-        {report.features.map((row) => (
-          <tr key={row.name}>
-            <td className={`${TD} text-[var(--arc-text-primary)]`}>{row.name}</td>
-            <td className={`${TD} ${NUM}`}>{row.count}</td>
-            <td className={TD}>
-              <span className="block h-1.5 w-28 overflow-hidden rounded-full bg-[var(--arc-bg-alt)]" title={`${share(row.count, total)}%`}>
-                <span className="block h-full bg-[var(--arc-accent-cyan)]" style={{ width: `${share(row.count, total)}%` }} />
-              </span>
-            </td>
-            <td className={`${TD} ${NUM}`}>{formatAgo(row.last)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <span className="block h-1.5 w-28 overflow-hidden rounded-full bg-[var(--arc-bg-alt)]" title={`${percent}%`}>
+      <span className="block h-full bg-[var(--arc-accent-cyan)]" style={{ width: `${percent}%` }} />
+    </span>
   );
+}
+
+function featureColumns(total: number): DataColumn<FeatureRow>[] {
+  return [
+    { id: 'feature', header: 'Feature', title: (row) => row.name, cell: (row) => primary(row.name) },
+    { id: 'uses', header: 'Uses', numeric: true, cell: (row) => row.count },
+    { id: 'share', header: 'Share', cell: (row) => <ShareBar percent={share(row.count, total)} /> },
+    { id: 'last', header: 'Last used', numeric: true, cell: lastUsed },
+  ];
+}
+
+const CANTRIP_COLUMNS: DataColumn<CantripRow>[] = [
+  { id: 'cantrip', header: 'Cantrip', title: (row) => row.name, cell: (row) => primary(row.name) },
+  { id: 'runs', header: 'Runs', numeric: true, cell: (row) => row.runs },
+  {
+    id: 'failed',
+    header: 'Failed',
+    numeric: true,
+    cell: (row) => <span className={row.failed > 0 ? 'text-[var(--arc-accent-red)]' : undefined}>{row.failed}</span>,
+  },
+  { id: 'median', header: 'Median', numeric: true, cell: (row) => formatDuration(row.medianMs) },
+  { id: 'last', header: 'Last run', numeric: true, cell: lastUsed },
+];
+
+const ERROR_COLUMNS: DataColumn<ErrorRow>[] = [
+  { id: 'last', header: 'Last seen', cell: (row) => <span className={NOWRAP}>{formatAgo(row.last)}</span> },
+  { id: 'source', header: 'Source', cell: (row) => <span className={NOWRAP}>{row.source}</span> },
+  {
+    id: 'message',
+    header: 'Message',
+    grow: true,
+    title: (row) => row.message,
+    cell: (row) => <span className={`break-words font-mono text-xs ${PRIMARY}`}>{row.message}</span>,
+  },
+  { id: 'count', header: 'Count', numeric: true, cell: (row) => row.count },
+];
+
+function FeatureTable({ report }: Readonly<{ report: UsageReport }>) {
+  const columns = useMemo(() => featureColumns(report.features.reduce((sum, row) => sum + row.count, 0)), [report.features]);
+  return <DataTable label={FEATURES_TITLE} columns={columns} rows={report.features} rowKey={(row) => row.name} empty="Nothing used yet." />;
 }
 
 function ErrorTable({ report }: Readonly<{ report: UsageReport }>) {
-  if (report.errors.length === 0) return <p className={EMPTY}>No errors recorded.</p>;
   return (
-    <table className={TABLE}>
-      <thead>
-        <tr>
-          <th className={TH}>Last seen</th>
-          <th className={TH}>Source</th>
-          <th className={TH}>Message</th>
-          <th className={`${TH} ${NUM}`}>Count</th>
-        </tr>
-      </thead>
-      <tbody>
-        {report.errors.map((row) => (
-          <tr key={`${row.source}|${row.message}`}>
-            <td className={`${TD} whitespace-nowrap`}>{formatAgo(row.last)}</td>
-            <td className={`${TD} whitespace-nowrap`}>{row.source}</td>
-            <td className={`${TD} break-words font-mono text-xs text-[var(--arc-text-primary)]`}>{row.message}</td>
-            <td className={`${TD} ${NUM}`}>{row.count}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <DataTable
+      label={ERRORS_TITLE}
+      columns={ERROR_COLUMNS}
+      rows={report.errors}
+      rowKey={(row) => `${row.source}|${row.message}`}
+      empty="No errors recorded."
+    />
   );
 }
 
 function CantripTable({ report }: Readonly<{ report: UsageReport }>) {
-  if (report.cantrips.length === 0) return <p className={EMPTY}>No cantrips run yet.</p>;
-  return (
-    <table className={TABLE}>
-      <thead>
-        <tr>
-          <th className={TH}>Cantrip</th>
-          <th className={`${TH} ${NUM}`}>Runs</th>
-          <th className={`${TH} ${NUM}`}>Failed</th>
-          <th className={`${TH} ${NUM}`}>Median</th>
-          <th className={`${TH} ${NUM}`}>Last run</th>
-        </tr>
-      </thead>
-      <tbody>
-        {report.cantrips.map((row) => (
-          <tr key={row.name}>
-            <td className={`${TD} text-[var(--arc-text-primary)]`}>{row.name}</td>
-            <td className={`${TD} ${NUM}`}>{row.runs}</td>
-            <td className={`${TD} ${NUM} ${row.failed > 0 ? 'text-[var(--arc-accent-red)]' : ''}`}>{row.failed}</td>
-            <td className={`${TD} ${NUM}`}>{formatDuration(row.medianMs)}</td>
-            <td className={`${TD} ${NUM}`}>{formatAgo(row.last)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
+  return <DataTable label={CANTRIPS_TITLE} columns={CANTRIP_COLUMNS} rows={report.cantrips} rowKey={(row) => row.name} empty="No cantrips run yet." />;
 }
 
 function DayChart({ report }: Readonly<{ report: UsageReport }>) {
@@ -216,10 +206,10 @@ export function StatsView() {
         <>
           <Section title={`Actions per day, last ${range} days`}><DayChart report={report} /></Section>
           <div className="grid gap-4 lg:grid-cols-2">
-            <Section title="Feature usage"><FeatureTable report={report} /></Section>
-            <Section title="Cantrips"><CantripTable report={report} /></Section>
+            <Section title={FEATURES_TITLE}><FeatureTable report={report} /></Section>
+            <Section title={CANTRIPS_TITLE}><CantripTable report={report} /></Section>
           </div>
-          <Section title="Errors, grouped"><ErrorTable report={report} /></Section>
+          <Section title={ERRORS_TITLE}><ErrorTable report={report} /></Section>
         </>
       )}
       {dialog}

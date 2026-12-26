@@ -45,6 +45,7 @@ const ledger: CompleteSkin = {
     pullRequestList: lazy(() => import('./ledger/PullRequestList').then((m) => ({ default: m.PullRequestList }))),
     clusterOverview: lazy(() => import('../components/cluster/ClusterOverview').then((m) => ({ default: m.ClusterOverview }))),
     codexCatalog: lazy(() => import('./ledger/CodexCatalog').then((m) => ({ default: m.CodexCatalog }))),
+    golemStats: lazy(() => import('./ledger/StatsBoard').then((m) => ({ default: m.StatsBoard }))),
   },
 };
 
@@ -60,6 +61,7 @@ const tarot: SkinDefinition = {
     repoCard: lazy(() => import('../components/RepoCardTarot').then((m) => ({ default: m.RepoCardTarot }))),
     clusterOverview: lazy(() => import('./tarot/ClusterOverview').then((m) => ({ default: m.ClusterOverview }))),
     codexCatalog: lazy(() => import('./tarot/CodexCatalog').then((m) => ({ default: m.CodexCatalog }))),
+    golemStats: lazy(() => import('./tarot/StatsBoard').then((m) => ({ default: m.StatsBoard }))),
   },
 };
 

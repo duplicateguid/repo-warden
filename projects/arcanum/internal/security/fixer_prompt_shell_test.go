@@ -100,8 +100,10 @@ func assertAgentCommandDoesNotExpandPrompt(t *testing.T, cli agentcli.CLI) {
 	if runtime.GOOS == "windows" {
 		t.Skip("test requires bash, skipping on Windows")
 	}
-	bashPath, err := exec.LookPath("bash")
-	if err != nil {
+	// The real shell, not the agent guard: this test runs its own stand-in
+	// agent, which it puts first on PATH.
+	bashPath := realBashPath
+	if bashPath == "" {
 		t.Skip("bash not available")
 	}
 

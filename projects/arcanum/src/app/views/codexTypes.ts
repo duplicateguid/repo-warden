@@ -1,0 +1,51 @@
+/** The data the Codex view hands to its presenters. */
+import type { Cantrip } from '../api/client';
+
+export interface RuneInfo {
+  name: string;
+  version: string;
+  shortDescription: string;
+  enabled: boolean;
+  locked?: boolean;
+  author?: string;
+  source?: { type: string; url?: string };
+  subcommands?: string[];
+}
+
+export interface AspectInfo {
+  name: string;
+  version: string;
+  shortDescription: string;
+  enabled: boolean;
+  type: string;
+  author?: string;
+  tabs?: { id: string; label: string }[];
+  core?: boolean;
+  locked?: boolean;
+  bundled?: boolean;
+}
+
+/** The cantrips of one group, as `[name, cantrip]` pairs. */
+export interface CantripGroup {
+  group: string;
+  items: [string, Cantrip][];
+}
+
+interface PluginHandlers {
+  /** Name of the rune or aspect with an action in flight. */
+  busy: string | null;
+  onToggle: (name: string, enabled: boolean) => void;
+  onRemove: (name: string) => void;
+}
+
+/** One Codex section's listing; `section` says which. */
+export type CodexCatalogProps =
+  | (PluginHandlers & { section: 'runes'; runes: RuneInfo[] })
+  | (PluginHandlers & { section: 'aspects'; aspects: AspectInfo[] })
+  | {
+      section: 'cantrips';
+      groups: CantripGroup[];
+      /** Name of the cantrip being removed. */
+      deleting: string | null;
+      onDelete: (name: string) => void;
+    };

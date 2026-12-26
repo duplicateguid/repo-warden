@@ -1,9 +1,12 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { Package, Zap, Palette, Loader2, Trash2, Plus, Power, PowerOff, Search, Shield, Lock } from 'lucide-react';
+import { Package, Zap, Palette, Loader2, Plus, Search } from 'lucide-react';
 import { Tabs, TabsContent } from '@loom/ui/tabs';
 import { ScrollArea } from '@loom/ui/scroll-area';
 import { useConfirmDialog } from '@loom/ui/confirm-dialog';
 import { api, request, type Cantrip } from '../api/client';
+import { SkinSlot } from '../skins/SkinSlot';
+import { Surface } from '../skins/primitives/Surface';
+import type { AspectInfo, CantripGroup, RuneInfo } from './codexTypes';
 import { useTopbar } from '../shell/ShellContext';
 import { SecondaryRail, type SecondaryNavItem } from '../shell/SecondaryRail';
 import { toast } from 'sonner';
@@ -15,29 +18,11 @@ interface CodexViewProps {
   onPluginsChanged?: () => void;
 }
 
-interface RuneInfo {
-  name: string;
-  version: string;
-  shortDescription: string;
-  enabled: boolean;
-  locked?: boolean;
-  author?: string;
-  source?: { type: string; url?: string };
-  subcommands?: string[];
-}
-
-interface AspectInfo {
-  name: string;
-  version: string;
-  shortDescription: string;
-  enabled: boolean;
-  type: string;
-  author?: string;
-  tabs?: { id: string; label: string }[];
-  core?: boolean;
-  locked?: boolean;
-  bundled?: boolean;
-}
+const LOADING = (
+  <div className="flex items-center justify-center py-12">
+    <Loader2 className="w-5 h-5 animate-spin text-[var(--arc-accent-cyan)]" />
+  </div>
+);
 
 // ─── Runes Tab ───
 
@@ -93,7 +78,7 @@ function RunesTab() {
     }
   };
 
-  if (loading) return <div className="flex items-center justify-center py-12"><Loader2 className="w-5 h-5 animate-spin text-[var(--arc-accent-cyan)]" /></div>;
+  if (loading) return LOADING;
 
   if (runes.length === 0) {
     return (
@@ -110,61 +95,15 @@ function RunesTab() {
     <>
     {confirmDialog}
     <ScrollArea className="h-[500px]">
-      <div className="space-y-2 p-1">
-        {runes.map(rune => (
-          <div key={rune.name} className="border border-[var(--arc-border)]/50 rounded-md p-3 bg-[var(--arc-bg-alt)]/50 hover:border-[var(--arc-border)] transition-colors">
-            <div className="flex items-start justify-between">
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-semibold text-[var(--arc-text-primary)]">{rune.name}</span>
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--arc-border)] text-[var(--arc-text-secondary)]">v{rune.version}</span>
-                  {rune.source && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--arc-accent-blue)]/15 text-[var(--arc-accent-blue)]">{rune.source.type}</span>
-                  )}
-                </div>
-                <p className="text-xs text-[var(--arc-text-muted)] mt-0.5">{rune.shortDescription}</p>
-                {rune.author && <p className="text-[10px] text-[var(--arc-text-muted)] mt-1">by {rune.author}</p>}
-                {rune.subcommands && rune.subcommands.length > 0 && (
-                  <div className="flex flex-wrap gap-1 mt-1.5">
-                    {rune.subcommands.map(sub => (
-                      <span key={sub} className="text-[10px] px-1 py-0.5 rounded bg-[var(--arc-bg-deep)] text-[var(--arc-text-secondary)] font-mono">{sub}</span>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <div className="flex items-center gap-1 ml-2 shrink-0">
-                {rune.locked ? (
-                  <span
-                    className="p-1.5 rounded-sm text-[var(--arc-accent-blue)]"
-                    title="Always enabled"
-                  >
-                    <Lock className="w-3.5 h-3.5" />
-                  </span>
-                ) : (
-                <button
-                  onClick={() => toggleEnabled(rune.name, !rune.enabled)}
-                  disabled={actionLoading === rune.name}
-                  className={`p-1.5 rounded-sm transition-colors ${rune.enabled ? 'text-[var(--arc-accent-green)] hover:bg-[var(--arc-accent-green)]/15' : 'text-[var(--arc-text-muted)] hover:bg-[var(--arc-border)]'}`}
-                  title={rune.enabled ? 'Disable' : 'Enable'}
-                >
-                  {rune.enabled ? <Power className="w-3.5 h-3.5" /> : <PowerOff className="w-3.5 h-3.5" />}
-                </button>
-                )}
-                {!rune.locked && (
-                <button
-                  onClick={() => removeRune(rune.name)}
-                  disabled={actionLoading === rune.name}
-                  className="p-1.5 rounded-sm text-[var(--arc-text-muted)] hover:text-[var(--arc-accent-red)] hover:bg-[var(--arc-accent-red)]/15 transition-colors"
-                  title="Remove"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-                )}
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
+      <SkinSlot
+        name="codexCatalog"
+        fallback={LOADING}
+        section="runes"
+        runes={runes}
+        busy={actionLoading}
+        onToggle={toggleEnabled}
+        onRemove={removeRune}
+      />
     </ScrollArea>
     </>
   );
@@ -227,14 +166,7 @@ function AspectsTab({ onChanged }: Readonly<{ onChanged?: () => void }>) {
     }
   };
 
-  const typeBadgeColor: Record<string, string> = {
-    'detail-pane': 'bg-[var(--arc-accent-purple)]/15 text-[var(--arc-accent-purple)]',
-    'dashboard-widget': 'bg-[var(--arc-accent-cyan)]/15 text-[var(--arc-accent-cyan)]',
-    'animation-layer': 'bg-[var(--arc-accent-green)]/15 text-[var(--arc-accent-green)]',
-    'theme': 'bg-[var(--arc-accent-gold)]/15 text-[var(--arc-accent-gold)]',
-  };
-
-  if (loading) return <div className="flex items-center justify-center py-12"><Loader2 className="w-5 h-5 animate-spin text-[var(--arc-accent-cyan)]" /></div>;
+  if (loading) return LOADING;
 
   if (aspects.length === 0) {
     return (
@@ -251,66 +183,15 @@ function AspectsTab({ onChanged }: Readonly<{ onChanged?: () => void }>) {
     <>
     {confirmDialog}
     <ScrollArea className="h-[500px]">
-      <div className="space-y-2 p-1">
-        {aspects.map(aspect => (
-          <div key={aspect.name} className="border border-[var(--arc-border)]/50 rounded-md p-3 bg-[var(--arc-bg-alt)]/50 hover:border-[var(--arc-border)] transition-colors">
-            <div className="flex items-start justify-between">
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-semibold text-[var(--arc-text-primary)]">{aspect.name}</span>
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--arc-border)] text-[var(--arc-text-secondary)]">v{aspect.version}</span>
-                  <span className={`text-[10px] px-1.5 py-0.5 rounded ${typeBadgeColor[aspect.type] || 'bg-[var(--arc-border)] text-[var(--arc-text-secondary)]'}`}>
-                    {aspect.type}
-                  </span>
-                  {aspect.core && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--arc-accent-blue)]/15 text-[var(--arc-accent-blue)]">
-                      core
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs text-[var(--arc-text-muted)] mt-0.5">{aspect.shortDescription}</p>
-                {aspect.author && <p className="text-[10px] text-[var(--arc-text-muted)] mt-1">by {aspect.author}</p>}
-                {aspect.tabs && aspect.tabs.length > 0 && (
-                  <div className="flex flex-wrap gap-1 mt-1.5">
-                    {aspect.tabs.map(tab => (
-                      <span key={tab.id} className="text-[10px] px-1 py-0.5 rounded bg-[var(--arc-bg-deep)] text-[var(--arc-text-secondary)]">{tab.label}</span>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <div className="flex items-center gap-1 ml-2 shrink-0">
-                {aspect.locked ? (
-                  <span
-                    className="p-1.5 rounded-sm text-[var(--arc-accent-blue)]"
-                    title="Always enabled"
-                  >
-                    <Lock className="w-3.5 h-3.5" />
-                  </span>
-                ) : (
-                  <button
-                    onClick={() => toggleEnabled(aspect.name, !aspect.enabled)}
-                    disabled={actionLoading === aspect.name}
-                    className={`p-1.5 rounded-sm transition-colors ${aspect.enabled ? 'text-[var(--arc-accent-green)] hover:bg-[var(--arc-accent-green)]/15' : 'text-[var(--arc-text-muted)] hover:bg-[var(--arc-border)]'}`}
-                    title={aspect.enabled ? 'Disable' : 'Enable'}
-                  >
-                    {aspect.enabled ? <Power className="w-3.5 h-3.5" /> : <PowerOff className="w-3.5 h-3.5" />}
-                  </button>
-                )}
-                {!aspect.core && !aspect.bundled && (
-                  <button
-                    onClick={() => removeAspect(aspect.name)}
-                    disabled={actionLoading === aspect.name}
-                    className="p-1.5 rounded-sm text-[var(--arc-text-muted)] hover:text-[var(--arc-accent-red)] hover:bg-[var(--arc-accent-red)]/15 transition-colors"
-                    title="Remove"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
+      <SkinSlot
+        name="codexCatalog"
+        fallback={LOADING}
+        section="aspects"
+        aspects={aspects}
+        busy={actionLoading}
+        onToggle={toggleEnabled}
+        onRemove={removeAspect}
+      />
     </ScrollArea>
     </>
   );
@@ -427,14 +308,14 @@ function CantripsTab({ onCantripsChanged }: Readonly<{ onCantripsChanged: () => 
   }, [cantrips, filter, search]);
 
   // Group filtered results
-  const groups = useMemo(() => {
+  const groups = useMemo<CantripGroup[]>(() => {
     const m = new Map<string, [string, Cantrip][]>();
     for (const [name, cantrip] of filtered) {
       const group = cantrip.group || 'General';
       if (!m.has(group)) m.set(group, []);
       m.get(group)!.push([name, cantrip]);
     }
-    return m;
+    return Array.from(m, ([group, items]) => ({ group, items }));
   }, [filtered]);
 
   const counts = useMemo(() => {
@@ -500,7 +381,7 @@ function CantripsTab({ onCantripsChanged }: Readonly<{ onCantripsChanged: () => 
         <div className="p-1">
           {/* Add form */}
           {adding && (
-            <div className="border border-[var(--arc-accent-cyan)]/30 rounded-md p-3 bg-[var(--arc-bg-alt)]/50 mb-3 space-y-2">
+            <Surface as="div" className="rounded-md border-[var(--arc-accent-cyan)]/30 p-3 bg-[var(--arc-bg-alt)]/50 mb-3 space-y-2">
               <div className="grid grid-cols-2 gap-2">
                 <input
                   value={newName}
@@ -555,7 +436,7 @@ function CantripsTab({ onCantripsChanged }: Readonly<{ onCantripsChanged: () => 
                   Cancel
                 </button>
               </div>
-            </div>
+            </Surface>
           )}
 
           {filtered.length === 0 && !adding && (
@@ -573,61 +454,14 @@ function CantripsTab({ onCantripsChanged }: Readonly<{ onCantripsChanged: () => 
           )}
 
           {/* Grouped cantrip list */}
-          {Array.from(groups.entries()).map(([group, items]) => (
-            <div key={group} className="mb-3">
-              <div className="text-[10px] uppercase tracking-wider text-[var(--arc-text-muted)] font-medium mb-1.5">{group}</div>
-              <div className="space-y-1.5">
-                {items.map(([name, cantrip]) => (
-                  <div
-                    key={name}
-                    className={`border rounded-md p-2.5 hover:border-[var(--arc-border)] transition-colors ${
-                      cantrip.core
-                        ? 'border-[var(--arc-border)]/30 bg-[var(--arc-bg-alt)]/30'
-                        : 'border-[var(--arc-border)]/50 bg-[var(--arc-bg-alt)]/50'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-semibold text-[var(--arc-text-primary)]">{name}</span>
-                          {cantrip.core && (
-                            <span className="flex items-center gap-0.5 text-[10px] px-1 py-0.5 rounded bg-[var(--arc-accent-blue)]/15 text-[var(--arc-accent-blue)]">
-                              <Shield className="w-2.5 h-2.5" />
-                              core
-                            </span>
-                          )}
-                          <span className="text-[10px] px-1 py-0.5 rounded bg-[var(--arc-border)] text-[var(--arc-text-secondary)]">{cantrip.scope}</span>
-                          {cantrip.ecosystem && (
-                            <span className="text-[10px] px-1 py-0.5 rounded bg-[var(--arc-accent-green)]/15 text-[var(--arc-accent-green)]">{cantrip.ecosystem}</span>
-                          )}
-                          {cantrip.trigger && cantrip.trigger !== 'manual' && (
-                            <span className="text-[10px] px-1 py-0.5 rounded bg-[var(--arc-accent-gold)]/15 text-[var(--arc-accent-gold)]">{cantrip.trigger}</span>
-                          )}
-                          {cantrip.output === 'terminal' && (
-                            <span className="text-[10px] px-1 py-0.5 rounded bg-[var(--arc-accent-purple)]/15 text-[var(--arc-accent-purple)]">terminal</span>
-                          )}
-                        </div>
-                        {cantrip.description && (
-                          <p className="text-[11px] text-[var(--arc-text-muted)] mt-0.5">{cantrip.description}</p>
-                        )}
-                        <p className="text-[10px] text-[var(--arc-text-secondary)] font-mono mt-1 truncate" title={cantrip.run}>{cantrip.run}</p>
-                      </div>
-                      {!cantrip.core && (
-                        <button
-                          onClick={() => handleDelete(name)}
-                          disabled={deleting === name}
-                          className="p-1 rounded-sm text-[var(--arc-text-muted)] hover:text-[var(--arc-accent-red)] hover:bg-[var(--arc-accent-red)]/15 transition-colors ml-2 shrink-0"
-                          title="Remove"
-                        >
-                          {deleting === name ? <Loader2 className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3 h-3" />}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
+          <SkinSlot
+            name="codexCatalog"
+            fallback={LOADING}
+            section="cantrips"
+            groups={groups}
+            deleting={deleting}
+            onDelete={handleDelete}
+          />
         </div>
       </ScrollArea>
     </div>

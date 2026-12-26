@@ -265,7 +265,7 @@ In `src/app/skins/registry.ts`, add the id to the `SkinId` type and add a `SkinD
 | `defaultTheme` | The theme the skin ships with. It is used only while this skin is the default and no theme is stored. |
 | `slots` | The presenters the skin replaces. `{}` keeps Ledger's layouts. |
 
-The server needs no change: it stores any id that is a lower-case letter followed by up to 31 lower-case letters, digits or hyphens, so keep the new id to that shape. It replaces any other id with the default skin. Update the `skin` values in the [configuration](../configuration/) and [API](../api-reference/) references.
+The server needs no change: it stores any id that is a lower-case letter followed by up to 31 lower-case letters, digits or hyphens, so keep the new id to that shape. It treats any other id as unset. Update the `skin` values in the [configuration](../configuration/) and [API](../api-reference/) references.
 
 ### 2. Write the stylesheet
 

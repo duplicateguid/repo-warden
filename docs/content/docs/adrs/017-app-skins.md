@@ -53,6 +53,6 @@ This supersedes the card-style setting of ADR 014: the `card_style` setting is r
 
 - A feature placed inside one presenter has to be added to the others by hand.
 - Every skin needs testing in every theme.
-- The server checks only the shape of a skin id, so a mistyped but well-formed id is stored, and the dashboard draws the default skin for it.
+- The server checks only the shape of a skin id, so a mistyped but well-formed id is stored, and the dashboard draws the default skin for it, or the one matching `card_style` when that is set.
 - The paper classes used by Tarot are not scoped to the skin, so a second skin on paper would have to separate them first.
 - A setting can apply to one skin only: `pr_layout` to Ledger, the card font and card labels to Tarot cards.

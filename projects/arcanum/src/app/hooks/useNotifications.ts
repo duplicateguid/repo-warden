@@ -6,6 +6,7 @@ import {
   shouldDesktopNotify,
   shouldDigest,
   defaultNotificationPreferences,
+  NOTIFICATION_SESSION_WAITING,
   type NotificationData,
   type NotificationPreferences,
 } from '../lib/notification-types';
@@ -155,7 +156,8 @@ export function visibleNotifications(
  * Fold a burst of the same event on the same repo into one toast. Only applies
  * when digest mode is off — digest subsumes collapsing — and only for events
  * that carry a repo. Returns true when this notification repeats the previous
- * toast and should therefore be dropped.
+ * toast and should therefore be dropped. A waiting session is never folded:
+ * each one is a separate prompt that needs an answer.
  */
 export function collapsesWithPreviousToast(
   prefs: EffectivePreferences,
@@ -164,6 +166,7 @@ export function collapsesWithPreviousToast(
 ): boolean {
   if (!prefs) return false;
   if (!prefs.collapseRepeats || prefs.digest.enabled) return false;
+  if (notif.type === NOTIFICATION_SESSION_WAITING) return false;
   if (!last || !notif.repoId) return false;
   return last.type === notif.type && last.repoId === notif.repoId;
 }

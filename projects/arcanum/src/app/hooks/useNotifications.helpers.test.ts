@@ -162,6 +162,13 @@ describe('notification message helpers', () => {
       false,
     ],
     ['preferences have not loaded', null, notification({ repoId: 'r1' }), { type: 'refresh.complete', repoId: 'r1' }, false],
+    [
+      'a second session is waiting in the same repo',
+      defaultPrefs,
+      notification({ type: 'session_waiting', repoId: 'r1' }),
+      { type: 'session_waiting', repoId: 'r1' },
+      false,
+    ],
   ] as const)('folds burst repeats when %s', (_name, p, notif, last, expected) => {
     expect(collapsesWithPreviousToast(p, notif, last)).toBe(expected);
   });

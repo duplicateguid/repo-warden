@@ -1,8 +1,13 @@
 package familiar
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"udit.ca/arcanum/internal/git"
@@ -10,13 +15,36 @@ import (
 
 // Why a prune leaves a worktree in place.
 const (
-	PruneSkipSession = "a live agent session is in it"
-	PruneSkipLocked  = "it is locked"
-	PruneSkipDirty   = "it has uncommitted changes"
-	PruneSkipNested  = "another worktree is inside it"
+	PruneSkipSession  = "a live agent session is in it"
+	PruneSkipSubagent = "it is a Claude subagent worktree, and an agent session is live in this repository"
+	PruneSkipLocked   = "it is locked"
+	PruneSkipDirty    = "it has uncommitted changes"
+	PruneSkipNested   = "another worktree or tracked repository is inside it"
+	// PruneSkipBroken is for a directory that lost its .git file: git lists it
+	// as prunable, but refuses to remove it even when forced.
+	PruneSkipBroken = "its directory exists but git no longer recognises it as a worktree; run `git worktree prune` in the repository to drop the entry and keep the directory"
 	// pruneSkipStateFmt takes the state of the worktree.
 	pruneSkipStateFmt = "it is %s, not landed or orphaned"
+
+	// subagentPrefix starts the name of a worktree Claude makes for a subagent,
+	// under claudeWorktreesDir. A subagent has no entry in the session registry.
+	subagentPrefix = "agent-"
 )
+
+// PruneRequest is what PlanPrune decides on.
+type PruneRequest struct {
+	// Worktrees are all the worktrees of one repository.
+	Worktrees []git.WorktreeInfo
+	// Sessions are the live sessions. They must be complete: the caller
+	// refuses to prune when the sessions could not all be read.
+	Sessions []Session
+	// Protected are directories outside this repository's own list that must
+	// not be deleted along with a worktree: the other tracked repositories and
+	// their worktrees.
+	Protected  []string
+	Now        time.Time
+	StaleAfter time.Duration
+}
 
 // PlanPrune decides what a prune of one repository's worktrees removes: the
 // landed and the orphaned ones. The main and bare worktrees are never
@@ -24,21 +52,18 @@ const (
 // remove or in skipped with the reason, in the order given. skipped is never
 // nil.
 //
-// A worktree is kept when a live session is in it, when it is locked, when it
-// has uncommitted changes, or when another worktree's directory is inside it
-// (removing it would take that one's files too), whatever its state. sessions must be complete:
-// the caller refuses to prune when the sessions could not all be read.
-func PlanPrune(worktrees []git.WorktreeInfo, sessions []Session, now time.Time, staleAfter time.Duration) (remove []git.WorktreeInfo, skipped []PruneSkip) {
+// Whatever its state, a worktree is kept when a live session is in it, when it
+// is a subagent's and a session is live anywhere in the repository, when it is
+// locked, when it has uncommitted changes, when git could not remove it, or
+// when another worktree or a protected directory is inside it (removing it
+// would take those files too).
+func PlanPrune(req PruneRequest) (remove []git.WorktreeInfo, skipped []PruneSkip) {
 	skipped = []PruneSkip{}
-	for _, wt := range worktrees {
+	for _, wt := range req.Worktrees {
 		if wt.IsMain || wt.IsBare {
 			continue
 		}
-		reason := pruneSkipReason(wt, sessions, now, staleAfter)
-		if reason == "" && holdsAnother(wt, worktrees) {
-			reason = PruneSkipNested
-		}
-		if reason != "" {
+		if reason := pruneSkipReason(wt, req); reason != "" {
 			skipped = append(skipped, PruneSkip{Path: wt.Path, Reason: reason})
 			continue
 		}
@@ -49,9 +74,9 @@ func PlanPrune(worktrees []git.WorktreeInfo, sessions []Session, now time.Time, 
 
 // pruneSkipReason says why a linked worktree is not to be pruned, or "" when
 // it is.
-func pruneSkipReason(wt git.WorktreeInfo, sessions []Session, now time.Time, staleAfter time.Duration) string {
-	if HasSessionIn(wt.Path, sessions) {
-		return PruneSkipSession
+func pruneSkipReason(wt git.WorktreeInfo, req PruneRequest) string {
+	if reason := SessionSkipReason(wt, req.Worktrees, req.Sessions); reason != "" {
+		return reason
 	}
 	if wt.Locked {
 		return PruneSkipLocked
@@ -61,9 +86,15 @@ func pruneSkipReason(wt git.WorktreeInfo, sessions []Session, now time.Time, sta
 	if wt.UncommittedChanges > 0 || wt.Status == git.StatusConflict {
 		return PruneSkipDirty
 	}
-	state := Classify(wt, nil, now, staleAfter)
+	if wt.Prunable && exists(wt.Path) {
+		return PruneSkipBroken
+	}
+	state := Classify(wt, nil, req.Now, req.StaleAfter)
 	switch state {
 	case StateLanded, StateOrphaned:
+		if holdsAnother(wt, req.Worktrees, req.Protected) {
+			return PruneSkipNested
+		}
 		return ""
 	case StateNeedsYou, StateActive, StateResting, StateAtRisk, StateParked:
 		// Kept, as is a state this code does not know.
@@ -71,17 +102,69 @@ func pruneSkipReason(wt git.WorktreeInfo, sessions []Session, now time.Time, sta
 	return fmt.Sprintf(pruneSkipStateFmt, state)
 }
 
-// holdsAnother reports whether the directory of another of the worktrees is
-// below that of wt. Git ignores such a directory when it is in .gitignore, as
-// .claude/worktrees commonly is, and would delete it with the worktree.
-func holdsAnother(wt git.WorktreeInfo, worktrees []git.WorktreeInfo) bool {
-	dirs := spellings(wt.Path)
+// SessionSkipReason says why the live sessions keep a worktree from being
+// pruned, or "" when they do not. worktrees are all the worktrees of its
+// repository. A prune asks again just before each removal, with sessions read
+// then.
+func SessionSkipReason(wt git.WorktreeInfo, worktrees []git.WorktreeInfo, sessions []Session) string {
+	if HasSessionIn(wt.Path, sessions) {
+		return PruneSkipSession
+	}
+	if isSubagentWorktree(wt, worktrees) && sessionInAny(worktrees, sessions) {
+		return PruneSkipSubagent
+	}
+	return ""
+}
+
+// isSubagentWorktree reports whether Claude made the worktree for a subagent:
+// it is named agent-* directly under the main checkout's .claude/worktrees.
+// The agent working in it is not in the session registry, so its parent
+// session, somewhere in the repository, stands for it.
+func isSubagentWorktree(wt git.WorktreeInfo, worktrees []git.WorktreeInfo) bool {
+	if !strings.HasPrefix(filepath.Base(filepath.Clean(wt.Path)), subagentPrefix) {
+		return false
+	}
+	parents := spellings(filepath.Dir(filepath.Clean(wt.Path)))
 	for _, other := range worktrees {
-		if filepath.Clean(other.Path) != filepath.Clean(wt.Path) && containsAny(dirs, spellings(other.Path)) {
+		if other.IsMain && slices.ContainsFunc(spellings(filepath.Join(other.Path, claudeWorktreesDir)), func(dir string) bool {
+			return slices.Contains(parents, dir)
+		}) {
 			return true
 		}
 	}
 	return false
+}
+
+// sessionInAny reports whether a live session is in any of the worktrees.
+func sessionInAny(worktrees []git.WorktreeInfo, sessions []Session) bool {
+	return slices.ContainsFunc(worktrees, func(wt git.WorktreeInfo) bool {
+		return HasSessionIn(wt.Path, sessions)
+	})
+}
+
+// exists reports whether there is anything at path. A path that cannot be
+// examined counts as there.
+func exists(path string) bool {
+	_, err := os.Lstat(path)
+	return !errors.Is(err, fs.ErrNotExist)
+}
+
+// holdsAnother reports whether the directory of another of the worktrees, or
+// a protected directory, is below that of wt. Git ignores such a directory
+// when it is in .gitignore, as .claude/worktrees commonly is, and would delete
+// it with the worktree.
+func holdsAnother(wt git.WorktreeInfo, worktrees []git.WorktreeInfo, protected []string) bool {
+	dirs := spellings(wt.Path)
+	own := filepath.Clean(wt.Path)
+	holds := func(path string) bool {
+		return path != "" && filepath.Clean(path) != own && containsAny(dirs, spellings(path))
+	}
+	for _, other := range worktrees {
+		if holds(other.Path) {
+			return true
+		}
+	}
+	return slices.ContainsFunc(protected, holds)
 }
 
 // HasSessionIn reports whether a live session's directory is dir or below it.

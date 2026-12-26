@@ -1,0 +1,11 @@
+apiVersion: arcanum.dev/v1
+name: familiars
+version: 0.1.0
+shortDescription: "Live agent sessions and the worktrees they are in"
+longDescription: >
+  Adds a Familiars destination listing every live agent session and linked
+  worktree across the tracked repos, with their state: which sessions are
+  waiting for you, which work is at risk, and what has already landed.
+author: udit
+type: full-page
+entrypoint: inline

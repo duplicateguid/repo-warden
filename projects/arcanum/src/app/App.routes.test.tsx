@@ -37,6 +37,8 @@ vi.mock('sonner', () => ({ Toaster: () => null, toast: {} }));
 vi.mock('./views/RepositoriesView', () => ({ RepositoriesView: () => <div>repositories-view</div> }));
 vi.mock('./views/RepoDetailView', () => ({ RepoDetailView: () => <div>repo-detail-view</div> }));
 vi.mock('./views/PullRequestsView', () => ({ PullRequestsView: () => <div>pull-requests-view</div> }));
+vi.mock('./views/useFamiliars', () => ({ useFamiliars: () => ({ available: false }) }));
+vi.mock('./views/FamiliarsView', () => ({ FamiliarsView: () => <div>familiars-view</div> }));
 vi.mock('./views/ClustersView', () => ({ ClustersView: () => <div>clusters-view</div> }));
 vi.mock('./views/CodexView', () => ({ CodexView: () => <div>codex-view</div> }));
 vi.mock('./views/SettingsView', () => ({ SettingsView: () => <div>settings-view</div> }));
@@ -66,6 +68,7 @@ describe('App code-split routes', () => {
   it.each([
     { path: '/', text: 'repositories-view' },
     { path: '/pull-requests', text: 'pull-requests-view' },
+    { path: '/familiars?state=needs-you', text: 'familiars-view' },
     { path: '/clusters', text: 'clusters-view' },
     { path: '/codex', text: 'codex-view' },
     { path: '/settings', text: 'settings-view' },
@@ -101,7 +104,7 @@ describe('useIdlePrefetch', () => {
   });
 
   it('exposes one loader per split view', () => {
-    expect(SPLIT_VIEW_LOADERS).toHaveLength(5);
+    expect(SPLIT_VIEW_LOADERS).toHaveLength(6);
   });
 
   it('prefetches every loader once idle and swallows load failures', async () => {

@@ -17,6 +17,7 @@ const clustersAspect: InstalledPlugin = { name: 'clusters', type: 'aspect', shor
 
 const defaultDestinationIds = ['repositories', 'pull-requests', 'codex', 'stats'];
 const destinationIds = ['repositories', 'pull-requests', 'clusters', 'codex', 'stats'];
+const familiarIds = ['repositories', 'pull-requests', 'familiars', 'codex', 'stats'];
 
 describe('DESTINATIONS registry', () => {
   it('starts with Repositories at the index route', () => {
@@ -38,6 +39,11 @@ describe('dockDestinations', () => {
     expect(dockDestinations(ctx()).map(d => d.id)).toEqual(defaultDestinationIds);
   });
 
+  it('shows Familiars third once the session registry is known to exist', () => {
+    expect(dockDestinations({ ...ctx(), familiarsAvailable: true }).map(d => d.id)).toEqual(familiarIds);
+    expect(dockDestinations({ ...ctx(), familiarsAvailable: false }).map(d => d.id)).toEqual(defaultDestinationIds);
+  });
+
   it('surfaces Clusters once its aspect is enabled', () => {
     expect(dockDestinations(ctx([clustersAspect])).map(d => d.id)).toEqual(destinationIds);
   });
@@ -56,6 +62,8 @@ describe('resolveActiveDestination', () => {
     { pathname: '/', expectedId: 'repositories' },
     { pathname: '', expectedId: 'repositories' },
     { pathname: '/pull-requests', expectedId: 'pull-requests' },
+    // Routed even while the dock tile is hidden.
+    { pathname: '/familiars', expectedId: 'familiars' },
     { pathname: '/clusters', expectedId: 'clusters' },
     { pathname: '/clusters/health', expectedId: 'clusters' },
     { pathname: '/codex', expectedId: 'codex' },

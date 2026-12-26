@@ -2,6 +2,7 @@ import type { ComponentType } from 'react';
 import {
   LayoutGrid,
   GitPullRequest,
+  Cat,
   Globe,
   BookOpen,
   BarChart3,
@@ -14,6 +15,8 @@ import type { InstalledPlugin } from '../api/client';
  */
 export interface DestinationContext {
   installedPlugins: InstalledPlugin[];
+  /** Whether the server has a session registry; absent while unknown. */
+  familiarsAvailable?: boolean;
 }
 
 export interface Destination {
@@ -34,6 +37,11 @@ export interface Destination {
    * and skips its route.
    */
   isAvailable?: (ctx: DestinationContext) => boolean;
+  /**
+   * The route exists even while the dock hides the tile, so a link to it still
+   * resolves to this destination.
+   */
+  routedWhenHidden?: boolean;
 }
 
 /** Name of the optional Kubernetes clusters aspect. */
@@ -56,6 +64,14 @@ function isAvailable(dest: Destination, ctx: DestinationContext): boolean {
 export const DESTINATIONS: Destination[] = [
   { id: 'repositories', path: '', label: 'Repositories', icon: LayoutGrid, end: true },
   { id: 'pull-requests', path: 'pull-requests', label: 'Pull Requests', icon: GitPullRequest },
+  {
+    id: 'familiars',
+    path: 'familiars',
+    label: 'Familiars',
+    icon: Cat,
+    isAvailable: (ctx) => ctx.familiarsAvailable === true,
+    routedWhenHidden: true,
+  },
   {
     id: 'clusters',
     path: 'clusters',
@@ -95,7 +111,7 @@ export function resolveActiveDestination(
   ctx: DestinationContext,
 ): Destination {
   const normalized = normalizePath(pathname);
-  const candidates = dockDestinations(ctx);
+  const candidates = DESTINATIONS.filter((d) => d.routedWhenHidden || isAvailable(d, ctx));
   const root = candidates.find((d) => d.path === '') ?? DESTINATIONS[0];
 
   if (normalized === '') return root;

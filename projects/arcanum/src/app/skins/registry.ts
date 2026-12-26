@@ -54,6 +54,7 @@ const ledger: CompleteSkin = {
     repoCard: lazy(() => import('../components/RepoCard').then((m) => ({ default: m.RepoCard }))),
     deckSummary: lazy(() => import('./ledger/DeckSummary').then((m) => ({ default: m.DeckSummary }))),
     pullRequestList: lazy(() => import('./ledger/PullRequestList').then((m) => ({ default: m.PullRequestList }))),
+    familiarList: lazy(() => import('./ledger/FamiliarList').then((m) => ({ default: m.FamiliarList }))),
     clusterOverview: lazy(() => import('../components/cluster/ClusterOverview').then((m) => ({ default: m.ClusterOverview }))),
     codexCatalog: lazy(() => import('./ledger/CodexCatalog').then((m) => ({ default: m.CodexCatalog }))),
     golemStats: lazy(() => import('./ledger/StatsBoard').then((m) => ({ default: m.StatsBoard }))),

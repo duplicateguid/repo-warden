@@ -1,0 +1,100 @@
+/**
+ * How the Familiars rows are named, searched and grouped. Shared by the view and
+ * by each skin's presenter.
+ */
+import { WORKTREE_STATES, type Familiar, type Origin } from '../../api/client';
+import type { DataGroup } from '../../skins/primitives/DataTable';
+import { NO_VALUE, ORIGIN_LABELS, STATE_META } from './stateMeta';
+
+export const FAMILIAR_GROUPINGS = ['state', 'repo', 'origin'] as const;
+export type FamiliarGroupBy = (typeof FAMILIAR_GROUPINGS)[number];
+
+export const UNATTACHED_GROUP = 'Unattached';
+
+export interface FamiliarGroup extends DataGroup<Familiar> {
+  /** Set when the group is one repository's. */
+  repoId?: string;
+}
+
+const lastSegment = (path: string) => path.replace(/\/+$/, '').split('/').pop() || path;
+
+/** The session's name, or else the worktree's branch or folder. */
+export function familiarName({ session, worktree }: Familiar): string {
+  if (session) return session.name || lastSegment(session.cwd);
+  if (worktree) return worktree.branch || lastSegment(worktree.path);
+  return NO_VALUE;
+}
+
+/** The line under the name: a session's branch or directory, else the path. */
+export function familiarLocation({ session, worktree }: Familiar): string | undefined {
+  if (session) return worktree?.branch || session.cwd;
+  return worktree?.path;
+}
+
+/** The line under the state: what is waited for, uncommitted work, or who made it. */
+export function familiarStateDetail({ session, worktree, origin }: Familiar): string {
+  if (session?.waitingFor) return `Waiting for ${session.waitingFor}`;
+  const changes = worktree?.uncommittedChanges ?? 0;
+  if (!session && changes > 0) return `${changes} uncommitted ${changes === 1 ? 'change' : 'changes'}`;
+  return ORIGIN_LABELS[origin];
+}
+
+/** Whether a row matches the topbar search. */
+export function matchesFamiliar(row: Familiar, query: string): boolean {
+  const needle = query.trim().toLowerCase();
+  const fields = [row.session?.name, row.session?.cwd, row.repoName, row.worktree?.branch, row.worktree?.path];
+  return needle === '' || fields.some((field) => field?.toLowerCase().includes(needle));
+}
+
+function bucket(rows: ReadonlyArray<Familiar>, key: (row: Familiar) => string): Map<string, Familiar[]> {
+  const groups = new Map<string, Familiar[]>();
+  for (const row of rows) {
+    const id = key(row);
+    const group = groups.get(id);
+    if (group) group.push(row);
+    else groups.set(id, [row]);
+  }
+  return groups;
+}
+
+function byState(rows: ReadonlyArray<Familiar>): FamiliarGroup[] {
+  const groups = bucket(rows, (row) => row.state);
+  return WORKTREE_STATES.filter((state) => groups.has(state)).map((state) => ({
+    name: STATE_META[state].label,
+    rows: groups.get(state) ?? [],
+  }));
+}
+
+function byOrigin(rows: ReadonlyArray<Familiar>): FamiliarGroup[] {
+  const groups = bucket(rows, (row) => row.origin);
+  return (Object.keys(ORIGIN_LABELS) as Origin[])
+    .filter((origin) => groups.has(origin))
+    .map((origin) => ({ name: ORIGIN_LABELS[origin], rows: groups.get(origin) ?? [] }));
+}
+
+/** Repositories in the order of their most urgent row; same names are told apart by id. */
+function byRepo(rows: ReadonlyArray<Familiar>): FamiliarGroup[] {
+  const seen = new Set<string>();
+  return [...bucket(rows, (row) => row.repoId ?? '')].map(([repoId, grouped]) => {
+    const label = grouped[0].repoName ?? NO_VALUE;
+    const name = seen.has(label) ? `${label} (${repoId})` : label;
+    seen.add(label);
+    return { name, repoId, rows: grouped };
+  });
+}
+
+const GROUPERS: Record<FamiliarGroupBy, (rows: ReadonlyArray<Familiar>) => FamiliarGroup[]> = {
+  state: byState,
+  repo: byRepo,
+  origin: byOrigin,
+};
+
+/** The table's groups, with the unattached sessions always last. */
+export function familiarGroups(
+  rows: ReadonlyArray<Familiar>,
+  unattached: ReadonlyArray<Familiar>,
+  groupBy: FamiliarGroupBy,
+): FamiliarGroup[] {
+  const groups = GROUPERS[groupBy](rows);
+  return unattached.length > 0 ? [...groups, { name: UNATTACHED_GROUP, rows: unattached }] : groups;
+}

@@ -9,12 +9,14 @@ import { HTML5Backend } from 'react-dnd-html5-backend';
 import { THEME_IDS } from '../lib/themes';
 import { DEFAULT_DISPLAY_FIELDS } from '../components/pr/PRRows';
 import { EMPTY_CACHE } from '../components/cluster/types';
+import { FIXTURE_FAMILIARS } from './fixtureFamiliars';
 import { FIXTURE_PR } from './fixturePR';
 import { FIXTURE_REPO as REPO } from './fixtureRepo';
 import { DEFAULT_SKIN_ID, SKINS, isSkinId, resolveSkin, resolveSlot, type SkinId } from './registry';
 import type { SlotName, SlotProps } from './slots';
 
-vi.mock('../api/client', () => ({
+vi.mock('../api/client', async (original) => ({
+  ...(await original<typeof import('../api/client')>()),
   api: {
     getConfig: vi.fn().mockResolvedValue({}),
     updateConfig: vi.fn().mockResolvedValue(undefined),
@@ -48,6 +50,17 @@ const FIXTURES: SlotProps = {
     onBulkAction: () => {},
     onRefresh: () => {},
     onRetry: () => {},
+  },
+  familiarList: {
+    rows: FIXTURE_FAMILIARS.rows,
+    unattached: FIXTURE_FAMILIARS.unattached,
+    groupBy: 'state',
+    totalCount: FIXTURE_FAMILIARS.rows.length,
+    available: true,
+    loading: false,
+    error: '',
+    onRetry: () => {},
+    actions: { onOpenTerminal: () => {}, onResume: () => {}, onRemove: () => {}, onPrune: () => {} },
   },
   clusterOverview: {
     cache: EMPTY_CACHE,
@@ -90,6 +103,7 @@ const EXPECTED: Record<SlotName, string> = {
   repoCard: REPO.name,
   pullRequestList: REPO.name,
   deckSummary: 'Repositories',
+  familiarList: 'Choose a default theme',
   clusterOverview: FIXTURE_CLUSTER.name,
   codexCatalog: REPO.name,
   golemStats: REPO.name,

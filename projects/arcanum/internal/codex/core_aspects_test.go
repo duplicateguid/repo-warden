@@ -14,6 +14,7 @@ func TestIsCoreAspect(t *testing.T) {
 	}{
 		{"clusters", false},
 		{"pull-requests", true},
+		{"familiars", true},
 		{"unknown", false},
 		{"", false},
 	}
@@ -33,6 +34,7 @@ func TestIsLockedAspect(t *testing.T) {
 	}{
 		{"clusters", false},
 		{"pull-requests", true},
+		{"familiars", true},
 		{"unknown", false},
 		{"", false},
 	}
@@ -46,7 +48,7 @@ func TestIsLockedAspect(t *testing.T) {
 }
 
 func TestIsBundledAspect(t *testing.T) {
-	for name, want := range map[string]bool{"clusters": true, "pull-requests": true, "unknown": false, "": false} {
+	for name, want := range map[string]bool{"clusters": true, "pull-requests": true, "familiars": true, "unknown": false, "": false} {
 		if got := IsBundledAspect(name); got != want {
 			t.Errorf("IsBundledAspect(%q) = %v, want %v", name, got, want)
 		}

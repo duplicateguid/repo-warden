@@ -36,6 +36,13 @@ describe('Tarot Codex catalog', () => {
     expect(onRemove).toHaveBeenCalledWith(RUNE.name);
   });
 
+  it('shows an aspect type and core flag as chips', () => {
+    renderTarot(<CodexCatalog section="aspects" aspects={[{ ...ASPECT, core: true }]} busy={null} onToggle={vi.fn()} onRemove={vi.fn()} />);
+    expect(screen.getByText('Aspect')).toBeInTheDocument();
+    expect(screen.getByText('theme')).toBeInTheDocument();
+    expect(screen.getByText('core')).toBeInTheDocument();
+  });
+
   it('disables the actions of the busy aspect', () => {
     renderTarot(<CodexCatalog section="aspects" aspects={[ASPECT]} busy={ASPECT.name} onToggle={vi.fn()} onRemove={vi.fn()} />);
     expect(screen.getByTitle('Enable')).toBeDisabled();
@@ -56,7 +63,7 @@ describe('Tarot Codex catalog', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('rims only the dangerous group in red and removes user cantrips', () => {
+  it('rims cantrips that ask for confirmation in red and removes user cantrips', () => {
     const onDelete = vi.fn();
     renderTarot(
       <CodexCatalog
@@ -64,16 +71,16 @@ describe('Tarot Codex catalog', () => {
         deleting={null}
         onDelete={onDelete}
         groups={[
-          { group: 'Dangerous', items: [['nuke', CANTRIP]] },
-          { group: 'General', items: [['status', { ...CANTRIP, core: true }]] },
+          { group: 'Dangerous', items: [['prune', CANTRIP]] },
+          { group: 'General', items: [['nuke', { ...CANTRIP, confirm: true, core: true }]] },
         ]}
       />,
     );
     expect(card('nuke')).toHaveAttribute('data-tone', 'danger');
-    expect(card('status')).toHaveAttribute('data-tone', 'default');
+    expect(card('prune')).toHaveAttribute('data-tone', 'default');
     expect(screen.getAllByTitle('Remove')).toHaveLength(1);
     fireEvent.click(screen.getByTitle('Remove'));
-    expect(onDelete).toHaveBeenCalledWith('nuke');
+    expect(onDelete).toHaveBeenCalledWith('prune');
   });
 
   it('disables the cantrip being removed', () => {

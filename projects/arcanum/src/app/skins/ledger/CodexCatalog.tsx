@@ -1,6 +1,10 @@
-import { Shield } from 'lucide-react';
+import { Package, Palette, Shield, Zap } from 'lucide-react';
+import { ScrollArea } from '@loom/ui/scroll-area';
+import { Tabs, TabsContent } from '@loom/ui/tabs';
 import type { Cantrip } from '../../api/client';
 import type { AspectInfo, CantripGroup, CodexCatalogProps, RuneInfo } from '../../views/codexTypes';
+import type { SecondaryNavItem } from '../../shell/SecondaryRail';
+import { ShellRail } from '../../shell/skinnedNav';
 import { CantripRemove, PluginActions } from '../codexActions';
 
 type Props = Readonly<CodexCatalogProps>;
@@ -16,6 +20,16 @@ const PURPLE = 'bg-[var(--arc-accent-purple)]/15 text-[var(--arc-accent-purple)]
 const CYAN = 'bg-[var(--arc-accent-cyan)]/15 text-[var(--arc-accent-cyan)]';
 const GREEN = 'bg-[var(--arc-accent-green)]/15 text-[var(--arc-accent-green)]';
 const GOLD = 'bg-[var(--arc-accent-gold)]/15 text-[var(--arc-accent-gold)]';
+
+const LIST = 'space-y-2 p-1';
+const LIST_BOX = 'h-[500px]';
+const PANE = 'flex-1 min-w-0 overflow-hidden mt-0 px-4 pt-3';
+
+const SECTIONS: SecondaryNavItem[] = [
+  { id: 'runes', label: 'Runes', icon: Package, accent: 'var(--arc-accent-cyan)' },
+  { id: 'aspects', label: 'Aspects', icon: Palette, accent: 'var(--arc-accent-purple)' },
+  { id: 'cantrips', label: 'Cantrips', icon: Zap, accent: 'var(--arc-accent-cyan)' },
+];
 
 const TYPE_BADGE: Record<string, string> = {
   'detail-pane': PURPLE,
@@ -141,24 +155,45 @@ function Group({ group, items, deleting, onDelete }: Readonly<CantripGroup & Pic
   );
 }
 
-/** The Ledger Codex listing: bordered rows. */
+/** One section at a time, chosen on the rail. */
+function RailPage({ runes, aspects, cantrips }: Readonly<Omit<SectionProps<'page'>, 'section'>>) {
+  const panes = { runes, aspects, cantrips };
+  return (
+    <Tabs defaultValue={SECTIONS[0].id} orientation="vertical" className="flex-1 flex flex-row min-h-0">
+      <ShellRail items={SECTIONS} aria-label="Codex sections" />
+      {SECTIONS.map(({ id }) => (
+        <TabsContent key={id} value={id} className={PANE}>
+          {panes[id as keyof typeof panes]}
+        </TabsContent>
+      ))}
+    </Tabs>
+  );
+}
+
+/** The Ledger Codex: a rail of sections, each listed as bordered rows. */
 export function CodexCatalog(props: Props) {
   switch (props.section) {
+    case 'page':
+      return <RailPage runes={props.runes} aspects={props.aspects} cantrips={props.cantrips} />;
     case 'runes':
       return (
-        <div className="space-y-2 p-1">
-          {props.runes.map((rune) => (
-            <RuneRow key={rune.name} rune={rune} busy={props.busy} onToggle={props.onToggle} onRemove={props.onRemove} />
-          ))}
-        </div>
+        <ScrollArea className={LIST_BOX}>
+          <div className={LIST}>
+            {props.runes.map((rune) => (
+              <RuneRow key={rune.name} rune={rune} busy={props.busy} onToggle={props.onToggle} onRemove={props.onRemove} />
+            ))}
+          </div>
+        </ScrollArea>
       );
     case 'aspects':
       return (
-        <div className="space-y-2 p-1">
-          {props.aspects.map((aspect) => (
-            <AspectRow key={aspect.name} aspect={aspect} busy={props.busy} onToggle={props.onToggle} onRemove={props.onRemove} />
-          ))}
-        </div>
+        <ScrollArea className={LIST_BOX}>
+          <div className={LIST}>
+            {props.aspects.map((aspect) => (
+              <AspectRow key={aspect.name} aspect={aspect} busy={props.busy} onToggle={props.onToggle} onRemove={props.onRemove} />
+            ))}
+          </div>
+        </ScrollArea>
       );
     case 'cantrips':
       return (

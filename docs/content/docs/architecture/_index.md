@@ -707,6 +707,8 @@ A skin is the overall look of the dashboard, separate from the colour theme ([AD
 
 The header above describes the Ledger dock. The Tarot dock is a fan of small numbered paper cards, and its rail items are paper strips.
 
+The `codexCatalog` slot also lays out the Codex page. Ledger shows Runes, Aspects and Cantrips one at a time behind a rail; Tarot has no rail and shows them together, and gives a red rim to any cantrip that asks for confirmation.
+
 | Slot | Rendered by | Ledger | Tarot |
 |------|-------------|--------|-------|
 | `dock` | `shell/skinnedNav.tsx` | `shell/Dock.tsx` | `skins/tarot/Dock.tsx` |

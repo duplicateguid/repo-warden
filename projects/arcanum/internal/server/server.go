@@ -655,6 +655,7 @@ func (s *Server) registerAPIRoutes(r chi.Router) {
 			r.Delete("/repos/{id}/worktrees", s.refreshingWorktrees(s.handleRemoveWorktree))
 			r.Post("/repos/{id}/worktrees/prune", s.refreshingWorktrees(s.handlePruneWorktrees))
 			r.Get(routeFamiliars, s.handleListFamiliars)
+			r.Post(routeFamiliars+"/{sessionId}/resume", s.handleResumeFamiliar)
 			r.Delete("/repos/{id}", s.handleDeleteRepo)
 			r.Post("/repos/{id}/docs", s.handleStartDocs)
 			r.Get("/docs", s.handleDocsStatus)
@@ -1754,22 +1755,33 @@ func findActiveZellijSession(zellijPath string, cmdEnv []string) string {
 // zellijPaneTimeout bounds the wait for zellij to confirm a new pane.
 const zellijPaneTimeout = 5 * time.Second
 
+// cmdZellij is the name of the Zellij executable.
+const cmdZellij = "zellij"
+
 // zellijPaneScript starts the user's shell in the directory given as $1.
 const zellijPaneScript = `cd -- "$1" && exec "${SHELL:-bash}"`
 
-// openZellijPane opens a shell at repoPath as a new pane in the first running
+// openZellijPane opens a shell at dir as a new pane in the first running
 // Zellij session and returns that session's name, or "" when there is no
-// running session or Zellij refused the pane. The path is passed to the shell as
-// an argument, never as part of the script, so nothing in it is expanded.
-func openZellijPane(zellijPath, repoPath string, cmdEnv []string) string {
+// running session or Zellij refused the pane.
+func openZellijPane(zellijPath, dir string, cmdEnv []string) string {
+	return runInZellijPane(zellijPath, cmdEnv, zellijPaneScript, dir)
+}
+
+// runInZellijPane runs script in a new pane of the first running Zellij
+// session and returns that session's name, or "" when there is no running
+// session or Zellij refused the pane. script must be a constant: args reach it
+// as "$1", "$2" and so on, each one argument of the process, never as part of
+// the script, so nothing in them is expanded or split.
+func runInZellijPane(zellijPath string, cmdEnv []string, script string, args ...string) string {
 	session := findActiveZellijSession(zellijPath, cmdEnv)
 	if session == "" {
 		return ""
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), zellijPaneTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, zellijPath, "--session", session, "action", "new-pane",
-		"--", "bash", "-c", zellijPaneScript, "bash", repoPath)
+	argv := append([]string{"--session", session, "action", "new-pane", "--", "bash", "-c", script, "bash"}, args...)
+	cmd := exec.CommandContext(ctx, zellijPath, argv...)
 	cmd.Env = cmdEnv
 	if out, err := cmd.CombinedOutput(); err != nil {
 		log.Printf("terminal: zellij pane in session %q failed: %v: %s", session, err, strings.TrimSpace(string(out)))
@@ -1794,23 +1806,32 @@ func withoutZellijEnv(env []string) []string {
 	return kept
 }
 
+// handleRepoTerminal opens a terminal in a repository, or in the worktree of
+// it that the request names.
 func (s *Server) handleRepoTerminal(w http.ResponseWriter, r *http.Request) {
-	repoPath := s.findRepoByID(chi.URLParam(r, "id"))
-	if repoPath == "" {
+	repo := s.findRepoByID(chi.URLParam(r, "id"))
+	if repo == "" {
 		writeJSON(w, http.StatusNotFound, errorBody(errRepoNotFound))
+		return
+	}
+	// From here on repoPath is the directory to open: the repository, or a
+	// worktree out of its own list.
+	repoPath, status, msg := s.terminalDir(repo, r)
+	if msg != "" {
+		writeJSON(w, status, errorBody(msg))
 		return
 	}
 
 	expandedPath := buildExpandedPath()
 	cmdEnv := buildCmdEnv(expandedPath)
 
-	zellijPath, zellijErr := lookPathFn("zellij", expandedPath)
+	zellijPath, zellijErr := lookPathFn(cmdZellij, expandedPath)
 
 	// Tier 1: Zellij pane in an active session. A pane that could not be
 	// opened falls through to a terminal window instead of reporting success.
 	if zellijErr == nil {
 		if session := openZellijPane(zellijPath, repoPath, cmdEnv); session != "" {
-			writeJSON(w, http.StatusOK, map[string]string{"method": "zellij-pane", "session": session})
+			writeJSON(w, http.StatusOK, map[string]string{"method": familiar.ResumeMethodZellij, "session": session})
 			return
 		}
 	}

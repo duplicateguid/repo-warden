@@ -70,10 +70,10 @@ const (
 	EventFamiliarChanged notification.EventType = "familiar_changed"
 	// EventSessionWaiting is a user-facing notification: a session started
 	// waiting for the user.
-	EventSessionWaiting notification.EventType = "session_waiting"
-	// SessionWaitingCategory is the preference category of EventSessionWaiting.
-	// The type name has no "category." prefix, so notification.CategoryOf
-	// cannot derive it.
+	EventSessionWaiting = notification.EventSessionWaiting
+	// SessionWaitingCategory is the preference category of EventSessionWaiting,
+	// which notification.CategoryOf looks up because the type name has no
+	// "category." prefix.
 	SessionWaitingCategory = notification.CategorySystem
 )
 

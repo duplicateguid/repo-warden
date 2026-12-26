@@ -32,6 +32,7 @@ const (
 
 	errSessionIDForm    = "the session id is not in a form that can be resumed"
 	errSessionUnknown   = "no agent session with this id has ended since Arcanum started; reload the page"
+	errSessionStarting  = "this session was resumed a moment ago; if no window shows it, try again in half a minute"
 	errSessionLiveFmt   = "This session is already running: process %d in %s"
 	errSessionInApp     = "this session belongs to the Claude desktop app; open it there"
 	errSessionsPartial  = "some agent sessions cannot be read, so this one may still be running"
@@ -56,7 +57,8 @@ var sessionIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
 // command to copy instead.
 //
 // A second process on a live session would write to the same transcript, so a
-// live one is refused, with where it is running. The id is checked for its
+// live one is refused, with where it is running. One whose window was just
+// opened is refused too, until it has had time to register. The id is checked for its
 // shape and must be that of a session the watcher saw end, whose directory is
 // the one used: the request names no path.
 func (s *Server) handleResumeFamiliar(w http.ResponseWriter, r *http.Request) {
@@ -67,10 +69,11 @@ func (s *Server) handleResumeFamiliar(w http.ResponseWriter, r *http.Request) {
 	}
 	// Taken before the live sessions are read, so that a second request cannot
 	// find it ended after the first one has started it.
-	ended, known := s.familiars.watcher.TakeEnded(id)
-	status, body := s.resumeRefusal(id, ended, known)
+	ended, known, starting := s.familiars.watcher.TakeEnded(id)
+	status, body := s.resumeRefusal(id, ended, known, starting)
 	if body != nil {
-		if known {
+		// Returning a session that another request holds would release it.
+		if known && !starting {
 			s.familiars.watcher.ReturnEnded(ended)
 		}
 		writeJSON(w, status, body)
@@ -95,8 +98,8 @@ func (s *Server) handleResumeFamiliar(w http.ResponseWriter, r *http.Request) {
 
 // resumeRefusal is the response that refuses to resume the session, or a nil
 // body when it may be resumed: it is known to have ended, no live session has
-// its id, and its directory exists.
-func (s *Server) resumeRefusal(id string, ended familiar.Session, known bool) (status int, body map[string]string) {
+// its id, it is not already starting, and its directory exists.
+func (s *Server) resumeRefusal(id string, ended familiar.Session, known, starting bool) (status int, body map[string]string) {
 	snap, err := s.liveSessions()
 	if err != nil {
 		return http.StatusServiceUnavailable, errorBody(errReadSessions + err.Error())
@@ -110,9 +113,11 @@ func (s *Server) resumeRefusal(id string, ended familiar.Session, known bool) (s
 		return http.StatusConflict, body
 	case !known:
 		return http.StatusNotFound, errorBody(errSessionUnknown)
+	case starting:
+		return http.StatusConflict, errorBody(errSessionStarting)
 	case ended.HostSessionID != "" || ended.Origin == familiar.OriginClaudeDesktop:
 		return http.StatusConflict, errorBody(errSessionInApp)
-	case snap.Skipped > 0:
+	case !snap.Available || snap.Skipped > 0:
 		return http.StatusServiceUnavailable, errorBody(errSessionsPartial)
 	case !filepath.IsAbs(ended.Cwd) || !isExistingDir(ended.Cwd):
 		return http.StatusConflict, errorBody(errSessionDirGone)

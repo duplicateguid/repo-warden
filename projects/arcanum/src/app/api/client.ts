@@ -770,8 +770,22 @@ export const api = {
     return request<RefreshStatus>('/refresh-status');
   },
 
-  openTerminal(id: string): Promise<{ method: string }> {
+  /** Open a terminal in the main checkout, or in the worktree at `worktreePath`. */
+  openTerminal(id: string, worktreePath?: string): Promise<{ method: string }> {
+    const body: TerminalRequest | undefined = worktreePath ? { path: worktreePath } : undefined;
     return request<{ method: string }>(`/repos/${encodeURIComponent(id)}/terminal`, {
+      method: 'POST',
+      body: body && JSON.stringify(body),
+    });
+  },
+
+  /** Every live session and linked worktree across the tracked repos. */
+  listFamiliars(): Promise<FamiliarsResponse> {
+    return request<FamiliarsResponse>('/familiars');
+  },
+
+  resumeSession(sessionId: string): Promise<ResumeResponse> {
+    return request<ResumeResponse>(`/familiars/${encodeURIComponent(sessionId)}/resume`, {
       method: 'POST',
     });
   },

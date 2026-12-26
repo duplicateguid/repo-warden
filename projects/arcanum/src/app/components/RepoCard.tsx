@@ -6,7 +6,7 @@ import { PRBadge } from './PRBadge';
 import { CantripMenu } from './CantripMenu';
 import { CardDocsControls } from './DocsControls';
 import { useAppearance } from '../context/AppearanceContext';
-import type { PRDisplayFields, PRInfo } from '../api/client';
+import type { PRDisplayFields, PRInfo, Repository as ApiRepository } from '../api/client';
 
 export type RepoStatus = 'clean' | 'uncommitted' | 'ahead' | 'behind' | 'diverged' | 'conflict';
 
@@ -26,7 +26,7 @@ export interface WorktreeInfo {
   uncommittedChanges: number;
 }
 
-export interface Repository {
+export interface Repository extends Pick<ApiRepository, 'worktreeState' | 'worktreeCount'> {
   id: string;
   name: string;
   path: string;

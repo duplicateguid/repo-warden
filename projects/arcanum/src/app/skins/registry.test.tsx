@@ -4,6 +4,8 @@ import { render, screen } from '@testing-library/react';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { THEME_IDS } from '../lib/themes';
+import { DEFAULT_DISPLAY_FIELDS } from '../components/pr/PRRows';
+import { FIXTURE_PR } from './fixturePR';
 import { FIXTURE_REPO as REPO } from './fixtureRepo';
 import { DEFAULT_SKIN_ID, SKINS, isSkinId, resolveSkin, resolveSlot } from './registry';
 import type { SlotName, SlotProps } from './slots';
@@ -18,6 +20,28 @@ vi.mock('../api/client', () => ({
 /** Props every presenter must render with; a new slot needs an entry to compile. */
 const FIXTURES: SlotProps = {
   repoCard: { repo: REPO, index: 0, ordinal: 1, onAction: () => {}, moveRepo: () => {} },
+  pullRequestList: {
+    prs: [FIXTURE_PR],
+    totalCount: 1,
+    loading: false,
+    error: '',
+    displayFields: DEFAULT_DISPLAY_FIELDS,
+    expandedView: false,
+    layout: 'current',
+    isMine: () => true,
+    hideFailing: false,
+    onToggleHideFailing: () => {},
+    hasDependabot: false,
+    dependabotOnly: false,
+    onToggleDependabotOnly: () => {},
+    isSelected: () => false,
+    selectedCount: 0,
+    onToggle: () => {},
+    bulkLoading: false,
+    onBulkAction: () => {},
+    onRefresh: () => {},
+    onRetry: () => {},
+  },
 };
 
 const SLOT_NAMES = Object.keys(FIXTURES) as SlotName[];

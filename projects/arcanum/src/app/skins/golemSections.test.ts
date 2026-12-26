@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { GolemSecurity, GolemStatsDetail } from '../api/client';
+import type { GolemAchievement, GolemSecurity, GolemStatsDetail } from '../api/client';
 import { GOLEM, GOLEM_ACHIEVEMENTS } from './golemFixture';
 import {
   ageText,
@@ -158,6 +158,12 @@ describe('golem achievements', () => {
   it('groups those golem worked out', () => {
     expect(achievementGroups(GOLEM_ACHIEVEMENTS).map((group) => [group.title, group.achievements.length])).toEqual([['Runs', 2], ['Security', 1]]);
     expect(achievementGroups(GOLEM_ACHIEVEMENTS.slice(0, 2)).map((group) => group.title)).toEqual(['Runs']);
+  });
+
+  it('keeps one of a group it does not know, last', () => {
+    const newer = { ...GOLEM_ACHIEVEMENTS[1], id: 'new', group: 'speed' } as unknown as GolemAchievement;
+    const groups = achievementGroups([newer, ...GOLEM_ACHIEVEMENTS]);
+    expect(groups.map((group) => [group.title, group.achievements.length])).toEqual([['Runs', 2], ['Security', 1], ['Other', 1]]);
   });
 
   it('leaves the others in one unnamed list', () => {

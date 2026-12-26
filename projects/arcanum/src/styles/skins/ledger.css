@@ -64,6 +64,18 @@
     background-color: var(--arc-bg-hover);
   }
 
+  /* The worktree tables: the glyph column is its 28px content and nothing more. */
+  [data-skin='ledger'] .arc-table-head-cell:has(> .arc-wt-glyph),
+  [data-skin='ledger'] .arc-table-cell:has(> .arc-wt-glyph) {
+    padding-inline: 0;
+  }
+
+  /* Their two-line cells take the spare width and truncate within it. */
+  [data-skin='ledger'] .arc-table-cell[data-grow]:has(> .arc-wt-lines) {
+    width: 100%;
+    max-width: 0;
+  }
+
   [data-skin='ledger'] .arc-table-empty {
     font-size: 0.75rem;
     color: var(--arc-text-tertiary);

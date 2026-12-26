@@ -2,7 +2,11 @@ package security
 
 import (
 	"context"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -143,31 +147,37 @@ func TestFixLockedPaths(t *testing.T) {
 	}
 }
 
-// A run that fails keeps its worktree for a resume, but not its lock.
+// A run that fails keeps its worktree for a resume, but not its lock. The run
+// is a whole one: it creates and locks the worktree and then fails at the
+// agent step, where the agent guard refuses the agent and records what git
+// said of the worktree at that moment.
 func TestFailedFixRunLeavesItsWorktreeUnlocked(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the agent guard is a POSIX sh script")
+	}
 	repo := newRepo(t, "repo")
 	path := repo + "-security-fix"
+	seen := filepath.Join(t.TempDir(), "seen-by-agent")
+	t.Setenv(envAgentSeen, seen)
 	f := newTestFixer(t)
 	job, ok := f.claimFixSlot(testResumeRepoID, "test")
 	if !ok {
 		t.Fatal("no fix slot")
 	}
 
-	// The run is cancelled once its worktree exists, as a failing agent would end it.
-	ctx, cancel := context.WithCancel(context.Background())
-	job.mu.Lock()
-	job.cancel = cancel
-	job.mu.Unlock()
-	go func() {
-		for !exists(path) || lockLine(t, repo) == "" {
-			time.Sleep(10 * time.Millisecond)
-		}
-		cancel()
-	}()
-	f.fix(ctx, job, testResumeRepoID, repo, "main", nil)
+	f.fix(t.Context(), job, testResumeRepoID, repo, "main", nil)
 
 	if got := job.GetStatus(); got != FixFailed {
 		t.Fatalf("status = %q, want %q", got, FixFailed)
+	}
+	atAgentStart, err := os.ReadFile(seen)
+	if err != nil {
+		t.Fatalf("the run did not reach its agent step: %v (%s)", err, job.GetError())
+	}
+	// Exactly the fix lock: git's own transient "initializing" lock, held
+	// while a worktree is being added, is not it.
+	if !slices.Contains(strings.Split(string(atAgentStart), "\n"), "locked "+fixLockReason) {
+		t.Errorf("the worktree was not locked while the agent ran:\n%s", atAgentStart)
 	}
 	if !exists(path) {
 		t.Fatal("the failed run's worktree is gone")

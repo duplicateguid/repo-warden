@@ -10,6 +10,7 @@ import { THEME_IDS } from '../lib/themes';
 import { DEFAULT_DISPLAY_FIELDS } from '../components/pr/PRRows';
 import { EMPTY_CACHE } from '../components/cluster/types';
 import { FIXTURE_FAMILIARS } from './fixtureFamiliars';
+import { LAZY_LOAD_TEST_MS, LAZY_LOAD_WAIT } from './lazyLoadWait';
 import { FIXTURE_PR } from './fixturePR';
 import { FIXTURE_REPO as REPO } from './fixtureRepo';
 import { DEFAULT_SKIN_ID, SKINS, isSkinId, resolveSkin, resolveSlot, type SkinId } from './registry';
@@ -148,12 +149,16 @@ describe('skin registry', () => {
       );
       if (EMPTY_SLOTS[skin.id]?.includes(slot)) {
         // The only element left is the tabs root that the rail needs.
-        await waitFor(() => expect(container.firstElementChild).toBeEmptyDOMElement());
+        await waitFor(() => expect(container.firstElementChild).toBeEmptyDOMElement(), LAZY_LOAD_WAIT);
         return;
       }
       // Icon-only controls show their name as a tooltip.
-      await waitFor(() => expect(screen.queryByText(EXPECTED[slot]) ?? screen.getByTitle(EXPECTED[slot])).toBeInTheDocument());
+      await waitFor(
+        () => expect(screen.queryByText(EXPECTED[slot]) ?? screen.getByTitle(EXPECTED[slot])).toBeInTheDocument(),
+        LAZY_LOAD_WAIT,
+      );
     },
+    LAZY_LOAD_TEST_MS,
   );
 
   it.each([

@@ -1,4 +1,6 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render as renderBare, screen, waitFor, within } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { MemoryRouter } from 'react-router';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GolemStatsResponse, GolemStatsSummary } from '../api/client';
@@ -14,6 +16,9 @@ import { GOLEM, GOLEM_ACHIEVEMENTS } from '../skins/golemFixture';
 import { GolemStatsPanel } from './GolemStatsPanel';
 
 const REPO_ID = 'repo-1';
+
+/** The panel links to the Achievements destination, so it needs a router. */
+const render = (ui: ReactElement) => renderBare(<MemoryRouter>{ui}</MemoryRouter>);
 
 function summary(overrides: Partial<GolemStatsSummary> = {}): GolemStatsSummary {
   return {
@@ -48,16 +53,18 @@ describe('GolemStatsPanel', () => {
     vi.resetAllMocks();
   });
 
-  it('shows the totals, recent runs, steps and achievements', async () => {
+  it('shows the totals, recent runs, steps and how many achievements are earned', async () => {
     respond({ available: true, summary: summary() });
     render(<GolemStatsPanel repoId={REPO_ID} />);
 
     const panel = await screen.findByRole('region', { name: 'Golem stats' });
     await waitFor(() => expect(within(panel).getByText('28')).toBeInTheDocument());
     expect(apiMock.getGolemStats).toHaveBeenCalledWith(REPO_ID, 30);
-    for (const text of ['85%', '21.6s', 'typical build pnpm', '6m 10s', 'longest 28.2s · 1 failed', 'Generate SBOM', '10.4s', '4 times', 'best 9', 'earned']) {
+    for (const text of ['85%', '21.6s', 'typical build pnpm', '6m 10s', 'longest 28.2s · 1 failed', 'Generate SBOM', '10.4s', '4 times', '1 of 2 earned']) {
       expect(within(panel).getByText(text)).toBeInTheDocument();
     }
+    expect(within(panel).queryByText('Ten in a row')).not.toBeInTheDocument();
+    expect(within(panel).getByRole('link', { name: 'See all' })).toHaveAttribute('href', '/achievements?repo=repo-1&days=30');
     const bars = within(screen.getByRole('list', { name: 'Latest gol build pnpm runs' })).getAllByRole('listitem');
     expect(bars.map((bar) => bar.getAttribute('aria-label'))).toEqual(['28.2s, failed', '14.1s, passed']);
     expect(bars[0]).toHaveStyle({ height: '100%' });
@@ -74,6 +81,7 @@ describe('GolemStatsPanel', () => {
 
     await waitFor(() => expect(apiMock.getGolemStats).toHaveBeenLastCalledWith(REPO_ID, 0));
     expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('link', { name: 'See all' })).toHaveAttribute('href', '/achievements?repo=repo-1&days=0');
     expect(await screen.findByText('No golem runs in the all time.')).toBeInTheDocument();
   });
 
@@ -97,7 +105,7 @@ describe('GolemStatsPanel', () => {
     expect(await screen.findByText('Could not read the golem stats.')).toBeInTheDocument();
   });
 
-  it('draws what golem works out, with badges grouped', async () => {
+  it('draws what golem works out, and leaves the badges to the Achievements destination', async () => {
     const packages = Array.from({ length: 6 }, (_, i) => ({ package: `p${i}`, counts: GOLEM.security.counts }));
     respond({
       available: true,
@@ -112,9 +120,9 @@ describe('GolemStatsPanel', () => {
     expect(within(security).getByText('the scans tell no number of packages')).toBeInTheDocument();
     const reliability = screen.getByRole('region', { name: 'Reliability and time' });
     expect(within(reliability).getByRole('list', { name: 'By gol version' })).toBeInTheDocument();
-    expect(within(screen.getByRole('list', { name: 'Runs' })).getByText('earned · bronze')).toBeInTheDocument();
-    expect(within(screen.getByRole('list', { name: 'Security' })).getByText('Diet')).toBeInTheDocument();
-    expect(container.querySelectorAll('img[src^="data:image/svg+xml"]')).toHaveLength(2);
+    expect(screen.getByText('2 of 3 earned')).toBeInTheDocument();
+    expect(screen.queryByText('Diet')).not.toBeInTheDocument();
+    expect(container.querySelector('img')).toBeNull();
   });
 
   it('says when there are no scans', async () => {

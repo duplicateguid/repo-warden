@@ -44,6 +44,8 @@ On startup, Arcanum scans the plugin directories for valid plugin subdirectories
 │       └── bin/
 │           └── golem
 └── aspects/
+    ├── achievements/
+    │   └── aspect.yaml
     ├── clusters/
     │   └── aspect.yaml
     └── pull-requests/

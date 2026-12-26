@@ -18,6 +18,7 @@ describe('viewName', () => {
     { path: '/pull-requests', want: 'Pull Requests view' },
     { path: '/repo/abc/overview', want: 'Repository details' },
     { path: '/stats/', want: 'Stats view' },
+    { path: '/achievements', want: 'Achievements view' },
     { path: '/nowhere', want: undefined },
   ])('names $path', ({ path, want }) => {
     expect(viewName(path)).toBe(want);

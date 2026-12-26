@@ -39,6 +39,7 @@ vi.mock('./views/RepoDetailView', () => ({ RepoDetailView: () => <div>repo-detai
 vi.mock('./views/PullRequestsView', () => ({ PullRequestsView: () => <div>pull-requests-view</div> }));
 vi.mock('./views/ClustersView', () => ({ ClustersView: () => <div>clusters-view</div> }));
 vi.mock('./views/CodexView', () => ({ CodexView: () => <div>codex-view</div> }));
+vi.mock('./views/AchievementsView', () => ({ AchievementsView: () => <div>achievements-view</div> }));
 vi.mock('./views/SettingsView', () => ({ SettingsView: () => <div>settings-view</div> }));
 
 function renderAt(path: string) {
@@ -68,6 +69,7 @@ describe('App code-split routes', () => {
     { path: '/pull-requests', text: 'pull-requests-view' },
     { path: '/clusters', text: 'clusters-view' },
     { path: '/codex', text: 'codex-view' },
+    { path: '/achievements', text: 'achievements-view' },
     { path: '/settings', text: 'settings-view' },
     { path: '/repo/abc', text: 'repo-detail-view' },
     { path: '/unknown', text: 'repositories-view' },

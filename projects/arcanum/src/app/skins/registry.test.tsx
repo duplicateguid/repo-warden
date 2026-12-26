@@ -81,6 +81,7 @@ const FIXTURES: SlotProps = {
       achievements: [{ id: 'fixture', title: REPO.name, description: '', earned: true, progress: 1 }],
     },
   },
+  achievementList: { achievements: [{ id: 'fixture', title: REPO.name, description: '', earned: true, progress: 1 }] },
   dock: { destinationContext: { installedPlugins: [] } },
   secondaryRail: { items: [{ id: 'overview', label: 'Overview', icon: LayoutDashboard }], 'aria-label': 'Sections' },
 };
@@ -92,7 +93,8 @@ const EXPECTED: Record<SlotName, string> = {
   deckSummary: 'Repositories',
   clusterOverview: FIXTURE_CLUSTER.name,
   codexCatalog: REPO.name,
-  golemStats: REPO.name,
+  golemStats: '1 of 1 earned',
+  achievementList: REPO.name,
   dock: 'Codex',
   secondaryRail: 'Overview',
 };

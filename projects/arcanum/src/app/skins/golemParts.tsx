@@ -1,6 +1,7 @@
 /** What the golem stats presenters of the skins share: wording, totals and the run chart. */
 import { cn } from '@loom/utils';
 import { Star } from 'lucide-react';
+import { Link } from 'react-router';
 import type { GolemAchievement, GolemStatsSummary } from '../api/client';
 import { barHeight, describeWindow, formatSeconds } from '../lib/golemStats';
 import type { Spark } from './golemSections';
@@ -10,6 +11,7 @@ export const FAILS_TITLE = 'Fails most';
 export const NOTHING_FAILED = 'Nothing failed';
 export const ACHIEVEMENTS_TITLE = 'Achievements';
 export const EARNED = 'earned';
+export const ALL_ACHIEVEMENTS = 'See all';
 export const MUTED_NOTE = 'text-xs text-[var(--arc-text-tertiary)]';
 
 export function noRunsText(summary: GolemStatsSummary): string {
@@ -70,7 +72,7 @@ export interface AchievementGroup {
   id: string;
   /** Absent when the achievements are not grouped. */
   title?: string;
-  achievements: GolemAchievement[];
+  achievements: ReadonlyArray<GolemAchievement>;
 }
 
 const OTHER_GROUP = { id: 'other', title: 'Other' } as const;
@@ -79,7 +81,7 @@ const OTHER_GROUP = { id: 'other', title: 'Other' } as const;
  * The achievements by group, or all in one when golem did not work them out.
  * One of a group this does not know, from a newer golem, is still shown, last.
  */
-export function achievementGroups(achievements: GolemAchievement[]): AchievementGroup[] {
+export function achievementGroups(achievements: ReadonlyArray<GolemAchievement>): AchievementGroup[] {
   if (!achievements.some((achievement) => achievement.group)) return [{ id: 'all', achievements }];
   const known = new Set<string>(GROUPS.map((group) => group.id));
   const other = achievements.filter((a) => !a.group || !known.has(a.group));
@@ -126,6 +128,25 @@ export function Sparkline({ spark }: Readonly<{ spark: Spark }>) {
         />
       ))}
     </span>
+  );
+}
+
+/** "8 of 22 earned". */
+export function earnedText(achievements: ReadonlyArray<GolemAchievement>): string {
+  return `${achievements.filter((achievement) => achievement.earned).length} of ${achievements.length} ${EARNED}`;
+}
+
+/**
+ * What a stats board keeps of the achievements: how many are earned, and the
+ * way to the Achievements destination when the board is given one.
+ */
+export function AchievementsLine({ achievements, href, className }: Readonly<{ achievements: ReadonlyArray<GolemAchievement>; href?: string; className: string }>) {
+  return (
+    <p className="flex items-baseline gap-2 text-xs text-[var(--arc-text-secondary)]">
+      <span className={className}>{ACHIEVEMENTS_TITLE}</span>
+      <span>{earnedText(achievements)}</span>
+      {href && <Link to={href} className="text-[var(--arc-accent-cyan)] hover:underline">{ALL_ACHIEVEMENTS}</Link>}
+    </p>
   );
 }
 

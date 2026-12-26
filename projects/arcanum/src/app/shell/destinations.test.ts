@@ -43,6 +43,23 @@ describe('dockDestinations', () => {
   });
 });
 
+describe('the Achievements destination', () => {
+  it.each([
+    { name: 'shows once a tracked repository is built with golem', golemInUse: true, shown: true },
+    { name: 'stays out of the dock when none is', golemInUse: false, shown: false },
+    { name: 'stays out of the dock while that is unknown', golemInUse: undefined, shown: false },
+  ])('$name', ({ golemInUse, shown }) => {
+    const ids = dockDestinations({ ...ctx(), golemInUse }).map(d => d.id);
+    expect(ids.includes('achievements')).toBe(shown);
+  });
+
+  it('comes last and is found by its path', () => {
+    expect(dockDestinations({ ...ctx(), golemInUse: true }).at(-1)).toMatchObject({ id: 'achievements', path: 'achievements' });
+    // The route is always there, so a link resolves even while the dock hides the tile.
+    expect(resolveActiveDestination('/achievements', ctx()).id).toBe('achievements');
+  });
+});
+
 describe('isAspectEnabled', () => {
   it('matches enabled aspects by name and ignores runes of the same name', () => {
     expect(isAspectEnabled([clustersAspect], 'clusters')).toBe(true);

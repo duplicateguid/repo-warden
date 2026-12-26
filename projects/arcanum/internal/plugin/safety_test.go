@@ -16,6 +16,8 @@ import (
 const (
 	keepName = "keep.txt"
 	keepBody = "installed"
+	tarName  = "a.tgz"
+	destName = "dest"
 )
 
 func symlink(t *testing.T, target, link string) {
@@ -144,6 +146,67 @@ func TestUpdateCopiesASymlinkedLocalSource(t *testing.T) {
 	}
 	if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
 		t.Errorf("installed plugin must be a directory of its own: %v, %v", info, err)
+	}
+}
+
+func TestLocalSourceIsResolvedOnceAndRecordedAsGiven(t *testing.T) {
+	base := t.TempDir()
+	real, link := filepath.Join(base, "real"), filepath.Join(base, "link")
+	writeRune(t, real, updName, newVersion, "")
+	symlink(t, real, link)
+	t.Chdir(base)
+	wantDir, err := filepath.EvalSymlinks(real)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantLink, err := filepath.Abs("link")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, source := range []string{wantLink, "./link", "real/../link"} {
+		t.Run(source, func(t *testing.T) {
+			staged, err := stageLocal(source)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if staged.dir != wantDir || staged.source.LocalPath != wantLink || staged.move {
+				t.Errorf("stageLocal() = %+v, want a copy of %q recorded as %q", staged, wantDir, wantLink)
+			}
+
+			recorded := SourceInfo{Type: sourceTypeLocal, LocalPath: source}
+			staged, err = stageLocalUpdate(updName, recorded)
+			if err != nil || staged == nil {
+				t.Fatalf("stageLocalUpdate() = %v, %v", staged, err)
+			}
+			if staged.dir != wantDir || staged.source != recorded || staged.move {
+				t.Errorf("stageLocalUpdate() = %+v, want a copy of %q recorded as %+v", staged, wantDir, recorded)
+			}
+		})
+	}
+}
+
+func TestCopyTarget(t *testing.T) {
+	src, dst := filepath.Join(t.TempDir(), "src"), filepath.Join(t.TempDir(), destName)
+	tests := []struct {
+		name string
+		path string
+		want string // empty means refused
+	}{
+		{name: "the source itself", path: src, want: dst},
+		{name: "nested file", path: filepath.Join(src, "a", "b"), want: filepath.Join(dst, "a", "b")},
+		{name: "name starting with dots", path: filepath.Join(src, "..a"), want: filepath.Join(dst, "..a")},
+		{name: "parent", path: filepath.Dir(src)},
+		{name: "sibling sharing the prefix", path: src + "-other"},
+		{name: "unrelatable", path: "relative"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := copyTarget(src, dst, tc.path)
+			if got != tc.want || (err == nil) != (tc.want != "") {
+				t.Errorf("copyTarget() = %q, %v; want %q", got, err, tc.want)
+			}
+		})
 	}
 }
 
@@ -454,7 +517,7 @@ func TestCloneRepoValidatesBeforeRunningGit(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := stubClone(t, func(string) {})
-			if err := cloneRepo(tc.url, tc.ref, "dest"); err == nil || len(*calls) != 0 {
+			if err := cloneRepo(tc.url, tc.ref, destName); err == nil || len(*calls) != 0 {
 				t.Fatalf("error = %v, git calls = %v", err, *calls)
 			}
 		})
@@ -718,9 +781,9 @@ func TestTarRootEntry(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "a.tgz")
+			path := filepath.Join(t.TempDir(), tarName)
 			writeTarGz(t, path, []tarEntry{tc.entry, {name: "./file", body: "x", mode: 0o644}})
-			err := extractTarGz(path, filepath.Join(t.TempDir(), "dest"))
+			err := extractTarGz(path, filepath.Join(t.TempDir(), destName))
 			if (err == nil) != tc.ok {
 				t.Fatalf("extractTarGz() error = %v, want ok %v", err, tc.ok)
 			}
@@ -730,7 +793,6 @@ func TestTarRootEntry(t *testing.T) {
 
 func TestTarEntryContainment(t *testing.T) {
 	const (
-		destName   = "dest"
 		body       = "x"
 		parentEvil = "../evil"
 	)
@@ -751,7 +813,7 @@ func TestTarEntryContainment(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "a.tgz")
+			path := filepath.Join(t.TempDir(), tarName)
 			tc.entry.mode = 0o755
 			if tc.entry.typeFlag == 0 {
 				tc.entry.body = body
@@ -789,9 +851,9 @@ func TestTarEntryConflicts(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "a.tgz")
+			path := filepath.Join(t.TempDir(), tarName)
 			writeTarGz(t, path, tc.entries)
-			if err := extractTarGz(path, filepath.Join(t.TempDir(), "dest")); err == nil {
+			if err := extractTarGz(path, filepath.Join(t.TempDir(), destName)); err == nil {
 				t.Fatal("extractTarGz() ignored the conflict")
 			}
 		})

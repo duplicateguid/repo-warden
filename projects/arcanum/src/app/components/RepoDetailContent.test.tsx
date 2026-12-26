@@ -290,7 +290,7 @@ describe('RepoDetailContent worktrees', () => {
     expect(screen.getByText('Prune stale (2)')).toBeInTheDocument();
     expect(screen.getAllByRole('table', { name: 'Worktrees' })).toHaveLength(1);
     expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
-      'Status icon', 'Worktree', 'Made by', 'State', 'In state', 'Ahead / behind', 'PR', 'Actions',
+      'Status icon', 'Worktree', 'Made by', 'State', 'In state', 'PR', 'Actions',
     ]);
     // The idle main checkout is not listed; the rest run from needs you to orphaned.
     expect(rowNames()).toEqual([
@@ -307,7 +307,7 @@ describe('RepoDetailContent worktrees', () => {
     expect(within(asked).getByRole('link', { name: 'Pull request #7, open draft' })).toBeInTheDocument();
     expect(screen.getByText('Locked · Conflict (2)')).toBeInTheDocument();
     expect(screen.getByText('Merged · Ahead')).toBeInTheDocument();
-    expect(screen.getByText('2 / 1')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '2 ahead, 1 behind' })).toHaveTextContent('↑2 ↓1');
     expect(screen.getByText('Missing · Merged · Behind')).toBeInTheDocument();
     expect(within(screen.getByRole('row', { name: /feature\/locked/ })).getByText('Claude')).toBeInTheDocument();
 
@@ -334,11 +334,11 @@ describe('RepoDetailContent worktrees', () => {
     expect(within(busy).queryByRole('button', { name: /^Remove/ })).not.toBeInTheDocument();
     expect(screen.getByText('Worktrees · 1')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Terminal: feature/idle' }));
+    await user.click(screen.getByRole('button', { name: 'Open terminal: feature/idle' }));
     await waitFor(() => expect(apiMock.openTerminal).toHaveBeenCalledWith('r1', '/repos/idle'));
     await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('Terminal opened for arcanum'));
 
-    await user.click(screen.getByRole('button', { name: 'Terminal: main' }));
+    await user.click(screen.getByRole('button', { name: 'Open terminal: main' }));
     await waitFor(() => expect(apiMock.openTerminal).toHaveBeenLastCalledWith('r1', undefined));
     await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Failed to open terminal: no terminal'));
 

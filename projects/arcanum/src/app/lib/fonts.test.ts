@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   CARD_FONT_BUNDLED,
+  UI_FONT_BUNDLED,
+  UI_FONTS,
   CARD_FONT_INTERFACE,
   FONT_GROUPS,
   SIZE_LIMITS,
@@ -255,4 +257,10 @@ describe('background glyph set', () => {
     expect(DEFAULT_APPEARANCE.backgroundGlyphs).toBe('auto');
     expect([DEFAULT_APPEARANCE.labelCustom, DEFAULT_APPEARANCE.labelAi, DEFAULT_APPEARANCE.labelState]).toEqual([true, true, true]);
   });
+
+  it('defaults the interface to the bundled Inter, named as its package registers it', () => {
+    expect(DEFAULT_APPEARANCE.uiFont).toBe(UI_FONT_BUNDLED);
+    expect(UI_FONTS.find((font) => font.id === UI_FONT_BUNDLED)?.stack).toContain('"Inter Variable"');
+  });
 });
+

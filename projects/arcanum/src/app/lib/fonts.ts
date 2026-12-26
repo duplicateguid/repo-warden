@@ -26,10 +26,13 @@ export interface FontOption {
   stack: string;
 }
 
+/** The id of the interface font that ships with arcanum, so it needs nothing installed. */
+export const UI_FONT_BUNDLED = 'inter';
+
 /** Sans families offered for the general UI. */
 export const UI_FONTS: FontOption[] = [
   { id: 'system', label: 'System Default', stack: 'system-ui, -apple-system, "Segoe UI", sans-serif' },
-  { id: 'inter', label: 'Inter', stack: '"Inter", system-ui, sans-serif' },
+  { id: UI_FONT_BUNDLED, label: 'Inter', stack: '"Inter Variable", "Inter", system-ui, sans-serif' },
   { id: 'ibm-plex-sans', label: 'IBM Plex Sans', stack: '"IBM Plex Sans", system-ui, sans-serif' },
   { id: 'roboto', label: 'Roboto', stack: '"Roboto", system-ui, sans-serif' },
   { id: 'helvetica', label: 'Helvetica / Arial', stack: '"Helvetica Neue", Helvetica, Arial, sans-serif' },
@@ -189,7 +192,7 @@ export const WORKSPACE_WIDTHS: Record<WorkspaceWidth, string> = {
 };
 
 export const DEFAULT_APPEARANCE: AppearanceSettings = {
-  uiFont: 'system',
+  uiFont: UI_FONT_BUNDLED,
   uiFontSize: SIZE_LIMITS.ui.default,
   codeFont: 'jetbrains-mono',
   codeFontSize: SIZE_LIMITS.code.default,

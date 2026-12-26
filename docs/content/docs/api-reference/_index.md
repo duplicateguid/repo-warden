@@ -747,7 +747,7 @@ Returns the current configuration.
   },
   "pr_layout": "current",
   "appearance": {
-    "ui_font": "system",
+    "ui_font": "inter",
     "ui_font_size": 16,
     "code_font": "jetbrains-mono",
     "code_font_size": 13,

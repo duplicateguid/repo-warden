@@ -532,8 +532,8 @@ const DefaultPRCacheTTLMinutes = 120
 // Appearance defaults for font family ids and pixel sizes across the three
 // configurable surfaces (UI / code & output / terminal).
 const (
-	// DefaultUIFont is the default general-UI (sans) font id.
-	DefaultUIFont = "system"
+	// DefaultUIFont is the default general-UI (sans) font id: Inter, which ships with the dashboard.
+	DefaultUIFont = "inter"
 	// DefaultUIFontSize is the default UI font size in pixels.
 	DefaultUIFontSize = 16
 	// DefaultCodeFont is the default code/output (monospace) font id.

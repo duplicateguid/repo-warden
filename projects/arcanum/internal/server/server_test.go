@@ -466,7 +466,7 @@ func TestHandleScan_WithPath(t *testing.T) {
 	ts := newTestServer(cfg, g, sc, nil)
 	defer ts.Close()
 
-	body := `{"path":"/some/dir"}`
+	body := scanBody(t, t.TempDir())
 	resp, err := http.Post(ts.URL+"/api/scan", "application/json", strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
@@ -550,7 +550,7 @@ func TestHandleScan_ScanError(t *testing.T) {
 	ts := newTestServer(cfg, g, sc, nil)
 	defer ts.Close()
 
-	body := `{"path":"/some/dir"}`
+	body := scanBody(t, t.TempDir())
 	resp, err := http.Post(ts.URL+"/api/scan", "application/json", strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
@@ -580,7 +580,7 @@ func TestHandleScan_SaveError(t *testing.T) {
 	ts := newTestServer(cfg, g, sc, saver)
 	defer ts.Close()
 
-	body := `{"path":"/some/dir"}`
+	body := scanBody(t, t.TempDir())
 	resp, err := http.Post(ts.URL+"/api/scan", "application/json", strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)

@@ -48,6 +48,7 @@ const (
 	errRepoNotFound     = "repository not found"
 	errSaveFailed       = "failed to save config"
 	errNoScanRoots      = "no scan roots configured — add one in Settings or run 'arc scan <path>'"
+	errScanPathPrefix   = "scan path does not exist or is not a directory: "
 	errInvalidJSON      = "invalid JSON"
 	errGHNotFound       = "gh CLI not found"
 	errZellijNotFound   = "zellij not found"
@@ -946,8 +947,13 @@ func (s *Server) handleScan(w http.ResponseWriter, r *http.Request) {
 	}
 	// Body is optional — empty body means scan all registered roots.
 	_ = json.NewDecoder(r.Body).Decode(&req)
-	// The path never went through a shell, so expand "~" here.
+	// The path never went through a shell, so expand "~" here. The result is
+	// absolute and cleaned. Any existing directory may be scanned.
 	explicit := config.ExpandPath(req.Path)
+	if explicit != "" && (!filepath.IsAbs(explicit) || !isExistingDir(explicit)) {
+		writeJSON(w, http.StatusBadRequest, errorBody(errScanPathPrefix+explicit))
+		return
+	}
 
 	s.reloadConfigIfChanged()
 	scanPaths := s.scanTargets(explicit)
@@ -996,7 +1002,7 @@ func scanRejection(explicit string, scanPaths, missing []string) string {
 		return ""
 	}
 	if explicit != "" {
-		return "scan path does not exist or is not a directory: " + explicit
+		return errScanPathPrefix + explicit
 	}
 	if len(missing) == len(scanPaths) {
 		return "none of the configured scan roots exist: " + strings.Join(missing, ", ")

@@ -66,6 +66,7 @@ const tarot: SkinDefinition = {
   slots: {
     repoCard: lazy(() => import('../components/RepoCardTarot').then((m) => ({ default: m.RepoCardTarot }))),
     deckSummary: lazy(() => import('./tarot/DeckSummary').then((m) => ({ default: m.DeckSummary }))),
+    pullRequestList: lazy(() => import('./tarot/PullRequestList').then((m) => ({ default: m.PullRequestList }))),
     clusterOverview: lazy(() => import('./tarot/ClusterOverview').then((m) => ({ default: m.ClusterOverview }))),
     codexCatalog: lazy(() => import('./tarot/CodexCatalog').then((m) => ({ default: m.CodexCatalog }))),
     golemStats: lazy(() => import('./tarot/StatsBoard').then((m) => ({ default: m.StatsBoard }))),

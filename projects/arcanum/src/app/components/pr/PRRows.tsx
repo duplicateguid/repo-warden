@@ -14,7 +14,7 @@ export function isDependabotPR(pr: SearchPRInfo): boolean {
   return pr.author.toLowerCase().includes(DEPENDABOT) || pr.headBranch.toLowerCase().startsWith(`${DEPENDABOT}/`);
 }
 
-function formatAge(createdAt: string): string {
+export function formatAge(createdAt: string): string {
   const diff = Date.now() - new Date(createdAt).getTime();
   const mins = Math.floor(diff / 60000);
   if (mins < 60) return `${mins}m`;

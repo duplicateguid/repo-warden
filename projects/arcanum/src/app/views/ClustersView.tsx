@@ -8,7 +8,8 @@ import { streamCommand, buildStreamCallbacks, nowTimestamp } from '../lib/comman
 import { EMPTY_CACHE, type ClusterSubTab, type ClusterDataCache } from '../components/cluster/types';
 import { ClusterDeploys } from '../components/cluster/ClusterDeploys';
 import { ClusterHealth } from '../components/cluster/ClusterHealth';
-import { SecondaryRail, type SecondaryNavItem } from '../shell/SecondaryRail';
+import type { SecondaryNavItem } from '../shell/SecondaryRail';
+import { ShellRail } from '../shell/skinnedNav';
 import { useTopbar } from '../shell/ShellContext';
 import { SkinSlot } from '../skins/SkinSlot';
 
@@ -245,7 +246,7 @@ export function ClustersView() {
         orientation="vertical"
         className="flex-1 flex flex-row min-h-0"
       >
-        <SecondaryRail items={SUBTABS} aria-label="Cluster sections" />
+        <ShellRail items={SUBTABS} aria-label="Cluster sections" />
         <div className="flex-1 min-w-0 min-h-0 overflow-hidden flex flex-col">
           <ClusterPanes
             clustersLoading={clustersLoading}

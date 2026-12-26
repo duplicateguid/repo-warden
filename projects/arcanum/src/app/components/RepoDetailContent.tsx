@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useCallback, Component, lazy, Suspense, type ErrorInfo, type ReactNode } from 'react';
 import { Copy, Check, GitBranch, GitCommit, Clock, Upload, Download, AlertCircle, CheckCircle, Loader2, RotateCcw, GitMerge, Trash2, Lock, Eraser, LayoutDashboard, Terminal as TerminalIcon, Rocket, ShieldCheck, Globe, Tag } from 'lucide-react';
 import { Tabs, TabsContent } from '@loom/ui/tabs';
-import { SecondaryRail, type SecondaryNavItem } from '../shell/SecondaryRail';
+import type { SecondaryNavItem } from '../shell/SecondaryRail';
+import { ShellRail } from '../shell/skinnedNav';
 import { useConfirmDialog } from '@loom/ui/confirm-dialog';
 import type { Repository, WorktreeInfo } from './RepoCard';
 import { api, type PRDisplayFields } from '../api/client';
@@ -736,7 +737,7 @@ export function RepoDetailContent({ repo, activeTab, onTabChange, initialCommand
       orientation="vertical"
       className="flex-1 flex flex-row min-h-0"
     >
-      <SecondaryRail items={navItems} aria-label="Repository sections" />
+      <ShellRail items={navItems} aria-label="Repository sections" />
       <div className="flex-1 min-w-0 min-h-0 overflow-hidden flex flex-col">
         <TabsContent value="overview" className="flex-1 overflow-y-auto mt-0">
           <OverviewTab repo={repo} prDisplayFields={prDisplayFields} />

@@ -1,6 +1,9 @@
-import { Suspense } from 'react';
+import { Suspense, type ComponentType } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { LayoutDashboard } from 'lucide-react';
+import { Tabs } from '@loom/ui/tabs';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { THEME_IDS } from '../lib/themes';
@@ -78,9 +81,11 @@ const FIXTURES: SlotProps = {
       achievements: [{ id: 'fixture', title: REPO.name, description: '', earned: true, progress: 1 }],
     },
   },
+  dock: { destinationContext: { installedPlugins: [] } },
+  secondaryRail: { items: [{ id: 'overview', label: 'Overview', icon: LayoutDashboard }], 'aria-label': 'Sections' },
 };
 
-/** Text each presenter must show from its fixture. */
+/** Text or tooltip each presenter must show from its fixture. */
 const EXPECTED: Record<SlotName, string> = {
   repoCard: REPO.name,
   pullRequestList: REPO.name,
@@ -88,6 +93,8 @@ const EXPECTED: Record<SlotName, string> = {
   clusterOverview: FIXTURE_CLUSTER.name,
   codexCatalog: REPO.name,
   golemStats: REPO.name,
+  dock: 'Codex',
+  secondaryRail: 'Overview',
 };
 
 /** Slots a skin deliberately leaves empty. */
@@ -110,19 +117,25 @@ describe('skin registry', () => {
   it.each(SKIN_LIST.flatMap((skin) => SLOT_NAMES.map((slot) => ({ id: skin.id, skin, slot }))))(
     '$id renders its $slot presenter with fixture props',
     async ({ skin, slot }) => {
-      const Presenter = resolveSlot(skin, slot);
+      const Presenter = resolveSlot(skin, slot) as unknown as ComponentType<object>;
       const { container } = render(
         <DndProvider backend={HTML5Backend}>
-          <Suspense fallback={LOADING}>
-            <Presenter {...FIXTURES[slot]} />
-          </Suspense>
+          <MemoryRouter>
+            <Tabs defaultValue="overview">
+              <Suspense fallback={LOADING}>
+                <Presenter {...(FIXTURES[slot] as object)} />
+              </Suspense>
+            </Tabs>
+          </MemoryRouter>
         </DndProvider>,
       );
       if (EMPTY_SLOTS[skin.id]?.includes(slot)) {
-        await waitFor(() => expect(container).toBeEmptyDOMElement());
+        // The only element left is the tabs root that the rail needs.
+        await waitFor(() => expect(container.firstElementChild).toBeEmptyDOMElement());
         return;
       }
-      expect(await screen.findByText(EXPECTED[slot])).toBeInTheDocument();
+      // Icon-only controls show their name as a tooltip.
+      await waitFor(() => expect(screen.queryByText(EXPECTED[slot]) ?? screen.getByTitle(EXPECTED[slot])).toBeInTheDocument());
     },
   );
 

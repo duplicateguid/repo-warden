@@ -6,10 +6,12 @@
  * `registry.ts` (the compiler insists, since Ledger is the fallback), and render
  * `<SkinSlot name="..." />` from the view.
  */
-import type { ComponentType, LazyExoticComponent } from 'react';
+import type { ComponentProps, ComponentType, LazyExoticComponent } from 'react';
 import type { ClusterOverviewProps } from '../components/cluster/ClusterOverview';
 import type { StatsBoardProps } from '../components/GolemStatsPanel';
 import type { RepoCardProps } from '../components/RepoCard';
+import type { Dock } from '../shell/Dock';
+import type { SecondaryRail } from '../shell/SecondaryRail';
 import type { CodexCatalogProps } from '../views/codexTypes';
 import type { PullRequestListProps } from '../views/usePullRequests';
 import type { DeckSummaryProps } from './deckSummary';
@@ -27,6 +29,10 @@ export interface SlotProps {
   codexCatalog: Readonly<CodexCatalogProps>;
   /** The golem summary and achievements of one repository. */
   golemStats: Readonly<StatsBoardProps>;
+  /** The primary navigation in the panel header. */
+  dock: Readonly<ComponentProps<typeof Dock>>;
+  /** The sub-section rail of a destination. */
+  secondaryRail: Readonly<ComponentProps<typeof SecondaryRail>>;
 }
 
 export type SlotName = keyof SlotProps;

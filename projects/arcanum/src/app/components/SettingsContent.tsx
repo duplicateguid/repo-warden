@@ -1,7 +1,8 @@
 import { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import { Plus, X, FolderOpen, Terminal, Clock, Monitor, Sparkles, AlertTriangle, Zap, Star, Hexagon, Wind, Orbit, GitPullRequest, Gem, HardDrive, Globe, SwatchBook, Bell, LoaderCircle, Download, Type, Minus, RotateCcw, PanelLeft, RectangleHorizontal, Rows3, ChevronDown, Tag } from 'lucide-react';
 import { Tabs, TabsContent } from '@loom/ui/tabs';
-import { SecondaryRail, type SecondaryNavItem } from '../shell/SecondaryRail';
+import type { SecondaryNavItem } from '../shell/SecondaryRail';
+import { ShellRail } from '../shell/skinnedNav';
 import { Switch } from '@loom/ui/switch';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@loom/ui/collapsible';
 import { Button } from '@loom/ui/button';
@@ -804,7 +805,7 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
       {renderSettingsBody(loading, (
         <Tabs defaultValue="general" orientation="vertical" className="flex-1 flex flex-row min-h-0">
             <div className={searching ? 'hidden' : 'contents'}>
-              <SecondaryRail items={sections} aria-label="Settings sections" />
+              <ShellRail items={sections} aria-label="Settings sections" />
             </div>
             {/* Lays the sections out as one list while searching; otherwise it takes no box of its own. */}
             <div className={searching ? 'flex-1 min-w-0 min-h-0 overflow-y-auto [&_[data-setting-hidden]]:hidden!' : 'contents'}>

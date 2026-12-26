@@ -8,7 +8,8 @@ import { SkinSlot } from '../skins/SkinSlot';
 import { Surface } from '../skins/primitives/Surface';
 import type { AspectInfo, CantripGroup, RuneInfo } from './codexTypes';
 import { useTopbar } from '../shell/ShellContext';
-import { SecondaryRail, type SecondaryNavItem } from '../shell/SecondaryRail';
+import type { SecondaryNavItem } from '../shell/SecondaryRail';
+import { ShellRail } from '../shell/skinnedNav';
 import { toast } from 'sonner';
 
 interface CodexViewProps {
@@ -492,7 +493,7 @@ export function CodexPanel({ onCantripsChanged, onPluginsChanged }: Readonly<Cod
   return (
     <div className="flex flex-col h-full min-h-0 text-[var(--arc-text-primary)]">
       <Tabs defaultValue="runes" orientation="vertical" className="flex-1 flex flex-row min-h-0">
-        <SecondaryRail items={sections} aria-label="Codex sections" />
+        <ShellRail items={sections} aria-label="Codex sections" />
         <TabsContent value="runes" className="flex-1 min-w-0 overflow-hidden mt-0 px-4 pt-3">
           <RunesTab />
         </TabsContent>

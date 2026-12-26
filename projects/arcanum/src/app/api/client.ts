@@ -262,7 +262,7 @@ export interface GolemRunTotals {
 }
 
 export interface GolemRuns extends GolemRunTotals {
-  latest: { at: string; seconds: number; result: 'passed' | 'failed' }[];
+  latest: { at: string; seconds: number; result: 'passed' | 'failed' | 'stopped' }[];
   slowest: (GolemWork & { typical: number })[];
   failsMost: (GolemWork & { failed: number })[];
   /** Filled only across repositories, which Arcanum does not ask for. */

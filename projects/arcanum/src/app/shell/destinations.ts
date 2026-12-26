@@ -2,6 +2,7 @@ import type { ComponentType } from 'react';
 import {
   LayoutGrid,
   GitPullRequest,
+  Cat,
   Globe,
   BookOpen,
   BarChart3,
@@ -18,6 +19,8 @@ export interface DestinationContext {
   /** Whether a tracked repository is built with golem; absent while unknown. */
   golemInUse?: boolean;
   installedPlugins: InstalledPlugin[];
+  /** Whether the server has a session registry; absent while unknown. */
+  familiarsAvailable?: boolean;
 }
 
 export interface Destination {
@@ -65,6 +68,14 @@ function isAvailable(dest: Destination, ctx: DestinationContext): boolean {
 export const DESTINATIONS: Destination[] = [
   { id: 'repositories', path: '', label: 'Repositories', icon: LayoutGrid, end: true },
   { id: 'pull-requests', path: 'pull-requests', label: 'Pull Requests', icon: GitPullRequest },
+  {
+    id: 'familiars',
+    path: 'familiars',
+    label: 'Familiars',
+    icon: Cat,
+    isAvailable: (ctx) => ctx.familiarsAvailable === true,
+    routedWhenHidden: true,
+  },
   {
     id: 'clusters',
     path: 'clusters',

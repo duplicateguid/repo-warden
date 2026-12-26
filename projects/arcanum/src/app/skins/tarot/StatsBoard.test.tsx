@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import type { GolemStatsSummary } from '../../api/client';
+import { GOLEM, GOLEM_ACHIEVEMENTS, ICON } from '../golemFixture';
 import { renderUnderSkin } from '../primitives/skinFixture';
 import { StatsBoard } from './StatsBoard';
 
@@ -87,5 +88,43 @@ describe('Tarot golem stats board', () => {
     expect(screen.getByText('No golem runs in the last 7 days.')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Golem runs' })).not.toBeInTheDocument();
     expect(screen.getByText(EARNED_TITLE)).toBeInTheDocument();
+  });
+
+  it('draws the security and reliability sections from golem', () => {
+    renderUnderSkin('tarot', <StatsBoard summary={SUMMARY} golem={GOLEM} />);
+    const security = screen.getByRole('region', { name: 'Security' });
+    expect(within(security).getByText('2 high, 1 medium, 1 low')).toBeInTheDocument();
+    expect(within(security).getByRole('img', { name: 'Open findings after each scan: 3, 2, 4' })).toBeInTheDocument();
+    const reliability = screen.getByRole('region', { name: 'Reliability and time' });
+    expect(within(reliability).getByText('52s in failed runs')).toBeInTheDocument();
+    expect(within(screen.getByRole('table', { name: 'Step share' })).getByText('Build container images')).toBeInTheDocument();
+    expect(within(screen.getByRole('table', { name: 'Most vulnerable' })).getByText('web image')).toBeInTheDocument();
+  });
+
+  it('says when a list is cut short, and when there are no scans', () => {
+    const packages = Array.from({ length: 6 }, (_, i) => ({ package: `p${i}`, counts: GOLEM.security.counts }));
+    const { rerender } = renderUnderSkin('tarot', <StatsBoard summary={SUMMARY} golem={{ ...GOLEM, security: { ...GOLEM.security, packages } }} />);
+    expect(screen.getByText('and 1 more')).toBeInTheDocument();
+    rerender(<StatsBoard summary={SUMMARY} golem={{ ...GOLEM, security: { ...GOLEM.security, available: false } }} />);
+    expect(screen.getByText(/No security scans saved yet/)).toBeInTheDocument();
+  });
+
+  it('shows a badge as an image from a data URI, grouped and with its tier', () => {
+    const { container } = renderBoard({ achievements: GOLEM_ACHIEVEMENTS });
+    const badge = card('Ten in a row').querySelector('img');
+    expect(badge).toHaveAttribute('src', `data:image/svg+xml;charset=utf-8,${encodeURIComponent(ICON)}`);
+    expect(container.querySelector('circle[fill="#c90"]')).toBeNull();
+    expect(within(card('Ten in a row')).getByText('earned · bronze')).toBeInTheDocument();
+    expect(within(card('Ten in a row')).getByText('best 10')).toBeInTheDocument();
+    expect(card('Diet').querySelector('img')).toBeNull();
+    expect(card('Diet').querySelector('svg')).not.toBeNull();
+    expect(within(screen.getByRole('list', { name: 'Security' })).getByRole('heading', { name: 'Diet' })).toBeInTheDocument();
+  });
+
+  it('keeps the board it had when golem did not answer', () => {
+    const { container } = renderBoard();
+    expect(screen.queryByRole('region', { name: 'Security' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Runs' })).not.toBeInTheDocument();
+    expect(container.querySelector('img')).toBeNull();
   });
 });

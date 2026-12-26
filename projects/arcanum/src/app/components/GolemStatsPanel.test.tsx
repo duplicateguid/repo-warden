@@ -10,6 +10,7 @@ vi.mock('../skins/useSkin', async () => {
   return { useSkin: () => SKINS.ledger };
 });
 
+import { GOLEM, GOLEM_ACHIEVEMENTS } from '../skins/golemFixture';
 import { GolemStatsPanel } from './GolemStatsPanel';
 
 const REPO_ID = 'repo-1';
@@ -94,5 +95,31 @@ describe('GolemStatsPanel', () => {
     render(<GolemStatsPanel repoId={REPO_ID} />);
     expect(screen.getByText('Loading…')).toBeInTheDocument();
     expect(await screen.findByText('Could not read the golem stats.')).toBeInTheDocument();
+  });
+
+  it('draws what golem works out, with badges grouped', async () => {
+    const packages = Array.from({ length: 6 }, (_, i) => ({ package: `p${i}`, counts: GOLEM.security.counts }));
+    respond({
+      available: true,
+      summary: summary({ achievements: GOLEM_ACHIEVEMENTS }),
+      golem: { ...GOLEM, security: { ...GOLEM.security, packages, sizes: [] } },
+    });
+    const { container } = render(<GolemStatsPanel repoId={REPO_ID} />);
+
+    const security = await screen.findByRole('region', { name: 'Security' });
+    expect(within(security).getByText('2 of 4 (50%)')).toBeInTheDocument();
+    expect(within(security).getByText('and 1 more')).toBeInTheDocument();
+    expect(within(security).getByText('the scans tell no number of packages')).toBeInTheDocument();
+    const reliability = screen.getByRole('region', { name: 'Reliability and time' });
+    expect(within(reliability).getByRole('list', { name: 'By gol version' })).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Runs' })).getByText('earned · bronze')).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Security' })).getByText('Diet')).toBeInTheDocument();
+    expect(container.querySelectorAll('img[src^="data:image/svg+xml"]')).toHaveLength(2);
+  });
+
+  it('says when there are no scans', async () => {
+    respond({ available: true, summary: summary(), golem: { ...GOLEM, security: { ...GOLEM.security, available: false } } });
+    render(<GolemStatsPanel repoId={REPO_ID} />);
+    expect(await screen.findByText(/No security scans saved yet/)).toBeInTheDocument();
   });
 });

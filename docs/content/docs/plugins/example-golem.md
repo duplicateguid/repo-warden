@@ -129,6 +129,14 @@ A repo with a `version.yaml` gets a **Golem** tab on its page. It is built into 
 
 The Overview tab of the same repo shows **Golem stats**, from the runs and security scans Golem has saved on this machine. Arcanum asks `gol stats --json` for them, and summarises the saved runs itself when Golem's `stats` plugin is missing or too old.
 
+With the plugin's answer the panel also shows:
+
+- **Security**: what the latest scans found, how that changed over scans, the oldest finding, the most vulnerable targets and packages, and how fresh and complete the scans are. Scans that keep only counts leave out what needs single findings.
+- **Reliability and time**: flaky work, time lost, recovery, stopped runs, the trend against the period before, deploys, runs by hour and weekday, and the time by step and by `gol` version.
+- **Achievements**, grouped into runs and security, each with its badge, the tier it reached and the progress to the next.
+
+Without it the panel shows the run totals, the recent runs, the slowest and failing steps and the achievements Arcanum works out itself.
+
 ## End-to-End Workflow
 
 ```bash

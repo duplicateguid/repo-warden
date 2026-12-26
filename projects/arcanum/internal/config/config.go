@@ -311,10 +311,11 @@ func (a AppearanceConfig) GetDensity() string {
 var skinIDPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 
 // NormalizeSkin returns skin as given if it is shaped like a skin id. The server
-// does not list the skins: the dashboard holds them and draws its default for an
-// id it does not know. An empty or malformed skin follows cardStyle, the setting
-// skins replaced: "tarot" is the Tarot skin and any other value was drawn as
-// Ledger. With neither set it returns DefaultSkin.
+// does not list the skins: the dashboard holds them and, for an id it does not
+// know, draws its default skin, or the one matching cardStyle when that is set.
+// An empty or malformed skin follows cardStyle, the setting skins replaced:
+// "tarot" is the Tarot skin and any other value was drawn as Ledger. With neither
+// set it returns DefaultSkin.
 func NormalizeSkin(skin, cardStyle string) string {
 	switch {
 	case skinIDPattern.MatchString(skin):

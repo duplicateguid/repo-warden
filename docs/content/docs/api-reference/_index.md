@@ -832,7 +832,7 @@ Accepted keys: `repos`, `scan_roots`, `pinned_repos`, `auto_sync_excluded_repos`
 }
 ```
 
-`appearance.skin` is the id of the overall look of the dashboard, which has `ledger` and `tarot`. The server checks only the shape of the id (`^[a-z][a-z0-9-]{0,31}$`), and the dashboard draws the default skin for one it does not know. It replaces `appearance.card_style`, which is still accepted and is reported as `""` unless the config or the last update set it. An update settles the skin in this order:
+`appearance.skin` is the id of the overall look of the dashboard, which has `ledger` and `tarot`. The server checks only the shape of the id (`^[a-z][a-z0-9-]{0,31}$`), and for one the dashboard does not know it draws the default skin, or the one matching `card_style` when that is set. It replaces `appearance.card_style`, which is still accepted and is reported as `""` unless the config or the last update set it. An update settles the skin in this order:
 
 1. A well-formed `skin` in the request is stored as given, whatever `card_style` says. A malformed value is stored as `tarot`, or follows `card_style` when the request has one.
 2. Without `skin`, `card_style` decides: `tarot` gives the Tarot skin and any other value gives Ledger.

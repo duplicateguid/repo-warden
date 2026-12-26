@@ -441,7 +441,7 @@ Font family and size for the three independently-configurable typographic surfac
 
 `skin` is the overall look of the dashboard, separate from the colour `theme`. It replaces the older `card_style` key, which is still read: a file with no `skin` gets the Tarot skin for `card_style: tarot` and Ledger for `card_style: ledger` (or any other value). With neither key, the skin is `tarot`. When both are present, `skin` wins.
 
-The server checks only the shape of a skin id: a lower-case letter, then up to 31 lower-case letters, digits or hyphens. It keeps a well-formed id as given, and the dashboard draws the default skin for one it does not know. An empty or malformed `skin` is treated as missing.
+The server checks only the shape of a skin id: a lower-case letter, then up to 31 lower-case letters, digits or hyphens. It keeps a well-formed id as given, and for one the dashboard does not know it draws the default skin, or the one matching `card_style` when that is set. An empty or malformed `skin` is treated as missing.
 
 #### Defaults and existing installs
 

@@ -22,7 +22,7 @@ const CATEGORY_META: Record<NotificationCategory, { desc: string; accent: string
   refresh: { desc: 'Git fetch/pull sweeps and divergence', accent: 'var(--arc-accent-blue)' },
   security: { desc: 'Vulnerability scans and automated fix PRs', accent: 'var(--arc-accent-red)' },
   command: { desc: 'Long-running command completion', accent: 'var(--arc-accent-orange)' },
-  system: { desc: 'Daemon lifecycle and self-update', accent: 'var(--arc-accent-teal)' },
+  system: { desc: 'Daemon lifecycle, self-update and agent sessions waiting for you', accent: 'var(--arc-accent-teal)' },
 };
 
 function browserPermission(): NotificationPermission | 'unsupported' {

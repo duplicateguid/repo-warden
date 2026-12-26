@@ -34,13 +34,8 @@ export type SessionStatus = 'busy' | 'idle' | 'waiting';
  */
 export type Origin = 'claude-desktop' | 'claude-cli' | 'claude' | 'user' | 'unknown';
 
-/** User-facing notification: a session started waiting for the user. */
-export const NOTIFICATION_SESSION_WAITING = 'session_waiting';
-/**
- * Preference category of NOTIFICATION_SESSION_WAITING. The type name has no
- * "category." prefix, so the category cannot be derived from it.
- */
-export const SESSION_WAITING_CATEGORY = 'system';
+// Defined beside the category rules that file the type under its category.
+export { NOTIFICATION_SESSION_WAITING, SESSION_WAITING_CATEGORY } from '../lib/notification-types';
 
 /** One live agent session. Times are RFC 3339 strings. */
 export interface Session {

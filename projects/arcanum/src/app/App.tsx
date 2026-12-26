@@ -159,6 +159,8 @@ function AppInner() {
         onNotificationNavigate={ws.openDetailFromNotification}
         buildVersion={buildVersion}
         status={<HeaderDocsStatus />}
+        // The waiting sessions, from the one familiars load above.
+        summons={familiars.data?.counts['needs-you']}
       >
         <Suspense fallback={<RouteFallback />}>
           <Routes>

@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import {
@@ -163,40 +163,67 @@ beforeEach(() => {
 });
 
 describe('RepoDetailContent overview', () => {
-  it('always renders version and remote fields with placeholders for missing values', () => {
-    render(<OverviewTab repo={makeRepo({ remoteProtocol: 'unknown', remoteUrl: '', version: undefined })} />);
-
-    const versionSection = screen.getByText('Version').closest('div');
-    expect(versionSection).not.toBeNull();
-    expect(within(versionSection!).getByText('—')).toBeInTheDocument();
-
-    const remoteSection = screen.getByText('Remote').closest('div');
-    expect(remoteSection).not.toBeNull();
-    expect(within(remoteSection!).getByText('unknown')).toBeInTheDocument();
-    expect(within(remoteSection!).getByText('—')).toBeInTheDocument();
-    expect(within(remoteSection!).queryByTitle('Copy')).not.toBeInTheDocument();
-  });
-
-  it('renders available version and remote URL with a copy button', () => {
+  it('gives each summary item its field name as title and accessible name', () => {
     render(<OverviewTab repo={makeRepo()} />);
 
-    const versionSection = screen.getByText('Version').closest('div');
-    expect(versionSection).not.toBeNull();
-    expect(within(versionSection!).getByText('v1.2.3')).toBeInTheDocument();
-
-    const remoteSection = screen.getByText('Remote').closest('div');
-    expect(remoteSection).not.toBeNull();
-    expect(within(remoteSection!).getByText('git@github.com:o/arcanum.git')).toBeInTheDocument();
-    expect(within(remoteSection!).getByTitle('Copy')).toBeInTheDocument();
+    const expected = [
+      ['Branch', 'main'],
+      ['Status', 'clean'],
+      ['Version', 'v1.2.3'],
+      ['Last commit', 'abc123'],
+      ['Last pull', 'pulled 1h ago'],
+    ];
+    for (const [name, value] of expected) {
+      const item = screen.getByRole('group', { name });
+      expect(item).toHaveTextContent(value);
+      expect(item).toHaveAttribute('title', name);
+    }
   });
 
-  it('renders status totals, https remote details, and copies the repo path', async () => {
+  it('shows a dash when there is no version', () => {
+    render(<OverviewTab repo={makeRepo({ version: undefined })} />);
+
+    expect(screen.getByRole('group', { name: 'Version' })).toHaveTextContent('—');
+  });
+
+  it.each([
+    ['ssh', 'git@github.com:o/arcanum.git', 'main', 'https://github.com/o/arcanum/tree/main'],
+    ['https', 'https://user:secret@github.com/o/arcanum.git', 'feat/x', 'https://github.com/o/arcanum/tree/feat/x'],
+  ] as const)('links the branch to its web page for an %s remote', (remoteProtocol, remoteUrl, branch, href) => {
+    render(<OverviewTab repo={makeRepo({ remoteProtocol, remoteUrl, branch })} />);
+
+    const link = screen.getByRole('link', { name: branch });
+    expect(link).toHaveAttribute('href', href);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it.each([
+    ['there is no remote', { remoteUrl: '' }, 'main'],
+    ['HEAD is detached', { branch: 'HEAD' }, 'HEAD'],
+  ])('renders the branch as plain text when %s', (_name, overrides, text) => {
+    render(<OverviewTab repo={makeRepo(overrides)} />);
+
+    expect(screen.getByRole('group', { name: 'Branch' })).toHaveTextContent(text);
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('renders no remote URL or protocol, and only the path has a copy button', () => {
+    render(<OverviewTab repo={makeRepo()} />);
+
+    expect(screen.queryByText('Remote')).not.toBeInTheDocument();
+    expect(screen.queryByText('ssh')).not.toBeInTheDocument();
+    expect(screen.queryByText('git@github.com:o/arcanum.git')).not.toBeInTheDocument();
+    expect(screen.getAllByTitle('Copy')).toHaveLength(1);
+    expect(screen.queryByText('Ahead')).not.toBeInTheDocument();
+  });
+
+  it('renders status totals and copies the repo path', async () => {
     const user = userEvent.setup();
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
     render(<OverviewTab repo={makeRepo({ remoteProtocol: 'https', status: 'diverged', ahead: 1, behind: 2, uncommittedChanges: 3 })} />);
 
     expect(screen.getByText('diverged')).toBeInTheDocument();
-    expect(screen.getByText('https')).toBeInTheDocument();
     expect(screen.getByText('1 commit')).toBeInTheDocument();
     expect(screen.getByText('2 commits')).toBeInTheDocument();
     expect(screen.getByText('3 changes')).toBeInTheDocument();

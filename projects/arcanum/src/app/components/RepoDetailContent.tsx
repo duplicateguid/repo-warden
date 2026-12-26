@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, Component, lazy, Suspense, type ErrorInfo, type ReactNode } from 'react';
-import { Copy, Check, GitBranch, GitCommit, Clock, Upload, Download, AlertCircle, CheckCircle, Loader2, RotateCcw, GitMerge, Trash2, Lock, Eraser, LayoutDashboard, Terminal as TerminalIcon, Rocket, ShieldCheck, Globe, Tag } from 'lucide-react';
+import { Copy, Check, GitBranch, GitCommit, Clock, Upload, Download, AlertCircle, CheckCircle, Loader2, RotateCcw, GitMerge, Trash2, Lock, Eraser, LayoutDashboard, Terminal as TerminalIcon, Rocket, ShieldCheck, Tag } from 'lucide-react';
 import { Tabs, TabsContent } from '@loom/ui/tabs';
 import type { SecondaryNavItem } from '../shell/SecondaryRail';
 import { ShellRail } from '../shell/skinnedNav';
@@ -16,6 +16,7 @@ import { tarotTitle } from './RepoCardTarot';
 import { GolemOpsTab } from './GolemOpsTab';
 import { SecurityTab } from './security/SecurityTab';
 import { ACCENT_FILL, ACCENT_HOVER_FILL, ACTION_INK, accentAction } from '../lib/controls';
+import { branchWebUrl } from '../lib/branchWebUrl';
 
 const XTerminal = lazy(() => import('./XTerminal'));
 
@@ -45,16 +46,6 @@ function CopyButton({ text }: Readonly<{ text: string }>) {
   );
 }
 
-function RemoteProtocolIcon({ protocol }: Readonly<{ protocol: Repository['remoteProtocol'] }>) {
-  if (protocol === 'ssh') {
-    return <Lock className="w-3.5 h-3.5 text-[var(--arc-accent-green)]" />;
-  }
-  if (protocol === 'https') {
-    return <Globe className="w-3.5 h-3.5 text-[var(--arc-accent-gold)]" />;
-  }
-  return <Globe className="w-3.5 h-3.5 text-[var(--arc-text-muted)]" />;
-}
-
 const statusIcons: Record<string, typeof CheckCircle> = {
   clean: CheckCircle,
   uncommitted: AlertCircle,
@@ -73,6 +64,67 @@ const statusColors: Record<string, string> = {
   conflict: 'text-[var(--arc-accent-red)]',
 };
 
+/** One value of the overview summary strip; the field name is its only label. */
+function SummaryItem({ label, icon: Icon, iconClass, children }: Readonly<{
+  label: string;
+  icon: typeof CheckCircle;
+  iconClass: string;
+  children: ReactNode;
+}>) {
+  return (
+    <div role="group" aria-label={label} title={label} className="flex items-center gap-1.5 min-w-0 max-w-full">
+      <Icon className={`w-3.5 h-3.5 shrink-0 ${iconClass}`} />
+      {children}
+    </div>
+  );
+}
+
+function BranchName({ repo }: Readonly<{ repo: Repository }>) {
+  const href = branchWebUrl(repo.remoteUrl, repo.branch);
+  const className = 'truncate text-[var(--arc-text-primary)]';
+  if (!href) return <span className={className}>{repo.branch}</span>;
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={`${className} underline underline-offset-2 hover:text-[var(--arc-accent-cyan)] transition-colors`}>
+      {repo.branch}
+    </a>
+  );
+}
+
+function OverviewSummary({ repo }: Readonly<{ repo: Repository }>) {
+  const statusColor = statusColors[repo.status] || 'text-[var(--arc-text-muted)]';
+  return (
+    <div className="space-y-1.5 text-xs">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <SummaryItem label="Branch" icon={GitBranch} iconClass="text-[var(--arc-accent-purple)]">
+          <BranchName repo={repo} />
+        </SummaryItem>
+        <SummaryItem label="Status" icon={statusIcons[repo.status] || AlertCircle} iconClass={statusColor}>
+          <span className={`capitalize ${statusColor}`}>{repo.status}</span>
+        </SummaryItem>
+        <SummaryItem label="Version" icon={Tag} iconClass="text-[var(--arc-accent-purple)]">
+          <span className={`font-mono ${repo.version ? 'text-[var(--arc-text-primary)]' : 'text-[var(--arc-text-muted)]'}`}>
+            {repo.version ? `v${repo.version}` : '—'}
+          </span>
+        </SummaryItem>
+        <SummaryItem label="Last commit" icon={GitCommit} iconClass="text-[var(--arc-accent-blue)]">
+          <span className="text-[var(--arc-text-secondary)]">{repo.lastCommit}</span>
+        </SummaryItem>
+        <SummaryItem label="Last pull" icon={Clock} iconClass="text-[var(--arc-accent-blue)]">
+          <span className="text-[var(--arc-text-secondary)]">pulled {repo.lastPull}</span>
+        </SummaryItem>
+      </div>
+      <div className="flex items-center gap-2">
+        <span className="text-[var(--arc-text-secondary)] truncate flex-1 min-w-0 font-mono" title={repo.path}>{repo.path}</span>
+        <CopyButton text={repo.path} />
+      </div>
+    </div>
+  );
+}
+
+function hasPendingWork(repo: Repository): boolean {
+  return repo.ahead > 0 || repo.behind > 0 || repo.uncommittedChanges > 0;
+}
+
 export function OverviewTab({ repo, prDisplayFields }: Readonly<{ repo: Repository; prDisplayFields?: PRDisplayFields }>) {
   const { cardStyle } = useSkin();
   return (
@@ -81,106 +133,31 @@ export function OverviewTab({ repo, prDisplayFields }: Readonly<{ repo: Reposito
         <RepoLabelEditor repoId={repo.id} repoName={repo.name} stateTitle={tarotTitle(repo.status, false, false)} />
       )}
 
-      {/* Path */}
-      <div>
-        <span className="text-[10px] uppercase tracking-wider text-[var(--arc-text-muted)] font-medium">Path</span>
-        <div className="flex items-center gap-2 mt-0.5">
-          <span className="text-xs text-[var(--arc-text-secondary)] truncate flex-1 font-mono">{repo.path}</span>
-          <CopyButton text={repo.path} />
-        </div>
-      </div>
+      <OverviewSummary repo={repo} />
 
-      {/* Branch */}
-      <div>
-        <span className="text-[10px] uppercase tracking-wider text-[var(--arc-text-muted)] font-medium">Branch</span>
-        <div className="flex items-center gap-2 mt-0.5">
-          <GitBranch className="w-3.5 h-3.5 text-[var(--arc-accent-purple)]" />
-          <span className="text-sm text-[var(--arc-text-primary)]">{repo.branch}</span>
-        </div>
-      </div>
-
-      {/* Status */}
-      <div>
-        <span className="text-[10px] uppercase tracking-wider text-[var(--arc-text-muted)] font-medium">Status</span>
-        <div className="flex items-center gap-2 mt-0.5">
-          {(() => {
-            const Icon = statusIcons[repo.status] || AlertCircle;
-            const color = statusColors[repo.status] || 'text-[var(--arc-text-muted)]';
-            return (
-              <>
-                <Icon className={`w-3.5 h-3.5 ${color}`} />
-                <span className={`text-sm capitalize ${color}`}>{repo.status}</span>
-              </>
-            );
-          })()}
-        </div>
-      </div>
-
-      {/* Version */}
-      <div>
-        <span className="text-[10px] uppercase tracking-wider text-[var(--arc-text-muted)] font-medium">Version</span>
-        <div className="flex items-center gap-2 mt-0.5">
-          <Tag className="w-3.5 h-3.5 text-[var(--arc-accent-purple)]" />
-          {repo.version ? (
-            <span className="text-sm text-[var(--arc-text-primary)] font-mono">v{repo.version}</span>
-          ) : (
-            <span className="text-sm text-[var(--arc-text-muted)] font-mono">—</span>
+      {/* Pending work */}
+      {hasPendingWork(repo) && (
+        <div className="grid grid-cols-2 gap-3">
+          {repo.ahead > 0 && (
+            <div className="bg-[var(--arc-accent-cyan)]/10 border border-[var(--arc-accent-cyan)]/30 rounded-sm p-2">
+              <span className="text-[10px] uppercase tracking-wider text-[var(--arc-accent-cyan)]">Ahead</span>
+              <span className="text-sm text-[var(--arc-accent-cyan)] block mt-0.5">{repo.ahead} commit{repo.ahead > 1 ? 's' : ''}</span>
+            </div>
+          )}
+          {repo.behind > 0 && (
+            <div className="bg-[var(--arc-accent-blue)]/10 border border-[var(--arc-accent-blue)]/30 rounded-sm p-2">
+              <span className="text-[10px] uppercase tracking-wider text-[var(--arc-accent-blue)]">Behind</span>
+              <span className="text-sm text-[var(--arc-accent-blue)] block mt-0.5">{repo.behind} commit{repo.behind > 1 ? 's' : ''}</span>
+            </div>
+          )}
+          {repo.uncommittedChanges > 0 && (
+            <div className="bg-[var(--arc-accent-gold)]/10 border border-[var(--arc-accent-gold)]/30 rounded-sm p-2">
+              <span className="text-[10px] uppercase tracking-wider text-[var(--arc-accent-gold)]">Uncommitted</span>
+              <span className="text-sm text-[var(--arc-accent-gold)] block mt-0.5">{repo.uncommittedChanges} change{repo.uncommittedChanges > 1 ? 's' : ''}</span>
+            </div>
           )}
         </div>
-      </div>
-
-      {/* Remote */}
-      <div>
-        <span className="text-[10px] uppercase tracking-wider text-[var(--arc-text-muted)] font-medium">Remote</span>
-        <div className="flex items-center gap-2 mt-0.5">
-          <RemoteProtocolIcon protocol={repo.remoteProtocol} />
-          <span className="text-[10px] uppercase tracking-wider text-[var(--arc-text-muted)] font-medium">{repo.remoteProtocol}</span>
-          {repo.remoteUrl ? (
-            <>
-              <span className="text-xs text-[var(--arc-text-secondary)] truncate flex-1 font-mono" title={repo.remoteUrl}>{repo.remoteUrl}</span>
-              <CopyButton text={repo.remoteUrl} />
-            </>
-          ) : (
-            <span className="text-xs text-[var(--arc-text-muted)] truncate flex-1 font-mono">—</span>
-          )}
-        </div>
-      </div>
-
-      {/* Stats */}
-      <div className="grid grid-cols-2 gap-3">
-        <div className="bg-[var(--arc-bg-alt)] rounded-sm p-2">
-          <span className="text-[10px] uppercase tracking-wider text-[var(--arc-text-muted)]">Last Commit</span>
-          <div className="flex items-center gap-1.5 mt-0.5">
-            <GitCommit className="w-3.5 h-3.5 text-[var(--arc-accent-blue)]" />
-            <span className="text-xs text-[var(--arc-text-secondary)]">{repo.lastCommit}</span>
-          </div>
-        </div>
-        <div className="bg-[var(--arc-bg-alt)] rounded-sm p-2">
-          <span className="text-[10px] uppercase tracking-wider text-[var(--arc-text-muted)]">Last Pull</span>
-          <div className="flex items-center gap-1.5 mt-0.5">
-            <Clock className="w-3.5 h-3.5 text-[var(--arc-accent-blue)]" />
-            <span className="text-xs text-[var(--arc-text-secondary)]">{repo.lastPull}</span>
-          </div>
-        </div>
-        {repo.ahead > 0 && (
-          <div className="bg-[var(--arc-accent-cyan)]/10 border border-[var(--arc-accent-cyan)]/30 rounded-sm p-2">
-            <span className="text-[10px] uppercase tracking-wider text-[var(--arc-accent-cyan)]">Ahead</span>
-            <span className="text-sm text-[var(--arc-accent-cyan)] block mt-0.5">{repo.ahead} commit{repo.ahead > 1 ? 's' : ''}</span>
-          </div>
-        )}
-        {repo.behind > 0 && (
-          <div className="bg-[var(--arc-accent-blue)]/10 border border-[var(--arc-accent-blue)]/30 rounded-sm p-2">
-            <span className="text-[10px] uppercase tracking-wider text-[var(--arc-accent-blue)]">Behind</span>
-            <span className="text-sm text-[var(--arc-accent-blue)] block mt-0.5">{repo.behind} commit{repo.behind > 1 ? 's' : ''}</span>
-          </div>
-        )}
-        {repo.uncommittedChanges > 0 && (
-          <div className="bg-[var(--arc-accent-gold)]/10 border border-[var(--arc-accent-gold)]/30 rounded-sm p-2">
-            <span className="text-[10px] uppercase tracking-wider text-[var(--arc-accent-gold)]">Uncommitted</span>
-            <span className="text-sm text-[var(--arc-accent-gold)] block mt-0.5">{repo.uncommittedChanges} change{repo.uncommittedChanges > 1 ? 's' : ''}</span>
-          </div>
-        )}
-      </div>
+      )}
 
       {/* Quick actions */}
       <div>

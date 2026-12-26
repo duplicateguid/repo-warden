@@ -26,7 +26,7 @@ const mockState = vi.hoisted(() => {
       appearance: { terminalFontSize: 15 },
       terminalFontStack: 'MockMono, monospace',
       setAppearance: vi.fn(),
-      resetAppearance: vi.fn(),
+      resetFonts: vi.fn(),
     },
   };
 

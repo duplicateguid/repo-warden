@@ -31,30 +31,46 @@ export interface PluginActionsProps {
   locked?: boolean;
   removable: boolean;
   busy: string | null;
+  /** Say the state in words beside the icon, in an outlined chip. */
+  labelled?: boolean;
   onToggle: (name: string, enabled: boolean) => void;
   onRemove: (name: string) => void;
 }
 
+const ICON = 'w-3.5 h-3.5';
+const CHIP = 'inline-flex items-center gap-1 rounded border border-current px-2 py-1 text-xs font-semibold leading-none';
+const PLAIN = 'p-1.5 rounded-sm';
+// A chip carries words, so it may not sit on a tint of its own colour: it dims instead.
+const TOGGLE_HOVER = {
+  chip: { on: 'hover:opacity-75', off: 'hover:opacity-75' },
+  plain: { on: 'hover:bg-[var(--arc-accent-green)]/15', off: 'hover:bg-[var(--arc-border)]' },
+};
+
 /** Enable, disable and remove for a rune or an aspect. */
-export function PluginActions({ name, enabled, locked, removable, busy, onToggle, onRemove }: Readonly<PluginActionsProps>) {
+export function PluginActions({ name, enabled, locked, removable, busy, labelled, onToggle, onRemove }: Readonly<PluginActionsProps>) {
   const disabled = busy === name;
+  const shape = labelled ? CHIP : PLAIN;
+  const hover = labelled ? TOGGLE_HOVER.chip : TOGGLE_HOVER.plain;
+  const tone = enabled ? `text-[var(--arc-accent-green)] ${hover.on}` : `text-[var(--arc-text-muted)] ${hover.off}`;
   return (
     <>
       {locked ? (
-        <span className="p-1.5 rounded-sm text-[var(--arc-accent-blue)]" title="Always enabled">
-          <Lock className="w-3.5 h-3.5" />
+        <span className={`${shape} text-[var(--arc-accent-blue)]`} title="Always enabled">
+          <Lock className={ICON} />
+          {labelled && 'Always on'}
         </span>
       ) : (
         <button
           onClick={() => onToggle(name, !enabled)}
           disabled={disabled}
-          className={`p-1.5 rounded-sm transition-colors ${enabled ? 'text-[var(--arc-accent-green)] hover:bg-[var(--arc-accent-green)]/15' : 'text-[var(--arc-text-muted)] hover:bg-[var(--arc-border)]'}`}
+          className={`${shape} transition-[color,background-color,opacity] ${tone}`}
           title={enabled ? 'Disable' : 'Enable'}
         >
-          {enabled ? <Power className="w-3.5 h-3.5" /> : <PowerOff className="w-3.5 h-3.5" />}
+          {enabled ? <Power className={ICON} /> : <PowerOff className={ICON} />}
+          {labelled && (enabled ? 'Enabled' : 'Disabled')}
         </button>
       )}
-      {removable && <RemoveButton spacing="p-1.5" icon="w-3.5 h-3.5" disabled={disabled} onClick={() => onRemove(name)} />}
+      {removable && <RemoveButton spacing="p-1.5" icon={ICON} disabled={disabled} onClick={() => onRemove(name)} />}
     </>
   );
 }

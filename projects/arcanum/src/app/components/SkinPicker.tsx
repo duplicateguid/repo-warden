@@ -65,7 +65,8 @@ export function SkinPicker({
                 : 'border-[var(--arc-border)]/50 hover:border-[var(--arc-border)]',
             )}
           >
-            <span aria-hidden="true" className="grid h-24 place-items-center">
+            {/* A skin's paper rules apply under its own attribute, so each sample carries it. */}
+            <span aria-hidden="true" data-skin={id} className="grid h-24 place-items-center">
               <Sample />
             </span>
             <span className="text-sm font-medium text-[var(--arc-text-primary)]">{label}</span>

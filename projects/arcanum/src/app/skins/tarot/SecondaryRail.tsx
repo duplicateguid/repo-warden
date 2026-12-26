@@ -14,7 +14,7 @@ const TRIGGER_CLASS =
   'group h-auto w-full flex-none rounded-md border-0 bg-transparent p-0 data-[state=active]:bg-transparent dark:data-[state=active]:bg-transparent';
 
 const STRIP_CLASS =
-  'relative flex w-full items-center justify-center gap-2.5 overflow-hidden rounded-md px-3 py-2 text-[var(--arc-text-secondary)] lg:justify-start group-data-[state=active]:translate-x-1 group-data-[state=active]:text-[var(--arc-text-primary)]';
+  'relative flex w-full items-center justify-center gap-2.5 overflow-hidden rounded-md px-3 py-2 font-medium text-[var(--arc-text-primary)] lg:justify-start group-data-[state=active]:translate-x-1 group-data-[state=active]:text-[var(--arc-text-primary)]';
 
 export function SecondaryRail({ items, 'aria-label': ariaLabel }: Readonly<ComponentProps<typeof LedgerRail>>) {
   return (
@@ -37,7 +37,7 @@ export function SecondaryRail({ items, 'aria-label': ariaLabel }: Readonly<Compo
             <span
               data-rail-strip
               style={{ '--rail-accent': item.accent ?? 'var(--arc-accent-cyan)' } as CSSProperties}
-              className={cn(paperClassName(true), STRIP_CLASS)}
+              className={cn(paperClassName(true), 'arc-rail-strip', STRIP_CLASS)}
             >
               <span
                 aria-hidden="true"

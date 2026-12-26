@@ -1,4 +1,4 @@
-/** What the Pull Requests presenters of the skins share: wording and grouping. */
+/** What the Pull Requests presenters of the skins share: wording, grouping and when bulk actions show. */
 import type { SearchPRInfo } from '../api/client';
 
 export const PR_TEXT = {
@@ -15,6 +15,14 @@ export const PR_TEXT = {
   noMatch: 'No PRs match your search',
   none: 'No open PRs assigned to you',
 } as const;
+
+/**
+ * Whether a presenter offers Approve and Auto-merge: only while Dependabot has an
+ * open pull request, and something is selected.
+ */
+export function offersBulkActions(hasDependabot: boolean, selectedCount: number): boolean {
+  return hasDependabot && selectedCount > 0;
+}
 
 /** Pull requests keyed by `keyOf`, keys in order of first appearance. */
 export function groupPRs(prs: readonly SearchPRInfo[], keyOf: (pr: SearchPRInfo) => string): Map<string, SearchPRInfo[]> {

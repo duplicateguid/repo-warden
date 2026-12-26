@@ -3,7 +3,9 @@ import { toast } from 'sonner';
 import { useConfirmDialog } from '@loom/ui/confirm-dialog';
 import { api, type UsageReport } from '../api/client';
 import { useTopbar } from '../shell/ShellContext';
+import { usePaper } from '../skins/primitives/cardParts';
 import { DataTable, type DataColumn } from '../skins/primitives/DataTable';
+import { EntityCard } from '../skins/primitives/EntityCard';
 import { Surface } from '../skins/primitives/Surface';
 import { SurfaceHeader } from '../skins/primitives/SurfaceHeader';
 import { formatAgo, formatDay, formatDuration, share } from '../lib/usageTracking';
@@ -14,6 +16,7 @@ const FEATURES_TITLE = 'Feature usage';
 const CANTRIPS_TITLE = 'Cantrips';
 const ERRORS_TITLE = 'Errors, grouped';
 const EXPORT_NAME = 'arcanum-stats.json';
+const CHART_LABEL = 'Actions per day';
 
 const SECTION = 'flex min-w-0 flex-col gap-2 overflow-x-auto rounded-lg';
 const PRIMARY = 'text-[var(--arc-text-primary)]';
@@ -39,15 +42,18 @@ const primary = (text: string) => <span className={PRIMARY}>{text}</span>;
 
 function ShareBar({ percent }: Readonly<{ percent: number }>) {
   return (
-    <span className="block h-1.5 w-28 overflow-hidden rounded-full bg-[var(--arc-bg-alt)]" title={`${percent}%`}>
-      <span className="block h-full bg-[var(--arc-accent-cyan)]" style={{ width: `${percent}%` }} />
+    <span className="flex items-center gap-2">
+      <span className="arc-share-track block h-1.5 w-28 shrink-0 overflow-hidden rounded-full bg-[var(--arc-bg-alt)]" title={`${percent}%`}>
+        <span className="arc-share-fill block h-full bg-[var(--arc-accent-cyan)]" style={{ width: `${percent}%` }} />
+      </span>
+      <span className="w-8 text-xs tabular-nums">{percent}%</span>
     </span>
   );
 }
 
 function featureColumns(total: number): DataColumn<FeatureRow>[] {
   return [
-    { id: 'feature', header: 'Feature', title: (row) => row.name, cell: (row) => primary(row.name) },
+    { id: 'feature', header: 'Feature', grow: true, title: (row) => row.name, cell: (row) => primary(row.name) },
     { id: 'uses', header: 'Uses', numeric: true, cell: (row) => row.count },
     { id: 'share', header: 'Share', cell: (row) => <ShareBar percent={share(row.count, total)} /> },
     { id: 'last', header: 'Last used', numeric: true, cell: lastUsed },
@@ -55,7 +61,7 @@ function featureColumns(total: number): DataColumn<FeatureRow>[] {
 }
 
 const CANTRIP_COLUMNS: DataColumn<CantripRow>[] = [
-  { id: 'cantrip', header: 'Cantrip', title: (row) => row.name, cell: (row) => primary(row.name) },
+  { id: 'cantrip', header: 'Cantrip', grow: true, title: (row) => row.name, cell: (row) => primary(row.name) },
   { id: 'runs', header: 'Runs', numeric: true, cell: (row) => row.runs },
   {
     id: 'failed',
@@ -101,30 +107,73 @@ function CantripTable({ report }: Readonly<{ report: UsageReport }>) {
   return <DataTable label={CANTRIPS_TITLE} columns={CANTRIP_COLUMNS} rows={report.cantrips} rowKey={(row) => row.name} empty="No cantrips run yet." />;
 }
 
+type Days = UsageReport['days'];
+
+const mostInADay = (days: Days) => Math.max(0, ...days.map((day) => day.count));
+
+/** The bars of the chart; the `arc-chart-*` classes are hooks for a skin's stylesheet. */
+function DayBars({ days, className }: Readonly<{ days: Days; className: string }>) {
+  const scale = Math.max(1, mostInADay(days));
+  return (
+    <ul className={`flex items-end ${className}`} aria-label={CHART_LABEL}>
+      {days.map((day) => (
+        <li
+          key={day.date}
+          title={`${formatDay(day.date)}: ${day.count}`}
+          aria-label={`${formatDay(day.date)}: ${day.count}`}
+          className="arc-chart-bar min-w-0 flex-1 rounded-t-sm bg-[var(--arc-accent-cyan)]/60"
+          style={{ height: `${Math.max(2, Math.round((day.count / scale) * 100))}%` }}
+        />
+      ))}
+    </ul>
+  );
+}
+
 function DayChart({ report }: Readonly<{ report: UsageReport }>) {
   const days = report.days;
-  const most = Math.max(1, ...days.map((day) => day.count));
   if (days.length === 0) return null;
-  // The `arc-chart-*` classes are hooks for a skin's stylesheet.
   return (
     <div className="arc-chart-window">
-      <ul className="flex h-24 items-end gap-1" aria-label="Actions per day">
-        {days.map((day) => (
-          <li
-            key={day.date}
-            title={`${formatDay(day.date)}: ${day.count}`}
-            aria-label={`${formatDay(day.date)}: ${day.count}`}
-            className="arc-chart-bar min-w-0 flex-1 rounded-t-sm bg-[var(--arc-accent-cyan)]/60"
-            style={{ height: `${Math.max(2, Math.round((day.count / most) * 100))}%` }}
-          />
-        ))}
-      </ul>
+      <DayBars days={days} className="h-24 gap-1" />
       <div className="mt-1 flex justify-between text-[11px] text-[var(--arc-text-tertiary)]">
         <span>{formatDay(days[0].date)}</span>
-        <span>most in a day: {most === 1 && days.every((day) => day.count === 0) ? 0 : most}</span>
+        <span>most in a day: {mostInADay(days)}</span>
         <span>{formatDay(days[days.length - 1].date)}</span>
       </div>
     </div>
+  );
+}
+
+const FACT = 'flex w-full items-baseline justify-between gap-2 whitespace-nowrap text-left text-[13px]';
+
+/** The chart as a tall card: the bars in the arch, the totals under the name. */
+function DayCard({ report, range }: Readonly<{ report: UsageReport; range: number }>) {
+  const days = report.days;
+  if (days.length === 0) return null;
+  const total = days.reduce((sum, day) => sum + day.count, 0);
+  const facts = [
+    ['Most in a day', String(mostInADay(days))],
+    ['Days with activity', `${days.filter((day) => day.count > 0).length} of ${days.length}`],
+    ['From', formatDay(days[0].date)],
+    ['To', formatDay(days[days.length - 1].date)],
+  ];
+  return (
+    <EntityCard
+      className="!h-auto self-start"
+      name={`${total} actions`}
+      kind={`Last ${range} days`}
+      art={<DayBars days={days} className="h-full w-full gap-px px-4 pt-8 pb-3" />}
+    >
+      {/* Inset, so the first and last lines stay clear of the corner ornaments. */}
+      <div className="flex w-full flex-col gap-1 px-2 pb-4">
+        {facts.map(([label, value]) => (
+          <p key={label} className={FACT}>
+            <span className="text-[var(--arc-text-primary)]">{label}</span>
+            <span className="font-bold tabular-nums text-[var(--arc-text-primary)]">{value}</span>
+          </p>
+        ))}
+      </div>
+    </EntityCard>
   );
 }
 
@@ -142,6 +191,8 @@ function exportReport(report: UsageReport): void {
  * recorded on this machine.
  */
 export function StatsView() {
+  // On a paper skin the chart is a tall card beside the tables, not a panel above them.
+  const paper = usePaper(undefined);
   const [range, setRange] = useState<number>(DEFAULT_RANGE);
   const [report, setReport] = useState<UsageReport | null>(null);
   const [failed, setFailed] = useState(false);
@@ -204,14 +255,16 @@ export function StatsView() {
       {failed && <p className={EMPTY}>Could not load the stats.</p>}
       {!failed && !report && <p className={EMPTY}>Loading…</p>}
       {report && (
-        <>
-          <Section title={`Actions per day, last ${range} days`}><DayChart report={report} /></Section>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Section title={FEATURES_TITLE}><FeatureTable report={report} /></Section>
-            <Section title={CANTRIPS_TITLE}><CantripTable report={report} /></Section>
+        <div className={paper ? 'grid items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]' : 'contents'}>
+          {paper ? <DayCard report={report} range={range} /> : <Section title={`${CHART_LABEL}, last ${range} days`}><DayChart report={report} /></Section>}
+          <div className={paper ? 'flex min-w-0 flex-col gap-6' : 'contents'}>
+            <div className={paper ? 'flex min-w-0 flex-col gap-6' : 'grid gap-4 lg:grid-cols-2'}>
+              <Section title={FEATURES_TITLE}><FeatureTable report={report} /></Section>
+              <Section title={CANTRIPS_TITLE}><CantripTable report={report} /></Section>
+            </div>
+            <Section title={ERRORS_TITLE}><ErrorTable report={report} /></Section>
           </div>
-          <Section title={ERRORS_TITLE}><ErrorTable report={report} /></Section>
-        </>
+        </div>
       )}
       {dialog}
     </div>

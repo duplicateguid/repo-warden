@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { Surface } from './Surface';
+import { renderUnderSkin } from './skinFixture';
+import { OpenSurfaces, Surface } from './Surface';
 import { SurfaceHeader } from './SurfaceHeader';
 
 const TITLE = 'Usage';
@@ -20,6 +21,63 @@ describe('Surface', () => {
     expect(surface.tagName.toLowerCase()).toBe(tag);
     expect(surface).toHaveClass('arc-surface', 'p-3');
     expect(surface).toHaveTextContent('body');
+  });
+});
+
+describe('Surface frame', () => {
+  it.each([
+    ['tarot' as const, 1],
+    ['ledger' as const, 0],
+  ])('under the %s skin draws %i frame, without corner ornaments', (skin, frames) => {
+    renderUnderSkin(
+      skin,
+      <Surface data-testid="surface" className="space-y-2">
+        body
+      </Surface>,
+    );
+    expect(screen.queryAllByTestId('surface-frame')).toHaveLength(frames);
+    expect(screen.queryAllByTestId('frame-corner')).toHaveLength(0);
+  });
+
+  it('keeps the frame out of the way of the content and lets a class reposition the panel', () => {
+    renderUnderSkin(
+      'tarot',
+      <Surface data-testid="surface" className="absolute">
+        body
+      </Surface>,
+    );
+    const surface = screen.getByTestId('surface');
+    expect(surface).toHaveClass('absolute');
+    expect(surface).not.toHaveClass('relative');
+    const frame = screen.getByTestId('surface-frame');
+    expect(frame).toBe(surface.firstElementChild);
+    expect(frame).toHaveAttribute('aria-hidden', 'true');
+    expect(frame).toHaveClass('pointer-events-none', 'absolute', '!m-0');
+  });
+});
+
+describe('OpenSurfaces', () => {
+  it('draws a panel open on paper: no frame and no panel ground', () => {
+    renderUnderSkin(
+      'tarot',
+      <OpenSurfaces>
+        <Surface data-testid="surface">body</Surface>
+      </OpenSurfaces>,
+    );
+    const surface = screen.getByTestId('surface');
+    expect(surface).toHaveClass('arc-block');
+    expect(surface).not.toHaveClass('arc-surface');
+    expect(screen.queryByTestId('surface-frame')).not.toBeInTheDocument();
+  });
+
+  it('leaves a Ledger panel as it is', () => {
+    renderUnderSkin(
+      'ledger',
+      <OpenSurfaces>
+        <Surface data-testid="surface">body</Surface>
+      </OpenSurfaces>,
+    );
+    expect(screen.getByTestId('surface')).toHaveClass('arc-surface');
   });
 });
 

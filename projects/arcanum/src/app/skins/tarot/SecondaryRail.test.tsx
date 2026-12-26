@@ -34,7 +34,7 @@ describe('Tarot SecondaryRail', () => {
     for (const item of items) {
       expect(tab(item.label)).toHaveAttribute('title', item.label);
       expect(tab(item.label)).toHaveAttribute('data-rail-item', item.id);
-      expect(stripOf(item.label)).toHaveClass('arc-paper', 'text-[var(--arc-text-secondary)]');
+      expect(stripOf(item.label)).toHaveClass('arc-paper', 'arc-rail-strip', 'text-[var(--arc-text-primary)]');
       expect(screen.getByText(item.label)).toHaveClass('hidden', 'lg:inline');
     }
   });

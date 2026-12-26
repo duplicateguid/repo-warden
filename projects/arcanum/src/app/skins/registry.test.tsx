@@ -100,6 +100,7 @@ const EXPECTED: Record<SlotName, string> = {
 /** Slots a skin deliberately leaves empty. */
 const EMPTY_SLOTS: Partial<Record<SkinId, SlotName[]>> = { ledger: ['deckSummary'] };
 const LOADING = 'loading';
+const SERVER_SKIN_ID = /^[a-z][a-z0-9-]{0,31}$/;
 
 const SLOT_NAMES = Object.keys(FIXTURES) as SlotName[];
 const SKIN_LIST = Object.values(SKINS);
@@ -109,6 +110,8 @@ describe('skin registry', () => {
 
   it.each(SKIN_LIST)('$id is registered under its own id with a real theme', (skin) => {
     expect(SKINS[skin.id]).toBe(skin);
+    // The server treats any other id as unset: see skinIDPattern in internal/config/config.go.
+    expect(skin.id).toMatch(SERVER_SKIN_ID);
     expect(skin.label).not.toBe('');
     expect(skin.description).not.toBe('');
     expect(THEME_IDS).toContain(skin.defaultTheme);
@@ -149,6 +152,11 @@ describe('skin registry', () => {
   ])('resolves %j to %s', (value, want) => {
     expect(resolveSkin(value).id).toBe(want);
     expect(isSkinId(value)).toBe(value === want);
+  });
+
+  it.each(SKIN_LIST)('$id declares its own pull request list exactly when it has one', (skin) => {
+    const own = resolveSlot(skin, 'pullRequestList') !== resolveSlot(SKINS.ledger, 'pullRequestList');
+    expect(skin.ownPullRequestList).toBe(own);
   });
 
   it('pairs each skin with its card, glyphs and theme', () => {

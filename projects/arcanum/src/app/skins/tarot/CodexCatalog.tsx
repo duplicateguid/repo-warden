@@ -1,8 +1,9 @@
-import { Shield } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Cantrip } from '../../api/client';
-import type { AspectInfo, CantripGroup, CodexCatalogProps, RuneInfo } from '../../views/codexTypes';
+import type { AspectInfo, CodexCatalogProps, RuneInfo } from '../../views/codexTypes';
 import { CantripRemove, PluginActions } from '../codexActions';
+import { romanNumeral } from '../../lib/sigil';
+import { CARD_FONT } from '../primitives/cardParts';
 import { EntityCard } from '../primitives/EntityCard';
 import { Slip } from '../primitives/Slip';
 
@@ -15,11 +16,15 @@ const CARD_GRID = 'grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-4 p-
 // flow together, and anything else in it (loading, nothing installed) takes a row.
 const SHARED_GRID = `${CARD_GRID} [&>*]:col-span-full`;
 const SHARED_ITEMS = 'contents';
-const SLIP_GRID = 'grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-2';
+/** One cantrip per row; `arc-open-list` draws the slips without a box each. */
+const SLIP_LIST = 'arc-open-list flex flex-col';
+// Inside the arch the theme's own colours apply: a rune is drawn in purple, an aspect in cyan.
+const RUNE_SIGIL = 'text-[var(--arc-accent-purple)]';
+const ASPECT_SIGIL = 'text-[var(--arc-accent-cyan)]';
 const PLUGINS_TITLE = 'Runes & Aspects';
 const CANTRIPS_TITLE = 'Cantrips';
 // Outlined, not filled: the ink of a filled chip would be lost in the paper's border colour.
-const CHIP = 'rounded border border-[var(--arc-border)] px-1 py-0.5 text-[10px] leading-none text-[var(--arc-text-primary)]';
+const CHIP = 'rounded border border-[var(--arc-border)] px-1.5 py-0.5 text-[11px] leading-tight text-[var(--arc-text-primary)]';
 
 function Chips({ children }: Readonly<{ children: ReactNode }>) {
   return <div className="flex flex-wrap items-center justify-center gap-1">{children}</div>;
@@ -28,6 +33,7 @@ function Chips({ children }: Readonly<{ children: ReactNode }>) {
 interface PluginCardProps {
   name: string;
   kind: string;
+  sigilClassName: string;
   version: string;
   description: string;
   author?: string;
@@ -37,17 +43,16 @@ interface PluginCardProps {
 }
 
 /** The tall card of a rune or an aspect. */
-function PluginCard({ name, kind, version, description, author, badges, items, actions }: Readonly<PluginCardProps>) {
+function PluginCard({ name, kind, sigilClassName, version, description, author, badges, items, actions }: Readonly<PluginCardProps>) {
+  const facts = [`v${version}`, ...badges, ...(author ? [`by ${author}`] : [])];
   return (
-    <EntityCard name={name} nameTitle={name} kind={kind} sigil={name}>
-      <Chips>
-        <span className={CHIP}>v{version}</span>
-        {badges.map((badge) => (
-          <span key={badge} className={CHIP}>{badge}</span>
+    <EntityCard name={name} nameTitle={name} kind={kind} sigil={name} sigilClassName={sigilClassName}>
+      <p className="text-[13px] leading-snug text-[var(--arc-text-primary)]">{description}</p>
+      <p className="flex flex-wrap justify-center gap-x-1 text-[11px] text-[var(--arc-text-muted)]">
+        {facts.map((fact, index) => (
+          <span key={fact}>{index > 0 && <span aria-hidden="true">· </span>}<span>{fact}</span></span>
         ))}
-      </Chips>
-      <p className="text-xs text-[var(--arc-text-muted)]">{description}</p>
-      {author && <p className="text-[10px] text-[var(--arc-text-muted)]">by {author}</p>}
+      </p>
       {items.length > 0 && (
         <Chips>
           {items.map((item) => (
@@ -65,12 +70,13 @@ function RuneCard({ rune, busy, onToggle, onRemove }: Readonly<{ rune: RuneInfo 
     <PluginCard
       name={rune.name}
       kind="Rune"
+      sigilClassName={RUNE_SIGIL}
       version={rune.version}
       description={rune.shortDescription}
       author={rune.author}
       badges={rune.source ? [rune.source.type] : []}
       items={(rune.subcommands ?? []).map((sub) => ({ key: sub, label: sub }))}
-      actions={<PluginActions name={rune.name} enabled={rune.enabled} locked={rune.locked} removable={!rune.locked} busy={busy} onToggle={onToggle} onRemove={onRemove} />}
+      actions={<PluginActions name={rune.name} enabled={rune.enabled} locked={rune.locked} removable={!rune.locked} busy={busy} labelled onToggle={onToggle} onRemove={onRemove} />}
     />
   );
 }
@@ -80,50 +86,69 @@ function AspectCard({ aspect, busy, onToggle, onRemove }: Readonly<{ aspect: Asp
     <PluginCard
       name={aspect.name}
       kind="Aspect"
+      sigilClassName={ASPECT_SIGIL}
       version={aspect.version}
       description={aspect.shortDescription}
       author={aspect.author}
       badges={aspect.core ? [aspect.type, 'core'] : [aspect.type]}
       items={(aspect.tabs ?? []).map((tab) => ({ key: tab.id, label: tab.label }))}
-      actions={<PluginActions name={aspect.name} enabled={aspect.enabled} locked={aspect.locked} removable={!aspect.core && !aspect.bundled} busy={busy} onToggle={onToggle} onRemove={onRemove} />}
+      actions={<PluginActions name={aspect.name} enabled={aspect.enabled} locked={aspect.locked} removable={!aspect.core && !aspect.bundled} busy={busy} labelled onToggle={onToggle} onRemove={onRemove} />}
     />
   );
 }
 
-function CantripDetails({ cantrip }: Readonly<{ cantrip: Cantrip }>) {
+const SCOPES: Record<string, string> = { single: 'single repo', all: 'all repos' };
+const NUMERAL = `${CARD_FONT} text-sm text-[var(--arc-accent-gold)]`;
+const SLIP_NAME = 'font-mono text-[13px] font-medium';
+
+/** The line over a cantrip's name: its group at the left, what it runs on at the right. */
+function CantripEyebrow({ group, cantrip }: Readonly<{ group: string; cantrip: Cantrip }>) {
+  const ink = cantrip.confirm ? 'text-[var(--arc-accent-red)]' : 'text-[var(--arc-accent-cyan)]';
+  const facts = [SCOPES[cantrip.scope] ?? cantrip.scope, cantrip.ecosystem, cantrip.trigger !== 'manual' && cantrip.trigger, cantrip.output === 'terminal' && 'terminal', !cantrip.core && 'yours']
+    .filter((fact): fact is string => Boolean(fact));
+  return (
+    <p className="mb-0.5 flex items-baseline justify-between gap-2 text-xs">
+      <span className={`shrink-0 font-semibold ${ink}`}>{group}</span>
+      <span className="flex min-w-0 gap-1 overflow-hidden whitespace-nowrap text-[var(--arc-text-muted)]">
+        {facts.map((fact, index) => (
+          <span key={fact} className="contents">{index > 0 && <span aria-hidden="true">·</span>}<span>{fact}</span></span>
+        ))}
+      </span>
+    </p>
+  );
+}
+
+/** Under a cantrip's name: what it does, then the command it runs, as Ledger shows it. */
+function CantripCaption({ cantrip }: Readonly<{ cantrip: Cantrip }>) {
   return (
     <>
-      <div className="mt-0.5 flex flex-wrap items-center gap-1">
-        {cantrip.core && (
-          <span className={`flex items-center gap-0.5 ${CHIP}`}>
-            <Shield className="h-2.5 w-2.5" />
-            core
-          </span>
-        )}
-        <span className={CHIP}>{cantrip.scope}</span>
-        {cantrip.ecosystem && <span className={CHIP}>{cantrip.ecosystem}</span>}
-        {cantrip.trigger && cantrip.trigger !== 'manual' && <span className={CHIP}>{cantrip.trigger}</span>}
-        {cantrip.output === 'terminal' && <span className={CHIP}>terminal</span>}
-      </div>
-      {cantrip.description && <p className="mt-0.5 text-[11px] text-[var(--arc-text-muted)]">{cantrip.description}</p>}
-      <p className="mt-1 truncate font-mono text-[10px] text-[var(--arc-text-secondary)]" title={cantrip.run}>{cantrip.run}</p>
+      {cantrip.description && <p className="mt-0.5 text-[12.5px] leading-snug text-[var(--arc-text-primary)]">{cantrip.description}</p>}
+      <p className="mt-1 truncate font-mono text-[11.5px] text-[var(--arc-text-secondary)]" title={cantrip.run}>{cantrip.run}</p>
     </>
   );
 }
 
-type GroupProps = Readonly<CantripGroup & Pick<SectionProps<'cantrips'>, 'deleting' | 'onDelete'>>;
+type SlipsProps = Readonly<Pick<SectionProps<'cantrips'>, 'groups' | 'deleting' | 'onDelete'>>;
 
-function Group({ group, items, deleting, onDelete }: GroupProps) {
+/** Every cantrip in one grid, numbered through; each slip names its own group. */
+function CantripSlips({ groups, deleting, onDelete }: SlipsProps) {
+  const slips = groups.flatMap(({ group, items }) => items.map(([name, cantrip]) => ({ group, name, cantrip })));
   return (
-    <div className="mb-3">
-      <h3 className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-[var(--arc-text-muted)]">{group}</h3>
-      <div className={SLIP_GRID}>
-        {items.map(([name, cantrip]) => (
-          <Slip key={name} name={name} nameTitle={name} sigil={name} tone={cantrip.confirm ? 'danger' : 'default'} caption={<CantripDetails cantrip={cantrip} />}>
-            {!cantrip.core && <CantripRemove name={name} deleting={deleting} onDelete={onDelete} />}
-          </Slip>
-        ))}
-      </div>
+    <div className={SLIP_LIST}>
+      {slips.map(({ group, name, cantrip }, index) => (
+        <Slip
+          key={name}
+          name={name}
+          nameTitle={cantrip.run}
+          nameClassName={SLIP_NAME}
+          art={<span className={NUMERAL}>{romanNumeral(index + 1)}</span>}
+          tone={cantrip.confirm ? 'danger' : 'default'}
+          eyebrow={<CantripEyebrow group={group} cantrip={cantrip} />}
+          caption={<CantripCaption cantrip={cantrip} />}
+        >
+          {!cantrip.core && <CantripRemove name={name} deleting={deleting} onDelete={onDelete} />}
+        </Slip>
+      ))}
     </div>
   );
 }
@@ -178,9 +203,7 @@ export function CodexCatalog(props: Props) {
     case 'cantrips':
       return (
         <div className="p-1">
-          {props.groups.map(({ group, items }) => (
-            <Group key={group} group={group} items={items} deleting={props.deleting} onDelete={props.onDelete} />
-          ))}
+          <CantripSlips groups={props.groups} deleting={props.deleting} onDelete={props.onDelete} />
         </div>
       );
   }

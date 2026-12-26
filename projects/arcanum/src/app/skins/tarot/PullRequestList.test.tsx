@@ -62,10 +62,14 @@ function show(overrides: Partial<PullRequestListProps> = {}) {
   return props;
 }
 
-const table = (name: string) => within(screen.getByRole('table', { name }));
+const group = (name: string) => within(screen.getByRole('rowgroup', { name }));
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const headers = () => screen.getAllByRole('columnheader').map((h) => h.textContent);
-const tableNames = () => screen.getAllByRole('table').map((t) => t.getAttribute('aria-label'));
+const groupNames = () =>
+  screen
+    .getAllByRole('rowgroup')
+    .map((g) => g.getAttribute('aria-label'))
+    .filter(Boolean);
 
 beforeEach(() => localStorage.clear());
 
@@ -73,22 +77,34 @@ describe('Tarot pull request list', () => {
   it('groups by mine and theirs by default', () => {
     show();
 
-    expect(tableNames()).toEqual([MINE, THEIRS]);
-    expect(table(MINE).getByText('change 1')).toBeInTheDocument();
-    expect(table(THEIRS).getByText('change 2')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Theirs (3)' })).toBeInTheDocument();
+    expect(groupNames()).toEqual([MINE, THEIRS]);
+    expect(group(MINE).getByText('change 1')).toBeInTheDocument();
+    expect(group(THEIRS).getByText('change 2')).toBeInTheDocument();
+    expect(screen.getByRole('rowheader', { name: 'Theirs (3)' })).toBeInTheDocument();
+  });
+
+  it('draws one table, so the columns of all groups line up', () => {
+    show();
+
+    expect(screen.getAllByRole('table')).toHaveLength(1);
+    expect(headers()).toHaveLength(9);
+    expect(screen.getByRole('rowheader', { name: 'Mine (1)' })).toHaveAttribute('colspan', '9');
   });
 
   it('draws every column of a row', () => {
     show({ prs: [PRS[0]] });
 
     expect(headers()).toEqual(['Selected', 'State', 'Repository', 'Pull request', 'Author', 'Checks', 'Diff', 'Age', 'Into']);
-    const row = table(MINE);
-    expect(row.getByText('Approved')).toBeInTheDocument();
+    const row = group(MINE);
+    expect(row.getByText('Ready to merge')).toBeInTheDocument();
     expect(row.getByTitle('acme/widgets#1')).toHaveTextContent('widgets#1');
     expect(row.getByTestId('repo-sigil')).toBeInTheDocument();
     expect(row.getByRole('link', { name: 'change 1' })).toHaveAttribute('href', FIXTURE_PR.url);
     expect(row.getByText('Passing')).toBeInTheDocument();
+    // The check is an outlined chip in the colour of its result; the state leads with a dot of its own colour.
+    expect(row.getByText('Passing')).toHaveClass('border', 'text-[var(--arc-accent-green)]');
+    expect(row.getByText('Ready to merge')).toHaveClass('text-[var(--arc-accent-green)]');
+    expect(row.getByText('Ready to merge').querySelector('[aria-hidden="true"]')).toHaveClass('rounded-full', 'bg-current');
     expect(row.getByText('+1')).toBeInTheDocument();
     expect(row.getByText('main')).toBeInTheDocument();
     expect(row.queryByText(FIXTURE_PR.bodySnippet)).not.toBeInTheDocument();
@@ -97,16 +113,17 @@ describe('Tarot pull request list', () => {
   it('keeps a long title to one cell, with the whole title as its tooltip', () => {
     show({ prs: [pr(9, { title: LONG_TITLE })], expandedView: true });
 
+
     const cell = screen.getByRole('link', { name: LONG_TITLE }).closest('td');
     expect(cell).toHaveAttribute('title', LONG_TITLE);
     expect(cell).toHaveAttribute('data-grow', 'true');
-    expect(cell).toHaveTextContent(FIXTURE_PR.bodySnippet);
+    expect(cell?.textContent).toBe(LONG_TITLE);
   });
 
   it('says so in an empty group', () => {
     show({ prs: [PRS[0]] });
 
-    expect(screen.getByRole('heading', { name: 'Theirs (0)' })).toBeInTheDocument();
+    expect(screen.getByRole('rowheader', { name: 'Theirs (0)' })).toBeInTheDocument();
     expect(screen.getByText(EMPTY_GROUP)).toBeInTheDocument();
   });
 
@@ -114,19 +131,19 @@ describe('Tarot pull request list', () => {
     show({ prs: [PRS[0], pr(5, { reviewDecision: 'APPROVED' })] });
 
     expect(button('All 2')).toHaveAttribute('aria-pressed', 'true');
-    expect(button('Approved 2')).toBeInTheDocument();
+    expect(button('Ready to merge 2')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Draft/ })).not.toBeInTheDocument();
     await userEvent.click(button('State'));
-    expect(tableNames()).toEqual(['Approved']);
+    expect(groupNames()).toEqual(['Ready to merge']);
   });
 
   it('filters by a state chip and clears it on a second click', async () => {
     show();
 
-    await userEvent.click(button('Changes requested 1'));
+    await userEvent.click(button('Checks failing 1'));
     expect(screen.getByText('change 2')).toBeInTheDocument();
     expect(screen.queryByText('change 1')).not.toBeInTheDocument();
-    await userEvent.click(button('Changes requested 1'));
+    await userEvent.click(button('Checks failing 1'));
     expect(screen.getByText('change 1')).toBeInTheDocument();
     await userEvent.click(button('Draft 1'));
     await userEvent.click(button('All 4'));
@@ -137,11 +154,11 @@ describe('Tarot pull request list', () => {
     show();
 
     await userEvent.click(button('Repository'));
-    expect(tableNames()).toEqual(['acme/widgets', 'acme/gears']);
+    expect(groupNames()).toEqual(['acme/widgets', 'acme/gears']);
     await userEvent.click(button('State'));
-    expect(tableNames()).toEqual(['Changes requested', 'Approved', 'Draft', 'Open']);
+    expect(groupNames()).toEqual(['Draft', 'Checks failing', 'Ready to merge', 'Awaiting review']);
     await userEvent.click(button('Mine/theirs'));
-    expect(tableNames()).toEqual([MINE, THEIRS]);
+    expect(groupNames()).toEqual([MINE, THEIRS]);
   });
 
   it.each([
@@ -155,12 +172,19 @@ describe('Tarot pull request list', () => {
     expect(headers()).not.toContain(header);
   });
 
-  it('drops the State column and state chips when neither review nor draft is shown', () => {
+  it('drops the State column, but not the chips, when neither review nor draft is shown', () => {
     show({ displayFields: { ...DEFAULT_DISPLAY_FIELDS, review_decision: false, draft: false } });
 
     expect(headers()).not.toContain('State');
-    expect(button('Open 4')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Approved/ })).not.toBeInTheDocument();
+    expect(button('Ready to merge 1')).toBeInTheDocument();
+  });
+
+  it('groups only what the chosen chip leaves', async () => {
+    show({ prs: [PRS[0]] });
+    await userEvent.click(button('Ready to merge 1'));
+    await userEvent.click(button('Repository'));
+
+    expect(groupNames()).toEqual(['acme/widgets']);
   });
 
   it('toggles a row and marks the selected ones', async () => {
@@ -177,20 +201,26 @@ describe('Tarot pull request list', () => {
     [PR_TEXT.approve, 'auto-approve'],
     [PR_TEXT.autoMerge, 'auto-complete'],
   ])('%s acts on the visible selection only', async (label, action) => {
-    const { onBulkAction } = show({ isSelected: (p) => p.number <= 2, selectedCount: 2 });
+    const { onBulkAction } = show({ isSelected: (p) => p.number <= 2, selectedCount: 2, hasDependabot: true });
 
     expect(button(`${label} (2)`)).toBeEnabled();
-    await userEvent.click(button('Approved 1'));
+    await userEvent.click(button('Ready to merge 1'));
     await userEvent.click(button(`${label} (1)`));
     expect(onBulkAction).toHaveBeenCalledWith(action, [PRS[0]]);
   });
 
   it('offers no bulk action when every selection is hidden, and disables them while busy', async () => {
-    show({ isSelected: (p) => p.number === 1, selectedCount: 1, bulkLoading: true });
+    show({ isSelected: (p) => p.number === 1, selectedCount: 1, bulkLoading: true, hasDependabot: true });
 
     expect(button(`${PR_TEXT.approve} (1)`)).toBeDisabled();
     await userEvent.click(button('Draft 1'));
     expect(screen.queryByRole('button', { name: /^Approve \(/ })).not.toBeInTheDocument();
+  });
+
+  it('offers no bulk action without an open Dependabot pull request, as the Ledger list does', () => {
+    show({ isSelected: () => true, selectedCount: 4 });
+
+    expect(screen.queryByRole('button', { name: /^(Approve|Auto-merge) \(/ })).not.toBeInTheDocument();
   });
 
   it('runs the toolbar actions', async () => {

@@ -17,8 +17,7 @@ import { CardLabelSettings } from './CardLabelSettings';
 import { SkinPicker } from './SkinPicker';
 import { BLOCK_PANEL_CLASS, TILE_PANEL_CLASS } from './settingsPanelClasses';
 import { SEARCH_SKIP, normalizeQuery, searchGroup, searchable, useSettingsSearch } from './settingsSearch';
-import { Surface } from '../skins/primitives/Surface';
-import { SurfaceHeader } from '../skins/primitives/SurfaceHeader';
+import { OpenSurfaces, Surface } from '../skins/primitives/Surface';
 import { toast } from 'sonner';
 import type { AnimationLayers } from './BackgroundAnimation';
 import { useTheme } from '../context/ThemeContext';
@@ -621,6 +620,16 @@ function isEnergyOrbsDisabled(layers: AnimationLayers): boolean {
   return !layers.glyphs || !layers.connections;
 }
 
+function getDisplayFieldsDescription(ownPullRequestList: boolean): string {
+  const description = 'PR number is always shown. Toggle optional fields below';
+  return ownPullRequestList ? `${description}.` : `${description}; the preview above updates as you change them.`;
+}
+
+function getPaneBehaviourDescription(ownPullRequestList: boolean): string {
+  const description = 'How the Pull Requests list refreshes';
+  return ownPullRequestList ? `${description}.` : `${description} and how much of each PR it shows.`;
+}
+
 function getPRLayoutDescription(layout: PRLayout): string {
   return PR_LAYOUT_OPTIONS.find((option) => option.value === layout)?.description ?? '';
 }
@@ -657,6 +666,7 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
   // Pull Requests pane state
   const [prCacheTTL, setPrCacheTTL] = useState(120);
   const [prExpanded, setPrExpanded] = useState(false);
+  const skin = useSkin();
 
   // Track initial values to avoid saving on load
   const initialLoadRef = useRef(true);
@@ -801,6 +811,7 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
 
   return (
     <SearchingContext.Provider value={searching}>
+    <OpenSurfaces>
     <div ref={rootRef} className="flex flex-col h-full min-h-0 text-[var(--arc-text-primary)]">
       {renderSettingsBody(loading, (
         <Tabs defaultValue="general" orientation="vertical" className="flex-1 flex flex-row min-h-0">
@@ -977,7 +988,7 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
                   height the scan roots leave instead of a fixed box. */}
               <div className="flex h-full flex-col gap-6">
               {/* Scan Roots */}
-              <div {...searchable()} className="space-y-3 shrink-0">
+              <Surface as="div" {...searchable()} className={`${BLOCK_PANEL_CLASS} space-y-3 shrink-0`}>
                 <label htmlFor="settings-new-scan-root" className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
                   <FolderOpen className="w-4 h-4 text-[var(--arc-accent-blue)]" />
                   Scan Roots
@@ -1003,10 +1014,10 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
                   </button>
                 </div>
                 {renderScanRoots(config, handleRemoveScanRoot)}
-              </div>
+              </Surface>
 
               {/* Tracked Repositories */}
-              <div {...searchable()} className="flex flex-1 min-h-64 flex-col gap-3">
+              <Surface as="div" {...searchable()} className={`${BLOCK_PANEL_CLASS} flex flex-1 min-h-64 flex-col gap-3`}>
                 <div className="flex items-center justify-between">
                   <span className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
                     <FolderOpen className="w-4 h-4 text-[var(--arc-accent-blue)]" />
@@ -1016,7 +1027,7 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
                 </div>
                 <p className="text-xs text-[var(--arc-text-muted)]">Repositories being monitored by Arcanum</p>
                 {renderTrackedRepos(config, handleRemoveRepo)}
-              </div>
+              </Surface>
               </div>
             </SettingsPanel>
 
@@ -1170,30 +1181,32 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
 
             {/* Pull Requests Tab */}
             <SettingsPanel id="pull-requests" className="px-6 py-5 space-y-6">
-              <section {...searchable()} className="space-y-4">
-                <div className="space-y-1">
-                  <h3 className="text-sm font-medium text-[var(--arc-text-primary)]">List Layout</h3>
-                  <p className="text-xs text-[var(--arc-text-muted)]">Choose how pull requests are arranged in the list. Display field toggles below apply to every layout.</p>
-                </div>
-                <SegmentedControl
-                  ariaLabel="Pull request list layout"
-                  value={prLayout}
-                  options={PR_LAYOUT_OPTIONS.map(({ value, label }) => ({ value, label }))}
-                  onChange={(value) => {
-                    setPrLayout(value);
-                    void saveConfig({ pr_layout: value });
-                  }}
-                />
-                <p className="text-xs text-[var(--arc-text-muted)]">
-                  {getPRLayoutDescription(prLayout)}
-                </p>
-                <PRLayoutPreview layout={prLayout} fields={prDisplay} expanded={prExpanded} />
-              </section>
+              {!skin.ownPullRequestList && (
+                <section {...searchable()} className="space-y-4">
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-medium text-[var(--arc-text-primary)]">List Layout</h3>
+                    <p className="text-xs text-[var(--arc-text-muted)]">Choose how pull requests are arranged in the list. Display field toggles below apply to every layout.</p>
+                  </div>
+                  <SegmentedControl
+                    ariaLabel="Pull request list layout"
+                    value={prLayout}
+                    options={PR_LAYOUT_OPTIONS.map(({ value, label }) => ({ value, label }))}
+                    onChange={(value) => {
+                      setPrLayout(value);
+                      void saveConfig({ pr_layout: value });
+                    }}
+                  />
+                  <p className="text-xs text-[var(--arc-text-muted)]">
+                    {getPRLayoutDescription(prLayout)}
+                  </p>
+                  <PRLayoutPreview layout={prLayout} fields={prDisplay} expanded={prExpanded} />
+                </section>
+              )}
 
               <section {...searchGroup(DISPLAY_FIELDS_TITLE)} className="space-y-4">
                 <div className="space-y-1">
                   <h3 className="text-sm font-medium text-[var(--arc-text-primary)]">{DISPLAY_FIELDS_TITLE}</h3>
-                  <p className="text-xs text-[var(--arc-text-muted)]">PR number is always shown. Toggle optional fields below; the preview above updates as you change them.</p>
+                  <p className="text-xs text-[var(--arc-text-muted)]">{getDisplayFieldsDescription(skin.ownPullRequestList)}</p>
                 </div>
                 <div className="space-y-3">
                   <PRFieldToggle
@@ -1244,7 +1257,7 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
               <section {...searchGroup(PANE_BEHAVIOUR_TITLE)} className="space-y-4">
                 <div className="space-y-1">
                   <h3 className="text-sm font-medium text-[var(--arc-text-primary)]">{PANE_BEHAVIOUR_TITLE}</h3>
-                  <p className="text-xs text-[var(--arc-text-muted)]">How the Pull Requests list refreshes and how much of each PR it shows.</p>
+                  <p className="text-xs text-[var(--arc-text-muted)]">{getPaneBehaviourDescription(skin.ownPullRequestList)}</p>
                 </div>
 
                 <Surface as="div" {...searchable()} className={`${BLOCK_PANEL_CLASS} space-y-2`}>
@@ -1270,16 +1283,18 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
                   </div>
                 </Surface>
 
-                <PRFieldToggle
-                  label="Expanded view"
-                  description="Show the first lines of the PR description below the title"
-                  checked={prExpanded}
-                  onChange={(v) => {
-                    setPrExpanded(v);
-                    void saveConfig({ pr_expanded_view: v });
-                  }}
-                  color="var(--arc-accent-purple)"
-                />
+                {!skin.ownPullRequestList && (
+                  <PRFieldToggle
+                    label="Expanded view"
+                    description="Show the first lines of the PR description below the title"
+                    checked={prExpanded}
+                    onChange={(v) => {
+                      setPrExpanded(v);
+                      void saveConfig({ pr_expanded_view: v });
+                    }}
+                    color="var(--arc-accent-purple)"
+                  />
+                )}
               </section>
             </SettingsPanel>
 
@@ -1300,6 +1315,7 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
         </p>
       )}
     </div>
+    </OpenSurfaces>
     </SearchingContext.Provider>
   );
 }
@@ -1510,7 +1526,7 @@ function FontGroupRow({
 }
 
 function FontSettings() {
-  const { appearance, setAppearance, resetAppearance } = useAppearance();
+  const { appearance, setAppearance, resetFonts } = useAppearance();
   const { cardStyle } = useSkin();
 
   return (
@@ -1522,7 +1538,7 @@ function FontSettings() {
         </p>
         <button
           type="button"
-          onClick={resetAppearance}
+          onClick={resetFonts}
           className="flex items-center gap-1 text-[10px] text-[var(--arc-text-muted)] hover:text-[var(--arc-accent-cyan)] transition-colors"
         >
           <RotateCcw className="w-3 h-3" />
@@ -1731,16 +1747,7 @@ function RepoCardSettings() {
 
   return (
     <div className="space-y-3">
-      <Surface as="div" {...searchable()} className={`space-y-3 ${TILE_PANEL_CLASS}`}>
-        <SurfaceHeader
-          level={3}
-          title={
-            <span className="flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-[var(--arc-accent-gold)]" />
-              {SKIN_LABEL}
-            </span>
-          }
-        />
+      <Surface as="div" {...searchable()} className={TILE_PANEL_CLASS}>
         <SkinPicker
           ariaLabel={SKIN_LABEL}
           selected={appearance.skin}

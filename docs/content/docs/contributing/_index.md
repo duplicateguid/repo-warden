@@ -261,6 +261,7 @@ In `src/app/skins/registry.ts`, add the id to the `SkinId` type and add a `SkinD
 | `cardStyle` | Which repository card the skin pairs with: `ledger` or `tarot`. It also picks the sample drawn in Settings, and `tarot` shows the card label settings. |
 | `repoGrid` | A function from the workspace width to the classes of the repository grid (see `repoGrid.ts`). |
 | `paperGround` | Whether the stylesheet puts panels on paper. It turns on the paper checks in the contrast suite, and the card primitives draw paper faces. |
+| `ownPullRequestList` | Whether the skin has its own `pullRequestList` presenter. Settings then hides **List Layout** (`pr_layout`) and **Expanded view** (`pr_expanded_view`). |
 | `glyphSet` | Background glyphs drawn while that setting is `auto`: `classic` or `arcane`. |
 | `defaultTheme` | The theme the skin ships with. It is used only while this skin is the default and no theme is stored. |
 | `slots` | The presenters the skin replaces. `{}` keeps Ledger's layouts. |
@@ -273,7 +274,7 @@ Create `src/styles/skins/<id>.css` and import it in `src/styles/index.css`. Scop
 
 Style the classes the primitives render. The stylesheet test requires at least `.arc-surface`, `.arc-surface-header`, `.arc-table-head-cell` and `.arc-table-cell`, and a red rim for `[data-tone='danger']` cards and slips. `ledger.css` is the shortest complete example. The Stats day chart also carries `.arc-chart-window` and `.arc-chart-bar`, which are optional: `tarot-chart.css` uses them to draw the bars in a dark window.
 
-A paper skin (`paperGround: true`) has more to do. The contrast suite reads the paper, light-theme, frozen-card and sick-card rules from the skin's own stylesheet. The `.arc-paper` classes in `tarot.css` are global, so a second paper skin first has to scope or share them.
+A paper skin (`paperGround: true`) has more to do. The contrast suite reads the paper, light-theme, frozen-card and sick-card rules from the skin's own stylesheet. The `.arc-paper` rules in `tarot.css` apply only under `[data-skin='tarot']`, so a second paper skin writes its own under its own id. In a dark theme Tarot draws panels, slips and rail strips on night paper (the same grain on a dark ground, in the theme's light text) through one `html.dark :is(…)` rule; the contrast suite applies that rule to the panel cases when the stylesheet has it. The app shell wraps every tab's content in `OpenSurfaces`: on a paper skin each `Surface` inside is then drawn open as `.arc-block`, with no ground or frame and a rule between neighbours, while Ledger still draws it as a panel. A `Surface` outside the shell (a dialog) is still a framed night-paper panel. A list of slips with the class `arc-open-list` (the cantrips) is drawn the same way: one per row, a rule under each, no box.
 
 ### 3. Add presenters, only where the layout differs
 

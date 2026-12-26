@@ -1,45 +1,29 @@
 /**
- * The Tarot pull request list: one line per pull request in paper tables, with
- * state chips and a choice of grouping. It takes the same props as the Ledger
+ * The Tarot pull request list: one line per pull request in a paper table, with
+ * review state chips and a choice of grouping. It takes the same props as the Ledger
  * list and fetches nothing; `layout` (`pr_layout`) does not apply here.
  */
 import { useState } from 'react';
-import { Bot, Check, EyeOff, GitPullRequest, Loader2, RefreshCw } from 'lucide-react';
-import type { PRDisplayFields, SearchPRInfo } from '../../api/client';
+import { Bot, Check, Clock, EyeOff, GitPullRequest, Loader2, RefreshCw, X, type LucideIcon } from 'lucide-react';
+import type { SearchPRInfo } from '../../api/client';
 import { Checkbox } from '../../components/Checkbox';
 import { formatAge, isDependabotPR } from '../../components/pr/PRRows';
 import { PRListSkeleton } from '../../components/pr/PRListSkeleton';
 import { RepoSigil } from '../../components/RepoSigil';
 import { accentAction, TOOLBAR_ICON, toolbarIconButton, toolbarToggle } from '../../lib/controls';
 import type { BulkPRAction, PullRequestListProps } from '../../views/usePullRequests';
-import { DataTable, type DataColumn } from '../primitives/DataTable';
+import { GroupedDataTable, type DataColumn, type DataGroup } from '../primitives/DataTable';
 import { Surface } from '../primitives/Surface';
-import { SurfaceHeader } from '../primitives/SurfaceHeader';
-import { groupPRs, PR_TEXT } from '../pullRequestShared';
+import { groupPRs, offersBulkActions, PR_TEXT } from '../pullRequestShared';
+import { REVIEW_STATE_IDS, REVIEW_STATES, reviewStateOf, type ReviewState } from './reviewState';
 
 type Props = Readonly<PullRequestListProps>;
-type StateId = 'changes' | 'review' | 'approved' | 'draft' | 'open';
 type GroupBy = 'owner' | 'repo' | 'state';
 
-/** In the order chips and state groups are shown. */
-const STATES: Record<StateId, { label: string; ink: string }> = {
-  changes: { label: 'Changes requested', ink: 'text-[var(--arc-accent-red)]' },
-  review: { label: 'Review required', ink: 'text-[var(--arc-accent-gold)]' },
-  approved: { label: 'Approved', ink: 'text-[var(--arc-accent-green)]' },
-  draft: { label: 'Draft', ink: 'text-[var(--arc-text-muted)]' },
-  open: { label: 'Open', ink: 'text-[var(--arc-text-secondary)]' },
-};
-const STATE_IDS = Object.keys(STATES) as StateId[];
-const REVIEW_STATES: Record<string, StateId> = {
-  CHANGES_REQUESTED: 'changes',
-  REVIEW_REQUIRED: 'review',
-  APPROVED: 'approved',
-};
-
-const CHECKS: Record<string, { label: string; dot: string }> = {
-  pass: { label: 'Passing', dot: 'bg-[var(--arc-accent-green)]' },
-  fail: { label: 'Failing', dot: 'bg-[var(--arc-accent-red)]' },
-  pending: { label: 'Pending', dot: 'bg-[var(--arc-accent-gold)]' },
+const CHECKS: Record<string, { label: string; ink: string; Icon: LucideIcon }> = {
+  pass: { label: 'Passing', ink: 'text-[var(--arc-accent-green)]', Icon: Check },
+  fail: { label: 'Failing', ink: 'text-[var(--arc-accent-red)]', Icon: X },
+  pending: { label: 'Pending', ink: 'text-[var(--arc-accent-gold)]', Icon: Clock },
 };
 
 const GROUP_LABELS: Record<GroupBy, string> = { owner: 'Mine/theirs', repo: 'Repository', state: 'State' };
@@ -50,19 +34,19 @@ const ALL_CHIP = 'All';
 const GROUP_BY_LABEL = 'Group by';
 const STATE_FILTER_LABEL = 'Filter by state';
 const EMPTY_GROUP = 'No pull requests here';
+const TABLE_LABEL = 'Pull requests';
 const NONE = '—';
 
 const prKey = (pr: SearchPRInfo) => `${pr.repoFullName}#${pr.number}`;
 const shortName = (repo: string) => repo.slice(repo.lastIndexOf('/') + 1);
 
-/** A pull request's state, using only what the display settings let it show. */
-function stateOf(pr: SearchPRInfo, fields: PRDisplayFields): StateId {
-  if (fields.draft && pr.isDraft) return 'draft';
-  return (fields.review_decision && REVIEW_STATES[pr.reviewDecision]) || 'open';
-}
-
-function StateCell({ state }: Readonly<{ state: StateId }>) {
-  return <span className={`font-semibold ${STATES[state].ink}`}>{STATES[state].label}</span>;
+function StateCell({ state }: Readonly<{ state: ReviewState }>) {
+  return (
+    <span className={`inline-flex items-center gap-1.5 font-semibold ${REVIEW_STATES[state].ink}`}>
+      <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-current" />
+      {REVIEW_STATES[state].label}
+    </span>
+  );
 }
 
 function RepositoryCell({ pr }: Readonly<{ pr: SearchPRInfo }>) {
@@ -76,14 +60,11 @@ function RepositoryCell({ pr }: Readonly<{ pr: SearchPRInfo }>) {
   );
 }
 
-function TitleCell({ pr, expanded }: Readonly<{ pr: SearchPRInfo; expanded: boolean }>) {
+function TitleCell({ pr }: Readonly<{ pr: SearchPRInfo }>) {
   return (
-    <>
-      <a href={pr.url} target="_blank" rel="noopener noreferrer" className="font-medium hover:underline">
-        {pr.title}
-      </a>
-      {expanded && pr.bodySnippet && <span className="ml-2 text-[var(--arc-text-muted)]">{pr.bodySnippet}</span>}
-    </>
+    <a href={pr.url} target="_blank" rel="noopener noreferrer" className="font-medium hover:underline">
+      {pr.title}
+    </a>
   );
 }
 
@@ -100,8 +81,8 @@ function ChecksCell({ status }: Readonly<{ status: string }>) {
   const check = CHECKS[status];
   if (!check) return <>{NONE}</>;
   return (
-    <span className="inline-flex items-center gap-1.5">
-      <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${check.dot}`} />
+    <span className={`inline-flex items-center gap-1 rounded border border-current px-1.5 py-0.5 text-xs font-medium leading-none ${check.ink}`}>
+      <check.Icon aria-hidden="true" className="h-3 w-3" />
       {check.label}
     </span>
   );
@@ -117,7 +98,7 @@ function DiffCell({ pr }: Readonly<{ pr: SearchPRInfo }>) {
 }
 
 /** The table's columns; those the display settings turn off are left out. */
-function prColumns({ displayFields: fields, expandedView, isSelected, onToggle }: Props): DataColumn<SearchPRInfo>[] {
+function prColumns({ displayFields: fields, isSelected, onToggle }: Props): DataColumn<SearchPRInfo>[] {
   const columns: (DataColumn<SearchPRInfo> & { shown?: boolean })[] = [
     {
       id: 'select',
@@ -130,7 +111,7 @@ function prColumns({ displayFields: fields, expandedView, isSelected, onToggle }
       id: 'state',
       header: 'State',
       shown: fields.review_decision || fields.draft,
-      cell: (pr) => <StateCell state={stateOf(pr, fields)} />,
+      cell: (pr) => <StateCell state={reviewStateOf(pr)} />,
     },
     { id: 'repository', header: 'Repository', cell: (pr) => <RepositoryCell pr={pr} /> },
     {
@@ -138,7 +119,7 @@ function prColumns({ displayFields: fields, expandedView, isSelected, onToggle }
       header: 'Pull request',
       grow: true,
       title: (pr) => pr.title,
-      cell: (pr) => <TitleCell pr={pr} expanded={expandedView} />,
+      cell: (pr) => <TitleCell pr={pr} />,
     },
     { id: 'author', header: 'Author', title: (pr) => pr.author, cell: (pr) => <AuthorCell pr={pr} /> },
     { id: 'checks', header: 'Checks', shown: fields.ci_status, cell: (pr) => <ChecksCell status={pr.checkStatus} /> },
@@ -149,13 +130,8 @@ function prColumns({ displayFields: fields, expandedView, isSelected, onToggle }
   return columns.filter((column) => column.shown !== false);
 }
 
-interface Group {
-  name: string;
-  rows: SearchPRInfo[];
-}
-
 /** Mine and theirs are both always shown; repositories and states only when they have rows. */
-function groupRows(rows: SearchPRInfo[], groupBy: GroupBy, { isMine, displayFields }: Props): Group[] {
+function groupRows(rows: SearchPRInfo[], groupBy: GroupBy, { isMine }: Props): DataGroup<SearchPRInfo>[] {
   if (groupBy === 'owner') {
     return [
       { name: MINE, rows: rows.filter(isMine) },
@@ -165,8 +141,11 @@ function groupRows(rows: SearchPRInfo[], groupBy: GroupBy, { isMine, displayFiel
   if (groupBy === 'repo') {
     return [...groupPRs(rows, (pr) => pr.repoFullName)].map(([name, grouped]) => ({ name, rows: grouped }));
   }
-  const byState = groupPRs(rows, (pr) => stateOf(pr, displayFields));
-  return STATE_IDS.filter((id) => byState.has(id)).map((id) => ({ name: STATES[id].label, rows: byState.get(id) ?? [] }));
+  const byState = groupPRs(rows, reviewStateOf);
+  return REVIEW_STATE_IDS.filter((id) => byState.has(id)).map((id) => ({
+    name: REVIEW_STATES[id].label,
+    rows: byState.get(id) ?? [],
+  }));
 }
 
 interface ChipProps {
@@ -185,22 +164,21 @@ function Chip({ label, pressed, onClick }: Readonly<ChipProps>) {
 
 interface StateChipsProps {
   prs: readonly SearchPRInfo[];
-  fields: PRDisplayFields;
-  selected: StateId | null;
-  onSelect: (state: StateId | null) => void;
+  selected: ReviewState | null;
+  onSelect: (state: ReviewState | null) => void;
 }
 
 /** Chips for the states present, plus the chosen one even once it has emptied. */
-function StateChips({ prs, fields, selected, onSelect }: Readonly<StateChipsProps>) {
-  const byState = groupPRs(prs, (pr) => stateOf(pr, fields));
-  const count = (id: StateId) => byState.get(id)?.length ?? 0;
+function StateChips({ prs, selected, onSelect }: Readonly<StateChipsProps>) {
+  const byState = groupPRs(prs, reviewStateOf);
+  const count = (id: ReviewState) => byState.get(id)?.length ?? 0;
   return (
     <div role="group" aria-label={STATE_FILTER_LABEL} className="flex flex-wrap items-center gap-1">
       <Chip label={`${ALL_CHIP} ${prs.length}`} pressed={selected === null} onClick={() => onSelect(null)} />
-      {STATE_IDS.filter((id) => count(id) > 0 || id === selected).map((id) => (
+      {REVIEW_STATE_IDS.filter((id) => count(id) > 0 || id === selected).map((id) => (
         <Chip
           key={id}
-          label={`${STATES[id].label} ${count(id)}`}
+          label={`${REVIEW_STATES[id].label} ${count(id)}`}
           pressed={selected === id}
           onClick={() => onSelect(selected === id ? null : id)}
         />
@@ -248,13 +226,14 @@ function ListActions({ hideFailing, onToggleHideFailing, loading, onRefresh }: P
 }
 
 interface BulkButtonsProps {
+  hasDependabot: boolean;
   count: number;
   busy: boolean;
   onAction: (action: BulkPRAction) => void;
 }
 
-function BulkButtons({ count, busy, onAction }: Readonly<BulkButtonsProps>) {
-  if (count === 0) return null;
+function BulkButtons({ hasDependabot, count, busy, onAction }: Readonly<BulkButtonsProps>) {
+  if (!offersBulkActions(hasDependabot, count)) return null;
   const actions = [
     { id: 'auto-approve', label: PR_TEXT.approve, accent: 'green', Icon: Check },
     { id: 'auto-complete', label: PR_TEXT.autoMerge, accent: 'blue', Icon: GitPullRequest },
@@ -308,42 +287,37 @@ function ListStatus({ prs, totalCount, loading, error, onRetry }: Props) {
   );
 }
 
-function PRGroups({ groups, props }: Readonly<{ groups: Group[]; props: Props }>) {
-  const columns = prColumns(props);
+function PRTable({ groups, props }: Readonly<{ groups: DataGroup<SearchPRInfo>[]; props: Props }>) {
   return (
-    <>
-      {groups.map(({ name, rows }) => (
-        <Surface key={name} aria-label={name}>
-          <SurfaceHeader title={`${name} (${rows.length})`} />
-          <DataTable
-            label={name}
-            className="[&_table]:min-w-[56rem]"
-            columns={columns}
-            rows={rows}
-            rowKey={prKey}
-            isSelected={props.isSelected}
-            empty={EMPTY_GROUP}
-          />
-        </Surface>
-      ))}
-    </>
+    <Surface aria-label={TABLE_LABEL}>
+      <GroupedDataTable
+        label={TABLE_LABEL}
+        className="[&_table]:min-w-[56rem]"
+        columns={prColumns(props)}
+        groups={groups}
+        rowKey={prKey}
+        isSelected={props.isSelected}
+        empty={EMPTY_GROUP}
+      />
+    </Surface>
   );
 }
 
 export function PullRequestList(props: Props) {
-  const { prs, error, displayFields, isSelected, bulkLoading, onBulkAction } = props;
-  const [chip, setChip] = useState<StateId | null>(null);
+  const { prs, error, isSelected, bulkLoading, onBulkAction } = props;
+  const [chip, setChip] = useState<ReviewState | null>(null);
   const [groupBy, setGroupBy] = useState<GroupBy>('owner');
-  const visible = prs.filter((pr) => chip === null || stateOf(pr, displayFields) === chip);
+  const visible = prs.filter((pr) => chip === null || reviewStateOf(pr) === chip);
   const showRows = !error && prs.length > 0;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center gap-3 border-b border-[var(--arc-border)] px-4 py-2">
-        <StateChips prs={prs} fields={displayFields} selected={chip} onSelect={setChip} />
+        <StateChips prs={prs} selected={chip} onSelect={setChip} />
         <GroupByControl value={groupBy} onChange={setGroupBy} />
         <DependabotToggle {...props} />
         <BulkButtons
+          hasDependabot={props.hasDependabot}
           count={visible.filter(isSelected).length}
           busy={bulkLoading}
           onAction={(action) => onBulkAction(action, visible)}
@@ -352,7 +326,7 @@ export function PullRequestList(props: Props) {
       </div>
       <div className="flex-1 space-y-4 overflow-y-auto px-4 py-3">
         <ListStatus {...props} />
-        {showRows && <PRGroups groups={groupRows(visible, groupBy, props)} props={props} />}
+        {showRows && <PRTable groups={groupRows(visible, groupBy, props)} props={props} />}
       </div>
     </div>
   );

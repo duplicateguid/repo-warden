@@ -193,9 +193,15 @@ function openAppearanceSections() {
   }
 }
 
+/** A skin that draws Ledger's pull request list, so `pr_layout` applies. */
+function chooseSkin(skin: SkinId) {
+  localStorage.setItem('arcanum-appearance', JSON.stringify({ skin }));
+}
+
 describe('SettingsContent — PR list layout selector', () => {
   beforeEach(() => {
     setupMocks();
+    chooseSkin('ledger');
   });
 
   it('persists the chosen layout via updateConfig', async () => {
@@ -334,6 +340,59 @@ describe('SettingsContent — scan root concurrency guard', () => {
   }, 15000);
 });
 
+describe('SettingsContent — a skin with its own pull request list', () => {
+  beforeEach(() => {
+    setupMocks();
+  });
+
+  it.each([
+    { skin: 'ledger', shown: true },
+    { skin: 'tarot', shown: false },
+  ] as const)('offers the list layout and its preview under $skin: $shown', async ({ skin, shown }) => {
+    const user = userEvent.setup();
+    chooseSkin(skin);
+    renderSettings();
+
+    await user.click(await screen.findByText('Pull Requests'));
+
+    expect(await screen.findByText('Display Fields')).toBeInTheDocument();
+    expect(screen.queryByText('List Layout') !== null).toBe(shown);
+    expect(screen.queryByTestId('pr-layout-preview') !== null).toBe(shown);
+    expect(screen.queryByText(/the preview above updates/) !== null).toBe(shown);
+    expect(screen.queryByText('Expanded view') !== null).toBe(shown);
+    expect(screen.queryByText(/how much of each PR/) !== null).toBe(shown);
+  });
+});
+
+describe('SettingsContent — Appearance style panel', () => {
+  beforeEach(() => {
+    setupMocks();
+    openAppearanceSections();
+  });
+
+  it('names the Style section once', async () => {
+    const user = userEvent.setup();
+    renderSettings();
+
+    await user.click(await screen.findByText('Appearance'));
+
+    expect(await screen.findAllByText('Style')).toHaveLength(1);
+  });
+
+  it('keeps the skin when the fonts are reset', async () => {
+    const user = userEvent.setup();
+    chooseSkin('ledger');
+    renderSettings();
+
+    await user.click(await screen.findByText('Appearance'));
+    await user.click(screen.getByLabelText('Increase Interface size'));
+    await user.click(screen.getByRole('button', { name: /Reset/ }));
+
+    expect(screen.getByRole('button', { name: SKINS.ledger.label })).toHaveAttribute('aria-pressed', 'true');
+    expect(JSON.parse(localStorage.getItem('arcanum-appearance') ?? '{}').skin).toBe('ledger');
+  });
+});
+
 describe('SettingsContent — Appearance repo-card version toggle', () => {
   beforeEach(() => {
     setupMocks();
@@ -390,12 +449,13 @@ describe('SettingsContent — Appearance repo-card version toggle', () => {
     expect(screen.queryByText('Card labels') !== null).toBe(shown);
   });
 
-  it('puts the settings panels on the skin surface', async () => {
+  it('draws the settings blocks open on a paper skin, without a frame each', async () => {
     renderSettings();
 
-    const panel = (await screen.findByLabelText('Server Port')).closest('.arc-surface');
+    const block = (await screen.findByLabelText('Server Port')).closest('.arc-block');
 
-    expect(panel).not.toBeNull();
+    expect(block).not.toBeNull();
+    expect(screen.queryByTestId('surface-frame')).not.toBeInTheDocument();
   });
 
   it('persists the background glyph set', async () => {
@@ -471,6 +531,7 @@ describe('SettingsContent — Appearance repo-card version toggle', () => {
 
     it('updates pull request display fields, preview badge, cache, and pane toggles', async () => {
       const user = userEvent.setup();
+      chooseSkin('ledger');
       renderSettings();
 
       await user.click(await screen.findByText('Pull Requests'));

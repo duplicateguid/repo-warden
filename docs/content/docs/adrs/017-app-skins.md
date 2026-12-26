@@ -32,7 +32,7 @@ Chosen option: **a registry of skins over shared view logic**, because a new loo
 This supersedes the card-style setting of ADR 014: the `card_style` setting is replaced by `skin`, and the repository card follows from the skin. It keeps ADR 014's rule that alternative components take one shared props type, and applies it to every slot.
 
 - A **skin** is the overall look. A **theme** is the colour palette ([ADR 012](../012-themes-as-css-custom-properties/)). Any skin works with any theme.
-- `src/app/skins/registry.ts` holds `SKINS`, one `SkinDefinition` each. There are two: `ledger` (flat panels, wide cards) and `tarot` (paper, tall framed cards). `tarot` is the default, and each skin names the theme it ships with.
+- `src/app/skins/registry.ts` holds `SKINS`, one `SkinDefinition` each. There are two: `ledger` (flat panels, wide cards) and `tarot` (tall framed paper cards; tables and settings drawn open on the theme's ground). `tarot` is the default, and each skin names the theme it ships with.
 - A skin changes the look in two layers:
   - **Stylesheet.** Views use primitives (`Surface`, `SurfaceHeader`, `DataTable`, `EntityCard`, `Slip`) that render semantic classes, and `src/styles/skins/<id>.css` styles them under `[data-skin='<id>']`.
   - **Presenters.** Where the layout differs, the view renders `<SkinSlot name="...">`. A presenter takes data and callbacks and fetches nothing. The repository cards are the exception: their pull request badge loads its own data. The slots and their props are listed in `src/app/skins/slots.ts`.
@@ -54,5 +54,5 @@ This supersedes the card-style setting of ADR 014: the `card_style` setting is r
 - A feature placed inside one presenter has to be added to the others by hand.
 - Every skin needs testing in every theme.
 - The server checks only the shape of a skin id, so a mistyped but well-formed id is stored, and the dashboard draws the default skin for it, or the one matching `card_style` when that is set.
-- The paper classes used by Tarot are not scoped to the skin, so a second skin on paper would have to separate them first.
+- The paper rules used by Tarot are scoped to `[data-skin='tarot']`, so a second skin on paper has to supply its own rather than reuse them.
 - A setting can apply to one skin only: `pr_layout` to Ledger, the card font and card labels to Tarot cards.

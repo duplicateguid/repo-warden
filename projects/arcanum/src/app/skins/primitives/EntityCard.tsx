@@ -5,6 +5,7 @@ import {
   archContent,
   CARD_FONT,
   FRAME_INK,
+  FrameCorners,
   KindLine,
   paperClassName,
   usePaper,
@@ -25,23 +26,6 @@ export type EntityCardProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> &
     mark?: ReactNode;
   };
 
-const CORNERS = ['top-1 left-1', 'top-1 right-1 rotate-90', 'bottom-1 right-1 rotate-180', 'bottom-1 left-1 -rotate-90'];
-
-/** The four printed corner ornaments of the frame. */
-function FrameCorners() {
-  return (
-    <>
-      {CORNERS.map((position) => (
-        <svg key={position} aria-hidden="true" data-testid="frame-corner" viewBox="0 0 30 30" fill="none" stroke="currentColor" strokeWidth={1.3} className={`pointer-events-none absolute h-6 w-6 text-[var(--arc-text-primary)]/80 ${position}`}>
-          <path d="M2 28V10a8 8 0 0 1 8-8h18" />
-          <path d="M6 24V12a6 6 0 0 1 6-6h12" />
-          <circle cx="12.5" cy="12.5" r="1.4" fill="currentColor" stroke="none" />
-        </svg>
-      ))}
-    </>
-  );
-}
-
 type FaceProps = Omit<EntityCardProps, keyof CardLook | 'className' | 'ref' | 'underlay' | 'overlay'>;
 
 function NumeralRow({ numeral, numeralClassName, corner, mark }: Readonly<Pick<FaceProps, 'numeral' | 'numeralClassName' | 'corner' | 'mark'>>) {
@@ -55,8 +39,8 @@ function NumeralRow({ numeral, numeralClassName, corner, mark }: Readonly<Pick<F
   );
 }
 
-function Arch({ art, sigil }: Readonly<Pick<FaceProps, 'art' | 'sigil'>>) {
-  const content = archContent(art, sigil, 'h-[6.5rem] w-[6.5rem]');
+function Arch({ art, sigil, sigilClassName }: Readonly<Pick<FaceProps, 'art' | 'sigil' | 'sigilClassName'>>) {
+  const content = archContent(art, sigil, 'h-[6.5rem] w-[6.5rem]', sigilClassName);
   if (!content) return null;
   return (
     <div data-testid="sigil-arch" className="arc-arch grid h-[9.25rem] w-[8.75rem] shrink-0 place-items-center text-[var(--arc-text-primary)]">
@@ -71,7 +55,7 @@ function PaperFace({ name, nameTitle, kind, caption, children, ...props }: Reado
     <div className={`relative flex h-full flex-col items-center gap-2 rounded-sm border-2 ${FRAME_INK} px-3 pt-3 pb-3 text-center outline outline-1 -outline-offset-[6px] outline-[var(--arc-text-primary)]/50`}>
       <FrameCorners />
       <NumeralRow numeral={props.numeral} numeralClassName={props.numeralClassName} corner={props.corner} mark={props.mark} />
-      <Arch art={props.art} sigil={props.sigil} />
+      <Arch art={props.art} sigil={props.sigil} sigilClassName={props.sigilClassName} />
       <div className={`flex w-full flex-col items-center gap-1 ${CARD_FONT} text-[length:var(--arc-card-font-size)]`}>
         <h3 className="w-full truncate text-[1em] font-semibold tracking-wide text-[var(--arc-text-primary)]" title={nameTitle}>{name}</h3>
         {caption ?? <KindLine kind={kind} />}
@@ -116,6 +100,7 @@ export function EntityCard({
   kind,
   caption,
   sigil,
+  sigilClassName,
   art,
   numeral,
   numeralClassName,
@@ -125,7 +110,7 @@ export function EntityCard({
   ...rest
 }: Readonly<EntityCardProps>) {
   const onPaper = usePaper(paper);
-  const face: FaceProps = { name, nameTitle, kind, caption, sigil, art, numeral, numeralClassName, corner, mark, children };
+  const face: FaceProps = { name, nameTitle, kind, caption, sigil, sigilClassName, art, numeral, numeralClassName, corner, mark, children };
   const shared = { ...rest, ref, 'data-tone': tone };
   if (!onPaper) {
     return (

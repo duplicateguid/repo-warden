@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { contrastRatio, formatHexColor, parseHexColor } from '../lib/contrast';
+import { contrastRatio, formatHexColor, fromOklab, parseHexColor, toOklab } from '../lib/contrast';
 import { TEXT_MIN, NON_TEXT_MIN } from '../lib/stateContrast';
 import { stripComments } from '../lib/jsxScan';
 import { CSS_VAR_MAP, THEMES, type ArcanumTheme } from '../lib/themes';
@@ -49,7 +49,16 @@ function mixSrgb(args: string): string {
   return formatHexColor([channel(0), channel(1), channel(2)]);
 }
 
-/** Evaluate `var()` and `color-mix()` in a value, innermost first. */
+const DARK_INK = /oklch\(\s*from\s+(#[0-9a-fA-F]{6})\s+([\d.]+)\s+min\(c,\s*([\d.]+)\)\s+h\s*\)/;
+
+/** `oklch(from <colour> <lightness> min(c, <cap>) h)`: the colour's hue at a set lightness and capped chroma. */
+function atLightness(hex: string, lightness: number, cap: number): string {
+  const [, a, b] = toOklab(hex);
+  const scale = Math.min(1, cap / (Math.hypot(a, b) || 1));
+  return fromOklab([lightness, a * scale, b * scale]);
+}
+
+/** Evaluate `var()`, `color-mix()` and the dark-ink `oklch()` in a value, innermost first. */
 function evaluate(value: string, lookup: (name: string) => string): string {
   let result = value;
   for (let match = INNERMOST_VAR.exec(result); match; match = INNERMOST_VAR.exec(result)) {
@@ -57,6 +66,9 @@ function evaluate(value: string, lookup: (name: string) => string): string {
   }
   for (let match = INNERMOST_MIX.exec(result); match; match = INNERMOST_MIX.exec(result)) {
     result = result.replace(match[0], mixSrgb(match[1]));
+  }
+  for (let match = DARK_INK.exec(result); match; match = DARK_INK.exec(result)) {
+    result = result.replace(match[0], atLightness(match[1], Number(match[2]), Number(match[3])));
   }
   return result;
 }
@@ -85,22 +97,30 @@ interface PaperElement {
   name: string;
   selectors: (skin: SkinId) => string[];
   hovers: boolean;
+  /** Takes the skin's dark-theme panel rule when it has one. */
+  night?: boolean;
 }
 
+const scoped = (skin: SkinId, selector: string) => `[data-skin='${skin}'] ${selector}`;
 const CARD_FROZEN = '.arc-paper-card[data-frozen]';
 const CARD_SICK = '.arc-paper-card[data-sick]';
 const CARD_CRITICAL = ".arc-paper-card[data-sick='critical']";
 
 const ELEMENTS: PaperElement[] = [
-  { name: 'panel', selectors: (skin) => [`[data-skin='${skin}'] .arc-surface`], hovers: true },
+  { name: 'panel', selectors: (skin) => [scoped(skin, '.arc-surface')], hovers: true, night: true },
   { name: 'card', selectors: () => [], hovers: true },
-  { name: 'frozen card', selectors: () => [CARD_FROZEN], hovers: false },
-  { name: 'sick card', selectors: () => [CARD_SICK], hovers: false },
-  { name: 'critical card', selectors: () => [CARD_SICK, CARD_CRITICAL], hovers: false },
+  { name: 'frozen card', selectors: (skin) => [scoped(skin, CARD_FROZEN)], hovers: false },
+  { name: 'sick card', selectors: (skin) => [scoped(skin, CARD_SICK)], hovers: false },
+  { name: 'critical card', selectors: (skin) => [scoped(skin, CARD_SICK), scoped(skin, CARD_CRITICAL)], hovers: false },
 ];
 
-const paperSelector = (skin: SkinId) => `.arc-paper, [data-skin='${skin}'] .arc-surface`;
-const lightSelector = (skin: SkinId) => `html:not(.dark) .arc-paper, html:not(.dark)[data-skin='${skin}'] .arc-surface`;
+const paperSelector = (skin: SkinId) => `${scoped(skin, '.arc-paper')}, ${scoped(skin, '.arc-surface')}`;
+const lightSelector = (skin: SkinId) =>
+  `html:not(.dark) :is(${scoped(skin, '.arc-paper')}), html:not(.dark) :is(${scoped(skin, '.arc-surface')})`;
+
+/** The panels of a dark theme, where a skin gives them a ground of their own. */
+const nightSelector = (skin: SkinId) =>
+  `html.dark :is(${scoped(skin, '.arc-surface')}, ${scoped(skin, '.arc-slip')}, ${scoped(skin, '.arc-rail-strip')})`;
 
 function declarationsOf(rules: Rules, selector: string): Declarations {
   const found = rules.get(selector);
@@ -118,7 +138,8 @@ function paperTokens(skin: SkinId, theme: ArcanumTheme, element: PaperElement): 
     ...declarationsOf(rules, ':root'),
     ...themeValues,
   };
-  const selectors = [paperSelector(skin), ...(theme.light ? [lightSelector(skin)] : []), ...element.selectors(skin)];
+  const night = !theme.light && element.night && rules.has(nightSelector(skin)) ? [nightSelector(skin)] : [];
+  const selectors = [paperSelector(skin), ...(theme.light ? [lightSelector(skin)] : []), ...night, ...element.selectors(skin)];
   const own = Object.assign({}, ...selectors.map((selector) => declarationsOf(rules, selector)));
   return computed(own, root);
 }
@@ -192,7 +213,7 @@ describe('paper skins clear the contrast floors in every theme', () => {
   });
 
   it.each(paperSkins)('$id draws the whole-card focus ring in the theme ink, on the page', ({ id }) => {
-    const ring = declarationsOf(readRules(`skins/${id}.css`), '.arc-paper-card > button:focus-visible');
+    const ring = declarationsOf(readRules(`skins/${id}.css`), scoped(id, '.arc-paper-card > button:focus-visible'));
     expect(ring['outline-color']).toBe('var(--arc-raw-text-primary)');
   });
 });

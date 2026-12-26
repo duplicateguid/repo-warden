@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import type { Cantrip } from '../../api/client';
 import type { AspectInfo, RuneInfo } from '../../views/codexTypes';
 import { renderUnderSkin } from '../primitives/skinFixture';
@@ -43,6 +43,27 @@ describe('Tarot Codex catalog', () => {
     expect(screen.getByText('core')).toBeInTheDocument();
   });
 
+  it.each([
+    { label: 'an enabled', flags: { enabled: true }, words: 'Enabled' },
+    { label: 'a disabled', flags: { enabled: false }, words: 'Disabled' },
+    { label: 'a locked', flags: { locked: true }, words: 'Always on' },
+  ])('says the state of $label rune in words', ({ flags, words }) => {
+    renderTarot(<CodexCatalog section="runes" runes={[{ ...RUNE, ...flags }]} busy={null} onToggle={vi.fn()} onRemove={vi.fn()} />);
+    expect(screen.getByText(words)).toBeInTheDocument();
+  });
+
+  it('draws a rune in purple and an aspect in cyan', () => {
+    renderTarot(
+      <>
+        <CodexCatalog section="runes" runes={[RUNE]} busy={null} onToggle={vi.fn()} onRemove={vi.fn()} />
+        <CodexCatalog section="aspects" aspects={[ASPECT]} busy={null} onToggle={vi.fn()} onRemove={vi.fn()} />
+      </>,
+    );
+    const sigilOf = (name: string) => card(name)?.querySelector('[data-testid="sigil-arch"] svg');
+    expect(sigilOf(RUNE.name)).toHaveClass('text-[var(--arc-accent-purple)]');
+    expect(sigilOf(ASPECT.name)).toHaveClass('text-[var(--arc-accent-cyan)]');
+  });
+
   it('disables the actions of the busy aspect', () => {
     renderTarot(<CodexCatalog section="aspects" aspects={[ASPECT]} busy={ASPECT.name} onToggle={vi.fn()} onRemove={vi.fn()} />);
     expect(screen.getByTitle('Enable')).toBeDisabled();
@@ -81,6 +102,37 @@ describe('Tarot Codex catalog', () => {
     expect(screen.getAllByTitle('Remove')).toHaveLength(1);
     fireEvent.click(screen.getByTitle('Remove'));
     expect(onDelete).toHaveBeenCalledWith('prune');
+  });
+
+  it('heads a slip with its group and scope, numbers it and shows the command it runs', () => {
+    renderTarot(
+      <CodexCatalog
+        section="cantrips"
+        deleting={null}
+        onDelete={vi.fn()}
+        groups={[
+          { group: 'Fleet', items: [['sweep', { ...CANTRIP, scope: 'all', core: true, output: 'terminal', description: 'Sweep it' }]] },
+          { group: 'Mine', items: [['prune', { ...CANTRIP, confirm: true }]] },
+        ]}
+      />,
+    );
+    const sweep = card('sweep') as HTMLElement;
+    expect(within(sweep).getByText('Fleet')).toHaveClass('text-[var(--arc-accent-cyan)]');
+    expect(within(sweep).getByText('all repos')).toBeInTheDocument();
+    expect(within(sweep).getByText('terminal')).toBeInTheDocument();
+    expect(within(sweep).getByText('Sweep it')).toBeInTheDocument();
+    // The command is on the slip itself, as on Ledger: a change of skin loses no information.
+    expect(within(sweep).getByText(CANTRIP.run)).toHaveClass('font-mono');
+    expect(within(sweep).getByTestId('slip-arch')).toHaveTextContent('I');
+    // One cantrip per row, in an open list rather than a grid of boxes.
+    expect(sweep.parentElement).toHaveClass('arc-open-list', 'flex-col');
+    expect(sweep.parentElement).not.toHaveClass('grid');
+    expect(within(sweep).getByText('sweep')).toHaveAttribute('title', CANTRIP.run);
+    const prune = card('prune') as HTMLElement;
+    expect(within(prune).getByText('Mine')).toHaveClass('text-[var(--arc-accent-red)]');
+    expect(within(prune).getByText('single repo')).toBeInTheDocument();
+    expect(within(prune).getByText('yours')).toBeInTheDocument();
+    expect(within(prune).getByTestId('slip-arch')).toHaveTextContent('II');
   });
 
   it('disables the cantrip being removed', () => {

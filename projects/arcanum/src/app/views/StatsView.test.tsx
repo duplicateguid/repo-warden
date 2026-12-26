@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UsageReport } from '../api/client';
@@ -13,7 +13,12 @@ vi.mock('@loom/ui/confirm-dialog', () => ({ useConfirmDialog: () => [null, confi
 vi.mock('sonner', () => ({ toast: toastMock }));
 vi.mock('../shell/ShellContext', () => ({ useTopbar: topbarMock }));
 
+import { renderUnderSkin } from '../skins/primitives/skinFixture';
+import { OpenSurfaces } from '../skins/primitives/Surface';
 import { StatsView } from './StatsView';
+
+// The existing cases describe the panel layout, which is the Ledger one.
+const render = (ui: React.ReactNode) => renderUnderSkin('ledger', ui);
 
 const now = new Date().toISOString();
 
@@ -49,6 +54,7 @@ describe('StatsView', () => {
     const features = await screen.findByRole('region', { name: 'Feature usage' });
     expect(within(features).getByText('Repositories view')).toBeInTheDocument();
     expect(within(features).getByTitle('75%')).toBeInTheDocument();
+    expect(within(features).getByText('75%')).toBeInTheDocument();
     const cantrips = screen.getByRole('region', { name: 'Cantrips' });
     expect(within(cantrips).getByText('8.2s')).toBeInTheDocument();
     expect(within(cantrips).getByText('9')).toHaveClass('text-[var(--arc-accent-red)]');
@@ -61,6 +67,46 @@ describe('StatsView', () => {
     expect(chart).toContainElement(bars[0]);
     for (const bar of bars) expect(bar).toHaveClass('arc-chart-bar');
     expect(topbarMock).toHaveBeenLastCalledWith({ subtitle: 'Recorded on this machine only · since 10 Dec', showSearch: false });
+  });
+
+  it('draws the chart as a card beside the tables on a paper skin', async () => {
+    localStorage.clear();
+    renderUnderSkin('tarot', <StatsView />);
+
+    const card = (await screen.findByText('25 actions')).closest('.arc-entity') as HTMLElement;
+    expect(card).toHaveClass('arc-paper');
+    expect(within(card).getByText('Last 14 days')).toBeInTheDocument();
+    const bars = within(within(card).getByTestId('sigil-arch')).getAllByRole('listitem');
+    expect(bars.map((bar) => bar.getAttribute('aria-label'))).toEqual(['23 Dec: 5', '24 Dec: 20']);
+    expect(within(card).getByText('Most in a day').nextElementSibling).toHaveTextContent('20');
+    expect(within(card).getByText('Days with activity').nextElementSibling).toHaveTextContent('2 of 2');
+    expect(screen.queryByText('most in a day: 20')).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Feature usage' })).toBeInTheDocument();
+  });
+
+  it('lets the name column of each table take the spare width, so no table scrolls sideways', async () => {
+    renderUnderSkin('tarot', <StatsView />);
+
+    for (const name of ['Repositories view', 'fetch-all', 'POST /prs/merge: unauthorized']) {
+      expect((await screen.findByText(name)).closest('td')).toHaveAttribute('data-grow');
+    }
+  });
+
+  it('stacks the tables at full width on a paper skin, drawn open', async () => {
+    renderUnderSkin('tarot', <OpenSurfaces><StatsView /></OpenSurfaces>);
+
+    const features = await screen.findByRole('region', { name: 'Feature usage' });
+    expect(features).toHaveClass('arc-block');
+    expect(features.parentElement).toHaveClass('flex-col');
+    expect(features.parentElement).not.toHaveClass('grid');
+    expect(features.nextElementSibling).toBe(screen.getByRole('region', { name: 'Cantrips' }));
+  });
+
+  it('draws no chart card when no day is reported', async () => {
+    apiMock.getUsageReport.mockResolvedValue(report({ days: [] }));
+    renderUnderSkin('tarot', <StatsView />);
+    await screen.findByRole('region', { name: 'Feature usage' });
+    expect(screen.queryByTestId('sigil-arch')).not.toBeInTheDocument();
   });
 
   it('says so when nothing is recorded', async () => {

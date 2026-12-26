@@ -24,6 +24,6 @@ describe('PullRequestsView under the default skin', () => {
       </ShellProvider>,
     );
 
-    expect(await screen.findByRole('table', { name: 'Mine' })).toHaveTextContent(FIXTURE_PR.title);
+    expect(await screen.findByRole('rowgroup', { name: 'Mine' })).toHaveTextContent(FIXTURE_PR.title);
   });
 });

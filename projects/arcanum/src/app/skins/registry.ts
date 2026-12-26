@@ -25,6 +25,11 @@ export interface SkinDefinition {
   repoGrid: (workspaceWidth: WorkspaceWidth) => string;
   /** Whether the stylesheet puts panels on paper, with the theme's colours remapped to inks. */
   paperGround: boolean;
+  /**
+   * Whether the skin draws the pull request list its own way, so the
+   * `pr_layout` and `pr_expanded_view` settings do not apply to it.
+   */
+  ownPullRequestList: boolean;
   /** Background glyphs drawn while that setting is `auto`. */
   glyphSet: GlyphSet;
   /** The colour theme the skin ships with; used only when no theme is stored. */
@@ -42,6 +47,7 @@ const ledger: CompleteSkin = {
   cardStyle: 'ledger',
   repoGrid: ledgerRepoGrid,
   paperGround: false,
+  ownPullRequestList: false,
   glyphSet: 'classic',
   defaultTheme: 'tokyo-night',
   slots: {
@@ -63,6 +69,7 @@ const tarot: SkinDefinition = {
   cardStyle: 'tarot',
   repoGrid: tarotRepoGrid,
   paperGround: true,
+  ownPullRequestList: true,
   glyphSet: 'arcane',
   defaultTheme: 'arcanum',
   slots: {

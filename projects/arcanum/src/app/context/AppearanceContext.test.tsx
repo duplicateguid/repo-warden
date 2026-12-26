@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { AppearanceProvider, useAppearance } from './AppearanceContext';
+import { DEFAULT_APPEARANCE } from '../lib/fonts';
 
 const getConfig = vi.fn();
 const updateConfig = vi.fn().mockResolvedValue(undefined);
@@ -13,7 +14,7 @@ vi.mock('../api/client', () => ({
 }));
 
 function Probe() {
-  const { appearance, setAppearance } = useAppearance();
+  const { appearance, setAppearance, resetFonts } = useAppearance();
   return (
     <div>
       <span data-testid="icon">{appearance.sidebarIconSize}</span>
@@ -23,6 +24,7 @@ function Probe() {
       <span data-testid="skin">{appearance.skin}</span>
       <span data-testid="extras">{[appearance.cardFont, appearance.cardFontSize, appearance.labelCustom, appearance.labelAi, appearance.labelState, appearance.backgroundGlyphs].join(' ')}</span>
       <button onClick={() => setAppearance({ skin: 'tarot' })}>tarot</button>
+      <button onClick={resetFonts}>reset-fonts</button>
       <button onClick={() => setAppearance({ sidebarIconSize: 'large' })}>grow</button>
       <button onClick={() => setAppearance({ density: 'compact' })}>compact</button>
       <button onClick={() => setAppearance({ showVersion: false })}>hide-version</button>
@@ -161,5 +163,52 @@ describe('AppearanceContext layout settings', () => {
     const saved = JSON.parse(localStorage.getItem('arcanum-appearance') ?? '{}') as Record<string, unknown>;
     expect(saved.skin).toBe(want);
     expect(saved).not.toHaveProperty('cardStyle');
+  });
+});
+
+describe('AppearanceContext font reset', () => {
+  beforeEach(() => {
+    getConfig.mockReset();
+    updateConfig.mockClear();
+    localStorage.clear();
+  });
+
+  it('restores every font and size, and keeps every other setting', async () => {
+    const others = {
+      skin: 'ledger',
+      sidebarIconSize: 'large',
+      workspaceWidth: 'wide',
+      density: 'compact',
+      showVersion: false,
+      labelCustom: false,
+      labelAi: false,
+      labelState: false,
+      backgroundGlyphs: 'arcane',
+    };
+    const fonts = {
+      uiFont: 'inter',
+      uiFontSize: 16,
+      codeFont: 'fira-code',
+      codeFontSize: 15,
+      terminalFont: 'hack',
+      terminalFontSize: 15,
+      cardFont: 'palatino',
+      cardFontSize: 22,
+    };
+    localStorage.setItem('arcanum-appearance', JSON.stringify({ ...others, ...fonts }));
+    render(
+      <AppearanceProvider>
+        <Probe />
+      </AppearanceProvider>,
+    );
+
+    fireEvent.click(screen.getByText('reset-fonts'));
+
+    await waitFor(() => expect(updateConfig).toHaveBeenCalled());
+    const saved = JSON.parse(localStorage.getItem('arcanum-appearance') ?? '{}') as Record<string, unknown>;
+    const defaults = Object.fromEntries(
+      Object.keys(fonts).map((key) => [key, DEFAULT_APPEARANCE[key as keyof typeof fonts]]),
+    );
+    expect(saved).toMatchObject({ ...others, ...defaults });
   });
 });

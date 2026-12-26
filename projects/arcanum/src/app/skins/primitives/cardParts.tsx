@@ -1,4 +1,4 @@
-/** What {@link EntityCard} and {@link Slip} share. */
+/** What {@link EntityCard}, {@link Slip} and a paper {@link Surface} share. */
 import type { ReactNode } from 'react';
 import { cn } from '@loom/utils';
 import { RepoSigil } from '../../components/RepoSigil';
@@ -25,6 +25,8 @@ export interface CardContent {
   caption?: ReactNode;
   /** Name whose sigil is drawn on paper when there is no `art`. */
   sigil?: string;
+  /** Text colour class of that sigil; gold when left out. */
+  sigilClassName?: string;
   /** Content of the arch, e.g. a chart; shown under every skin. */
   art?: ReactNode;
   /** Rendered before the card's content, e.g. a full-card button. */
@@ -33,6 +35,7 @@ export interface CardContent {
   overlay?: ReactNode;
 }
 
+const SIGIL_GOLD = 'text-[var(--arc-accent-gold)]';
 // The frame is drawn in the paper's ink (skins/tarot.css remaps the tokens inside .arc-paper).
 export const FRAME_INK = 'border-[var(--arc-text-primary)]/80';
 // No synthesised bold: a single-weight face such as IM Fell English smears when faked.
@@ -53,6 +56,23 @@ export function paperClassName(interactive: boolean | undefined): string {
   );
 }
 
+const CORNERS = ['top-1 left-1', 'top-1 right-1 rotate-90', 'bottom-1 right-1 rotate-180', 'bottom-1 left-1 -rotate-90'];
+
+/** The four printed corner ornaments of a frame. */
+export function FrameCorners({ size = 'h-6 w-6' }: Readonly<{ size?: string }>) {
+  return (
+    <>
+      {CORNERS.map((position) => (
+        <svg key={position} aria-hidden="true" data-testid="frame-corner" viewBox="0 0 30 30" fill="none" stroke="currentColor" strokeWidth={1.3} className={cn('pointer-events-none absolute text-[var(--arc-text-primary)]/80', size, position)}>
+          <path d="M2 28V10a8 8 0 0 1 8-8h18" />
+          <path d="M6 24V12a6 6 0 0 1 6-6h12" />
+          <circle cx="12.5" cy="12.5" r="1.4" fill="currentColor" stroke="none" />
+        </svg>
+      ))}
+    </>
+  );
+}
+
 export function KindLine({ kind }: Readonly<{ kind?: string }>) {
   if (!kind) return null;
   return (
@@ -63,8 +83,8 @@ export function KindLine({ kind }: Readonly<{ kind?: string }>) {
 }
 
 /** The arch content on paper: `art`, else the sigil of `sigil`, else nothing. */
-export function archContent(art: ReactNode, sigil: string | undefined, sigilSize: string): ReactNode {
+export function archContent(art: ReactNode, sigil: string | undefined, sigilSize: string, sigilClassName = SIGIL_GOLD): ReactNode {
   if (art) return art;
   if (!sigil) return null;
-  return <RepoSigil name={sigil} className={cn('text-[var(--arc-accent-gold)]', sigilSize)} />;
+  return <RepoSigil name={sigil} className={cn(sigilClassName, sigilSize)} />;
 }

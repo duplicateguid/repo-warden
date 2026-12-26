@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { PanelHeader } from './PanelHeader';
 import { ShellDock } from './skinnedNav';
 import { resolveActiveDestination, type DestinationContext } from './destinations';
+import { OpenSurfaces } from '../skins/primitives/Surface';
 
 interface AppShellProps {
   /** Plugin context used to gate destinations and resolve the active title. */
@@ -51,7 +52,9 @@ export function AppShell({
           navigation={<ShellDock destinationContext={destinationContext} />}
           status={status}
         />
-        <main className="flex-1 min-h-0 overflow-y-auto relative">{children}</main>
+        <main className="flex-1 min-h-0 overflow-y-auto relative">
+          <OpenSurfaces>{children}</OpenSurfaces>
+        </main>
       </div>
     </div>
   );

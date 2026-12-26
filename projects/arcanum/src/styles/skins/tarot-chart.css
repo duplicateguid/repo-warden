@@ -27,3 +27,17 @@ html:not(.dark)[data-skin='tarot'] .arc-chart-window {
 [data-skin='tarot'] .arc-chart-window .arc-chart-bar {
   background-color: var(--arc-raw-accent-gold);
 }
+
+/* The same bars in the arch of the chart card. */
+[data-skin='tarot'] .arc-arch .arc-chart-bar {
+  background-color: var(--arc-raw-accent-gold);
+}
+
+/* The share of a feature: a dark gold fill on a grey track, both printed in ink. */
+[data-skin='tarot'] .arc-share-track {
+  background-color: color-mix(in srgb, var(--arc-paper-ink) 24%, transparent);
+}
+
+[data-skin='tarot'] .arc-share-fill {
+  background-color: var(--arc-accent-gold);
+}

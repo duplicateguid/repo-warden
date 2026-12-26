@@ -42,6 +42,7 @@ projects/arcanum/
 │   │   ├── daemon.go              # Install/Remove/Start/Stop/Restart/IsActive
 │   │   └── templates.go           # Systemd user unit template
 │   ├── docserver/                 # Runs `hugo serve` for a repo's docs
+│   ├── familiar/                  # Agent session registry, worktree states and prune planning
 │   ├── git/                       # Git operations, sync, amend, worktrees, PathToID
 │   ├── github/                    # GitHub (gh CLI) integration
 │   ├── golemstats/                # Summarises golem's saved run history
@@ -639,7 +640,7 @@ installed plugins and hides it from the dock entirely when unavailable. The dock
 and routing both use `dockDestinations()`, the list of available destinations.
 
 The current destinations are **Repositories** (`/`, the dashboard),
-**Pull Requests** (`/pull-requests`), **Clusters** (`/clusters`),
+**Pull Requests** (`/pull-requests`), [**Familiars**]({{< relref "/docs/plugins/familiars" >}}) (`/familiars`), **Clusters** (`/clusters`),
 **Codex** (`/codex`, the plugin manager), and **Stats** (`/stats`, feature
 usage, errors and cantrip runs recorded on this machine).
 **Settings** (`/settings`) is a full-page destination reached via the navigation's gear

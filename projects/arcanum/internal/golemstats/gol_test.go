@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -176,6 +177,23 @@ func TestGolStats_Failures(t *testing.T) {
 				t.Errorf("err = %v, want %v", err, tc.want)
 			}
 		})
+	}
+}
+
+// A gol that never answers is given up on when the time is over, and so is
+// what it started, which still holds its output open.
+func TestGolStats_GivesUpOnAStalledGol(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	gol := Gol{Path: fakeGol(t, "sleep 60 &\nsleep 60"), Env: []string{"PATH=/usr/bin:/bin"}}
+
+	began := time.Now()
+	_, err := gol.Stats(ctx, t.TempDir(), 30)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("err = %v, want context.DeadlineExceeded", err)
+	}
+	if took := time.Since(began); took > golTimeout/2 {
+		t.Errorf("gave up after %v", took)
 	}
 }
 

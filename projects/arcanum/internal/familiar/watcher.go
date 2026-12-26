@@ -22,7 +22,8 @@ type WatcherOptions struct {
 	// Changed is called when sessions or worktree states differ from the last
 	// poll.
 	Changed func()
-	// Waiting is called with the row of each session that started waiting.
+	// Waiting is called with the row of each session that started waiting, or
+	// started waiting again since the last poll.
 	Waiting func(Familiar)
 	// Moved is called when a session appeared in, or left, a directory.
 	Moved func()
@@ -33,7 +34,8 @@ type WatcherOptions struct {
 //
 // A registry file that is read while it is being written makes its session
 // disappear for one read, so a session is only taken to have ended when two
-// polls in a row do not find it.
+// polls in a row do not find it. One found in another directory has moved, and
+// its old entry is dropped at once.
 type Watcher struct {
 	source Source
 	opts   WatcherOptions
@@ -89,10 +91,11 @@ func (w *Watcher) Sessions() (Snapshot, error) {
 	snap, err := w.source.Sessions()
 	w.mu.RLock()
 	defer w.mu.RUnlock()
-	snap.Sessions = append([]Session{}, snap.Sessions...)
-	found := keysOf(snap.Sessions)
+	fresh := snap.Sessions
+	snap.Sessions = append([]Session{}, fresh...)
+	found := keysOf(fresh)
 	for _, s := range w.held {
-		if !found[keyOf(s)] {
+		if !found[keyOf(s)] && !movedIn(fresh, s) {
 			snap.Sessions = append(snap.Sessions, s)
 		}
 	}
@@ -140,7 +143,7 @@ func (w *Watcher) settle(fresh []Session) (previous, current []Session) {
 	absent := map[sessionKey]bool{}
 	for _, s := range previous {
 		key := keyOf(s)
-		if !found[key] && !w.absent[key] {
+		if !found[key] && !w.absent[key] && !movedIn(fresh, s) {
 			current = append(current, s)
 			absent[key] = true
 		}
@@ -158,11 +161,12 @@ func (w *Watcher) notify(previous, current []Session, resp ListResponse) {
 	if w.opts.Waiting == nil {
 		return
 	}
-	reported := waitingIDs(previous)
+	before := waitingSince(previous)
+	reported := map[string]bool{}
 	for _, rows := range [][]Familiar{resp.Rows, resp.Unattached} {
 		for _, row := range rows {
 			s := row.Session
-			if s == nil || s.Status != StatusWaiting || reported[s.ID] {
+			if s == nil || reported[s.ID] || !startedWaiting(*s, before) {
 				continue
 			}
 			reported[s.ID] = true
@@ -195,13 +199,36 @@ func sameKeys(a, b map[sessionKey]bool) bool {
 	return true
 }
 
-// waitingIDs are the ids of the sessions that are waiting.
-func waitingIDs(sessions []Session) map[string]bool {
-	ids := map[string]bool{}
+// movedIn reports whether fresh holds s under another directory: the same id,
+// started at the same time.
+func movedIn(fresh []Session, s Session) bool {
+	return !s.StartedAt.IsZero() && slices.ContainsFunc(fresh, func(f Session) bool {
+		return f.ID == s.ID && f.StartedAt.Equal(s.StartedAt)
+	})
+}
+
+// waitingSince is, for each id with a waiting session, the latest time one of
+// them started waiting.
+func waitingSince(sessions []Session) map[string]time.Time {
+	since := map[string]time.Time{}
 	for _, s := range sessions {
-		if s.Status == StatusWaiting {
-			ids[s.ID] = true
+		if s.Status != StatusWaiting {
+			continue
+		}
+		if latest, seen := since[s.ID]; !seen || s.StatusSince.After(latest) {
+			since[s.ID] = s.StatusSince
 		}
 	}
-	return ids
+	return since
+}
+
+// startedWaiting reports whether s waits for something it did not wait for at
+// the last poll. A later StatusSince is a new wait: the last one was answered
+// and another began between the polls.
+func startedWaiting(s Session, before map[string]time.Time) bool {
+	if s.Status != StatusWaiting {
+		return false
+	}
+	since, was := before[s.ID]
+	return !was || s.StatusSince.After(since)
 }

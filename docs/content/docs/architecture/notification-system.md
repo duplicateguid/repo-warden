@@ -201,7 +201,7 @@ The `Digester` collapses a burst of notifications into one summary per category.
 - When a window closes, `flush` publishes a `<category>.digest` notification carrying the window's worst severity, a severity breakdown in the detail line, and `category`/`count`/`repoCount` metadata. It is marked `AsTransient()`, so the store skips it while the hub still pushes it. A window that held a single notification borrows that notification's title verbatim rather than reading "Git · 1 notification".
 - On `Stop()`, any open windows are flushed so a shutdown does not silently swallow buffered notifications.
 
-`ShouldDigest(prefs, n)` decides whether a given notification is buffered instead of delivered immediately. A notification is **not** digested when digest mode is off, when it is `Silent`, when it is itself a digest event, or — if `BreakOutErrors` is set — when it is an `error`. Otherwise it is digested only if it would pass `ShouldDeliver`. The frontend applies the same rule so a notification is never both digested and toasted.
+`ShouldDigest(prefs, n)` decides whether a given notification is buffered instead of delivered immediately. A notification is **not** digested when digest mode is off, when it is `Silent`, when it is itself a digest event, when it is `session_waiting` (a session is stopped until you answer it, so it is never held back), or — if `BreakOutErrors` is set — when it is an `error`. Otherwise it is digested only if it would pass `ShouldDeliver`. The frontend applies the same rule so a notification is never both digested and toasted.
 
 ### How the preference checks compose (`internal/notification/preferences.go`)
 

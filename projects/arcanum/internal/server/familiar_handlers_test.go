@@ -39,13 +39,14 @@ type fakeSource struct {
 	mu       sync.Mutex
 	sessions []familiar.Session
 	missing  bool
+	skipped  int
 	err      error
 }
 
 func (f *fakeSource) Sessions() (familiar.Snapshot, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return familiar.Snapshot{Available: !f.missing, Sessions: slices.Clone(f.sessions)}, f.err
+	return familiar.Snapshot{Available: !f.missing, Sessions: slices.Clone(f.sessions), Skipped: f.skipped}, f.err
 }
 
 func (f *fakeSource) set(sessions ...familiar.Session) {
@@ -267,7 +268,14 @@ func TestRefreshStalePRs(t *testing.T) {
 	s.refreshStalePRs()
 	s.refreshStalePRs()
 	if fetched != 1 {
-		t.Errorf("fetched %d times, want once per TTL", fetched)
+		t.Errorf("fetched %d times, want one attempt per delay", fetched)
+	}
+	// A fetch that failed leaves the list stale, and is retried well within
+	// the TTL.
+	s.familiars.prAttempt = time.Now().Add(-prRetryDelay - time.Second)
+	s.refreshStalePRs()
+	if fetched != 2 {
+		t.Errorf("fetched %d times, want a retry after the delay", fetched)
 	}
 }
 
@@ -547,6 +555,10 @@ func TestLiveSession(t *testing.T) {
 	if _, ok, err := s.liveSession("other"); ok || err != nil {
 		t.Errorf("unknown id: %v, %v", ok, err)
 	}
+	source.skipped = 2
+	if snap, err := s.liveSessions(); err != nil || snap.Skipped != 2 {
+		t.Errorf("liveSessions = %+v, %v, want the skipped files", snap, err)
+	}
 	source.fail()
 	if _, ok, err := s.liveSession("one"); ok || !errors.Is(err, errRegistry) {
 		t.Errorf("failed read: %v, %v", ok, err)
@@ -639,8 +651,9 @@ func TestDefaultSessionSource(t *testing.T) {
 		t.Errorf("want the registry, logged %d", logged)
 	}
 	t.Setenv("HOME", "")
-	if _, ok := defaultSessionSource(logf).(noSessions); !ok || logged != 1 {
-		t.Errorf("want no sessions and a warning, logged %d", logged)
+	source := defaultSessionSource(logf)
+	if snap, err := source.Sessions(); err == nil || len(snap.Sessions) != 0 || logged != 1 {
+		t.Errorf("want unknown sessions and a warning, got %+v, %v, logged %d", snap, err, logged)
 	}
 }
 
@@ -661,5 +674,41 @@ func TestWorktreeViewsIgnoreNestedRepositories(t *testing.T) {
 		if view.Session != nil {
 			t.Errorf("%s carries the nested repository's session", view.Path)
 		}
+	}
+}
+
+// Two tracked entries can be worktrees of one repository. The session in the
+// shared worktree shows under either, and once in the list of all of them.
+func TestSharedWorktrees(t *testing.T) {
+	source := &fakeSource{}
+	source.set(famSession("one", famTree, familiar.StatusBusy))
+	g := newFamGit()
+	g.getRepoInfo = func(p string) (*git.RepoInfo, error) {
+		return &git.RepoInfo{ID: git.PathToID(p), Path: p, Branch: "main", Worktrees: famWorktrees()}, nil
+	}
+	s := newFamServer(t, g, source)
+	s.cfg.Repos = append(s.cfg.Repos, config.RepoEntry{Path: famTree})
+
+	var repos []repoResponse
+	if status := serve(t, s, http.MethodGet, "/api/repos", "", &repos); status != http.StatusOK {
+		t.Fatalf("status %d", status)
+	}
+	for _, repo := range repos {
+		if repo.WorktreeState != familiar.StateActive {
+			t.Errorf("%s: state %q", repo.Path, repo.WorktreeState)
+		}
+	}
+	for _, repoPath := range []string{famRepo, famTree} {
+		views := s.worktreeViews(repoPath, famWorktrees())
+		if views[1].State != familiar.StateActive || views[1].Session == nil {
+			t.Errorf("%s: shared worktree = %+v", repoPath, views[1])
+		}
+	}
+	var resp familiar.ListResponse
+	if status := serve(t, s, http.MethodGet, "/api/familiars", "", &resp); status != http.StatusOK {
+		t.Fatalf("status %d", status)
+	}
+	if len(resp.Rows) != 1 || resp.Rows[0].State != familiar.StateActive {
+		t.Errorf("rows = %+v", resp.Rows)
 	}
 }

@@ -291,3 +291,29 @@ func TestDigesterNilSafety(t *testing.T) {
 	safe.Start()
 	safe.Stop()
 }
+
+// A session is stopped until the user answers it, so its notification is
+// delivered at once whatever the digest settings are.
+func TestSessionWaitingSkipsTheDigest(t *testing.T) {
+	prefs := DefaultPreferences()
+	prefs.Digest.Enabled, prefs.Digest.BreakOutErrors = true, false
+	tests := []struct {
+		name  string
+		event EventType
+		want  bool
+	}{
+		{"session waiting", EventSessionWaiting, false},
+		{"another system event", EventSystemUpdate, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			n := New(tt.event, SeverityWarning, "title")
+			if !prefs.ShouldDeliver(n) {
+				t.Fatal("not delivered")
+			}
+			if got := ShouldDigest(prefs, n); got != tt.want {
+				t.Errorf("ShouldDigest = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

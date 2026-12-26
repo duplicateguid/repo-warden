@@ -26,11 +26,12 @@ type worktreeRef struct {
 	repo, worktree int
 }
 
-// Join attaches each session to the deepest worktree containing its cwd. It
-// returns one row per attached session and one per linked worktree without a
+// Join attaches each session to the deepest worktree containing its cwd. A
+// worktree that several repos list belongs to the first of them. It returns one row per attached session and one per linked worktree without a
 // session, and collects the other sessions as unattached. Available and the PR
 // of each row are left for the caller to set.
 func Join(repos []Repo, sessions []Session, now time.Time, staleAfter time.Duration) ListResponse {
+	repos = uniqueWorktrees(repos)
 	resp := ListResponse{Rows: []Familiar{}, Unattached: []Familiar{}}
 	occupied := map[worktreeRef]bool{}
 
@@ -59,6 +60,23 @@ func Join(repos []Repo, sessions []Session, now time.Time, staleAfter time.Durat
 	slices.SortStableFunc(resp.Unattached, compareRows)
 	resp.Counts = countStates(resp.Rows, resp.Unattached)
 	return resp
+}
+
+// uniqueWorktrees lists each worktree under the first repo that has it: two
+// tracked entries can be worktrees of one repository.
+func uniqueWorktrees(repos []Repo) []Repo {
+	seen := map[string]bool{}
+	out := make([]Repo, len(repos))
+	for i, repo := range repos {
+		out[i] = Repo{ID: repo.ID, Name: repo.Name}
+		for _, wt := range repo.Worktrees {
+			if path := filepath.Clean(wt.Path); !seen[path] {
+				seen[path] = true
+				out[i].Worktrees = append(out[i].Worktrees, wt)
+			}
+		}
+	}
+	return out
 }
 
 // deepestWorktree finds the worktree with the longest path that contains dir.

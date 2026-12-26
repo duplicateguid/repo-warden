@@ -139,3 +139,27 @@ func TestJoinSeveralSessionsAndEmpty(t *testing.T) {
 		t.Errorf("empty join = %+v, want empty slices and every count", empty)
 	}
 }
+
+// Two tracked entries can be worktrees of one repository, and then both list
+// the same worktrees.
+func TestJoinListsASharedWorktreeOnce(t *testing.T) {
+	const main, linked = "/srv/demo/app", "/srv/demo/app-feature"
+	worktrees := []git.WorktreeInfo{{Path: main, IsMain: true}, {Path: linked}}
+	repos := []Repo{NewRepo(main, worktrees), NewRepo(linked, worktrees)}
+	tests := []struct {
+		name     string
+		sessions []Session
+		want     WorktreeState
+	}{
+		{"without a session", nil, StateParked},
+		{"with a session", []Session{{ID: "a", Cwd: linked, Status: StatusBusy}}, StateActive},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rows := Join(repos, tt.sessions, time.Now(), time.Hour).Rows
+			if len(rows) != 1 || rows[0].State != tt.want || rows[0].RepoID != repos[0].ID {
+				t.Errorf("rows = %+v", rows)
+			}
+		})
+	}
+}

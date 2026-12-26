@@ -76,15 +76,27 @@ func TestValidateCloneURL(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "https", input: "https://github.com/o/r.git", wantErr: false},
-		{name: "http", input: "http://example.com/o/r.git", wantErr: false},
-		{name: "git scheme", input: "git://example.com/o/r.git", wantErr: false},
 		{name: "ssh scheme", input: "ssh://git@example.com/o/r.git", wantErr: false},
 		{name: "scp-like", input: "git@github.com:o/r.git", wantErr: false},
+		{name: "absolute path", input: "/srv/git/r.git", wantErr: false},
+		{name: "absolute path with a space", input: "/srv/my repos/r", wantErr: false},
 		{name: "empty", input: "", wantErr: true},
 		{name: "leading dash", input: "--upload-pack=evil", wantErr: true},
+		{name: "leading dash scp-like", input: "-x@example.com:o/r", wantErr: true},
+		{name: "leading dash host", input: "ssh://-oProxyCommand=evil/r", wantErr: true},
 		{name: "no scheme", input: "github.com/o/r", wantErr: true},
-		{name: "file scheme rejected", input: "file:///etc/passwd", wantErr: true},
-		{name: "ext transport rejected", input: "ext::sh -c evil", wantErr: true},
+		{name: "relative path", input: "../r", wantErr: true},
+		{name: "scheme only", input: "https://", wantErr: true},
+		{name: "space in URL", input: "https://example.com/a b", wantErr: true},
+		{name: "http", input: "http://example.com/o/r.git", wantErr: true},
+		{name: "git scheme", input: "git://example.com/o/r.git", wantErr: true},
+		{name: "ftp scheme", input: "ftp://example.com/o/r.git", wantErr: true},
+		{name: "file scheme", input: "file:///etc/passwd", wantErr: true},
+		{name: "ext transport", input: "ext::sh -c evil", wantErr: true},
+		{name: "fd transport", input: "fd::17", wantErr: true},
+		{name: "helper around https", input: "https::https://example.com/r", wantErr: true},
+		{name: "helper-like scp", input: "git@example.com::o/r", wantErr: true},
+		{name: "second line", input: "https://example.com/r\next::sh", wantErr: true},
 	}
 
 	for _, tc := range tests {

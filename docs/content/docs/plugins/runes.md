@@ -121,6 +121,8 @@ arc rune install git@github.com:example-org/arc-git-stats.git
 arc rune install my-rune --from-source example-org/monorepo
 ```
 
+A source is a local path, a GitHub `org/repo` shorthand, or an `https://`, `ssh://` or `user@host:path` git remote; other transports, including `http://` and `git://`, are not cloned.
+
 For a github.com shorthand or URL, the install first looks for a release asset named `arc-rune-*-<os>-<arch>.tar.gz` (using the `gh` CLI): in the release tagged with the `@ref` you give, otherwise in the latest release. If there is no such asset it makes a shallow git clone; more than one matching asset is an error. Sources on other hosts are always cloned. `arc rune update` on a release install reads the newest release tagged `runes/<name>/…`, otherwise the latest release.
 
 A rune containing a symlink that leads outside its directory, or that dangles, is rejected. `install --force` and updates keep the old copy if they fail, and an interrupted operation is recovered by the next install, update or remove of that rune. Credentials in a source URL are not stored, so updating from a private HTTPS repository needs a git credential helper.

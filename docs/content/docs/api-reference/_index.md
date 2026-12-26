@@ -310,6 +310,47 @@ The states, most urgent first, are `needs-you` (a session is waiting), `active` 
 
 ---
 
+### Resume a Session
+
+```
+POST /api/familiars/:sessionId/resume
+```
+
+Resumes a live session with `claude --resume <id>` in the session's own directory. The request has no body and names no path: the directory is the one the session registry records for that id.
+
+With a running Zellij session, the command runs in a new pane of it. The directory, the `claude` executable and the id are passed to the pane as separate arguments, never as a shell string. Without a running Zellij session, or when Zellij refuses the pane, nothing is run and the response carries the command to copy.
+
+**Path parameters:**
+
+| Parameter | Description |
+|-----------|-------------|
+| `sessionId` | Id of a live session, as `GET /api/familiars` reports it. Must match `^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$` |
+
+**Response** `200 OK`
+
+```json
+{ "method": "zellij-pane", "session": "main" }
+```
+
+```json
+{ "method": "clipboard", "command": "cd -- '/home/user/Git/my-project' && claude --resume 0f9d3c1e-58a2-4c7b-9e11-6a2b7c3d4e5f" }
+```
+
+| `method` values | Description |
+|-----------------|-------------|
+| `zellij-pane` | Resumed in a new pane of the Zellij session named by `session` |
+| `clipboard` | Nothing was run; `command` is the command to paste into a terminal |
+
+**Response** `400 Bad Request` — The id is not in the accepted form.
+
+**Response** `404 Not Found` — No live session has this id.
+
+**Response** `409 Conflict` — The session's directory is unknown or gone. Also returned, in place of a `clipboard` response, when the directory has a character other than letters, digits, spaces and `/._-+=:,@%`: quoting differs between shells, so no command is offered for such a path.
+
+**Response** `503 Service Unavailable` — The sessions could not be read.
+
+---
+
 ### Refresh Branches
 
 ```
@@ -479,7 +520,7 @@ Returns GitHub pull request information for the repo's current branch, or for a 
 POST /api/repos/:id/terminal
 ```
 
-Open a terminal window in the repository directory. Tries a new pane in a running Zellij session first; if there is no running session, or Zellij refuses the pane, it falls back to the configured terminal emulator. Zellij variables inherited by the server (for example when `arc` was started from inside a Zellij pane) are ignored, so a session that has since exited is never targeted.
+Open a terminal window in the repository directory, or in one of its worktrees. Tries a new pane in a running Zellij session first; if there is no running session, or Zellij refuses the pane, it falls back to the configured terminal emulator. Zellij variables inherited by the server (for example when `arc` was started from inside a Zellij pane) are ignored, so a session that has since exited is never targeted.
 
 **Path parameters:**
 
@@ -487,11 +528,29 @@ Open a terminal window in the repository directory. Tries a new pane in a runnin
 |-----------|-------------|
 | `id` | Repository ID |
 
+**Request body** (optional):
+
+```json
+{ "path": "/home/user/Git/my-project-feature" }
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `path` | string | A worktree of this repository, as `GET /api/repos/:id/worktrees` lists it. Omit it, or send no body, to open the repository itself |
+
+`path` is only compared with the repository's own worktree list, and the terminal opens in the matching entry as git spells it. The comparison ignores a trailing slash and `.` or `..` elements; a relative path, a path through a symlink, a subdirectory of a worktree and any other directory match nothing.
+
 **Response** `200 OK`
 
 ```json
 { "method": "zellij-pane", "session": "main" }
 ```
+
+**Response** `400 Bad Request` — The body is not valid JSON.
+
+**Response** `404 Not Found` — The repository is unknown, or `path` is not one of its worktrees.
+
+**Response** `409 Conflict` — The worktree's directory no longer exists.
 
 `session` names the Zellij session used; the two terminal-emulator methods return `terminal` (the emulator) instead. `500` if the emulator is not found or fails to start.
 

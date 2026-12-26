@@ -18,6 +18,8 @@ const (
 	fileMain      = "main.txt"
 	revParseVerb  = gitSubcmdRevParse
 	remoteBranchP = remoteOriginPrefix + sharedBranch
+	testUserName  = "Test User"
+	testUserEmail = "test@example.com"
 )
 
 // sharedBranchEnv is a bare remote with two clones of it: "mine" (the repo under
@@ -67,6 +69,23 @@ func nextAuthorDate() string {
 	return fmt.Sprintf("@%d +0000", 1700000000+commitSeq.Add(1)*60)
 }
 
+// isolateGitEnv hides the developer's git config and identity from both the
+// test's own git calls and those made by the code under test.
+func isolateGitEnv(t *testing.T) {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, ".gitconfig"))
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	for _, k := range []string{"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"} {
+		t.Setenv(k, testUserName)
+	}
+	for _, k := range []string{"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"} {
+		t.Setenv(k, testUserEmail)
+	}
+}
+
 // newSharedBranchEnv seeds main and a pushed shared feature branch, then checks
 // the shared branch out in both clones.
 func newSharedBranchEnv(t *testing.T) *sharedBranchEnv {
@@ -74,17 +93,7 @@ func newSharedBranchEnv(t *testing.T) *sharedBranchEnv {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not available")
 	}
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, ".gitconfig"))
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	for _, k := range []string{"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"} {
-		t.Setenv(k, "Test User")
-	}
-	for _, k := range []string{"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"} {
-		t.Setenv(k, "test@example.com")
-	}
+	isolateGitEnv(t)
 
 	root := t.TempDir()
 	e := &sharedBranchEnv{

@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
 	"testing"
 
 	"udit.ca/arcanum/internal/config"
@@ -161,6 +164,71 @@ func TestHandleRemoveWorktree_UnknownPath(t *testing.T) {
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("want 404, got %d", resp.StatusCode)
+	}
+}
+
+// The path handed to git is always git's own spelling, and anything that is not
+// one of the repository's linked worktrees is refused before removal.
+func TestHandleRemoveWorktree_PathSpelling(t *testing.T) {
+	root := t.TempDir()
+	repoPath := filepath.Join(root, "proj")
+	wtPath := filepath.Join(root, "proj-wt")
+	link := filepath.Join(root, "link")
+	mainLink := filepath.Join(root, "main-link")
+	for _, dir := range []string{repoPath, wtPath} {
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, dest := range map[string]string{link: wtPath, mainLink: repoPath} {
+		if err := os.Symlink(dest, name); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+	}
+
+	tests := []struct {
+		name, path string
+		wantStatus int
+	}{
+		{"exact", wtPath, http.StatusOK},
+		{"trailing slash", wtPath + "/", http.StatusOK},
+		{"dot elements", repoPath + "/../proj-wt/.", http.StatusOK},
+		{"main with trailing slash", repoPath + "/", http.StatusBadRequest},
+		{"main through dot elements", wtPath + "/../proj", http.StatusBadRequest},
+		{"relative", "proj-wt", http.StatusNotFound},
+		{"symlink", link, http.StatusNotFound},
+		{"symlink to main", mainLink, http.StatusNotFound},
+		{"inside a worktree", wtPath + "/sub", http.StatusNotFound},
+		{"option", "--force", http.StatusNotFound},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var removed []string
+			g := &mockGit{
+				listWorktrees: func(string) ([]git.WorktreeInfo, error) {
+					return []git.WorktreeInfo{{Path: repoPath, IsMain: true}, {Path: wtPath}}, nil
+				},
+				removeWorktree: func(_, wt string, _ bool) error {
+					removed = append(removed, wt)
+					return nil
+				},
+			}
+			url := worktreeServer(t, repoPath, g)
+
+			resp := doDelete(t, url+"/api/repos/"+git.PathToID(repoPath)+"/worktrees", `{"path":"`+tc.path+`"}`)
+			defer resp.Body.Close()
+
+			if resp.StatusCode != tc.wantStatus {
+				t.Errorf("status = %d, want %d", resp.StatusCode, tc.wantStatus)
+			}
+			var want []string
+			if tc.wantStatus == http.StatusOK {
+				want = []string{wtPath}
+			}
+			if !slices.Equal(removed, want) {
+				t.Errorf("removed = %q, want %q", removed, want)
+			}
+		})
 	}
 }
 

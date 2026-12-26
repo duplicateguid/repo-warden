@@ -73,7 +73,7 @@ func TestDefaultGitServiceMethodsDelegateToGitPackage(t *testing.T) {
 		{name: "list worktrees", act: func(s defaultGitService) error { _, err := s.ListWorktrees(repoPath); return err }, wantCall: "worktree list --porcelain"},
 		{name: "remove worktree", act: func(s defaultGitService) error {
 			return s.RemoveWorktree(repoPath, filepath.Join(repoPath, "wt"), true)
-		}, wantCall: "worktree remove --force " + filepath.Join(repoPath, "wt")},
+		}, wantCall: "worktree remove --force -- " + filepath.Join(repoPath, "wt")},
 		{name: "prune stale worktrees", act: func(s defaultGitService) error { return s.PruneStaleWorktrees(repoPath) }, wantCall: "worktree prune"},
 	}
 

@@ -10,10 +10,13 @@ import type { ComponentType, LazyExoticComponent } from 'react';
 import type { ClusterOverviewProps } from '../components/cluster/ClusterOverview';
 import type { RepoCardProps } from '../components/RepoCard';
 import type { PullRequestListProps } from '../views/usePullRequests';
+import type { DeckSummaryProps } from './deckSummary';
 
 export interface SlotProps {
   /** One repository on the Repositories grid. */
   repoCard: Readonly<RepoCardProps>;
+  /** The summary after the last card of the Repositories grid. */
+  deckSummary: Readonly<DeckSummaryProps>;
   /** The Pull Requests destination below the topbar. */
   pullRequestList: Readonly<PullRequestListProps>;
   /** The Overview pane of the Clusters destination. */

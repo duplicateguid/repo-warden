@@ -123,6 +123,81 @@ func TestWatcherReportsWaitingSessions(t *testing.T) {
 	}
 }
 
+// at is s having had its status since the given second.
+func at(s Session, second int64) Session {
+	s.StatusSince = time.Unix(second, 0)
+	return s
+}
+
+// startedIn is a session in cwd whose process started at the given second.
+func startedIn(cwd string, second int64) Session {
+	return Session{ID: "a", Cwd: cwd, Status: StatusWaiting, StartedAt: time.Unix(second, 0)}
+}
+
+func TestWatcherReportsANewWait(t *testing.T) {
+	elsewhere := func(second int64) Session {
+		s := at(waiting("a"), second)
+		s.Cwd = otherDir
+		return s
+	}
+	tests := []struct {
+		name  string
+		polls [][]Session
+		want  int
+	}{
+		{"a second prompt between polls", [][]Session{{at(waiting("a"), 1)}, {at(waiting("a"), 2)}}, 2},
+		{"the same prompt", [][]Session{{at(waiting("a"), 1)}, {at(waiting("a"), 1)}}, 1},
+		{"an earlier time", [][]Session{{at(waiting("a"), 2)}, {at(waiting("a"), 1)}}, 1},
+		{"new in two directories", [][]Session{{at(waiting("a"), 1), elsewhere(2)}}, 1},
+		{"later in one of two directories", [][]Session{
+			{at(waiting("a"), 1), elsewhere(2)},
+			{at(waiting("a"), 1), elsewhere(3)},
+		}, 2},
+		{"moved while waiting", [][]Session{{startedIn(watchTree, 1)}, {startedIn(otherDir, 1)}}, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newRecorder()
+			r.watcher.Poll()
+			for _, sessions := range tt.polls {
+				r.source.set(sessions...)
+				r.watcher.Poll()
+			}
+			if len(r.waiting) != tt.want {
+				t.Errorf("reported %d times, want %d", len(r.waiting), tt.want)
+			}
+		})
+	}
+}
+
+func TestWatcherListsAMovedSessionOnce(t *testing.T) {
+	tests := []struct {
+		name          string
+		before, after Session
+		want          int
+	}{
+		{"moved", startedIn(watchTree, 1), startedIn(otherDir, 1), 1},
+		{"another process of the session", startedIn(watchTree, 1), startedIn(otherDir, 2), 2},
+		{"no start time", waiting("a"), Session{ID: "a", Cwd: otherDir}, 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newRecorder()
+			r.source.set(tt.before)
+			r.watcher.Poll()
+			r.source.set(tt.after)
+			// Before the next poll, and after it.
+			for range 2 {
+				snap, err := r.watcher.Sessions()
+				if err != nil || len(snap.Sessions) != tt.want {
+					t.Fatalf("Sessions = %+v, %v, want %d", snap.Sessions, err, tt.want)
+				}
+				r.watcher.Poll()
+			}
+		})
+	}
+}
+
 func TestWatcherFirstPollOnlyRecords(t *testing.T) {
 	r := newRecorder()
 	r.source.set(waiting("a"))

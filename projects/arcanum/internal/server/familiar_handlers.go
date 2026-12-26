@@ -38,9 +38,21 @@ const (
 
 	// detachedBranch is the branch git.RepoInfo gives a detached HEAD.
 	detachedBranch = "HEAD"
+
+	// prRetryDelay spaces the attempts to fetch a stale pull request list, so
+	// that a failed fetch is retried long before the list's TTL has passed.
+	prRetryDelay = 2 * time.Minute
 )
 
-// noSessions is the Source of a server with no session registry.
+// unfindableSessions is the Source of a server that cannot tell where the
+// session registry is. Its sessions are unknown rather than none.
+type unfindableSessions struct{ err error }
+
+func (u unfindableSessions) Sessions() (familiar.Snapshot, error) {
+	return familiar.Snapshot{Sessions: []familiar.Session{}}, u.err
+}
+
+// noSessions is the Source of a test server without one.
 type noSessions struct{}
 
 func (noSessions) Sessions() (familiar.Snapshot, error) {
@@ -88,7 +100,7 @@ func defaultSessionSource(logf func(format string, args ...any)) familiar.Source
 	dir, err := familiar.DefaultRegistryDir()
 	if err != nil {
 		logf("WARNING: familiars: %v\n", err)
-		return noSessions{}
+		return unfindableSessions{err: err}
 	}
 	return familiar.NewRegistry(dir, nil)
 }
@@ -157,7 +169,10 @@ func (s *Server) stopFamiliarWatcher() {
 
 // liveSessions returns the live sessions, including one the registry has only
 // just lost. When the error is not nil the sessions are unknown: the snapshot
-// then holds those last seen, and no worktree may be taken to be free.
+// then holds those last seen. When the snapshot's Skipped is above zero some
+// registry files could not be read, so a session may be missing from it. In
+// either case no worktree may be taken to be free: a prune must refuse when
+// err != nil or Skipped > 0.
 func (s *Server) liveSessions() (familiar.Snapshot, error) {
 	return s.familiars.watcher.Sessions()
 }
@@ -439,8 +454,8 @@ func (s *Server) prsByBranch() map[prKey]familiar.PRRef {
 }
 
 // refreshStalePRs fetches the pull request list in the background when it has
-// outlived its TTL, trying at most once per TTL. Its completion is announced,
-// so the rows pick the pull requests up on the next request.
+// outlived its TTL, trying at most once per prRetryDelay. Its completion is
+// announced, so the rows pick the pull requests up on the next request.
 func (s *Server) refreshStalePRs() {
 	f := s.familiars
 	if f.fetchPRs == nil {
@@ -452,7 +467,7 @@ func (s *Server) refreshStalePRs() {
 	s.prCacheMu.RUnlock()
 
 	f.prMu.Lock()
-	due := stale && time.Since(f.prAttempt) > ttl
+	due := stale && time.Since(f.prAttempt) > prRetryDelay
 	if due {
 		f.prAttempt = time.Now()
 	}
@@ -496,7 +511,9 @@ func (s *Server) worktreeViews(repoPath string, worktrees []git.WorktreeInfo) []
 }
 
 // repoRows are the rows of one repository, joined among all of them so that a
-// session in a nested repository is not counted for the outer one.
+// session in a nested repository is not counted for the outer one. The
+// repository comes first, so that it keeps the worktrees another entry lists
+// too.
 func (s *Server) repoRows(paths []string, repoPath string, worktrees []git.WorktreeInfo, sessions []familiar.Session) []familiar.Familiar {
 	var others []string
 	for _, path := range paths {
@@ -505,7 +522,7 @@ func (s *Server) repoRows(paths []string, repoPath string, worktrees []git.Workt
 		}
 	}
 	repo := familiar.NewRepo(repoPath, worktrees)
-	repos := append(s.familiars.cache.Repos(others), repo)
+	repos := append([]familiar.Repo{repo}, s.familiars.cache.Repos(others)...)
 
 	var rows []familiar.Familiar
 	for _, row := range s.joinFamiliars(repos, sessions).Rows {
@@ -519,20 +536,20 @@ func (s *Server) repoRows(paths []string, repoPath string, worktrees []git.Workt
 // summariseRepos adds to each listed repository what its card shows of its
 // worktrees. repos is in the order of paths.
 func (s *Server) summariseRepos(paths []string, repos []*git.RepoInfo) []repoResponse {
-	states := s.repoStates(paths)
+	states := s.worktreeStates(paths)
 	out := make([]repoResponse, len(repos))
 	for i, info := range repos {
 		out[i] = repoResponse{RepoInfo: info, RepoSummary: familiar.RepoSummary{
-			WorktreeState: states[git.PathToID(paths[i])],
+			WorktreeState: s.mostUrgentOf(paths[i], states),
 			WorktreeCount: linkedCount(info.Worktrees),
 		}}
 	}
 	return out
 }
 
-// repoStates is the most urgent worktree state of each repository by id, empty
-// when the sessions are unknown.
-func (s *Server) repoStates(paths []string) map[string]familiar.WorktreeState {
+// worktreeStates is the most urgent state of each worktree by path, empty when
+// the sessions are unknown.
+func (s *Server) worktreeStates(paths []string) map[string]familiar.WorktreeState {
 	states := map[string]familiar.WorktreeState{}
 	snap, err := s.liveSessions()
 	if sessionsUnknown(snap, err) {
@@ -540,11 +557,24 @@ func (s *Server) repoStates(paths []string) map[string]familiar.WorktreeState {
 	}
 	// Rows are most urgent first.
 	for _, row := range s.joinFamiliars(s.familiars.cache.Repos(paths), snap.Sessions).Rows {
-		if _, seen := states[row.RepoID]; !seen {
-			states[row.RepoID] = row.State
+		if _, seen := states[row.Worktree.Path]; !seen {
+			states[row.Worktree.Path] = row.State
 		}
 	}
 	return states
+}
+
+// mostUrgentOf is the most urgent of the states of a repository's worktrees,
+// which it may share with another entry.
+func (s *Server) mostUrgentOf(repoPath string, states map[string]familiar.WorktreeState) familiar.WorktreeState {
+	var most familiar.WorktreeState
+	cached, _ := s.familiars.cache.Get(repoPath)
+	for _, wt := range cached.Worktrees {
+		if state, ok := states[wt.Path]; ok && state.Urgency() < most.Urgency() {
+			most = state
+		}
+	}
+	return most
 }
 
 // linkedCount counts the worktrees other than the main checkout.

@@ -1,7 +1,9 @@
 package familiar
 
 import (
+	"encoding/json"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -318,5 +320,35 @@ func TestDefaultRegistryDirWithoutHome(t *testing.T) {
 	t.Setenv("USERPROFILE", "")
 	if got, err := DefaultRegistryDir(); err == nil {
 		t.Errorf("DefaultRegistryDir() = %q, want an error", got)
+	}
+}
+
+// A time past the year 9999 cannot be marshalled, so it is dropped.
+func TestRegistryDropsOutOfRangeTimes(t *testing.T) {
+	tests := []struct {
+		name     string
+		millis   int64
+		wantZero bool
+	}{
+		{"last representable", maxMillis, false},
+		{"past the year 9999", maxMillis + 1, true},
+		{"largest", math.MaxInt64, true},
+		{"negative", -1, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			value := strconv.FormatInt(tt.millis, 10)
+			snap := readOne(t, entryJSON(`,"statusUpdatedAt":`+value+`,"startedAt":`+value), fakeProcesses{1: ""})
+			if len(snap.Sessions) != 1 {
+				t.Fatalf("sessions = %+v", snap.Sessions)
+			}
+			s := snap.Sessions[0]
+			if s.StatusSince.IsZero() != tt.wantZero || s.StartedAt.IsZero() != tt.wantZero {
+				t.Errorf("times = %v, %v", s.StatusSince, s.StartedAt)
+			}
+			if _, err := json.Marshal(s); err != nil {
+				t.Errorf("marshal: %v", err)
+			}
+		})
 	}
 }

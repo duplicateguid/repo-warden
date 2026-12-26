@@ -312,7 +312,7 @@ How many days after its last commit a worktree with no live agent session, and w
 |-------|------|---------|
 | `familiar_poll_interval` | `int` | `3` |
 
-How often, in seconds, the daemon reads the live Claude Code sessions from `~/.claude/sessions` to publish `familiar_changed` and `session_waiting` (see [Familiars](../api-reference/#familiars)). Reading them runs no git. A value of `0` or less uses the default. It is read from the config file only; `PUT /api/config` ignores it, and an edit applies without a restart.
+How often, in seconds, the daemon reads the live Claude Code sessions from `~/.claude/sessions` to publish `familiar_changed` and `session_waiting` (see [Familiars](../api-reference/#familiars)). Reading them runs no git. A value of `0` or less uses the default. It is read from the config file only, and `PUT /api/config` ignores it. The polling itself does not re-read the file: an edit applies without a restart once the daemon next reads it, for example when the dashboard lists the repositories.
 
 ### `auto_update`
 

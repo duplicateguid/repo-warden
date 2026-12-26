@@ -53,6 +53,9 @@ const (
 	// maxEntrySize bounds a read. Real entries are about 1 KiB, and a longer
 	// file is cut short, so it fails to parse and is skipped.
 	maxEntrySize = 64 << 10
+	// maxMillis is the end of the year 9999. A later time cannot be marshalled
+	// to JSON, which would break every response that holds it.
+	maxMillis = 253402300799999
 
 	entrypointDesktop = "claude-desktop"
 	entrypointCLI     = "cli"
@@ -244,9 +247,10 @@ func originOf(entrypoint string) Origin {
 	return OriginUnknown
 }
 
-// fromMillis converts Unix milliseconds, keeping an absent value zero.
+// fromMillis converts Unix milliseconds, keeping an absent or out of range
+// value zero.
 func fromMillis(ms int64) time.Time {
-	if ms <= 0 {
+	if ms <= 0 || ms > maxMillis {
 		return time.Time{}
 	}
 	return time.UnixMilli(ms).UTC()

@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { THEME_IDS } from '../lib/themes';
@@ -8,7 +8,7 @@ import { DEFAULT_DISPLAY_FIELDS } from '../components/pr/PRRows';
 import { EMPTY_CACHE } from '../components/cluster/types';
 import { FIXTURE_PR } from './fixturePR';
 import { FIXTURE_REPO as REPO } from './fixtureRepo';
-import { DEFAULT_SKIN_ID, SKINS, isSkinId, resolveSkin, resolveSlot } from './registry';
+import { DEFAULT_SKIN_ID, SKINS, isSkinId, resolveSkin, resolveSlot, type SkinId } from './registry';
 import type { SlotName, SlotProps } from './slots';
 
 vi.mock('../api/client', () => ({
@@ -23,6 +23,7 @@ const FIXTURE_CLUSTER = { name: 'fixture-cluster', kubeContext: '', registries: 
 /** Props every presenter must render with; a new slot needs an entry to compile. */
 const FIXTURES: SlotProps = {
   repoCard: { repo: REPO, index: 0, ordinal: 1, onAction: () => {}, moveRepo: () => {} },
+  deckSummary: { repositoryCount: 7, pinnedCount: 2, refreshStatus: null },
   pullRequestList: {
     prs: [FIXTURE_PR],
     totalCount: 1,
@@ -68,9 +69,14 @@ const FIXTURES: SlotProps = {
 const EXPECTED: Record<SlotName, string> = {
   repoCard: REPO.name,
   pullRequestList: REPO.name,
+  deckSummary: 'Repositories',
   clusterOverview: FIXTURE_CLUSTER.name,
   codexCatalog: REPO.name,
 };
+
+/** Slots a skin deliberately leaves empty. */
+const EMPTY_SLOTS: Partial<Record<SkinId, SlotName[]>> = { ledger: ['deckSummary'] };
+const LOADING = 'loading';
 
 const SLOT_NAMES = Object.keys(FIXTURES) as SlotName[];
 const SKIN_LIST = Object.values(SKINS);
@@ -89,13 +95,17 @@ describe('skin registry', () => {
     '$id renders its $slot presenter with fixture props',
     async ({ skin, slot }) => {
       const Presenter = resolveSlot(skin, slot);
-      render(
+      const { container } = render(
         <DndProvider backend={HTML5Backend}>
-          <Suspense fallback={null}>
+          <Suspense fallback={LOADING}>
             <Presenter {...FIXTURES[slot]} />
           </Suspense>
         </DndProvider>,
       );
+      if (EMPTY_SLOTS[skin.id]?.includes(slot)) {
+        await waitFor(() => expect(container).toBeEmptyDOMElement());
+        return;
+      }
       expect(await screen.findByText(EXPECTED[slot])).toBeInTheDocument();
     },
   );

@@ -7,8 +7,9 @@
  */
 import { lazy } from 'react';
 import type { GlyphSet } from '../components/BackgroundAnimation';
-import type { CardStyle } from '../lib/fonts';
+import type { CardStyle, WorkspaceWidth } from '../lib/fonts';
 import type { ThemeId } from '../lib/themes';
+import { ledgerRepoGrid, tarotRepoGrid } from './repoGrid';
 import type { Presenter, SkinSlots, SlotName } from './slots';
 
 export type SkinId = 'ledger' | 'tarot';
@@ -20,6 +21,8 @@ export interface SkinDefinition {
   description: string;
   /** Which repository card the skin pairs with. */
   cardStyle: CardStyle;
+  /** Classes of the repository grid, shaped to that card. */
+  repoGrid: (workspaceWidth: WorkspaceWidth) => string;
   /** Whether the stylesheet puts panels on paper, with the theme's colours remapped to inks. */
   paperGround: boolean;
   /** Background glyphs drawn while that setting is `auto`. */
@@ -37,11 +40,13 @@ const ledger: CompleteSkin = {
   label: 'Ledger',
   description: 'Ledger is the wide card on flat panels.',
   cardStyle: 'ledger',
+  repoGrid: ledgerRepoGrid,
   paperGround: false,
   glyphSet: 'classic',
   defaultTheme: 'tokyo-night',
   slots: {
     repoCard: lazy(() => import('../components/RepoCard').then((m) => ({ default: m.RepoCard }))),
+    deckSummary: lazy(() => import('./ledger/DeckSummary').then((m) => ({ default: m.DeckSummary }))),
     pullRequestList: lazy(() => import('./ledger/PullRequestList').then((m) => ({ default: m.PullRequestList }))),
     clusterOverview: lazy(() => import('../components/cluster/ClusterOverview').then((m) => ({ default: m.ClusterOverview }))),
     codexCatalog: lazy(() => import('./ledger/CodexCatalog').then((m) => ({ default: m.CodexCatalog }))),
@@ -53,11 +58,13 @@ const tarot: SkinDefinition = {
   label: 'Tarot',
   description: "Tarot draws tall framed cards with a sigil generated from each repo's name.",
   cardStyle: 'tarot',
+  repoGrid: tarotRepoGrid,
   paperGround: true,
   glyphSet: 'arcane',
   defaultTheme: 'arcanum',
   slots: {
     repoCard: lazy(() => import('../components/RepoCardTarot').then((m) => ({ default: m.RepoCardTarot }))),
+    deckSummary: lazy(() => import('./tarot/DeckSummary').then((m) => ({ default: m.DeckSummary }))),
     clusterOverview: lazy(() => import('./tarot/ClusterOverview').then((m) => ({ default: m.ClusterOverview }))),
     codexCatalog: lazy(() => import('./tarot/CodexCatalog').then((m) => ({ default: m.CodexCatalog }))),
   },

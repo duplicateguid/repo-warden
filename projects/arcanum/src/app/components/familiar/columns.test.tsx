@@ -32,8 +32,12 @@ const BARE: Familiar = { id: 'bare', state: 'parked', origin: 'user' };
 const BARE_SPEC: WorktreeColumnsSpec<Familiar> = {
   ...SPEC,
   state: () => undefined,
-  name: { header: 'Branch', primary: () => 'main', leading: () => <input type="checkbox" aria-label="Select main" /> },
-  aheadBehind: () => undefined,
+  name: {
+    header: 'Branch',
+    primary: () => 'main',
+    aheadBehind: () => undefined,
+    leading: () => <input type="checkbox" aria-label="Select main" />,
+  },
 };
 
 function renderRows(rows: Familiar[], spec: WorktreeColumnsSpec<Familiar> = SPEC) {
@@ -42,16 +46,11 @@ function renderRows(rows: Familiar[], spec: WorktreeColumnsSpec<Familiar> = SPEC
 }
 
 describe('worktreeColumns', () => {
-  it.each([
-    ['without ahead / behind', SPEC, ['glyph', 'name', 'owner', 'state', 'since', 'pr', 'actions']],
-    ['with ahead / behind', BARE_SPEC, ['glyph', 'name', 'owner', 'state', 'since', 'aheadBehind', 'pr', 'actions']],
-  ])('keeps the column order %s', (_what, spec, ids) => {
-    const columns = worktreeColumns(spec);
-    expect(columns.map((column) => column.id)).toEqual(ids);
+  it('keeps the column order, growing only the name', () => {
+    const columns = worktreeColumns(SPEC);
+    expect(columns.map((column) => column.id)).toEqual(['glyph', 'name', 'owner', 'state', 'since', 'pr', 'actions']);
     expect(columns.filter((column) => column.grow).map((column) => column.id)).toEqual(['name']);
-    expect(columns.filter((column) => column.numeric).map((column) => column.id)).toEqual(
-      ids.filter((id) => id === 'since' || id === 'aheadBehind'),
-    );
+    expect(columns.filter((column) => column.numeric).map((column) => column.id)).toEqual(['since']);
   });
 
   it('fills every cell of a row, with the full text as tooltips', () => {
@@ -103,24 +102,34 @@ describe('worktreeColumns', () => {
   });
 
   it('shows placeholders for a row with nothing to show', () => {
-    const [[glyph, name, owner, state, since, aheadBehind, pr]] = renderRows([BARE], BARE_SPEC);
+    const [[glyph, name, owner, state, since, pr]] = renderRows([BARE], BARE_SPEC);
     expect(within(glyph).queryByRole('img')).not.toBeInTheDocument();
     expect(glyph).not.toHaveAttribute('title');
     expect(within(name).getByRole('checkbox', { name: 'Select main' })).toBeInTheDocument();
     expect(name).toHaveAttribute('title', 'main');
-    for (const cell of [owner, since, aheadBehind, pr]) {
+    for (const cell of [owner, since, pr]) {
       expect(cell).toHaveTextContent(NO_VALUE);
       expect(cell).not.toHaveAttribute('title');
     }
     expect(state).toHaveAttribute('title', NO_VALUE);
   });
 
-  it('shows the commits ahead and behind', () => {
-    const [cells] = renderRows([DRAFT], {
-      ...SPEC,
-      aheadBehind: (row) => row.worktree,
-    });
-    expect(cells[5]).toHaveTextContent('1 / 2');
-    expect(cells[5]).toHaveAttribute('title', '1 ahead, 2 behind');
+  it.each([
+    { ahead: 4, behind: 2, text: '↑4 ↓2' },
+    { ahead: 1, behind: 0, text: '↑1 ↓0' },
+    { ahead: 0, behind: 3, text: '↑0 ↓3' },
+  ])('shows $text after the name, never truncated', ({ ahead, behind, text }) => {
+    const [[, name]] = renderRows([WAITING], { ...SPEC, name: { ...SPEC.name, aheadBehind: () => ({ ahead, behind }) } });
+    const words = `${ahead} ahead, ${behind} behind`;
+    const counts = within(name).getByRole('img', { name: words });
+    expect(counts).toHaveTextContent(text);
+    expect(counts).toHaveAttribute('title', words);
+    expect(counts).toHaveClass('shrink-0');
+    expect(counts.previousElementSibling).toHaveClass('truncate', 'min-w-0');
+  });
+
+  it.each([undefined, { ahead: 0, behind: 0 }])('shows no counts for %o', (value) => {
+    const [[, name]] = renderRows([WAITING], { ...SPEC, name: { ...SPEC.name, aheadBehind: () => value } });
+    expect(within(name).queryByRole('img')).not.toBeInTheDocument();
   });
 });

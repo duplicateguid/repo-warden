@@ -28,6 +28,8 @@ export interface WorktreeColumnsSpec<Row> {
     header: string;
     primary: (row: Row) => string;
     secondary?: (row: Row) => string | undefined;
+    /** Commits ahead of and behind the upstream, shown after the main line unless both are zero. */
+    aheadBehind?: (row: Row) => AheadBehind | undefined;
     /** A control before the two lines, such as a selection checkbox. */
     leading?: (row: Row) => ReactNode;
   };
@@ -39,8 +41,6 @@ export interface WorktreeColumnsSpec<Row> {
   since: (row: Row) => string | undefined;
   /** Narrower minimums for the name and state columns, for a table in less room. */
   compact?: boolean;
-  /** Adds the "Ahead / behind" column; leave it out on Familiars. */
-  aheadBehind?: (row: Row) => AheadBehind | undefined;
   pr: (row: Row) => PRRef | undefined;
   /**
    * The row's buttons, at most 28px high. The column is as wide as the widest
@@ -74,19 +74,35 @@ function Line({ text, className, keepEnd }: Readonly<{ text: string | undefined;
   );
 }
 
+/** `↑4 ↓2`, named in words; nothing when level with the upstream. */
+function Counts({ value }: Readonly<{ value: AheadBehind | undefined }>) {
+  if (!value || (value.ahead === 0 && value.behind === 0)) return null;
+  const words = `${value.ahead} ahead, ${value.behind} behind`;
+  return (
+    <span role="img" aria-label={words} title={words} className="shrink-0 whitespace-nowrap text-[11.5px] font-normal tabular-nums text-[var(--arc-text-muted)]">
+      ↑{value.ahead} ↓{value.behind}
+    </span>
+  );
+}
+
 interface TwoLinesProps {
   primary: string;
   secondary?: string;
   leading?: ReactNode;
+  /** Follows the main line, which truncates before this gives up any width. */
+  trailing?: ReactNode;
   keepSecondaryEnd?: boolean;
 }
 
-function TwoLines({ primary, secondary, leading, keepSecondaryEnd }: Readonly<TwoLinesProps>) {
+function TwoLines({ primary, secondary, leading, trailing, keepSecondaryEnd }: Readonly<TwoLinesProps>) {
   return (
     <span className="arc-wt-lines flex min-w-0 items-center gap-2">
       {leading}
       <span className="block min-w-0 flex-1">
-        <Line text={primary} className="leading-5 font-semibold" />
+        <span className="flex items-baseline gap-1.5">
+          <Line text={primary} className="min-w-0 leading-5 font-semibold" />
+          {trailing}
+        </span>
         <Line text={secondary} keepEnd={keepSecondaryEnd} className="leading-4 text-[11.5px] font-normal text-[var(--arc-text-muted)]" />
       </span>
     </span>
@@ -119,7 +135,13 @@ function nameColumn<Row>(spec: WorktreeColumnsSpec<Row>): DataColumn<Row> {
     grow: true,
     title: (row) => fullText(name.primary(row), name.secondary?.(row)),
     cell: (row) => (
-      <TwoLines primary={name.primary(row)} secondary={name.secondary?.(row)} leading={name.leading?.(row)} keepSecondaryEnd />
+      <TwoLines
+        primary={name.primary(row)}
+        secondary={name.secondary?.(row)}
+        leading={name.leading?.(row)}
+        trailing={<Counts value={name.aheadBehind?.(row)} />}
+        keepSecondaryEnd
+      />
     ),
   };
 }
@@ -164,22 +186,6 @@ function inStateColumn<Row>({ since, now }: WorktreeColumnsSpec<Row>): DataColum
   };
 }
 
-function aheadBehindColumn<Row>(read: (row: Row) => AheadBehind | undefined): DataColumn<Row> {
-  return {
-    id: 'aheadBehind',
-    header: 'Ahead / behind',
-    numeric: true,
-    title: (row) => {
-      const value = read(row);
-      return value && `${value.ahead} ahead, ${value.behind} behind`;
-    },
-    cell: (row) => {
-      const value = read(row);
-      return <span className="whitespace-nowrap tabular-nums">{value ? `${value.ahead} / ${value.behind}` : NO_VALUE}</span>;
-    },
-  };
-}
-
 /** `Pull request #12, open draft`. */
 function describePR({ number, state, isDraft }: PRRef): string {
   const draft = isDraft ? ' draft' : '';
@@ -215,8 +221,8 @@ function actionsColumn<Row>({ actions }: WorktreeColumnsSpec<Row>): DataColumn<R
 }
 
 /**
- * The columns in their fixed order: glyph, name, owner, state, in state,
- * ahead / behind (when asked for), PR, actions.
+ * The columns in their fixed order: glyph, name, owner, state, in state, PR,
+ * actions.
  */
 export function worktreeColumns<Row>(spec: WorktreeColumnsSpec<Row>): DataColumn<Row>[] {
   return [
@@ -225,7 +231,6 @@ export function worktreeColumns<Row>(spec: WorktreeColumnsSpec<Row>): DataColumn
     ownerColumn(spec),
     stateColumn(spec),
     inStateColumn(spec),
-    ...(spec.aheadBehind ? [aheadBehindColumn(spec.aheadBehind)] : []),
     prColumn(spec),
     actionsColumn(spec),
   ];

@@ -1897,9 +1897,66 @@ func TestHandleUpdateConfig_AppearancePersistence(t *testing.T) {
 		TerminalFontSize: 15,
 		SidebarIconSize:  "large",
 		WorkspaceWidth:   "extra-wide",
+		// The request names no skin, so the stored one is kept.
+		Skin: config.SkinTarot,
 	}
 	if savedCfg.Appearance != want {
 		t.Fatalf("want appearance=%+v, got %+v", want, savedCfg.Appearance)
+	}
+}
+
+func TestHandleUpdateConfig_SkinPersistence(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		want string
+	}{
+		{"skin", `{"appearance":{"skin":"tarot"}}`, config.SkinTarot},
+		{"skin outranks card style", `{"appearance":{"skin":"tarot","card_style":"ledger"}}`, config.SkinTarot},
+		{"older client sends card style", `{"appearance":{"card_style":"tarot"}}`, config.SkinTarot},
+		{"neither keeps the stored skin", `{"appearance":{"density":"compact"}}`, config.SkinLedger},
+		{"unknown normalised", `{"appearance":{"skin":"bogus"}}`, config.DefaultSkin},
+		{"unrelated update", `{"theme":"synthwave"}`, config.SkinLedger},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// A config written before skins, whose card_style must not outrank an update.
+			path := filepath.Join(t.TempDir(), "config.yaml")
+			if err := os.WriteFile(path, []byte("appearance:\n  card_style: ledger\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := config.LoadFrom(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			saver := func(c *config.Config) error { return config.SaveTo(c, path) }
+			ts := newTestServer(cfg, &mockGit{}, &mockScanner{}, saver)
+			defer ts.Close()
+
+			req, err := http.NewRequest(http.MethodPut, ts.URL+"/api/config", strings.NewReader(tt.body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Content-Type", "application/json")
+
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("want 200, got %d", resp.StatusCode)
+			}
+			saved, err := config.LoadFrom(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if saved.Appearance.Skin != tt.want {
+				t.Fatalf("want skin=%q, got %q", tt.want, saved.Appearance.Skin)
+			}
+		})
 	}
 }
 

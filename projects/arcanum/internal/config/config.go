@@ -172,8 +172,11 @@ type AppearanceConfig struct {
 	// ShowVersion controls whether the resolved repo version is shown on repo
 	// cards. Nil means unset and defaults to true via GetShowVersion.
 	ShowVersion *bool `yaml:"show_version,omitempty" json:"show_version"`
-	// CardStyle selects the repository card style on the Repositories page:
-	// "ledger" (the original wide card) or "tarot". Empty means unset.
+	// Skin is the overall look of the dashboard, one of ValidSkins. Loading and
+	// updating a config always settle it: see NormalizeSkin.
+	Skin string `yaml:"skin,omitempty" json:"skin"`
+	// CardStyle is the repository card style that Skin replaced. It is still
+	// read, to choose the skin when none is set, and is empty otherwise.
 	CardStyle string `yaml:"card_style,omitempty" json:"card_style"`
 	// LabelCustom, LabelAI and LabelState switch the three sources of a Tarot
 	// card's label on or off. The first one that has a text wins, in that
@@ -302,13 +305,31 @@ func (a AppearanceConfig) GetDensity() string {
 	return a.Density
 }
 
-// GetCardStyle returns the configured repository card style or the default
-// when unset.
-func (a AppearanceConfig) GetCardStyle() string {
-	if a.CardStyle == "" {
-		return DefaultCardStyle
+// NormalizeSkin returns skin if it is a recognised skin id. Otherwise it follows
+// cardStyle, the setting skins replaced: "tarot" is the Tarot skin and any other
+// value was drawn as Ledger. With neither set it returns DefaultSkin.
+func NormalizeSkin(skin, cardStyle string) string {
+	switch {
+	case slices.Contains(ValidSkins, skin):
+		return skin
+	case cardStyle == "":
+		return DefaultSkin
+	case cardStyle == SkinTarot:
+		return SkinTarot
+	default:
+		return SkinLedger
 	}
-	return a.CardStyle
+}
+
+// ReplacedBy returns the appearance an update installs over a: next as a whole,
+// with its skin settled. An update naming neither a skin nor a card style keeps
+// the skin of a, so a client that knows neither cannot change it.
+func (a AppearanceConfig) ReplacedBy(next AppearanceConfig) AppearanceConfig {
+	if next.Skin == "" && next.CardStyle == "" {
+		next.Skin = a.Skin
+	}
+	next.Skin = NormalizeSkin(next.Skin, next.CardStyle)
+	return next
 }
 
 // GetShowVersion returns whether the repo version is shown on cards, defaulting
@@ -335,7 +356,7 @@ func DefaultAppearance() AppearanceConfig {
 		WorkspaceWidth:   DefaultWorkspaceWidth,
 		Density:          DefaultDensity,
 		ShowVersion:      func() *bool { b := DefaultShowVersion; return &b }(),
-		CardStyle:        DefaultCardStyle,
+		Skin:             DefaultSkin,
 	}
 }
 
@@ -494,8 +515,8 @@ const DefaultZellijReapIntervalMinutes = 5
 // must reach before it is reaped, guarding against racing a launching session.
 const DefaultZellijReapMinAgeMinutes = 2
 
-// DefaultTheme is the default UI theme.
-const DefaultTheme = "tokyo-night"
+// DefaultTheme is the default UI theme, the one the default skin ships with.
+const DefaultTheme = "arcanum"
 
 // DefaultPRCacheTTLMinutes is the default cache duration for the cross-repo PR list (2 hours).
 const DefaultPRCacheTTLMinutes = 120
@@ -528,9 +549,20 @@ const (
 	DefaultDensity = "comfortable"
 	// DefaultShowVersion is the default for showing the repo version on cards.
 	DefaultShowVersion = true
-	// DefaultCardStyle is the default repository card style.
-	DefaultCardStyle = "ledger"
 )
+
+// Skin ids, the overall looks of the dashboard. Any skin works with any theme.
+const (
+	// SkinLedger is the wide-card look arcanum had before skins.
+	SkinLedger = "ledger"
+	// SkinTarot draws the dashboard as printed tarot cards.
+	SkinTarot = "tarot"
+	// DefaultSkin is the skin used when none is configured.
+	DefaultSkin = SkinTarot
+)
+
+// ValidSkins lists the allowed values for Appearance.Skin.
+var ValidSkins = []string{SkinLedger, SkinTarot}
 
 // DefaultPRLayout is the default Pull Requests list layout.
 const DefaultPRLayout = "current"
@@ -620,6 +652,7 @@ func defaultConfig() *Config {
 func parse(data []byte) (*Config, error) {
 	cfg := defaultConfig()
 	clearSeededNotificationPrefs(cfg)
+	clearSeededSkin(cfg)
 
 	if err := yaml.Unmarshal(data, cfg); err != nil {
 		return nil, err
@@ -639,6 +672,7 @@ func parse(data []byte) (*Config, error) {
 	}
 
 	cfg.PRLayout = NormalizePRLayout(cfg.PRLayout)
+	cfg.Appearance.Skin = NormalizeSkin(cfg.Appearance.Skin, cfg.Appearance.CardStyle)
 
 	if cfg.Copilot.Model == "" {
 		cfg.Copilot.Model = DefaultCopilotModel
@@ -656,6 +690,12 @@ func parse(data []byte) (*Config, error) {
 // global settings can be promoted onto them.
 func clearSeededNotificationPrefs(cfg *Config) {
 	cfg.NotificationPrefs.SchemaVersion = 0
+}
+
+// clearSeededSkin lets the file say whether it names a skin, so that the default
+// does not outrank the card_style of a config written before skins.
+func clearSeededSkin(cfg *Config) {
+	cfg.Appearance.Skin = ""
 }
 
 // NormalizePRLayout returns layout if it is a recognised PR list layout,

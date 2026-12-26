@@ -931,6 +931,7 @@ func TestLoadFrom_AppearanceCustom(t *testing.T) {
 		SidebarIconSize:  "large",
 		WorkspaceWidth:   "extra-wide",
 		Density:          "compact",
+		Skin:             SkinTarot,
 		CardStyle:        "tarot",
 		// Not present in the yaml, so the loaded default (true) is retained.
 		ShowVersion: boolPtr(true),
@@ -958,7 +959,7 @@ func TestSaveTo_AppearanceRoundTrip(t *testing.T) {
 			SidebarIconSize:  "medium",
 			WorkspaceWidth:   "wide",
 			Density:          "compact",
-			CardStyle:        "tarot",
+			Skin:             SkinLedger,
 			ShowVersion:      boolPtr(false),
 		},
 	}
@@ -1088,22 +1089,138 @@ func TestAppearanceConfig_GetShowVersion(t *testing.T) {
 	}
 }
 
-func TestAppearanceConfig_GetCardStyle(t *testing.T) {
+func TestNormalizeSkin(t *testing.T) {
 	tests := []struct {
-		name string
-		cfg  AppearanceConfig
-		want string
+		name      string
+		skin      string
+		cardStyle string
+		want      string
 	}{
-		{"unset defaults to ledger", AppearanceConfig{}, DefaultCardStyle},
-		{"explicit tarot", AppearanceConfig{CardStyle: "tarot"}, "tarot"},
-		{"default appearance", DefaultAppearance(), DefaultCardStyle},
+		{"neither set", "", "", DefaultSkin},
+		{"ledger skin", SkinLedger, "", SkinLedger},
+		{"tarot skin", SkinTarot, "", SkinTarot},
+		{"skin outranks tarot card style", SkinLedger, SkinTarot, SkinLedger},
+		{"skin outranks ledger card style", SkinTarot, SkinLedger, SkinTarot},
+		{"tarot card style", "", SkinTarot, SkinTarot},
+		{"ledger card style", "", SkinLedger, SkinLedger},
+		{"unknown card style was drawn as ledger", "", "bogus", SkinLedger},
+		{"unknown skin falls back to default", "bogus", "", DefaultSkin},
+		{"unknown skin follows card style", "bogus", SkinLedger, SkinLedger},
+		{"case sensitive", "Ledger", "", DefaultSkin},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := tt.cfg.GetCardStyle(); got != tt.want {
-				t.Errorf("GetCardStyle() = %q, want %q", got, tt.want)
+			if got := NormalizeSkin(tt.skin, tt.cardStyle); got != tt.want {
+				t.Errorf("NormalizeSkin(%q, %q) = %q, want %q", tt.skin, tt.cardStyle, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestAppearanceConfig_ReplacedBy(t *testing.T) {
+	stored := AppearanceConfig{Skin: SkinLedger, UIFont: "inter"}
+	tests := []struct {
+		name string
+		next AppearanceConfig
+		want AppearanceConfig
+	}{
+		{
+			name: "new skin wins",
+			next: AppearanceConfig{Skin: SkinTarot},
+			want: AppearanceConfig{Skin: SkinTarot},
+		},
+		{
+			name: "skin outranks a card style sent with it",
+			next: AppearanceConfig{Skin: SkinTarot, CardStyle: SkinLedger},
+			want: AppearanceConfig{Skin: SkinTarot, CardStyle: SkinLedger},
+		},
+		{
+			name: "card style alone sets the skin",
+			next: AppearanceConfig{CardStyle: SkinTarot},
+			want: AppearanceConfig{Skin: SkinTarot, CardStyle: SkinTarot},
+		},
+		{
+			name: "neither keeps the stored skin and replaces the rest",
+			next: AppearanceConfig{Density: "compact"},
+			want: AppearanceConfig{Skin: SkinLedger, Density: "compact"},
+		},
+		{
+			name: "unknown skin falls back to default",
+			next: AppearanceConfig{Skin: "bogus"},
+			want: AppearanceConfig{Skin: DefaultSkin},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := stored.ReplacedBy(tt.next); got != tt.want {
+				t.Errorf("ReplacedBy(%+v) = %+v, want %+v", tt.next, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestLoadFrom_SkinMigration(t *testing.T) {
+	tests := []struct {
+		name      string
+		yaml      string
+		wantSkin  string
+		wantStyle string
+	}{
+		{"no appearance", "server_port: 8420\n", SkinTarot, ""},
+		{"empty appearance", "appearance:\n", SkinTarot, ""},
+		{"neither key", "appearance:\n  density: compact\n", SkinTarot, ""},
+		{"tarot card style", "appearance:\n  card_style: tarot\n", SkinTarot, SkinTarot},
+		{"ledger card style", "appearance:\n  card_style: ledger\n", SkinLedger, SkinLedger},
+		{"skin only", "appearance:\n  skin: ledger\n", SkinLedger, ""},
+		{"skin outranks card style", "appearance:\n  skin: ledger\n  card_style: tarot\n", SkinLedger, SkinTarot},
+		{"unknown skin", "appearance:\n  skin: bogus\n", SkinTarot, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.yaml")
+			if err := os.WriteFile(path, []byte(tt.yaml), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			cfg, err := LoadFrom(path)
+			if err != nil {
+				t.Fatalf("LoadFrom: %v", err)
+			}
+			if cfg.Appearance.Skin != tt.wantSkin {
+				t.Errorf("skin = %q, want %q", cfg.Appearance.Skin, tt.wantSkin)
+			}
+			if cfg.Appearance.CardStyle != tt.wantStyle {
+				t.Errorf("card_style = %q, want %q", cfg.Appearance.CardStyle, tt.wantStyle)
+			}
+
+			// The settled skin survives a save and a second load.
+			if err := SaveTo(cfg, path); err != nil {
+				t.Fatalf("SaveTo: %v", err)
+			}
+			reloaded, err := LoadFrom(path)
+			if err != nil {
+				t.Fatalf("LoadFrom after save: %v", err)
+			}
+			if reloaded.Appearance.Skin != tt.wantSkin {
+				t.Errorf("reloaded skin = %q, want %q", reloaded.Appearance.Skin, tt.wantSkin)
+			}
+		})
+	}
+}
+
+func TestLoadFrom_MissingFileDefaultsToTarot(t *testing.T) {
+	cfg, err := LoadFrom(filepath.Join(t.TempDir(), "config.yaml"))
+	if err != nil {
+		t.Fatalf("LoadFrom: %v", err)
+	}
+	if cfg.Theme != "arcanum" {
+		t.Errorf("Theme = %q, want arcanum", cfg.Theme)
+	}
+	if cfg.Appearance.Skin != SkinTarot {
+		t.Errorf("skin = %q, want %q", cfg.Appearance.Skin, SkinTarot)
+	}
+	if cfg.Appearance.CardStyle != "" {
+		t.Errorf("card_style = %q, want it unset", cfg.Appearance.CardStyle)
 	}
 }
 

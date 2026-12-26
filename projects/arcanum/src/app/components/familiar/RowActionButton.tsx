@@ -2,6 +2,7 @@
  * One button of a worktree table row, on either table. An action with an icon
  * shows only the icon, and its label as the tooltip.
  */
+import type { Session } from '../../api/client';
 import { Terminal, type LucideIcon } from 'lucide-react';
 import { accentAction, type AccentName } from '../../lib/controls';
 
@@ -31,6 +32,37 @@ export function RowActionButton({ label, accent, icon: Icon, target, onClick, di
       className={accentAction(accent, 'sm')}
     >
       {Icon ? <Icon aria-hidden="true" className="h-3.5 w-3.5" /> : label}
+    </button>
+  );
+}
+
+const OPEN_LABEL = 'Open';
+const OPEN_IN_APP = 'Open in the Claude app';
+const OPEN_IN_TERMINAL = 'Open in a terminal';
+/** The desktop app shows the session with this id, and does nothing to it. */
+const APP_SESSION_LINK = 'claude://code/continue?session=';
+
+interface OpenSessionButtonProps {
+  session: Session;
+  /** The row the button acts on, to tell the rows' buttons apart by name. */
+  target: string;
+  /** Opens a session that is not the desktop app's. */
+  onOpen: () => void;
+}
+
+/** A session's one button: a link into the desktop app for a session it runs. */
+export function OpenSessionButton({ session, target, onOpen }: Readonly<OpenSessionButtonProps>) {
+  const look = { 'aria-label': `${OPEN_LABEL}: ${target}`, className: accentAction('purple', 'sm') };
+  if (session.hostSessionId) {
+    return (
+      <a href={`${APP_SESSION_LINK}${encodeURIComponent(session.hostSessionId)}`} title={OPEN_IN_APP} {...look}>
+        {OPEN_LABEL}
+      </a>
+    );
+  }
+  return (
+    <button type="button" onClick={onOpen} title={OPEN_IN_TERMINAL} {...look}>
+      {OPEN_LABEL}
     </button>
   );
 }

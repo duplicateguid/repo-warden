@@ -10,7 +10,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -212,35 +211,6 @@ func TestServeIndexWithTokenBranches(t *testing.T) {
 	}
 }
 
-func TestFindActiveZellijSessionExtraBranches(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("test requires sh, skipping on Windows")
-	}
-
-	tests := []struct {
-		name    string
-		content string
-		want    string
-	}{
-		{name: "command error returns empty", want: ""},
-		{name: "skips exited sessions", content: "old EXITED\nlive\n", want: "live"},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "zellij")
-			if tc.content != "" {
-				if err := os.WriteFile(path, []byte("#!/bin/sh\nprintf '%s' '"+tc.content+"'\n"), 0o755); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if got := findActiveZellijSession(path, os.Environ()); got != tc.want {
-				t.Fatalf("findActiveZellijSession() = %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
-
 func TestHandleGolemClustersReducedShape(t *testing.T) {
 	cfg := "active-cluster: prod\nclusters:\n  prod:\n    kube-context: prod-ctx\n    master-ip: 10.0.0.1\n    type: vanilla\n    managed-cluster: true\n    registries: [reg.local]\n  alpha:\n    kube-context: alpha-ctx\n"
 	writeGolemConfig(t, t.TempDir(), cfg)
@@ -331,55 +301,6 @@ func TestSecurityStatusAndResultsBranches(t *testing.T) {
 			srv.Handler().ServeHTTP(w, req)
 			if w.Code != tc.want {
 				t.Fatalf("status = %d, want %d; body=%s", w.Code, tc.want, w.Body.String())
-			}
-		})
-	}
-}
-
-func TestTerminalPaneSuccessBranch(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("test requires sh, skipping on Windows")
-	}
-
-	binDir := t.TempDir()
-	zellij := writeExecutable(t, binDir, "zellij", "#!/bin/sh\nif [ \"$1\" = list-sessions ]; then printf 'arc\\n'; exit 0; fi\nexit 0\n")
-	gh := writeExecutable(t, binDir, "gh", "#!/bin/sh\nexit 0\n")
-	oldLookPath := lookPathFn
-	lookPathFn = func(name, _ string) (string, error) {
-		switch name {
-		case "zellij":
-			return zellij, nil
-		case "gh":
-			return gh, nil
-		default:
-			return "", errors.New("not found")
-		}
-	}
-	defer func() { lookPathFn = oldLookPath }()
-
-	repoPath := t.TempDir()
-	id := git.PathToID(repoPath)
-	srv := NewWithDeps(&config.Config{Repos: []config.RepoEntry{{Path: repoPath}}}, &mockGit{}, &mockScanner{}, func(*config.Config) error { return nil }, WithSecurityDir(t.TempDir()), WithPluginDirs(t.TempDir(), t.TempDir()))
-	gitRunner := &adapterRecordingRunner{errs: map[string]error{}}
-	oldRunner := git.DefaultRunner()
-	git.SetRunner(gitRunner)
-	defer git.SetRunner(oldRunner)
-
-	tests := []struct {
-		name   string
-		method string
-		path   string
-		body   string
-	}{
-		{name: "terminal", method: http.MethodPost, path: "/api/repos/" + id + "/terminal"},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			req := newLocalRequest(tc.method, tc.path, strings.NewReader(strings.ReplaceAll(tc.body, `\"`, `"`)))
-			w := httptest.NewRecorder()
-			srv.Handler().ServeHTTP(w, req)
-			if w.Code != http.StatusOK {
-				t.Fatalf("status = %d, want %d; body=%s", w.Code, http.StatusOK, w.Body.String())
 			}
 		})
 	}

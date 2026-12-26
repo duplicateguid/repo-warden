@@ -48,6 +48,8 @@ export interface Session {
   statusSince: string;
   startedAt: string;
   origin: Origin;
+  /** The desktop app's id for a session it runs; the server checks its form. */
+  hostSessionId?: string;
 }
 
 export interface PRRef {
@@ -115,12 +117,22 @@ export interface TerminalRequest {
   path?: string;
 }
 
+/** Response of POST /repos/{id}/terminal. */
+export interface TerminalResponse {
+  method: 'terminal-emulator';
+  /** The terminal emulator whose window was opened. */
+  terminal: string;
+}
+
+/** `ApiError.code` of a refusal to resume a session that is still running. */
+export const SESSION_LIVE_CODE = 'session_live';
+
 /** Response of POST /familiars/{sessionId}/resume. */
 export interface ResumeResponse {
-  method: 'zellij-pane' | 'clipboard';
-  /** The Zellij session that got the pane. */
-  session?: string;
-  /** The command to copy when there is no Zellij session. */
+  method: 'terminal-emulator' | 'clipboard';
+  /** The terminal emulator whose window was opened. */
+  terminal?: string;
+  /** The command to copy when no window could be opened. */
   command?: string;
 }
 
@@ -899,9 +911,9 @@ export const api = {
   },
 
   /** Open a terminal in the main checkout, or in the worktree at `worktreePath`. */
-  openTerminal(id: string, worktreePath?: string): Promise<{ method: string }> {
+  openTerminal(id: string, worktreePath?: string): Promise<TerminalResponse> {
     const body: TerminalRequest | undefined = worktreePath ? { path: worktreePath } : undefined;
-    return request<{ method: string }>(`/repos/${encodeURIComponent(id)}/terminal`, {
+    return request<TerminalResponse>(`/repos/${encodeURIComponent(id)}/terminal`, {
       method: 'POST',
       body: body && JSON.stringify(body),
     });
@@ -912,6 +924,7 @@ export const api = {
     return request<FamiliarsResponse>('/familiars');
   },
 
+  /** Resume a session that has ended; a live one is refused with SESSION_LIVE_CODE. */
   resumeSession(sessionId: string): Promise<ResumeResponse> {
     return request<ResumeResponse>(`/familiars/${encodeURIComponent(sessionId)}/resume`, {
       method: 'POST',

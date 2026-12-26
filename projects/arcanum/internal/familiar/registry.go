@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"time"
@@ -65,6 +66,10 @@ var (
 	errNotRegular = errors.New("registry entry is not a regular file")
 	errIncomplete = errors.New("registry entry has no pid or session id")
 )
+
+// hostSessionPattern is the only form of host session id that the desktop app
+// accepts in a link. Nothing in it means anything to a URL.
+var hostSessionPattern = regexp.MustCompile(`^local_[A-Za-z0-9-]{1,64}$`)
 
 // Registry is the Source that reads the files Claude Code keeps, one per
 // running process, in ~/.claude/sessions. That registry is not a documented
@@ -172,14 +177,18 @@ func (r *Registry) live(e registryEntry) bool {
 }
 
 // addSession appends s. A session that two processes have open in the same
-// directory is listed once, with the status that changed last.
+// directory is listed once, with the status that changed last. It keeps the
+// desktop app's id whichever entry that is.
 func addSession(snap *Snapshot, s Session) {
 	i := slices.IndexFunc(snap.Sessions, func(o Session) bool { return o.ID == s.ID && o.Cwd == s.Cwd })
 	switch {
 	case i < 0:
 		snap.Sessions = append(snap.Sessions, s)
 	case s.StatusSince.After(snap.Sessions[i].StatusSince):
+		s.HostSessionID = cmp.Or(s.HostSessionID, snap.Sessions[i].HostSessionID)
 		snap.Sessions[i] = s
+	default:
+		snap.Sessions[i].HostSessionID = cmp.Or(snap.Sessions[i].HostSessionID, s.HostSessionID)
 	}
 }
 
@@ -197,6 +206,7 @@ type registryEntry struct {
 	StartedAt       int64           `json:"startedAt"`
 	ProcStart       json.RawMessage `json:"procStart"`
 	Entrypoint      string          `json:"entrypoint"`
+	HostSessionID   string          `json:"hostSessionId"`
 }
 
 // parseEntry parses a registry file. A field whose type has changed is left
@@ -223,6 +233,10 @@ func (e registryEntry) session() Session {
 		Status:    statusOf(e.Status),
 		StartedAt: fromMillis(e.StartedAt),
 		Origin:    originOf(e.Entrypoint),
+		PID:       e.PID,
+	}
+	if hostSessionPattern.MatchString(e.HostSessionID) {
+		s.HostSessionID = e.HostSessionID
 	}
 	s.StatusSince = cmp.Or(fromMillis(e.StatusUpdatedAt), s.StartedAt)
 	if s.Status == StatusWaiting {

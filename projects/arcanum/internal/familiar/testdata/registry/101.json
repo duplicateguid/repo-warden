@@ -11,6 +11,7 @@
   "procStart": "5101",
   "kind": "interactive",
   "entrypoint": "claude-desktop",
+  "hostSessionId": "local_00000000-0000-4000-8000-0000000000a1",
   "version": "9.9.9",
   "aFieldAddedLater": { "nested": [1, 2, 3] }
 }

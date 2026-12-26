@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -336,5 +337,51 @@ func TestWatcherRunPollsUntilCancelled(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("Run did not return")
+	}
+}
+
+func TestWatcherEndedSessions(t *testing.T) {
+	one := Session{ID: "one", Cwd: watchTree}
+	r := newRecorder()
+	poll := func(sessions ...Session) {
+		r.source.set(sessions...)
+		r.watcher.Poll()
+	}
+	poll(one)
+	if _, ok := r.watcher.TakeEnded(one.ID); ok {
+		t.Error("a live session has ended")
+	}
+	poll()
+	if _, ok := r.watcher.TakeEnded(one.ID); ok {
+		t.Error("a session missed by one poll has ended")
+	}
+	poll()
+	if got, ok := r.watcher.TakeEnded(one.ID); !ok || got != one {
+		t.Fatalf("TakeEnded = %+v, %v", got, ok)
+	}
+	if _, ok := r.watcher.TakeEnded(one.ID); ok {
+		t.Error("taken twice")
+	}
+	r.watcher.ReturnEnded(one)
+	poll(one)
+	if _, ok := r.watcher.TakeEnded(one.ID); ok {
+		t.Error("a session that is live again has ended")
+	}
+	r.watcher.ReturnEnded(one)
+	if _, ok := r.watcher.TakeEnded(one.ID); ok {
+		t.Error("returned a session that is live")
+	}
+}
+
+func TestWatcherForgetsTheOldestEnded(t *testing.T) {
+	r := newRecorder()
+	for i := range maxEnded + 1 {
+		r.watcher.ReturnEnded(Session{ID: strconv.Itoa(i)})
+	}
+	if _, ok := r.watcher.TakeEnded("0"); ok {
+		t.Error("the oldest is still remembered")
+	}
+	if _, ok := r.watcher.TakeEnded("1"); !ok {
+		t.Error("the second oldest is forgotten")
 	}
 }

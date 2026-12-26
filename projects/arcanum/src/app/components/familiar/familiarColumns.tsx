@@ -6,7 +6,7 @@ import type { Familiar } from '../../api/client';
 import type { DataColumn } from '../../skins/primitives/DataTable';
 import type { FamiliarActions } from '../../views/useFamiliarActions';
 import { worktreeColumns } from './columns';
-import { RowActionButton, TERMINAL_ACTION, type RowActionLook } from './RowActionButton';
+import { OpenSessionButton, RowActionButton, TERMINAL_ACTION, type RowActionLook } from './RowActionButton';
 import { familiarLocation, familiarName, familiarStateDetail } from './familiarRows';
 
 interface RowAction extends RowActionLook {
@@ -21,12 +21,6 @@ const ROW_ACTIONS: ReadonlyArray<RowAction> = [
     run: (actions, row) => actions.onOpenTerminal(row),
   },
   {
-    label: 'Resume',
-    accent: 'purple',
-    shown: (row) => Boolean(row.session),
-    run: (actions, row) => actions.onResume(row),
-  },
-  {
     // Never a worktree with a live session, and never the main checkout.
     label: 'Remove',
     accent: 'red',
@@ -36,11 +30,13 @@ const ROW_ACTIONS: ReadonlyArray<RowAction> = [
 ];
 
 export function FamiliarRowActions({ row, actions }: Readonly<{ row: Familiar; actions: FamiliarActions }>) {
+  const { session } = row;
   return (
     <>
       {ROW_ACTIONS.filter((action) => action.shown(row)).map(({ shown: _shown, run, ...look }) => (
         <RowActionButton key={look.label} {...look} target={familiarName(row)} onClick={() => run(actions, row)} />
       ))}
+      {session && <OpenSessionButton session={session} target={familiarName(row)} onOpen={() => actions.onOpenSession(row)} />}
     </>
   );
 }

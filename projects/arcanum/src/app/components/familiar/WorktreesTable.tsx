@@ -10,7 +10,7 @@ import { DataTable } from '../../skins/primitives/DataTable';
 import { Surface } from '../../skins/primitives/Surface';
 import { Checkbox } from '../Checkbox';
 import { worktreeColumns } from './columns';
-import { RowActionButton, TERMINAL_ACTION, type RowActionLook } from './RowActionButton';
+import { OpenSessionButton, RowActionButton, TERMINAL_ACTION, type RowActionLook } from './RowActionButton';
 import { ORIGIN_LABELS, STATE_META } from './stateMeta';
 
 /**
@@ -27,7 +27,7 @@ export interface WorktreesTableProps {
   isPending: (row: WorktreeRow) => boolean;
   onToggleSelected: (row: WorktreeRow) => void;
   onOpenTerminal: (row: WorktreeRow) => void;
-  onResume: (row: WorktreeRow) => void;
+  onOpenSession: (row: WorktreeRow) => void;
   onRemove: (row: WorktreeRow) => void;
 }
 
@@ -132,7 +132,6 @@ interface RowAction extends RowActionLook {
 
 const ROW_ACTIONS: ReadonlyArray<RowAction> = [
   { ...TERMINAL_ACTION, shown: () => true, run: (props, row) => props.onOpenTerminal(row) },
-  { label: 'Resume', accent: 'purple', shown: (row) => Boolean(row.session), run: (props, row) => props.onResume(row) },
   {
     // Never a worktree with a live session, and never the main checkout.
     label: 'Remove',
@@ -157,6 +156,9 @@ function RowActions({ row, props }: Readonly<{ row: WorktreeRow; props: Worktree
           disabled={destructive && pending}
         />
       ))}
+      {row.session && (
+        <OpenSessionButton session={row.session} target={worktreeLabel(row)} onOpen={() => props.onOpenSession(row)} />
+      )}
     </>
   );
 }

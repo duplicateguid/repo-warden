@@ -8,7 +8,7 @@ import type { Repository, WorktreeInfo } from './RepoCard';
 import { api, type PruneResponse } from '../api/client';
 import { isPrunableWorktree, isSelectableWorktree, WORKTREES_LABEL, WorktreesTable, worktreeLabel, type WorktreeRow } from './familiar/WorktreesTable';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
-import { openTerminal, resume } from '../views/useFamiliarActions';
+import { openSession, openTerminal } from '../views/useFamiliarActions';
 import { FAMILIAR_LIVE_EVENTS, PRUNE_IGNORED_FILES } from '../lib/familiar-constants';
 import { Checkbox } from './Checkbox';
 import { toast } from 'sonner';
@@ -180,7 +180,7 @@ export function OverviewTab({ repo }: Readonly<{ repo: Repository }>) {
         </div>
       </div>
 
-      <WorktreesSection repoId={repo.id} repoName={repo.name} initial={repo.worktrees} />
+      <WorktreesSection repoId={repo.id} initial={repo.worktrees} />
 
       {repo.hasGolem && <GolemStatsPanel key={repo.id} repoId={repo.id} />}
     </div>
@@ -304,7 +304,7 @@ function WorktreeBulkBar({ selected, allSelected, busy, onToggleAll, onRemove }:
   );
 }
 
-function WorktreesSection({ repoId, repoName, initial }: Readonly<{ repoId: string; repoName: string; initial?: WorktreeInfo[] }>) {
+function WorktreesSection({ repoId, initial }: Readonly<{ repoId: string; initial?: WorktreeInfo[] }>) {
   const [worktrees, setWorktrees] = useState<WorktreeRow[]>(initial ?? []);
   const [loading, setLoading] = useState(true);
   const [pendingPath, setPendingPath] = useState<string | null>(null);
@@ -433,7 +433,7 @@ function WorktreesSection({ repoId, repoName, initial }: Readonly<{ repoId: stri
   if (!loading && shown.length === 0) return null;
 
   const staleCount = linked.filter(isPrunableWorktree).length;
-  const target = (worktree: WorktreeRow) => ({ repoId, repoName, worktree, session: worktree.session });
+  const target = (worktree: WorktreeRow) => ({ repoId, worktree, session: worktree.session });
 
   return (
     <div className="border-t border-[var(--arc-border)] pt-4 mt-2">
@@ -468,7 +468,7 @@ function WorktreesSection({ repoId, repoName, initial }: Readonly<{ repoId: stri
             isPending={(wt) => pendingPath === wt.path || (bulkRemoving && selectedPaths.has(wt.path))}
             onToggleSelected={toggleSelected}
             onOpenTerminal={(wt) => void openTerminal(target(wt))}
-            onResume={(wt) => void resume(target(wt))}
+            onOpenSession={(wt) => void openSession(target(wt))}
             onRemove={(wt) => void removeWorktree(wt)}
           />
         </>

@@ -355,9 +355,9 @@ Managed by clicking the snowflake icon on a repo card (on Ledger cards it appear
 |-------|------|---------|
 | `terminal_emulator` | `string` | `"ghostty"` |
 
-The terminal emulator to launch when clicking the "Terminal" button on a repo card in the web dashboard. Set this to the command name of your preferred terminal (e.g., `kitty`, `alacritty`, `wezterm`, `ghostty`).
+The terminal emulator to launch when opening a terminal from the web dashboard: on a repo card, in a worktree, or to resume an agent session. Set this to the command name of your preferred terminal (e.g., `kitty`, `alacritty`, `ghostty`).
 
-If Zellij is installed and a session is active, Arcanum opens a new pane in it. Otherwise it launches the terminal emulator in the repo directory, starting Zellij inside it when Zellij is installed.
+Arcanum always opens a new window, and never uses Zellij for it. The emulator is started in the directory to open, with `--working-directory=<directory>`, and with `-e <command> <arguments>` when it resumes a session. It must accept those options.
 
 ```yaml
 terminal_emulator: kitty

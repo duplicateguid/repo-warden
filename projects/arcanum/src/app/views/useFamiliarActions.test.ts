@@ -1,12 +1,12 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Familiar } from '../api/client';
+import { ApiError, SESSION_LIVE_CODE, type Familiar } from '../api/client';
 import { FIXTURE_FAMILIARS } from '../skins/fixtureFamiliars';
 import { useFamiliarActions } from './useFamiliarActions';
 
 const mocks = vi.hoisted(() => ({
   api: { openTerminal: vi.fn(), resumeSession: vi.fn(), removeWorktree: vi.fn(), pruneWorktrees: vi.fn() },
-  toast: { success: vi.fn(), error: vi.fn() },
+  toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() },
   confirm: vi.fn(),
   writeText: vi.fn(),
 }));
@@ -30,6 +30,7 @@ async function run(call: (a: ReturnType<typeof useFamiliarActions>['actions']) =
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.confirm.mockResolvedValue(true);
+  mocks.api.openTerminal.mockResolvedValue({ method: 'terminal-emulator', terminal: 'ghostty' });
   mocks.api.pruneWorktrees.mockResolvedValue({ removed: ['a'], skipped: [] });
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: mocks.writeText } });
 });
@@ -41,11 +42,11 @@ describe('terminal', () => {
   ])('opens $row.repoName at $path', async ({ row, path }) => {
     await run((a) => a.onOpenTerminal(row));
     expect(mocks.api.openTerminal).toHaveBeenCalledWith(row.repoId, path);
-    expect(mocks.toast.success).toHaveBeenCalled();
+    expect(mocks.toast.success).toHaveBeenCalledWith('Opened a ghostty window');
   });
 
   it.each([
-    { thrown: new Error('no zellij'), want: 'Failed to open terminal: no zellij' },
+    { thrown: new Error('no emulator'), want: 'Failed to open terminal: no emulator' },
     { thrown: 'x', want: 'Failed to open terminal: unknown error' },
   ])('reports $want', async ({ thrown, want }) => {
     mocks.api.openTerminal.mockRejectedValue(thrown);
@@ -54,18 +55,35 @@ describe('terminal', () => {
   });
 });
 
-describe('resume', () => {
+describe('open session', () => {
+  const COPIED = 'No terminal window could be opened. The command to resume the session is on the clipboard';
   it.each([
-    { response: { method: 'zellij-pane', session: 'main' }, want: 'Resumed in Zellij session main', copied: undefined },
-    { response: { method: 'zellij-pane' }, want: 'Resumed in a Zellij pane', copied: undefined },
-    { response: { method: 'clipboard', command: 'claude --resume x' }, want: 'Resume command copied to the clipboard', copied: 'claude --resume x' },
-    { response: { method: 'clipboard' }, want: 'Resume command copied to the clipboard', copied: '' },
+    { response: { method: 'terminal-emulator', terminal: 'ghostty' }, want: 'Opened a ghostty window', copied: undefined },
+    { response: { method: 'clipboard', command: 'claude --resume x' }, want: COPIED, copied: 'claude --resume x' },
+    { response: { method: 'clipboard' }, want: COPIED, copied: '' },
   ])('says $want', async ({ response, want, copied }) => {
     mocks.api.resumeSession.mockResolvedValue(response);
-    await run((a) => a.onResume(waiting));
+    await run((a) => a.onOpenSession(waiting));
     expect(mocks.api.resumeSession).toHaveBeenCalledWith(waiting.session!.id);
     expect(mocks.toast.success).toHaveBeenCalledWith(want);
     if (copied !== undefined) expect(mocks.writeText).toHaveBeenCalledWith(copied);
+  });
+
+  it('says where a session that is still running is', async () => {
+    const where = 'This session is already running: process 12 in /srv/demo';
+    mocks.api.resumeSession.mockRejectedValue(new ApiError(409, where, SESSION_LIVE_CODE));
+    await run((a) => a.onOpenSession(waiting));
+    expect(mocks.toast.info).toHaveBeenCalledWith(where);
+    expect(mocks.toast.error).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { thrown: new ApiError(409, 'its directory is gone'), want: 'Failed to open session: its directory is gone' },
+    { thrown: new Error('offline'), want: 'Failed to open session: offline' },
+  ])('reports $want', async ({ thrown, want }) => {
+    mocks.api.resumeSession.mockRejectedValue(thrown);
+    await run((a) => a.onOpenSession(waiting));
+    expect(mocks.toast.error).toHaveBeenCalledWith(want);
   });
 });
 
@@ -99,7 +117,7 @@ describe('prune', () => {
 
 describe('rows without what an action needs', () => {
   const bare: Familiar = { id: 'x', state: 'parked', origin: 'user' };
-  it.each(['onOpenTerminal', 'onResume', 'onRemove'] as const)('%s does nothing', async (action) => {
+  it.each(['onOpenTerminal', 'onOpenSession', 'onRemove'] as const)('%s does nothing', async (action) => {
     await run((a) => a[action](bare));
     expect(Object.values(mocks.api).flatMap((f) => f.mock.calls)).toEqual([]);
   });

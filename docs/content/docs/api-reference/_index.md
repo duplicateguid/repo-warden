@@ -273,9 +273,38 @@ Removes a linked worktree via `git worktree remove`. The branch itself is not de
 POST /api/repos/:id/worktrees/prune
 ```
 
-Removes **stale** worktrees: it deletes merged, clean worktrees (via `git worktree remove`) and prunes administrative entries whose working directories are gone (via `git worktree prune`). Dirty, locked, unmerged, or conflicted worktrees are left untouched.
+Removes the worktrees that are **landed** (branch merged into the default branch) or **orphaned** (directory gone, or branch deleted on the remote), with `git worktree remove` and never `--force`. The request has no body.
 
-**Response** `200 OK` — Returns the refreshed `{ "worktrees": [...] }` list.
+A worktree is left in place, and listed under `skipped`, when:
+
+- a live agent session's directory is the worktree or below it (compared as written and with symlinks resolved), or a live session's directory is unknown;
+- it is locked;
+- it has uncommitted changes or conflicts;
+- another worktree's directory is inside it;
+- it is in any other state (`parked`, `at-risk`);
+- git refuses to remove it, for example because it changed after it was listed. The reason is then git's message.
+
+The main worktree is never a candidate.
+
+**Response** `200 OK`
+
+```json
+{
+  "worktrees": [],
+  "removed": ["/home/user/Git/my-project-landed"],
+  "skipped": [
+    { "path": "/home/user/Git/my-project-feature", "reason": "a live agent session is in it" }
+  ]
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `worktrees` | array | The refreshed worktree list, as `GET /api/repos/:id/worktrees` returns it |
+| `removed` | array | Paths of the removed worktrees; `[]` when there are none |
+| `skipped` | array | The linked worktrees left in place, each with `path` and `reason`; `[]` when there are none |
+
+**Response** `409 Conflict` — Nothing was removed, because the live sessions are not all known: the session registry could not be read, or some of its files could not be read or understood. The message names the registry directory, and the prune keeps refusing until those files are repaired or deleted.
 
 **Response** `404 Not Found` / `500 Internal Server Error` — Same error format as pull.
 

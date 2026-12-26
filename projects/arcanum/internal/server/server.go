@@ -76,7 +76,6 @@ type GitService interface {
 	SyncRepo(repoPath string) (*git.SyncResult, error)
 	ListWorktrees(repoPath string) ([]git.WorktreeInfo, error)
 	RemoveWorktree(repoPath, worktreePath string, force bool) error
-	PruneStaleWorktrees(repoPath string) error
 }
 
 // Scanner abstracts directory scanning for testability.
@@ -119,10 +118,6 @@ func (defaultGitService) ListWorktrees(repoPath string) ([]git.WorktreeInfo, err
 
 func (defaultGitService) RemoveWorktree(repoPath, worktreePath string, force bool) error {
 	return git.RemoveWorktree(repoPath, worktreePath, force)
-}
-
-func (defaultGitService) PruneStaleWorktrees(repoPath string) error {
-	return git.PruneStaleWorktrees(repoPath)
 }
 
 type defaultScanService struct{}

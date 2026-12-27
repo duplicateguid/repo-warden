@@ -17,6 +17,7 @@ import {
   partitionCantrips,
   repoIdFromPath,
   shellQuote,
+  fleetRunCommand,
 } from './cantripPalette';
 
 function cantrip(overrides: Partial<Cantrip> = {}): Cantrip {
@@ -244,5 +245,15 @@ describe('repoIdFromPath', () => {
     { path: '/', expected: null },
   ])('reads $expected from $path', ({ path, expected }) => {
     expect(repoIdFromPath(path)).toBe(expected);
+  });
+});
+
+describe('fleetRunCommand', () => {
+  it.each([
+    { confirmed: true, want: 'arc cantrip run prune --yes' },
+    { confirmed: false, want: 'arc cantrip run prune' },
+    { confirmed: undefined, want: 'arc cantrip run prune' },
+  ])('builds $want', ({ confirmed, want }) => {
+    expect(fleetRunCommand('prune', confirmed)).toBe(want);
   });
 });

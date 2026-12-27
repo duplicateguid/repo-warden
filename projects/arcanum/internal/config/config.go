@@ -522,7 +522,8 @@ const DefaultMaxSessionSizeMB = 2.0
 const DefaultClusterPollInterval = 300
 
 // DefaultZellijReapIntervalMinutes is how often the daemon sweeps for orphaned
-// Zellij sessions. Set to 0 in config to disable the reaper.
+// Zellij sessions. Set to 0 or less in config to disable the reaper; a file that
+// leaves the key out keeps this default.
 const DefaultZellijReapIntervalMinutes = 5
 
 // DefaultZellijReapMinAgeMinutes is the minimum age an orphaned Zellij server
@@ -703,11 +704,6 @@ func parse(data []byte) (*Config, error) {
 		cfg.ServerPort = 8420
 	}
 
-	// A missing key (zero value) means "use the default"; set a negative value
-	// to disable the reaper. This keeps the reaper on for pre-existing configs.
-	if cfg.ZellijReapIntervalMinutes == 0 {
-		cfg.ZellijReapIntervalMinutes = DefaultZellijReapIntervalMinutes
-	}
 	if cfg.ZellijReapMinAgeMinutes == 0 {
 		cfg.ZellijReapMinAgeMinutes = DefaultZellijReapMinAgeMinutes
 	}

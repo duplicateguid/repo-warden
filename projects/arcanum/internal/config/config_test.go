@@ -125,6 +125,18 @@ func TestLoadFrom_ZellijReapDefaultsAndDisable(t *testing.T) {
 			wantMinAge:   1,
 		},
 		{
+			name:         "zero interval disables",
+			yaml:         "zellij_reap_interval_minutes: 0\n",
+			wantInterval: 0,
+			wantMinAge:   DefaultZellijReapMinAgeMinutes,
+		},
+		{
+			name:         "empty interval keeps the default",
+			yaml:         "zellij_reap_interval_minutes:\n",
+			wantInterval: DefaultZellijReapIntervalMinutes,
+			wantMinAge:   DefaultZellijReapMinAgeMinutes,
+		},
+		{
 			name:         "negative interval disables",
 			yaml:         "zellij_reap_interval_minutes: -1\n",
 			wantInterval: -1,

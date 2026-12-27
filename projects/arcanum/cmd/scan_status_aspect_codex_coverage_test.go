@@ -34,7 +34,7 @@ func TestContainsCoverage(t *testing.T) {
 
 func TestRenderScanResultsCoverage(t *testing.T) {
 	out := captureStdout(t, func() {
-		renderScanResults([]string{"/repos/new", "/repos/old"}, []string{"/repos/gone"}, []string{"/repos/new"}, 1)
+		renderScanResults([]string{"/repos/new", "/repos/old"}, []string{"/repos/gone"}, []string{"/repos/new"})
 	})
 	for _, want := range []string{"/repos/new", "NEW", "/repos/old", "/repos/gone", "GONE"} {
 		if !strings.Contains(out, want) {

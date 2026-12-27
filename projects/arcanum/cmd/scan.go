@@ -19,7 +19,7 @@ func contains(slice []string, s string) bool {
 	return false
 }
 
-func renderScanResults(repos []string, removed []string, allRepos []string, added int) {
+func renderScanResults(repos, removed, added []string) {
 	repoStyle := lipgloss.NewStyle().Foreground(ui.FgPrimary)
 	newBadge := lipgloss.NewStyle().
 		Foreground(ui.BgDark).Background(ui.Green).Bold(true).Padding(0, 1).Render("NEW")
@@ -28,7 +28,7 @@ func renderScanResults(repos []string, removed []string, allRepos []string, adde
 
 	for _, repoPath := range repos {
 		marker := ui.Dim.Render("  •")
-		if added > 0 && contains(allRepos, repoPath) {
+		if contains(added, repoPath) {
 			fmt.Printf("%s %s %s\n", marker, repoStyle.Render(repoPath), newBadge)
 		} else {
 			fmt.Printf("%s %s\n", marker, repoStyle.Render(repoPath))
@@ -65,10 +65,10 @@ func scanCmd() *cobra.Command {
 				return fmt.Errorf("scanning: %w", err)
 			}
 
-			added := 0
+			var added []string
 			for _, repoPath := range repos {
 				if cfg.AddRepo(repoPath) {
-					added++
+					added = append(added, repoPath)
 				}
 			}
 
@@ -80,12 +80,12 @@ func scanCmd() *cobra.Command {
 				return fmt.Errorf("saving config: %w", err)
 			}
 
-			renderScanResults(repos, removed, cfg.RepoPaths(), added)
+			renderScanResults(repos, removed, added)
 
 			fmt.Println()
 			summary := fmt.Sprintf("  Found %s repositories (%s new, %s removed)",
 				ui.CyanText.Render(fmt.Sprintf("%d", len(repos))),
-				ui.Success.Render(fmt.Sprintf("%d", added)),
+				ui.Success.Render(fmt.Sprintf("%d", len(added))),
 				ui.Error.Render(fmt.Sprintf("%d", len(removed))))
 			fmt.Println(summary)
 			fmt.Println()

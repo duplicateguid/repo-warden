@@ -353,3 +353,9 @@ export function repoIdFromPath(pathname: string): string | null {
   const [first, id] = pathname.split('/').filter(Boolean);
   return first === REPO_ROUTE && id ? decodeURIComponent(id) : null;
 }
+
+/** The terminal command for a fleet run the dashboard has already confirmed. */
+export function fleetRunCommand(name: string, confirmed?: boolean): string {
+  // The CLI prompts for cantrips marked confirm; the UI has asked already.
+  return `arc cantrip run ${name}${confirmed ? ' --yes' : ''}`;
+}

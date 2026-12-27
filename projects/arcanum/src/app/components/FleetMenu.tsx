@@ -9,6 +9,7 @@ import {
   DropdownMenuTrigger,
 } from '@loom/ui/dropdown-menu';
 import { useConfirmDialog } from '@loom/ui/confirm-dialog';
+import { fleetRunCommand } from '../lib/cantripPalette';
 import { TOOLBAR_ICON, TOOLBAR_SECONDARY, toolbarIconButton } from '../lib/controls';
 import type { Cantrip } from '../api/client';
 
@@ -56,7 +57,7 @@ export const FleetMenu = memo(function FleetMenu({ cantrips, onRunFleetCantrip, 
     }
     setOpen(false);
     requestAnimationFrame(() => {
-      onRunFleetCantrip(`arc cantrip run ${name}`);
+      onRunFleetCantrip(fleetRunCommand(name, cantrip.confirm));
     });
   };
 

@@ -1307,7 +1307,7 @@ func TestGetCurrentBranch(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
-			got, err := getCurrentBranch(testRepo)
+			got, err := GetCurrentBranch(testRepo)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("error = %v, wantErr %v", err, tt.wantErr)
 			}

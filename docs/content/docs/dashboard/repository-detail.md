@@ -1,0 +1,66 @@
++++
+title = "Repository Page"
+description = "One repository: overview, terminal, golem, security and achievements."
+icon = "article"
+draft = false
+toc = true
+weight = 152
++++
+
+The repository page collects everything about one repository. Select a card in [Repositories](../repositories/) to open it. Return with the back arrow, the browser's Back button or `Esc`.
+
+The page has a rail of tabs. The **Golem** tab is shown for repositories built with golem, and **Achievements** also needs the [achievements aspect](../achievements/). The address keeps the tab (`?tab=security`), so you can link to one.
+
+## Overview
+
+![The Overview tab of a repository page, with its status, quick actions and worktree summary](../../../screenshots/repo-detail.jpg)
+
+The tab shows the branch (linked to the web when the remote is known), status, version, last commit, last pull, path with a copy button, and the ahead, behind and uncommitted counts. **Pull** and **Sync** are quick actions that do the same as on the [card](../repositories/#card-actions).
+
+For a golem repository it also shows statistics of the golem runs saved on this machine, for 7 days, 30 days (the default) or all time.
+
+### Card label
+
+With the Tarot card style, type a label and select **Save**, or **Clear** to remove it. **Suggest** asks the AI CLI for one. The page says which label the card is showing. See [Card styles and labels](../repositories/#card-styles-and-labels).
+
+### Worktrees
+
+A repository with linked worktrees lists how many there are, one chip for each state, the live sessions, and how many worktrees can be cleaned up. Each chip, and **Open in Familiars**, opens [Familiars](../familiars/) filtered to this repository.
+
+With Familiars turned off, you get plain counts and worktrees cannot be managed here. Turn the aspect on in the [Codex](../codex/).
+
+## Terminal
+
+![The Terminal tab: a shell running in the repository's directory](../../../screenshots/repo-terminal.jpg)
+
+A shell in the repository's directory, in the dashboard. It shows **Connected** or **Disconnected**, makes web addresses clickable and keeps 10,000 lines of scrollback. It uses your theme and the terminal font from [Appearance](../settings/#appearance).
+
+The shell lasts as long as the tab is shown: moving to another tab or page ends it, and coming back starts a new one. After a shell exits, press `Enter` to reconnect. [Cantrips](../cantrip-palette/) that need a terminal run here.
+
+For a long-running session, use **Open in terminal** on the card, which opens your own terminal emulator.
+
+## Golem
+
+Build, deploy and validate with `gol`. Shown for golem repositories.
+
+| Group | Buttons |
+|-------|---------|
+| Build | Build All, Images, Charts, and each project |
+| Deploy | Deploy All, Images, Charts. Pick a cluster to add `--cluster` |
+| Validate | All, Charts, Security |
+
+Tick **Skip Validation** to add `--skip-validation` to build and deploy commands. Output appears below, with earlier runs kept.
+
+## Security
+
+Scans the repository with grype.
+
+1. Select **Run Security Scan**. For a golem repository, **Rebuild SBOMs** (on by default) builds first so that the scan reads current dependencies. Progress and the elapsed time are shown, and you can cancel.
+2. Read the results. Severity chips filter the list, and each row has the package, installed and fixed versions, type, CVE (linked to NVD) and severity. **Rescan** runs again.
+3. To have the AI CLI fix findings, select them and choose **Fix N CVEs**. It creates a worktree, analyses the CVEs, applies fixes, commits and pushes, verifies them and opens a pull request. You can cancel, resume or restart it, and **View PR** opens the result.
+
+The AI CLI and model used for fixes are set under [General](../settings/#general). A failed scan shows the error and its full output, with **Retry Scan**.
+
+## Achievements
+
+A compact view of the repository's golem achievements: how many are earned, the earned badges and the ones in progress, with **Show N not started** for the rest. See [Achievements](../achievements/).

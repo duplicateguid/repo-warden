@@ -55,3 +55,9 @@ export type CodexCatalogProps =
       deleting: string | null;
       onDelete: (name: string) => void;
     };
+
+/** The query parameter naming the aspect the Codex is opened at. */
+export const CODEX_ASPECT_PARAM = 'aspect';
+export const codexAspectLink = (name: string) => `/codex?${CODEX_ASPECT_PARAM}=${encodeURIComponent(name)}`;
+/** The element id of an aspect's entry, which each skin sets. */
+export const codexAspectId = (name: string) => `aspect-${name}`;

@@ -1,17 +1,12 @@
-import { useState, useEffect, useCallback, Component, lazy, Suspense, type ErrorInfo, type ReactNode } from 'react';
-import { Copy, Check, GitBranch, GitCommit, Clock, Upload, Download, AlertCircle, CheckCircle, Loader2, RotateCcw, GitMerge, Trash2, Eraser, LayoutDashboard, Terminal as TerminalIcon, Rocket, ShieldCheck, Tag, Award } from 'lucide-react';
+import { useState, Component, lazy, Suspense, type ErrorInfo, type ReactNode } from 'react';
+import { Copy, Check, GitBranch, GitCommit, Clock, Upload, Download, AlertCircle, CheckCircle, Loader2, RotateCcw, LayoutDashboard, Terminal as TerminalIcon, Rocket, ShieldCheck, Tag, Award } from 'lucide-react';
 import { Tabs, TabsContent } from '@loom/ui/tabs';
 import type { SecondaryNavItem } from '../shell/SecondaryRail';
 import { ShellRail } from '../shell/skinnedNav';
-import { useConfirmDialog } from '@loom/ui/confirm-dialog';
-import type { Repository, WorktreeInfo } from './RepoCard';
-import { api, type PruneResponse } from '../api/client';
-import { isPrunableWorktree, isSelectableWorktree, WORKTREES_LABEL, WorktreesTable, worktreeLabel, type WorktreeRow } from './familiar/WorktreesTable';
-import { useLiveRefresh } from '../hooks/useLiveRefresh';
-import { bulkRemoveConfirmation, removeWorktreesInBulk, reportBulkRemoval, worktreeNeedsForce } from './familiar/bulkRemoval';
-import { openSession, openTerminal } from '../views/useFamiliarActions';
-import { FAMILIAR_LIVE_EVENTS, PRUNE_IGNORED_FILES } from '../lib/familiar-constants';
-import { Checkbox } from './Checkbox';
+import type { Repository } from './RepoCard';
+import { api } from '../api/client';
+import { WorktreesSummary } from './familiar/WorktreesSummary';
+import type { FamiliarsState } from '../views/useFamiliars';
 import { toast } from 'sonner';
 import { ACHIEVEMENTS_TAB } from '../lib/achievements';
 import { GolemStatsPanel } from './GolemStatsPanel';
@@ -22,7 +17,7 @@ import { RepoLabelEditor } from './RepoLabelEditor';
 import { tarotTitle } from './RepoCardTarot';
 import { GolemOpsTab } from './GolemOpsTab';
 import { SecurityTab } from './security/SecurityTab';
-import { ACCENT_FILL, ACCENT_HOVER_FILL, ACTION_INK, accentAction } from '../lib/controls';
+import { ACCENT_FILL, ACCENT_HOVER_FILL, ACTION_INK } from '../lib/controls';
 import { branchWebUrl } from '../lib/branchWebUrl';
 
 const XTerminal = lazy(() => import('./XTerminal'));
@@ -36,6 +31,8 @@ interface RepoDetailContentProps {
   commandKey?: number;
   /** Whether the Achievements aspect is on. */
   achievementsEnabled?: boolean;
+  /** Null while the Familiars aspect is off, undefined while that is not known. */
+  familiars?: FamiliarsState | null;
 }
 
 function CopyButton({ text }: Readonly<{ text: string }>) {
@@ -133,7 +130,7 @@ function hasPendingWork(repo: Repository): boolean {
   return repo.ahead > 0 || repo.behind > 0 || repo.uncommittedChanges > 0;
 }
 
-export function OverviewTab({ repo, achievementsEnabled = false }: Readonly<{ repo: Repository; achievementsEnabled?: boolean }>) {
+export function OverviewTab({ repo, achievementsEnabled = false, familiars }: Readonly<Pick<RepoDetailContentProps, 'repo' | 'achievementsEnabled' | 'familiars'>>) {
   const { cardStyle } = useSkin();
   return (
     <div className="space-y-4 p-4">
@@ -186,238 +183,9 @@ export function OverviewTab({ repo, achievementsEnabled = false }: Readonly<{ re
         </div>
       </div>
 
-      <WorktreesSection repoId={repo.id} initial={repo.worktrees} />
+      <WorktreesSummary repoId={repo.id} initial={repo.worktrees} familiars={familiars} />
 
       {repo.hasGolem && <GolemStatsPanel key={repo.id} repoId={repo.id} showAchievements={achievementsEnabled} />}
-    </div>
-  );
-}
-
-const WORKTREE_REFRESH_MS = 300;
-
-const PRUNE_HINT = 'Remove the landed and orphaned worktrees; any with a live session is kept';
-
-/** The selection less the worktrees that may not be selected; the same set when there are none. */
-function withoutUnselectable(selected: ReadonlySet<string>, worktrees: ReadonlyArray<WorktreeRow>): ReadonlySet<string> {
-  const barred = worktrees.filter((wt) => !isSelectableWorktree(wt) && selected.has(wt.path));
-  if (barred.length === 0) return selected;
-  const next = new Set(selected);
-  for (const { path } of barred) next.delete(path);
-  return next;
-}
-
-/** `Pruned 2, skipped 1`, or the plain words for a server that does not say what it did. */
-function pruneSummary({ removed, skipped }: Partial<Pick<PruneResponse, 'removed' | 'skipped'>>): string {
-  if (!removed || !skipped) return 'Pruned stale worktrees';
-  return `Pruned ${removed.length}, skipped ${skipped.length}`;
-}
-
-/** The rows of the table: every linked worktree, and the main checkout while a session is in it. */
-function shownWorktrees(worktrees: ReadonlyArray<WorktreeRow>): WorktreeRow[] {
-  return worktrees.filter((wt) => !wt.isMain || Boolean(wt.session));
-}
-
-interface BulkBarProps {
-  selected: number;
-  allSelected: boolean;
-  busy: boolean;
-  onToggleAll: () => void;
-  onRemove: (force: boolean) => void;
-}
-
-/** "Select all" and, once something is selected, the two bulk removals. */
-function WorktreeBulkBar({ selected, allSelected, busy, onToggleAll, onRemove }: Readonly<BulkBarProps>) {
-  return (
-    <div className="flex items-center justify-between gap-2 mb-2 min-h-6">
-      <label className="flex items-center gap-1.5 text-[11px] text-[var(--arc-text-secondary)] cursor-pointer">
-        <Checkbox checked={allSelected} onChange={onToggleAll} disabled={busy} aria-label="Select all worktrees" />
-        {selected > 0 ? `${selected} selected` : 'Select all'}
-      </label>
-      {selected > 0 && (
-        <div className="flex items-center gap-1.5">
-          <button
-            onClick={() => onRemove(false)}
-            disabled={busy}
-            className={accentAction('orange', 'sm')}
-            title="Remove the selected worktrees, skipping any with uncommitted changes or a lock"
-          >
-            {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3 h-3" />}
-            Remove ({selected})
-          </button>
-          <button
-            onClick={() => onRemove(true)}
-            disabled={busy}
-            className={accentAction('red', 'sm')}
-            title="Force-remove the selected worktrees, discarding uncommitted changes and ignoring locks"
-          >
-            <Trash2 className="w-3 h-3" />
-            Force remove ({selected})
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function WorktreesSection({ repoId, initial }: Readonly<{ repoId: string; initial?: WorktreeInfo[] }>) {
-  const [worktrees, setWorktrees] = useState<WorktreeRow[]>(initial ?? []);
-  const [loading, setLoading] = useState(true);
-  const [pendingPath, setPendingPath] = useState<string | null>(null);
-  const [pruning, setPruning] = useState(false);
-  const [selectedPaths, setSelectedPaths] = useState<ReadonlySet<string>>(new Set());
-  const [bulkRemoving, setBulkRemoving] = useState(false);
-  const [confirmDialog, confirm] = useConfirmDialog();
-
-  const toggleSelected = useCallback(({ path }: WorktreeRow) => {
-    setSelectedPaths((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(path)) next.add(path);
-      return next;
-    });
-  }, []);
-
-  const load = useCallback(async () => {
-    try {
-      const { worktrees: wts } = await api.listWorktrees(repoId);
-      setWorktrees(wts);
-    } catch (e) {
-      toast.error(`Failed to load worktrees: ${(e as Error).message}`);
-    } finally {
-      setLoading(false);
-    }
-  }, [repoId]);
-
-  useEffect(() => {
-    setLoading(true);
-    void load();
-  }, [load]);
-  // A session or a pull request fetch changes the rows; the table stays up while it reloads.
-  useLiveRefresh(FAMILIAR_LIVE_EVENTS, () => void load(), { debounceMs: WORKTREE_REFRESH_MS, visibilityGated: true });
-
-  // A worktree a session has moved into leaves the selection for good: it
-  // must not come back selected once the session ends.
-  useEffect(() => {
-    setSelectedPaths((prev) => withoutUnselectable(prev, worktrees));
-  }, [worktrees]);
-
-  const removeWorktree = async (wt: WorktreeRow) => {
-    const dirty = worktreeNeedsForce(wt);
-    const detail = dirty
-      ? ' This worktree has uncommitted changes or is locked and will be force-removed.'
-      : '';
-    const confirmed = await confirm({
-      title: 'Remove Worktree',
-      description: `Remove worktree "${worktreeLabel(wt)}" at ${wt.path}?${detail} The branch itself is not deleted.`,
-      confirmLabel: 'Remove',
-      variant: 'destructive',
-    });
-    if (!confirmed) return;
-    setPendingPath(wt.path);
-    try {
-      const { worktrees: wts } = await api.removeWorktree(repoId, wt.path, dirty);
-      setWorktrees(wts);
-      toast.success(`Removed worktree ${worktreeLabel(wt)}`);
-    } catch (e) {
-      toast.error(`Remove failed: ${(e as Error).message}`);
-    } finally {
-      setPendingPath(null);
-    }
-  };
-
-  const prune = async () => {
-    const confirmed = await confirm({
-      title: 'Prune Stale Worktrees',
-      description:
-        `Removes the landed worktrees (merged, with nothing uncommitted) and the orphaned ones (their branch or folder is gone). A worktree with a live agent session is never removed. ${PRUNE_IGNORED_FILES}`,
-      confirmLabel: 'Prune',
-    });
-    if (!confirmed) return;
-    setPruning(true);
-    try {
-      const response = await api.pruneWorktrees(repoId);
-      setWorktrees(response.worktrees);
-      toast.success(pruneSummary(response));
-    } catch (e) {
-      toast.error(`Prune failed: ${(e as Error).message}`);
-    } finally {
-      setPruning(false);
-    }
-  };
-
-  // The main checkout is the repo itself, not a linked worktree: never selected, removed or counted.
-  const linked = worktrees.filter((w) => !w.isMain);
-  const shown = shownWorktrees(worktrees);
-  // Selection is by path and outlives list refreshes, so only count what is
-  // still there.
-  // A worktree with a live session is never selected either, so no bulk removal reaches it.
-  const selectable = linked.filter(isSelectableWorktree);
-  const selected = selectable.filter((w) => selectedPaths.has(w.path));
-  const allSelected = selectable.length > 0 && selected.length === selectable.length;
-
-  const toggleSelectAll = () => {
-    setSelectedPaths(allSelected ? new Set() : new Set(selectable.map((w) => w.path)));
-  };
-
-  const removeSelected = async (force: boolean) => {
-    const targets = selected;
-    if (targets.length === 0) return;
-    const confirmed = await confirm(bulkRemoveConfirmation(targets, force));
-    if (!confirmed) return;
-    setBulkRemoving(true);
-    try {
-      const result = await removeWorktreesInBulk(repoId, targets, force);
-      if (result.worktrees) setWorktrees(result.worktrees);
-      // Keep only the failures selected so they can be retried (or forced).
-      setSelectedPaths(new Set(result.failures.map((f) => f.path)));
-      reportBulkRemoval(result.removed, result.failures);
-    } finally {
-      setBulkRemoving(false);
-    }
-  };
-
-  if (!loading && shown.length === 0) return null;
-
-  const staleCount = linked.filter(isPrunableWorktree).length;
-  const target = (worktree: WorktreeRow) => ({ repoId, worktree, session: worktree.session });
-
-  return (
-    <div className="border-t border-[var(--arc-border)] pt-4 mt-2">
-      {confirmDialog}
-      <div className="flex items-center justify-between mb-2">
-        <span className="text-[10px] uppercase tracking-wider text-[var(--arc-text-muted)] font-medium flex items-center gap-1.5">
-          <GitMerge className="w-3 h-3" /> {WORKTREES_LABEL}{linked.length > 0 ? ` · ${linked.length}` : ''}
-        </span>
-        <button onClick={prune} disabled={pruning || bulkRemoving} className={accentAction('orange', 'sm')} title={PRUNE_HINT}>
-          {pruning ? <Loader2 className="w-3 h-3 animate-spin" /> : <Eraser className="w-3 h-3" />}
-          Prune stale{staleCount > 0 ? ` (${staleCount})` : ''}
-        </button>
-      </div>
-      {loading ? (
-        <div className="flex items-center gap-2 text-xs text-[var(--arc-text-muted)] py-2">
-          <Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading worktrees…
-        </div>
-      ) : (
-        <>
-          {selectable.length > 0 && (
-            <WorktreeBulkBar
-              selected={selected.length}
-              allSelected={allSelected}
-              busy={bulkRemoving}
-              onToggleAll={toggleSelectAll}
-              onRemove={(force) => void removeSelected(force)}
-            />
-          )}
-          <WorktreesTable
-            rows={shown}
-            isSelected={(wt) => isSelectableWorktree(wt) && selectedPaths.has(wt.path)}
-            isPending={(wt) => pendingPath === wt.path || (bulkRemoving && selectedPaths.has(wt.path))}
-            onToggleSelected={toggleSelected}
-            onOpenTerminal={(wt) => void openTerminal(target(wt))}
-            onOpenSession={(wt) => void openSession(target(wt))}
-            onRemove={(wt) => void removeWorktree(wt)}
-          />
-        </>
-      )}
     </div>
   );
 }
@@ -526,7 +294,7 @@ class TabErrorBoundary extends Component<TabErrorBoundaryProps, TabErrorBoundary
   }
 }
 
-export function RepoDetailContent({ repo, activeTab, onTabChange, initialCommand, commandKey, achievementsEnabled = false }: Readonly<RepoDetailContentProps>) {
+export function RepoDetailContent({ repo, activeTab, onTabChange, initialCommand, commandKey, achievementsEnabled = false, familiars }: Readonly<RepoDetailContentProps>) {
   const showAchievementsTab = hasAchievementsTab(repo, achievementsEnabled);
   const navItems: SecondaryNavItem[] = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard, accent: 'var(--arc-accent-cyan)' },
@@ -546,7 +314,7 @@ export function RepoDetailContent({ repo, activeTab, onTabChange, initialCommand
       <ShellRail items={navItems} aria-label="Repository sections" />
       <div className="flex-1 min-w-0 min-h-0 overflow-hidden flex flex-col">
         <TabsContent value="overview" className="flex-1 overflow-y-auto mt-0">
-          <OverviewTab repo={repo} achievementsEnabled={achievementsEnabled} />
+          <OverviewTab repo={repo} achievementsEnabled={achievementsEnabled} familiars={familiars} />
         </TabsContent>
         <TabsContent value="terminal" className="flex-1 flex flex-col min-h-0 mt-0" forceMount style={{ display: activeTab === 'terminal' ? undefined : 'none' }}>
           <Suspense fallback={<div className="flex-1 flex items-center justify-center" style={{ color: 'var(--arc-text-secondary)' }}>Loading terminal...</div>}>

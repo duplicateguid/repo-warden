@@ -12,6 +12,7 @@ import {
   matchesFamiliar,
   mostUrgentRow,
   UNATTACHED_HINT,
+  worktreeLabel,
 } from './familiarRows';
 
 const { rows, unattached } = FIXTURE_FAMILIARS;
@@ -145,5 +146,16 @@ describe('isPrunable', () => {
     { what: 'a row without a worktree', row: { ...bare, state: 'landed' as const }, want: false },
   ])('is $want for $what', ({ row, want }) => {
     expect(isPrunable(row)).toBe(want);
+  });
+});
+
+describe('worktreeLabel', () => {
+  it.each([
+    { wt: { branch: 'feat/tail', detached: false, head: 'abc1234' }, want: 'feat/tail' },
+    { wt: { branch: '', detached: true, head: 'abc1234' }, want: 'detached @ abc1234' },
+    { wt: { branch: '', detached: false, head: 'abc1234' }, want: 'abc1234' },
+    { wt: { branch: '', detached: false, head: '' }, want: '(unknown)' },
+  ])('labels $want', ({ wt, want }) => {
+    expect(worktreeLabel(wt)).toBe(want);
   });
 });

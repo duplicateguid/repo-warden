@@ -10,11 +10,10 @@ import { cn } from '@loom/utils';
 import type { Familiar, PRRef, WorktreeDetail } from '../../api/client';
 import type { FamiliarActions } from '../../views/useFamiliarActions';
 import { describePR, Line } from './columns';
-import { familiarName, familiarPath, isDesktopSession } from './familiarRows';
+import { familiarName, familiarPath, isDesktopSession, worktreeLabel } from './familiarRows';
 import { OpenSessionButton, RowActionButton } from './RowActionButton';
 import { formatInState, NO_VALUE, STATE_META } from './stateMeta';
 import { LiveStateGlyph } from './StateGlyph';
-import { worktreeLabel } from './WorktreesTable';
 
 export const DETAILS_LABEL = 'Familiar details';
 

@@ -218,7 +218,7 @@ function AppInner() {
                 />
               }
             />
-            <Route path="repo/:repoId" element={<RepoDetailView ws={ws} />} />
+            <Route path="repo/:repoId" element={<RepoDetailView ws={ws} familiars={familiars} />} />
             <Route path="*" element={<RepositoriesView ws={ws} />} />
           </Routes>
         </Suspense>

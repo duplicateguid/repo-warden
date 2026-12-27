@@ -64,6 +64,28 @@
     background-color: var(--arc-bg-hover);
   }
 
+  /* The worktree tables: the glyph column is its 28px content and nothing more. */
+  [data-skin='ledger'] .arc-table-head-cell:has(> .arc-wt-glyph),
+  [data-skin='ledger'] .arc-table-cell:has(> .arc-wt-glyph) {
+    padding-inline: 0;
+  }
+
+  /* Their name column takes the spare width and truncates within it. */
+  [data-skin='ledger'] .arc-table-cell[data-grow]:has(> .arc-wt-lines) {
+    width: 100%;
+    max-width: 0;
+  }
+
+  /* Their headings stay on one line, so a column is never narrower than its heading. */
+  [data-skin='ledger'] .arc-table:has(.arc-wt-glyph) .arc-table-head-cell {
+    white-space: nowrap;
+  }
+
+  /* Keeps their screen-reader headings inside the scroller, so only the table scrolls sideways. */
+  [data-skin='ledger'] .arc-table-wrap:has(.arc-wt-glyph) {
+    position: relative;
+  }
+
   [data-skin='ledger'] .arc-table-empty {
     font-size: 0.75rem;
     color: var(--arc-text-tertiary);

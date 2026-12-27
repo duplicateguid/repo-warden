@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { Route, Routes, useLocation } from 'react-router';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
@@ -23,14 +23,21 @@ import { ShellProvider, useShell } from './shell/ShellContext';
 import { AppShell } from './shell/AppShell';
 import { DocsServerProvider } from './context/DocsServerContext';
 import { HeaderDocsStatus } from './components/DocsControls';
-import { CLUSTERS_ASPECT, isAspectEnabled, type DestinationContext } from './shell/destinations';
+import {
+  CLUSTERS_ASPECT,
+  FAMILIARS_ASPECT,
+  isAspectEnabled,
+  type DestinationContext,
+} from './shell/destinations';
 import { useRepoWorkspace } from './views/useRepoWorkspace';
 import { RepositoriesView } from './views/RepositoriesView';
+import { useFamiliars } from './views/useFamiliars';
 
 // Landing view stays eager: it is the first thing painted, so splitting it would
 // only add a request waterfall before anything appears.
 const loadRepoDetailView = () => import('./views/RepoDetailView');
 const loadPullRequestsView = () => import('./views/PullRequestsView');
+const loadFamiliarsView = () => import('./views/FamiliarsView');
 const loadClustersView = () => import('./views/ClustersView');
 const loadCodexView = () => import('./views/CodexView');
 const loadStatsView = () => import('./views/StatsView');
@@ -41,6 +48,7 @@ const loadSettingsView = () => import('./views/SettingsView');
 export const SPLIT_VIEW_LOADERS: ReadonlyArray<() => Promise<unknown>> = [
   loadRepoDetailView,
   loadPullRequestsView,
+  loadFamiliarsView,
   loadClustersView,
   loadCodexView,
   loadSettingsView,
@@ -48,6 +56,7 @@ export const SPLIT_VIEW_LOADERS: ReadonlyArray<() => Promise<unknown>> = [
 
 const RepoDetailView = lazy(() => loadRepoDetailView().then((m) => ({ default: m.RepoDetailView })));
 const PullRequestsView = lazy(() => loadPullRequestsView().then((m) => ({ default: m.PullRequestsView })));
+const FamiliarsView = lazy(() => loadFamiliarsView().then((m) => ({ default: m.FamiliarsView })));
 const ClustersView = lazy(() => loadClustersView().then((m) => ({ default: m.ClustersView })));
 const CodexView = lazy(() => loadCodexView().then((m) => ({ default: m.CodexView })));
 const StatsView = lazy(() => loadStatsView().then((m) => ({ default: m.StatsView })));
@@ -69,6 +78,20 @@ export function useIdlePrefetch(loaders: ReadonlyArray<() => Promise<unknown>>):
     const timer = globalThis.setTimeout(run, PREFETCH_FALLBACK_DELAY_MS);
     return () => globalThis.clearTimeout(timer);
   }, [loaders]);
+}
+
+/**
+ * Calls `onChange` when a setting changes from one known value to another. An
+ * undefined value is one that is not known yet.
+ */
+export function useOnToggle(value: boolean | undefined, onChange: () => void): void {
+  const previous = useRef(value);
+  useEffect(() => {
+    if (value === undefined) return;
+    const changed = previous.current !== undefined && previous.current !== value;
+    previous.current = value;
+    if (changed) onChange();
+  }, [value, onChange]);
 }
 
 /** Lightweight route fallback: no layout of its own, so it never shifts content. */
@@ -102,9 +125,16 @@ function AppInner() {
   // mounted above the router and so cannot navigate for itself.
   useDeepLinkNavigation();
 
+  const familiarsEnabled = isAspectEnabled(ws.installedPlugins, FAMILIARS_ASPECT);
+  // The cards' worktree states are the server's, which follows the aspect. The
+  // plugin list is empty until it has loaded.
+  useOnToggle(ws.installedPlugins.length > 0 ? familiarsEnabled : undefined, ws.fetchRepos);
+  // Loaded here because the dock needs to know whether the destination exists.
+  const familiars = useFamiliars(familiarsEnabled);
   const destinationContext: DestinationContext = {
     golemInUse: ws.repositories.some((repo) => repo.hasGolem),
     installedPlugins: ws.installedPlugins,
+    familiarsAvailable: familiars.available,
   };
   const clustersEnabled = isAspectEnabled(ws.installedPlugins, CLUSTERS_ASPECT);
 
@@ -152,11 +182,14 @@ function AppInner() {
         onNotificationNavigate={ws.openDetailFromNotification}
         buildVersion={buildVersion}
         status={<HeaderDocsStatus />}
+        // The waiting sessions, from the one familiars load above.
+        summons={familiars.data?.counts['needs-you']}
       >
         <Suspense fallback={<RouteFallback />}>
           <Routes>
             <Route index element={<RepositoriesView ws={ws} />} />
             <Route path="pull-requests" element={<PullRequestsView />} />
+            {familiarsEnabled && <Route path="familiars" element={<FamiliarsView familiars={familiars} />} />}
             {clustersEnabled && <Route path="clusters" element={<ClustersView />} />}
             <Route
               path="codex"

@@ -4,6 +4,7 @@ import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { AppearanceProvider } from '../context/AppearanceContext';
 import { FIXTURE_REPO as REPO } from './fixtureRepo';
+import { LAZY_LOAD_TEST_MS, LAZY_LOAD_WAIT } from './lazyLoadWait';
 import { SKINS, type SkinDefinition, type SkinId } from './registry';
 import { SkinSlot } from './SkinSlot';
 import { useSkin } from './useSkin';
@@ -55,15 +56,15 @@ describe('SkinSlot', () => {
     ['tarot', 'tarot'],
   ])('renders the %s presenter', async (skin, cardStyle) => {
     const { container } = renderSlot(skin);
-    expect(await screen.findByText(REPO.name)).toBeInTheDocument();
-    await waitFor(() => expect(cardStyleOf(container)).toBe(cardStyle));
-  });
+    expect(await screen.findByText(REPO.name, undefined, LAZY_LOAD_WAIT)).toBeInTheDocument();
+    await waitFor(() => expect(cardStyleOf(container)).toBe(cardStyle), LAZY_LOAD_WAIT);
+  }, LAZY_LOAD_TEST_MS);
 
   it('falls back to Ledger for a skin with no slots', async () => {
     SKINS[TEST_SKIN] = { ...SKINS.tarot, id: TEST_SKIN, slots: {} };
     const { container } = renderSlot(TEST_SKIN);
     expect(screen.getByTestId('skin')).toHaveTextContent(TEST_SKIN);
-    expect(await screen.findByText(REPO.name)).toBeInTheDocument();
+    expect(await screen.findByText(REPO.name, undefined, LAZY_LOAD_WAIT)).toBeInTheDocument();
     expect(cardStyleOf(container)).toBeNull();
-  });
+  }, LAZY_LOAD_TEST_MS);
 });

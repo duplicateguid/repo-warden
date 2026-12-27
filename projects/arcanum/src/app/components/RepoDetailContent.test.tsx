@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import {
@@ -13,7 +13,7 @@ import {
   resolveAvailableTab,
   setLastActiveTab,
 } from './RepoDetailContent';
-import type { PRDisplayFields } from '../api/client';
+import type { RepoWorktree, Session } from '../api/client';
 import type { Repository, WorktreeInfo } from './RepoCard';
 
 const { apiMock, confirmMock, toastMock, childMockState } = vi.hoisted(() => ({
@@ -23,6 +23,8 @@ const { apiMock, confirmMock, toastMock, childMockState } = vi.hoisted(() => ({
     syncRepo: vi.fn(),
     removeWorktree: vi.fn(),
     pruneWorktrees: vi.fn(),
+    openTerminal: vi.fn(),
+    resumeSession: vi.fn(),
   },
   confirmMock: vi.fn(),
   toastMock: {
@@ -34,7 +36,8 @@ const { apiMock, confirmMock, toastMock, childMockState } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('../api/client', () => ({
+vi.mock('../api/client', async (original) => ({
+  ...(await original<typeof import('../api/client')>()),
   api: apiMock,
 }));
 
@@ -44,10 +47,6 @@ vi.mock('@loom/ui/confirm-dialog', () => ({
 
 vi.mock('sonner', () => ({
   toast: toastMock,
-}));
-
-vi.mock('./PRBadge', () => ({
-  PRBadge: ({ branch }: { branch: string }) => <span data-testid="pr-badge">PR for {branch}</span>,
 }));
 
 vi.mock('./XTerminal', () => ({
@@ -77,18 +76,6 @@ function ensureCoverageTmpDir() {
 ensureCoverageTmpDir();
 beforeAll(ensureCoverageTmpDir);
 afterAll(ensureCoverageTmpDir);
-
-function prDisplayFields(overrides: Partial<PRDisplayFields> = {}): PRDisplayFields {
-  return {
-    review_decision: true,
-    ci_status: true,
-    diff_stats: true,
-    age: true,
-    target_branch: true,
-    draft: true,
-    ...overrides,
-  };
-}
 
 function makeRepo(overrides: Partial<Repository> = {}): Repository {
   return {
@@ -139,7 +126,6 @@ function renderRepoDetail(repo: Repository, initialTab = 'overview') {
         onTabChange={setActiveTab}
         initialCommand="pnpm test"
         commandKey={7}
-        prDisplayFields={prDisplayFields()}
       />
     );
   }
@@ -261,31 +247,112 @@ describe('RepoDetailContent overview', () => {
 });
 
 describe('RepoDetailContent worktrees', () => {
-  it('loads linked worktrees, renders badges and PR badges, and copies a worktree path', async () => {
+  const session: Session = {
+    id: 's-1',
+    name: 'Tidy the importer',
+    cwd: '/repos/arcanum',
+    status: 'waiting',
+    waitingFor: 'an answer',
+    statusSince: '2026-01-12T11:57:00Z',
+    startedAt: '2026-01-12T08:00:00Z',
+    origin: 'claude-cli',
+  };
+  const detail = (overrides: Partial<RepoWorktree>): RepoWorktree => ({
+    ...makeWorktree(),
+    ahead: 0,
+    behind: 0,
+    remoteGone: false,
+    ...overrides,
+  });
+  const rowNames = () => screen.getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('cell')[1].getAttribute('title'));
+
+  it('lists the linked worktrees in one table, most urgent first, and copies a path', async () => {
     const user = userEvent.setup();
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
     const worktrees = [
-      makeWorktree({ path: '/repos/arcanum', branch: 'main', isMain: true }),
-      makeWorktree({ path: '/repos/feature', branch: 'feature/coverage', merged: true, status: 'ahead' }),
-      makeWorktree({ path: '/repos/missing', branch: '', head: 'def5678', detached: true, prunable: true, merged: true, status: 'behind' }),
-      makeWorktree({ path: '/repos/locked', branch: 'feature/locked', locked: true, status: 'conflict', uncommittedChanges: 2 }),
+      detail({ path: '/repos/arcanum', branch: 'main', isMain: true }),
+      detail({ path: '/repos/missing', branch: '', head: 'def5678', detached: true, prunable: true, merged: true, status: 'behind', state: 'orphaned' }),
+      detail({ path: '/repos/feature', branch: 'feature/coverage', merged: true, status: 'ahead', state: 'landed', ahead: 2, behind: 1 }),
+      detail({ path: '/repos/arcanum/.claude/worktrees/locked', branch: 'feature/locked', locked: true, status: 'conflict', uncommittedChanges: 2, state: 'at-risk' }),
+      detail({
+        path: '/repos/asked',
+        branch: 'feature/asked',
+        state: 'needs-you',
+        session,
+        pr: { number: 7, url: 'https://github.com/example-org/arcanum/pull/7', state: 'OPEN', isDraft: true },
+      }),
     ];
     apiMock.listWorktrees.mockResolvedValueOnce({ worktrees });
 
-    render(<OverviewTab repo={makeRepo({ isGitHub: true })} prDisplayFields={prDisplayFields()} />);
+    render(<OverviewTab repo={makeRepo({ isGitHub: true })} />);
 
-    expect(await screen.findByText('Worktrees · 3')).toBeInTheDocument();
+    expect(await screen.findByText('Worktrees · 4')).toBeInTheDocument();
     expect(screen.getByText('Prune stale (2)')).toBeInTheDocument();
-    expect(screen.getByText('feature/coverage')).toBeInTheDocument();
-    expect(screen.getByText('detached @ def5678')).toBeInTheDocument();
-    expect(screen.getByText('Missing')).toBeInTheDocument();
-    expect(screen.getAllByText('Merged')).toHaveLength(2);
-    expect(screen.getByText('Locked')).toBeInTheDocument();
-    expect(screen.getByText('Conflict (2)')).toBeInTheDocument();
-    expect(screen.getAllByTestId('pr-badge')).toHaveLength(2);
+    expect(screen.getAllByRole('table', { name: 'Worktrees' })).toHaveLength(1);
+    expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
+      'Status icon', 'Worktree', 'Made by', 'State', 'In state', 'PR', 'Actions',
+    ]);
+    // The idle main checkout is not listed; the rest run from needs you to orphaned.
+    expect(rowNames()).toEqual([
+      'feature/asked\n/repos/asked',
+      'feature/locked\n/repos/arcanum/.claude/worktrees/locked',
+      'feature/coverage\n/repos/feature',
+      'detached @ def5678\n/repos/missing',
+    ]);
 
-    await user.click(screen.getAllByTitle('Copy path')[0]);
+    const asked = screen.getByRole('row', { name: /feature\/asked/ });
+    expect(within(asked).getByRole('img', { name: 'Needs you' })).toBeInTheDocument();
+    expect(within(asked).getByText('Waiting for an answer · Clean')).toBeInTheDocument();
+    expect(within(asked).getByText('Claude CLI')).toBeInTheDocument();
+    expect(within(asked).getByRole('link', { name: 'Pull request #7, open draft' })).toBeInTheDocument();
+    expect(screen.getByText('Locked · Conflict (2)')).toBeInTheDocument();
+    expect(screen.getByText('Merged · Ahead')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: '2 ahead, 1 behind' })).toHaveTextContent('↑2 ↓1');
+    expect(screen.getByText('Missing · Merged · Behind')).toBeInTheDocument();
+    expect(within(screen.getByRole('row', { name: /feature\/locked/ })).getByText('Claude')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Copy path: /repos/feature' }));
     expect(writeText).toHaveBeenCalledWith('/repos/feature');
+  });
+
+  it('opens a terminal in a worktree and opens its session, but never removes one with a live session', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    const main = detail({ path: '/repos/arcanum', branch: 'main', isMain: true, state: 'active', session: { ...session, status: 'busy', waitingFor: undefined } });
+    const idle = detail({ path: '/repos/idle', branch: 'feature/idle', state: 'parked' });
+    apiMock.listWorktrees.mockResolvedValueOnce({ worktrees: [idle, main] });
+    apiMock.openTerminal.mockResolvedValueOnce({ method: 'terminal-emulator', terminal: 'ghostty' }).mockRejectedValueOnce(new Error('no terminal'));
+    apiMock.resumeSession.mockResolvedValueOnce({ method: 'clipboard', command: 'claude --resume s-1' });
+
+    render(<OverviewTab repo={makeRepo()} />);
+
+    // The main checkout is listed while a session is in it, first because it is the more urgent.
+    const busy = await screen.findByRole('row', { name: /main \(main checkout\)/ });
+    expect(rowNames()[0]).toBe('main (main checkout)\n/repos/arcanum');
+    expect(within(busy).getByText('Tidy the importer · Clean')).toBeInTheDocument();
+    expect(within(busy).queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(within(busy).queryByRole('button', { name: /^Remove/ })).not.toBeInTheDocument();
+    expect(screen.getByText('Worktrees · 1')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Open terminal: feature/idle' }));
+    await waitFor(() => expect(apiMock.openTerminal).toHaveBeenCalledWith('r1', '/repos/idle'));
+    await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('Opened a ghostty window'));
+
+    await user.click(screen.getByRole('button', { name: 'Open terminal: main' }));
+    await waitFor(() => expect(apiMock.openTerminal).toHaveBeenLastCalledWith('r1', undefined));
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Failed to open terminal: no terminal'));
+
+    await user.click(screen.getByRole('button', { name: 'Open: main' }));
+    await waitFor(() => expect(apiMock.resumeSession).toHaveBeenCalledWith('s-1'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('claude --resume s-1'));
+  });
+
+  it('shows nothing when the only worktree is the idle main checkout', async () => {
+    apiMock.listWorktrees.mockResolvedValueOnce({ worktrees: [makeWorktree({ path: '/repos/arcanum', branch: 'main', isMain: true })] });
+    render(<OverviewTab repo={makeRepo()} />);
+    await waitFor(() => expect(screen.queryByText(/Loading worktrees/)).not.toBeInTheDocument());
+    expect(screen.queryByText(/^Worktrees/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
   it('removes clean and dirty worktrees after confirmation and skips removal when cancelled', async () => {
@@ -297,44 +364,54 @@ describe('RepoDetailContent worktrees', () => {
       .mockResolvedValueOnce({ worktrees: [dirty] })
       .mockResolvedValueOnce({ worktrees: [] });
 
-    render(<OverviewTab repo={makeRepo()} />);
+    const first = render(<OverviewTab repo={makeRepo()} />);
     await screen.findByText('feature/clean');
 
-    await user.click(screen.getAllByTitle('Remove worktree')[0]);
+    await user.click(screen.getByRole('button', { name: 'Remove: feature/clean' }));
     await waitFor(() => expect(apiMock.removeWorktree).toHaveBeenCalledWith('r1', '/repos/clean', false));
     expect(toastMock.success).toHaveBeenCalledWith('Removed worktree feature/clean');
 
-    await user.click(screen.getByTitle('Remove worktree'));
+    await user.click(screen.getByRole('button', { name: 'Remove: feature/dirty' }));
     await waitFor(() => expect(apiMock.removeWorktree).toHaveBeenCalledWith('r1', '/repos/dirty', true));
     expect(confirmMock).toHaveBeenLastCalledWith(expect.objectContaining({ description: expect.stringContaining('force-removed') }));
+    first.unmount();
 
     apiMock.listWorktrees.mockResolvedValueOnce({ worktrees: [clean] });
     confirmMock.mockResolvedValueOnce(false);
     render(<OverviewTab repo={makeRepo()} />);
     await screen.findByText('feature/clean');
-    await user.click(screen.getAllByTitle('Remove worktree').at(-1)!);
+    await user.click(screen.getByRole('button', { name: 'Remove: feature/clean' }));
     expect(apiMock.removeWorktree).toHaveBeenCalledTimes(2);
   });
 
-  it('shows errors from remove and prune actions and handles prune success', async () => {
+  it('shows errors from remove and prune actions and says what a prune did', async () => {
     const user = userEvent.setup();
-    const stale = makeWorktree({ path: '/repos/stale', branch: 'feature/stale', merged: true });
+    const stale = detail({ path: '/repos/stale', branch: 'feature/stale', merged: true, state: 'landed' });
     apiMock.listWorktrees.mockResolvedValue({ worktrees: [stale] });
     apiMock.removeWorktree.mockRejectedValueOnce(new Error('busy'));
-    apiMock.pruneWorktrees.mockRejectedValueOnce(new Error('permission denied')).mockResolvedValueOnce({ worktrees: [] });
+    apiMock.pruneWorktrees
+      .mockRejectedValueOnce(new Error('permission denied'))
+      .mockResolvedValueOnce({ worktrees: [stale], removed: [], skipped: [{ path: '/repos/stale', reason: 'live session' }] })
+      // A server that does not report what it removed yet.
+      .mockResolvedValueOnce({ worktrees: [] });
 
     render(<OverviewTab repo={makeRepo()} />);
     await screen.findByText('feature/stale');
 
-    await user.click(screen.getByTitle('Remove worktree'));
+    await user.click(screen.getByRole('button', { name: 'Remove: feature/stale' }));
     await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Remove failed: busy'));
 
-    await user.click(screen.getByRole('button', { name: /prune stale/i }));
+    await user.click(screen.getByRole('button', { name: 'Prune stale (1)' }));
     await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Prune failed: permission denied'));
 
-    await user.click(screen.getByRole('button', { name: /prune stale/i }));
+    await user.click(screen.getByRole('button', { name: 'Prune stale (1)' }));
+    await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('Pruned 0, skipped 1'));
+    expect(confirmMock).toHaveBeenLastCalledWith(expect.objectContaining({ description: expect.stringMatching(/live agent session.*Files git ignores in them.*are deleted too/) }));
+
+    await user.click(screen.getByRole('button', { name: 'Prune stale (1)' }));
     await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('Pruned stale worktrees'));
     expect(apiMock.pruneWorktrees).toHaveBeenCalledWith('r1');
+    await waitFor(() => expect(screen.queryByRole('table')).not.toBeInTheDocument());
   });
 });
 
@@ -411,12 +488,21 @@ describe('RepoDetailContent tabs and persisted default tab', () => {
 });
 
 describe('RepoDetailContent bulk worktree removal', () => {
+  const liveSession: Session = {
+    id: 's-2',
+    name: 'Mend the kite',
+    cwd: '/repos/other',
+    status: 'busy',
+    statusSince: '2026-01-12T11:57:00Z',
+    startedAt: '2026-01-12T08:00:00Z',
+    origin: 'claude-cli',
+  };
   const clean = makeWorktree({ path: '/repos/clean', branch: 'feature/clean' });
   const other = makeWorktree({ path: '/repos/other', branch: 'feature/other' });
   const dirty = makeWorktree({ path: '/repos/dirty', branch: 'feature/dirty', uncommittedChanges: 3 });
   const main = makeWorktree({ path: '/repos/arcanum', branch: 'main', isMain: true });
 
-  async function renderWorktrees(worktrees: WorktreeInfo[]) {
+  async function renderWorktrees(worktrees: Array<WorktreeInfo & { session?: Session }>) {
     apiMock.listWorktrees.mockResolvedValue({ worktrees });
     render(<OverviewTab repo={makeRepo()} />);
     await screen.findByText(worktreeLabelOf(worktrees.find((w) => !w.isMain)!));
@@ -447,6 +533,41 @@ describe('RepoDetailContent bulk worktree removal', () => {
     await user.click(screen.getByLabelText('Select all worktrees'));
     expect(screen.getByText('Select all')).toBeInTheDocument();
     expect(screen.getByLabelText('Select worktree feature/clean')).not.toBeChecked();
+  });
+
+  it('never selects a worktree with a live session, and drops one from the selection when a session starts in it', async () => {
+    const user = userEvent.setup();
+    const held = { ...other, session: liveSession };
+    await renderWorktrees([main, clean, other, dirty]);
+
+    await user.click(screen.getByLabelText('Select all worktrees'));
+    expect(screen.getByRole('button', { name: 'Force remove (3)' })).toBeInTheDocument();
+
+    // Removing one row brings back a list in which a session has moved into another selected row.
+    apiMock.removeWorktree.mockResolvedValueOnce({ worktrees: [main, held, dirty] });
+    await user.click(screen.getByRole('button', { name: 'Remove: feature/clean' }));
+    await waitFor(() => expect(screen.queryByLabelText('Select worktree feature/other')).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Force remove (1)' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Select all worktrees')).toBeChecked();
+
+    // "Select all" takes only what may be removed.
+    await user.click(screen.getByLabelText('Select all worktrees'));
+    await user.click(screen.getByLabelText('Select all worktrees'));
+    expect(screen.getByRole('button', { name: 'Force remove (1)' })).toBeInTheDocument();
+
+    apiMock.removeWorktree.mockClear();
+    apiMock.removeWorktree.mockResolvedValueOnce({ worktrees: [main, other] });
+    await user.click(screen.getByRole('button', { name: 'Force remove (1)' }));
+    await waitFor(() => expect(apiMock.removeWorktree.mock.calls).toEqual([['r1', '/repos/dirty', true]]));
+
+    // The session has ended, and the row does not come back selected.
+    await waitFor(() => expect(screen.getByLabelText('Select worktree feature/other')).not.toBeChecked());
+    expect(screen.getByText('Select all')).toBeInTheDocument();
+  });
+
+  it('shows no bulk bar when every linked worktree has a live session', async () => {
+    await renderWorktrees([main, { ...clean, session: liveSession }]);
+    expect(screen.queryByLabelText('Select all worktrees')).not.toBeInTheDocument();
   });
 
   it('force-removes every selected worktree, one request at a time', async () => {

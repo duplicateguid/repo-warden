@@ -252,6 +252,12 @@ html.dark :is([data-skin='tarot'] .arc-surface) .arc-surface-title {
   text-transform: uppercase;
 }
 
+/* A group's control keeps its own lettering, not the heading's. */
+[data-skin='tarot'] .arc-table-group-action {
+  letter-spacing: normal;
+  text-transform: none;
+}
+
 @layer components {
   [data-skin='tarot'] .arc-surface {
     border-radius: var(--radius);
@@ -325,6 +331,22 @@ html.dark :is([data-skin='tarot'] .arc-surface) .arc-surface-title {
 
   [data-skin='tarot'] .arc-table-row:is(:hover, [data-selected]) {
     background-color: var(--arc-bg-hover);
+  }
+
+  /* The worktree tables: the glyph column is its 28px content and nothing more. */
+  [data-skin='tarot'] .arc-table-head-cell:has(> .arc-wt-glyph),
+  [data-skin='tarot'] .arc-table-cell:has(> .arc-wt-glyph) {
+    padding-inline: 0;
+  }
+
+  /* Only their name column truncates to the cell; the rest are sized by their content. */
+  [data-skin='tarot'] .arc-table:has(.arc-wt-glyph) .arc-table-cell:not([data-grow]) {
+    max-width: none;
+  }
+
+  /* Keeps their screen-reader headings inside the scroller, so only the table scrolls sideways. */
+  [data-skin='tarot'] .arc-table-wrap:has(.arc-wt-glyph) {
+    position: relative;
   }
 
   [data-skin='tarot'] .arc-table-empty {

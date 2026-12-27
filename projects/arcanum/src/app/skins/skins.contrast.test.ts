@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { WORKTREE_STATES } from '../api/client';
+import { STATE_META } from '../components/familiar/stateMeta';
 import { contrastRatio, formatHexColor, fromOklab, parseHexColor, toOklab } from '../lib/contrast';
 import { TEXT_MIN, NON_TEXT_MIN } from '../lib/stateContrast';
 import { stripComments } from '../lib/jsxScan';
@@ -169,6 +171,11 @@ const CONTROL_PAIRS = [
   ['--accent-foreground', '--accent'],
 ];
 
+/** The colour of every worktree state glyph. */
+const GLYPH_COLOURS = WORKTREE_STATES.map((state) => STATE_META[state].colorVar);
+/** The grounds of an open page, where the worktree tables are drawn without paper. */
+const PAGE_GROUNDS = ['--arc-bg-deep', '--arc-bg-alt', '--arc-bg-surface', '--arc-bg-hover'];
+
 /** The pairs that fall under their floor, described so a failure names them. */
 function failures(tokens: (name: string) => string, names: string[], ground: string, floor: number): string[] {
   return names
@@ -215,6 +222,23 @@ describe('paper skins clear the contrast floors in every theme', () => {
   it.each(paperSkins)('$id draws the whole-card focus ring in the theme ink, on the page', ({ id }) => {
     const ring = declarationsOf(readRules(`skins/${id}.css`), scoped(id, '.arc-paper-card > button:focus-visible'));
     expect(ring['outline-color']).toBe('var(--arc-raw-text-primary)');
+  });
+});
+
+describe('worktree state glyphs clear the non-text floor', () => {
+  it('has a colour for every state', () => {
+    expect(GLYPH_COLOURS).toHaveLength(7);
+  });
+
+  it.each(Object.values(THEMES))('$id: on the open page', (theme) => {
+    const values = Object.fromEntries(CSS_VAR_MAP.map(([name, key]) => [name, theme[key] as string]));
+    const token = (name: string) => values[name];
+    expect(PAGE_GROUNDS.flatMap((ground) => failures(token, GLYPH_COLOURS, ground, NON_TEXT_MIN))).toEqual([]);
+  });
+
+  it.each(cases)('$skin, $theme, $element: inked on parchment', ({ tokens, grounds }) => {
+    const values = tokens();
+    expect(grounds.flatMap((ground) => failures(values, GLYPH_COLOURS, ground, NON_TEXT_MIN))).toEqual([]);
   });
 });
 

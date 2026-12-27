@@ -13,6 +13,7 @@ vi.mock('../skins/useSkin', async () => {
 });
 
 import { GOLEM, GOLEM_ACHIEVEMENTS } from '../skins/golemFixture';
+import { LAZY_LOAD_TEST_MS, LAZY_LOAD_WAIT } from '../skins/lazyLoadWait';
 import { GolemStatsPanel } from './GolemStatsPanel';
 
 const REPO_ID = 'repo-1';
@@ -48,7 +49,8 @@ function respond(response: GolemStatsResponse) {
   apiMock.getGolemStats.mockResolvedValue(response);
 }
 
-describe('GolemStatsPanel', () => {
+// The board is a lazy skin presenter, so the first render in each test may have to load it.
+describe('GolemStatsPanel', { timeout: LAZY_LOAD_TEST_MS }, () => {
   beforeEach(() => {
     vi.resetAllMocks();
   });
@@ -57,8 +59,8 @@ describe('GolemStatsPanel', () => {
     respond({ available: true, summary: summary() });
     render(<GolemStatsPanel repoId={REPO_ID} />);
 
-    const panel = await screen.findByRole('region', { name: 'Golem stats' });
-    await waitFor(() => expect(within(panel).getByText('28')).toBeInTheDocument());
+    const panel = await screen.findByRole('region', { name: 'Golem stats' }, LAZY_LOAD_WAIT);
+    await waitFor(() => expect(within(panel).getByText('28')).toBeInTheDocument(), LAZY_LOAD_WAIT);
     expect(apiMock.getGolemStats).toHaveBeenCalledWith(REPO_ID, 30);
     for (const text of ['85%', '21.6s', 'typical build pnpm', '6m 10s', 'longest 28.2s · 1 failed', 'Generate SBOM', '10.4s', '4 times', '1 of 2 earned']) {
       expect(within(panel).getByText(text)).toBeInTheDocument();
@@ -74,35 +76,35 @@ describe('GolemStatsPanel', () => {
   it('asks again when the window changes', async () => {
     respond({ available: true, summary: summary() });
     render(<GolemStatsPanel repoId={REPO_ID} />);
-    await screen.findByText('28');
+    await screen.findByText('28', undefined, LAZY_LOAD_WAIT);
 
     respond({ available: true, summary: summary({ days: 0, runs: 0 }) });
     await userEvent.click(screen.getByRole('button', { name: 'All' }));
 
-    await waitFor(() => expect(apiMock.getGolemStats).toHaveBeenLastCalledWith(REPO_ID, 0));
+    await waitFor(() => expect(apiMock.getGolemStats).toHaveBeenLastCalledWith(REPO_ID, 0), LAZY_LOAD_WAIT);
     expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('link', { name: 'See all' })).toHaveAttribute('href', '/achievements?repo=repo-1&days=0');
-    expect(await screen.findByText('No golem runs in the all time.')).toBeInTheDocument();
+    expect(await screen.findByText('No golem runs in the all time.', undefined, LAZY_LOAD_WAIT)).toBeInTheDocument();
   });
 
   it('says nothing failed when no step did', async () => {
     respond({ available: true, summary: summary({ failsMost: [], latestFailed: 0 }) });
     render(<GolemStatsPanel repoId={REPO_ID} />);
-    expect(await screen.findByText('Nothing failed')).toBeInTheDocument();
+    expect(await screen.findByText('Nothing failed', undefined, LAZY_LOAD_WAIT)).toBeInTheDocument();
     expect(screen.getByText('longest 28.2s')).toBeInTheDocument();
   });
 
   it('says so when golem has saved no runs for the repo', async () => {
     respond({ available: false, summary: summary({ runs: 0 }) });
     render(<GolemStatsPanel repoId={REPO_ID} />);
-    expect(await screen.findByText(/has not saved any runs/)).toBeInTheDocument();
+    expect(await screen.findByText(/has not saved any runs/, undefined, LAZY_LOAD_WAIT)).toBeInTheDocument();
   });
 
   it('says so when the stats cannot be read', async () => {
     apiMock.getGolemStats.mockRejectedValue(new Error('boom'));
     render(<GolemStatsPanel repoId={REPO_ID} />);
     expect(screen.getByText('Loading…')).toBeInTheDocument();
-    expect(await screen.findByText('Could not read the golem stats.')).toBeInTheDocument();
+    expect(await screen.findByText('Could not read the golem stats.', undefined, LAZY_LOAD_WAIT)).toBeInTheDocument();
   });
 
   it('draws what golem works out, and leaves the badges to the Achievements destination', async () => {
@@ -114,7 +116,7 @@ describe('GolemStatsPanel', () => {
     });
     const { container } = render(<GolemStatsPanel repoId={REPO_ID} />);
 
-    const security = await screen.findByRole('region', { name: 'Security' });
+    const security = await screen.findByRole('region', { name: 'Security' }, LAZY_LOAD_WAIT);
     expect(within(security).getByText('2 of 4 (50%)')).toBeInTheDocument();
     expect(within(security).getByText('and 1 more')).toBeInTheDocument();
     expect(within(security).getByText('the scans tell no number of packages')).toBeInTheDocument();
@@ -128,6 +130,6 @@ describe('GolemStatsPanel', () => {
   it('says when there are no scans', async () => {
     respond({ available: true, summary: summary(), golem: { ...GOLEM, security: { ...GOLEM.security, available: false } } });
     render(<GolemStatsPanel repoId={REPO_ID} />);
-    expect(await screen.findByText(/No security scans saved yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/No security scans saved yet/, undefined, LAZY_LOAD_WAIT)).toBeInTheDocument();
   });
 });

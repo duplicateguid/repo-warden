@@ -12,7 +12,7 @@ import {
   securitySection,
   type StatSection,
 } from './golemSections';
-import { achievementGroups, achievementState, moreText } from './golemParts';
+import { achievementGroups, moreText } from './golemParts';
 
 const NOW = Date.parse('2026-03-01T12:00:00Z');
 const NONE = { critical: 0, high: 0, medium: 0, low: 0, negligible: 0, unknown: 0 };
@@ -169,14 +169,5 @@ describe('golem achievements', () => {
   it('leaves the others in one unnamed list', () => {
     const plain = [{ id: 'a', title: 'A', description: 'a', earned: false, progress: 0 }];
     expect(achievementGroups(plain)).toEqual([{ id: 'all', achievements: plain }]);
-  });
-
-  it.each([
-    ['an earned tier with more to reach', GOLEM_ACHIEVEMENTS[0], { status: 'earned · bronze', hasProgress: true, detail: 'best 10' }],
-    ['a finished one', GOLEM_ACHIEVEMENTS[1], { status: 'earned', hasProgress: false, detail: undefined }],
-    ['an unearned one', GOLEM_ACHIEVEMENTS[2], { status: '', hasProgress: true, detail: '10%' }],
-    ['an earned one without golem', { id: 'q', title: 'Q', description: 'q', earned: true, progress: 1, detail: 'x' }, { status: 'earned', hasProgress: false, detail: undefined }],
-  ])('says the state of %s', (_, achievement, state) => {
-    expect(achievementState(achievement)).toEqual(state);
   });
 });

@@ -1,9 +1,10 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
+import { ChoicePills } from '../components/ChoicePills';
 import { DAYS_PARAM, parseDays, REPO_PARAM } from '../lib/achievements';
 import { useTopbar } from '../shell/ShellContext';
 import { ACHIEVEMENTS_TITLE, MUTED_NOTE } from '../skins/golemParts';
-import { AchievementsBody, ChoicePills, PeriodPills } from './achievementParts';
+import { AchievementsBody, PeriodPills } from './achievementParts';
 import { useAchievements } from './useAchievements';
 
 const REPO_LABEL = 'Repository';

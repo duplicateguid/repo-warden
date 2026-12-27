@@ -6,6 +6,8 @@ export const ACHIEVEMENTS_PATH = 'achievements';
 export const REPO_PARAM = 'repo';
 /** Query parameter with the window in days; 0 is all time. */
 export const DAYS_PARAM = 'days';
+/** Query parameter naming the badge picked in the Trophy case. */
+export const BADGE_PARAM = 'badge';
 
 /** The windows a golem stat can be asked for. */
 export const GOLEM_WINDOWS = [

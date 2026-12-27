@@ -10,6 +10,11 @@ const NONE: ReadonlyArray<GolemAchievement> = [];
  */
 export interface AchievementListProps {
   achievements: ReadonlyArray<GolemAchievement>;
+  /** The id of the badge picked, as the address names it; it may name none. */
+  selected: string | null;
+  onSelect: (id: string | null) => void;
+  /** A repository's tab has less room than the destination. */
+  compact?: boolean;
 }
 
 export interface AchievementsState {

@@ -94,19 +94,6 @@ export function achievementGroups(achievements: ReadonlyArray<GolemAchievement>)
   ].filter((group) => group.achievements.length > 0);
 }
 
-/** What an achievement says about itself beside its name and description. */
-export function achievementState(achievement: GolemAchievement) {
-  const { earned, progress, detail, tier, group } = achievement;
-  return {
-    /** "earned", with the tier it reached. */
-    status: earned ? [EARNED, tier].filter(Boolean).join(' · ') : '',
-    /** An earned tier can still be on the way to the next one. */
-    hasProgress: !earned || progress < 1,
-    /** Without golem, an earned achievement says only that it is. */
-    detail: !earned || group ? detail : undefined,
-  };
-}
-
 /**
  * The badge of an achievement, or a star when it has none. The SVG is only ever
  * the source of an image, so nothing in it can run.

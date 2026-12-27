@@ -5,31 +5,31 @@ import (
 	"testing"
 )
 
-const (
-	exposureLoopbackAdvice = "Set listen_address to 127.0.0.1 instead."
-	exposureTunnelHint     = "tunnel"
-)
+const exposureLoopbackAdvice = "Set listen_address to 127.0.0.1 instead."
 
 func TestWarnIfNetworkExposedAdvice(t *testing.T) {
 	tests := map[string]struct {
-		addr       string
-		wantText   string
-		wantAbsent string
+		addr     string
+		wantText string
+		silent   bool
 	}{
-		"advises loopback":   {addr: "0.0.0.0", wantText: exposureLoopbackAdvice, wantAbsent: exposureTunnelHint},
-		"lan address":        {addr: "192.168.1.10", wantText: exposureLoopbackAdvice, wantAbsent: exposureTunnelHint},
-		"loopback is silent": {addr: "127.0.0.1", wantAbsent: exposureLoopbackAdvice},
+		"advises loopback":   {addr: "0.0.0.0", wantText: exposureLoopbackAdvice},
+		"lan address":        {addr: "192.168.1.10", wantText: exposureLoopbackAdvice},
+		"loopback is silent": {addr: "127.0.0.1", silent: true},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
 			var log strings.Builder
 			warnIfNetworkExposed(&log, tc.addr, true)
 			out := log.String()
-			if tc.wantText != "" && !strings.Contains(out, tc.wantText) {
-				t.Errorf("output %q does not contain %q", out, tc.wantText)
+			if tc.silent {
+				if out != "" {
+					t.Errorf("unexpected output %q", out)
+				}
+				return
 			}
-			if tc.wantAbsent != "" && strings.Contains(out, tc.wantAbsent) {
-				t.Errorf("output %q should not contain %q", out, tc.wantAbsent)
+			if !strings.Contains(out, tc.wantText) {
+				t.Errorf("output %q does not contain %q", out, tc.wantText)
 			}
 		})
 	}

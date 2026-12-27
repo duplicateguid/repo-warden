@@ -5,6 +5,7 @@ icon = "troubleshoot"
 draft = false
 toc = true
 weight = 530
+tags = ["contributing", "build", "mise"]
 +++
 
 The toolchain is mise-managed to keep builds reproducible across machines and

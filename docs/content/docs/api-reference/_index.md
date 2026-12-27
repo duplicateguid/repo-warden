@@ -5,6 +5,7 @@ icon = "api"
 draft = false
 toc = true
 weight = 300
+tags = ["api"]
 +++
 
 The daemon that serves the dashboard also serves a REST API under `/api`, by default at `https://localhost:8420/api`.

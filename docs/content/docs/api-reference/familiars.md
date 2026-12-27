@@ -5,6 +5,7 @@ icon = "pets"
 draft = false
 toc = true
 weight = 305
+tags = ["api", "familiars", "sessions", "worktrees"]
 +++
 
 A familiar is a live Claude Code session. See [Familiars](../../plugins/familiars/) for setup.

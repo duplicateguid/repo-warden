@@ -5,6 +5,7 @@ icon = "palette"
 draft = false
 toc = true
 weight = 540
+tags = ["contributing", "skins", "appearance", "frontend"]
 +++
 
 A skin is the overall look of the dashboard; the colour theme is separate and any skin must work with every theme. [ADR 017](../../adrs/017-app-skins/) records why it is built this way. Paths below are relative to `projects/arcanum`.

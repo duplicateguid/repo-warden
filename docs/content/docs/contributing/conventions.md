@@ -5,6 +5,7 @@ icon = "rule"
 draft = false
 toc = true
 weight = 550
+tags = ["contributing"]
 +++
 
 ## Go

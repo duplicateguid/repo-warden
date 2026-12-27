@@ -5,6 +5,7 @@ icon = "menu_book"
 draft = false
 toc = true
 weight = 320
+tags = ["cli", "plugins", "codex"]
 +++
 
 ## `arc codex`

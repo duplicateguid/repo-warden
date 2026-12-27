@@ -5,6 +5,7 @@ icon = "auto_fix_high"
 draft = false
 toc = true
 weight = 310
+tags = ["cli", "plugins", "cantrips"]
 +++
 
 ## `arc cantrip`

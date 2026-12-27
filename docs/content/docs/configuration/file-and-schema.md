@@ -5,6 +5,7 @@ icon = "description"
 draft = false
 toc = true
 weight = 410
+tags = ["configuration"]
 +++
 
 ## Location

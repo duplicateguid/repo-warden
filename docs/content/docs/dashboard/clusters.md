@@ -5,6 +5,7 @@ icon = "hub"
 draft = false
 toc = true
 weight = 155
+tags = ["dashboard", "clusters", "kubernetes"]
 +++
 
 Clusters shows the health of your golem cluster: what is deployed, what has drifted from the repository and which pods are in trouble.

@@ -5,6 +5,7 @@ icon = "palette"
 draft = false
 toc = true
 weight = 300
+tags = ["cli", "plugins", "aspects"]
 +++
 
 ## `arc aspect`

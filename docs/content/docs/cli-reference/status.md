@@ -5,6 +5,7 @@ icon = "checklist"
 draft = false
 toc = true
 weight = 220
+tags = ["cli", "repositories", "git"]
 +++
 
 ## `arc status`

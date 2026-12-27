@@ -5,6 +5,7 @@ icon = "key"
 draft = false
 toc = true
 weight = 280
+tags = ["cli", "git", "ssh"]
 +++
 
 ## `arc ssh [repo-name] [--all] [--dry-run]`

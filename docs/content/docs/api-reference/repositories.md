@@ -5,6 +5,7 @@ icon = "folder"
 draft = false
 toc = true
 weight = 302
+tags = ["api", "repositories"]
 +++
 
 `:id` is the repository's `id` from the list. An unknown one gets `404`.

@@ -5,6 +5,7 @@ icon = "edit"
 draft = false
 toc = true
 weight = 240
+tags = ["cli", "git"]
 +++
 
 ## `arc amend [repo-name] [--all] [--no-push] [-m <msg>]`

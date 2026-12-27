@@ -5,6 +5,7 @@ icon = "refresh"
 draft = false
 toc = true
 weight = 260
+tags = ["cli", "git", "sync"]
 +++
 
 ## `arc refresh [repo-name] [--dry-run]`

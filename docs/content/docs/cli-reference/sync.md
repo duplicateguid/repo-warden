@@ -5,6 +5,7 @@ icon = "sync"
 draft = false
 toc = true
 weight = 270
+tags = ["cli", "git", "sync", "worktrees"]
 +++
 
 ## `arc sync [repo-name] [--all] [--dry-run]`

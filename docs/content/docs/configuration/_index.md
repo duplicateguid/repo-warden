@@ -5,6 +5,7 @@ icon = "settings"
 draft = false
 toc = true
 weight = 250
+tags = ["configuration"]
 +++
 
 Arcanum keeps its settings in one YAML file. Most of them can also be changed from the dashboard's **Settings** page, which writes to the same file. The search box in the Settings header (**Search settings…**) filters every section at once.

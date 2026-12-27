@@ -5,6 +5,7 @@ icon = "sync"
 draft = false
 toc = true
 weight = 420
+tags = ["configuration", "repositories", "sync"]
 +++
 
 ## Tracked repositories

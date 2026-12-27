@@ -5,6 +5,7 @@ icon = "smart_toy"
 draft = false
 toc = true
 weight = 490
+tags = ["configuration", "ai", "claude", "copilot", "security"]
 +++
 
 Arcanum runs an AI coding CLI for the **Security → Fix CVEs** workflow and for Tarot card label suggestions. The CLI must be installed and signed in for the user the daemon runs as. Change these in **Settings → General**.

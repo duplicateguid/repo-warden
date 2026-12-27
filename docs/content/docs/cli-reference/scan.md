@@ -5,6 +5,7 @@ icon = "search"
 draft = false
 toc = true
 weight = 210
+tags = ["cli", "repositories", "scan"]
 +++
 
 ## `arc scan <path>`

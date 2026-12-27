@@ -5,6 +5,7 @@ icon = "bolt"
 draft = false
 toc = true
 weight = 290
+tags = ["cli", "plugins", "runes"]
 +++
 
 ## `arc rune`

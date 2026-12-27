@@ -5,6 +5,7 @@ icon = "merge"
 draft = false
 toc = true
 weight = 250
+tags = ["cli", "pull-requests"]
 +++
 
 ## `arc pr [repo-name] [--all]`

@@ -5,6 +5,7 @@ icon = "terminal"
 draft = false
 toc = true
 weight = 360
+tags = ["cli", "shell"]
 +++
 
 ## `arc completion <shell>`

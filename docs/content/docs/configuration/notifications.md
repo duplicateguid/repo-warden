@@ -5,6 +5,7 @@ icon = "notifications"
 draft = false
 toc = true
 weight = 480
+tags = ["configuration", "notifications", "digest"]
 +++
 
 Change these in **Settings → Notifications**. In the file they live under `notification_preferences`:

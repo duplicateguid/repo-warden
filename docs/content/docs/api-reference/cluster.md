@@ -5,6 +5,7 @@ icon = "dns"
 draft = false
 toc = true
 weight = 311
+tags = ["api", "clusters", "kubernetes", "golem"]
 +++
 
 ## List Golem Clusters

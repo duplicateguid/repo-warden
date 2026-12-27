@@ -55,7 +55,7 @@
                                                 {{ end }}
                                                 <h1 class="content-title mb-0">
                                                     {{ if eq (.Params.status | default "") "Superseded" }}<del>{{ end }}
-                                                    {{ $currentPage.Title }}
+                                                    {{ if eq .Kind "term" }}Tagged “{{ .Title | lower }}”{{ else }}{{ $currentPage.Title }}{{ end }}
                                                     {{ if eq (.Params.status | default "") "Superseded" }}</del>{{ end }}
                                                     {{ if .Draft }}
                                                         <span class="badge bg-default fs-6 mb-1 align-middle">DRAFT</span>
@@ -83,8 +83,9 @@
                                             </div>
                                             {{ end }}
                                             {{ if site.Params.docs.descriptions | default false }}
-                                                <p class="lead mb-3">{{ $currentPage.Description | markdownify }}</p>
+                                                <p class="lead mb-3">{{ if eq .Kind "term" }}{{ len .Pages }} {{ cond (eq (len .Pages) 1) "page" "pages" }}{{ else if eq .Kind "taxonomy" }}Every tag used in these docs. Select one to see its pages.{{ else }}{{ $currentPage.Description | markdownify }}{{ end }}</p>
                                             {{ end }}
+                                            {{ if eq .Kind "page" }}{{ partial "docs/tags.html" . }}{{ end }}
                                             <div id="content" class="main-content" {{ if eq .Site.Params.docs.toc true -}}data-bs-spy="scroll" data-bs-root-margin="0px 0px -65%" data-bs-target="#toc-mobile"{{ end }}>
                                                 {{ block "main" . }}{{ end }}
                                             </div>

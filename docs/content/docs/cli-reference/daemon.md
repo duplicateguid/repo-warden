@@ -5,6 +5,7 @@ icon = "settings"
 draft = false
 toc = true
 weight = 350
+tags = ["cli", "daemon", "service"]
 +++
 
 ## `arc daemon <subcommand>`

@@ -5,6 +5,7 @@ icon = "lock"
 draft = false
 toc = true
 weight = 330
+tags = ["cli", "tls", "security"]
 +++
 
 ## `arc tls`

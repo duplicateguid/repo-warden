@@ -5,6 +5,7 @@ icon = "dashboard"
 draft = false
 toc = true
 weight = 150
+tags = ["dashboard"]
 +++
 
 The dashboard is Arcanum's web interface. It runs from the `arc` daemon and, by default, is served only to your own machine. To start and open it, see [Opening the dashboard](../getting-started/dashboard/).

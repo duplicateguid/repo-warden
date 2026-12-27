@@ -5,6 +5,7 @@ icon = "terminal"
 draft = false
 toc = true
 weight = 308
+tags = ["api", "terminal", "cantrips"]
 +++
 
 ## Run a Command

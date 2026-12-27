@@ -5,6 +5,7 @@ icon = "sync"
 draft = false
 toc = true
 weight = 303
+tags = ["api", "sync", "scan"]
 +++
 
 ## Sync All

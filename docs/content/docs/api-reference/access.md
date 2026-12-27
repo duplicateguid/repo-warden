@@ -5,6 +5,7 @@ icon = "key"
 draft = false
 toc = true
 weight = 301
+tags = ["api", "security", "authentication"]
 +++
 
 ## Base URL

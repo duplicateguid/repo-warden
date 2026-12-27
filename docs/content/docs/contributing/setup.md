@@ -5,6 +5,7 @@ icon = "build"
 draft = false
 toc = true
 weight = 510
+tags = ["contributing", "build", "mise"]
 +++
 
 ## Prerequisites

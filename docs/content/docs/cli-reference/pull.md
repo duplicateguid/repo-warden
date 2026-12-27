@@ -5,6 +5,7 @@ icon = "download"
 draft = false
 toc = true
 weight = 230
+tags = ["cli", "git", "sync"]
 +++
 
 ## `arc pull [repo-name] [--all]`

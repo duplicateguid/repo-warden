@@ -5,6 +5,7 @@ icon = "terminal"
 draft = false
 toc = true
 weight = 200
+tags = ["cli"]
 +++
 
 Arcanum's command line is `arc`. Every command and subcommand accepts `--help`.

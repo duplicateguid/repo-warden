@@ -5,6 +5,7 @@ icon = "cable"
 draft = false
 toc = true
 weight = 315
+tags = ["api", "websocket", "terminal", "notifications"]
 +++
 
 Both sit outside `/api` and take the token as `?token=`. A browser `Origin` must be the same origin (scheme included), in `allowed_origins` or the development origin; otherwise `403`. Clients without an `Origin` are accepted.

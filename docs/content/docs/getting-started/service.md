@@ -5,6 +5,7 @@ icon = "settings"
 draft = false
 toc = true
 weight = 140
+tags = ["getting-started", "daemon", "service", "update"]
 +++
 
 ## Manage the service

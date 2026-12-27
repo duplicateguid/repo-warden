@@ -5,6 +5,7 @@ icon = "system_update_alt"
 draft = false
 toc = true
 weight = 340
+tags = ["cli", "update", "release"]
 +++
 
 ## `arc update`

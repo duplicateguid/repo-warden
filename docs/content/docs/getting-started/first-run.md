@@ -5,6 +5,7 @@ icon = "play_arrow"
 draft = false
 toc = true
 weight = 120
+tags = ["getting-started", "cli", "repositories", "scan", "sync"]
 +++
 
 ## Scan for repositories

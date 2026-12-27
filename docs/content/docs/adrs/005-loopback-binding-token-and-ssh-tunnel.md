@@ -37,7 +37,7 @@ Chosen option: **loopback listener, automatic token, SSH tunnel for remote use**
 - Every request's `Host` header must name the daemon, which stops a domain re-pointed at loopback (DNS rebinding) from reading the page and its token.
 - WebSocket upgrades check `Origin`: only same-origin requests and clients that send no `Origin` are accepted by default.
 - Two deliberate exceptions exist: origins listed in `allowed_origins`, and the one origin named by `ARCANUM_DEV_ORIGIN` for frontend development. Both can read the token and open a terminal.
-- `scripts/arcanum-tunnel-admin.sh` creates a shell-less account whose keys may only forward to the dashboard port. `scripts/arcanum-tunnel.sh` opens the tunnel from a laptop. See [Remote Access](/docs/remote-access/).
+- The SSH tunnel helper scripts were removed in [ADR 018](../018-remove-ssh-tunnel-helpers/).
 
 ## Consequences
 

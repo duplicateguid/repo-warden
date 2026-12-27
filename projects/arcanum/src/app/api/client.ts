@@ -58,6 +58,11 @@ export interface PRRef {
   /** As GitHub reports it: OPEN, CLOSED or MERGED. */
   state: string;
   isDraft: boolean;
+  title?: string;
+  /** The checks of the head commit: `pass`, `fail` or `pending`. Absent without checks. */
+  checks?: string;
+  /** GitHub's review decision: APPROVED, CHANGES_REQUESTED or REVIEW_REQUIRED. */
+  review?: string;
 }
 
 /** A worktree with its upstream and commit details. */
@@ -65,6 +70,10 @@ export interface WorktreeDetail extends WorktreeInfo {
   ahead: number;
   behind: number;
   lastCommitAt?: string;
+  /** The commit at HEAD, absent when unknown. */
+  lastCommit?: { subject: string; at: string };
+  /** `ahead` and `behind` were counted against an upstream. Absent means they were not. */
+  hasUpstream?: boolean;
   /** The upstream branch was deleted on the remote. */
   remoteGone: boolean;
 }
@@ -104,6 +113,11 @@ export interface Familiar {
    * it. Absent means false.
    */
   nothingToLose?: boolean;
+  /**
+   * What Clean up, without parked worktrees, would do with this row's worktree.
+   * Absent for a main or bare checkout and for a row without a worktree.
+   */
+  cleanup?: { wouldRemove: boolean; keptReason?: string };
   /**
    * The id of the session that started this row's session or subagent
    * worktree, when that session is listed (`session.id` of another row).

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"udit.ca/arcanum/internal/git"
 )
 
 func readFixture(t *testing.T) ([]byte, ListResponse) {
@@ -107,6 +109,18 @@ func TestWorktreeAndRepoSummaryEmbedding(t *testing.T) {
 		{"main without session", Worktree{}, []string{"path", "ahead", "behind", "remoteGone"}, []string{"state", "stateSince", "session", "pr", "lastCommitAt"}},
 		{"with state", Worktree{State: StateParked}, []string{"state"}, nil},
 		{"repo summary", RepoSummary{}, []string{"worktreeCount"}, []string{"worktreeState"}},
+		{"nothing known of the commit and upstream", git.WorktreeInfo{}, nil, []string{"lastCommit", "hasUpstream"}},
+		{"commit and upstream", git.WorktreeInfo{LastCommit: git.Commit{Subject: "s", At: testNow}, HasUpstream: true},
+			[]string{"lastCommit", "hasUpstream"}, nil},
+		{"row without details", Familiar{}, nil, []string{"cleanup"}},
+		{"row kept by a clean-up", Familiar{Cleanup: &Cleanup{KeptReason: PruneSkipLocked}}, []string{"cleanup"}, nil},
+		{"removable", Cleanup{WouldRemove: true}, []string{"wouldRemove"}, []string{"keptReason"}},
+		{"kept", Cleanup{KeptReason: PruneSkipLocked}, []string{"wouldRemove", "keptReason"}, nil},
+		{"bare pull request", PRRef{}, nil, []string{"title", "checks", "review"}},
+		{"detailed pull request", PRRef{Title: "t", Checks: "pass", Review: "APPROVED"},
+			[]string{"title", "checks", "review"}, nil},
+		{"session not waiting", Session{}, nil, []string{"waitingFor"}},
+		{"session waiting", Session{WaitingFor: "input"}, []string{"waitingFor"}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

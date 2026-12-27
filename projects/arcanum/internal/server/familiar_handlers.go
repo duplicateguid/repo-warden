@@ -574,6 +574,7 @@ func (s *Server) handleListFamiliars(w http.ResponseWriter, _ *http.Request) {
 	s.stampReadTimes(paths, &resp)
 	s.currentLineage().Annotate(&resp, s.familiars.watcher.Load().NameOf)
 	s.attachPRs(paths, resp.Rows)
+	s.attachCleanup(paths, resp.Rows, snap, err)
 	s.refreshStalePRs()
 	writeJSON(w, http.StatusOK, resp)
 }
@@ -598,6 +599,27 @@ func (s *Server) attachPRs(paths []string, rows []familiar.Familiar) {
 	}
 }
 
+// attachCleanup sets on each row with a linked worktree what a clean-up would
+// do with it: the decision of the prune endpoint, over the cached worktrees.
+// snap and readErr are what reading the sessions returned.
+func (s *Server) attachCleanup(paths []string, rows []familiar.Familiar, snap familiar.Snapshot, readErr error) {
+	pruner := s.pruner()
+	decisions := make(map[string]map[string]familiar.Cleanup, len(paths))
+	for _, path := range paths {
+		state, _ := s.familiars.cache.Get(path)
+		decisions[git.PathToID(path)] = pruner.Preview(path, state.Worktrees, snap, readErr)
+	}
+	for i := range rows {
+		wt := rows[i].Worktree
+		if wt == nil {
+			continue
+		}
+		if decision, ok := decisions[rows[i].RepoID][wt.Path]; ok {
+			rows[i].Cleanup = &decision
+		}
+	}
+}
+
 // prsByBranch indexes the cached pull requests by the branch they are for.
 func (s *Server) prsByBranch() map[prKey]familiar.PRRef {
 	s.prCacheMu.RLock()
@@ -611,6 +633,7 @@ func (s *Server) prsByBranch() map[prKey]familiar.PRRef {
 		}
 		prs[prKey{repo: pr.RepoFullName, branch: pr.HeadBranch}] = familiar.PRRef{
 			Number: pr.Number, URL: pr.URL, State: pr.State, IsDraft: pr.IsDraft,
+			Title: pr.Title, Checks: pr.CheckStatus, Review: pr.ReviewDecision,
 		}
 	}
 	return prs

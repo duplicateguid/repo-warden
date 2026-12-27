@@ -1,5 +1,5 @@
 /**
- * One button of a worktree table row, on either table. An action with an icon
+ * One button of a worktree table row or of a familiar's details. An action with an icon
  * shows only the icon, and its label as the tooltip.
  */
 import type { Session } from '../../api/client';
@@ -19,15 +19,17 @@ interface RowActionButtonProps extends RowActionLook {
   target: string;
   onClick: () => void;
   disabled?: boolean;
+  /** Why the button is disabled; its tooltip then. */
+  reason?: string;
 }
 
-export function RowActionButton({ label, accent, icon: Icon, target, onClick, disabled }: Readonly<RowActionButtonProps>) {
+export function RowActionButton({ label, accent, icon: Icon, target, onClick, disabled, reason }: Readonly<RowActionButtonProps>) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      title={Icon && label}
+      title={reason ?? (Icon && label)}
       aria-label={`${label}: ${target}`}
       className={accentAction(accent, 'sm')}
     >
@@ -43,6 +45,8 @@ const SHOW_RUNNING = 'Show where it is running';
 /** The desktop app shows the session with this id, and does nothing to it. */
 const APP_SESSION_LINK = 'claude://code/continue?session=';
 
+export const appSessionLink = (hostSessionId: string) => `${APP_SESSION_LINK}${encodeURIComponent(hostSessionId)}`;
+
 interface OpenSessionButtonProps {
   session: Session;
   /** The row the button acts on, to tell the rows' buttons apart by name. */
@@ -56,7 +60,7 @@ export function OpenSessionButton({ session, target, onOpen }: Readonly<OpenSess
   const look = { 'aria-label': `${OPEN_LABEL}: ${target}`, className: accentAction('purple', 'sm') };
   if (session.hostSessionId) {
     return (
-      <a href={`${APP_SESSION_LINK}${encodeURIComponent(session.hostSessionId)}`} title={OPEN_IN_APP} {...look}>
+      <a href={appSessionLink(session.hostSessionId)} title={OPEN_IN_APP} {...look}>
         {OPEN_LABEL}
       </a>
     );

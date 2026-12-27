@@ -244,6 +244,12 @@ html.dark :is([data-skin='tarot'] .arc-surface) .arc-surface-title {
   padding: 0.875rem 1.125rem;
 }
 
+/* The familiar's details: the one raised panel on the open page, with a soft shadow instead of a card's edge; unlayered, to outrank the surface rules. */
+:root[data-skin='tarot'] .arc-surface.arc-familiar-pane {
+  padding: 0.875rem;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+
 /* A group's heading sits centred over its rows, like the title of a panel; unlayered, to outrank the cell's utilities. */
 [data-skin='tarot'] .arc-table-group-cell {
   font-size: 0.75rem;
@@ -363,6 +369,49 @@ html.dark :is([data-skin='tarot'] .arc-surface) .arc-surface-title {
   [data-skin='tarot'] .arc-tree-guide > * {
     top: calc(-1 * var(--arc-density-row-pad));
     bottom: calc(-1 * var(--arc-density-row-pad));
+  }
+
+  /* Familiars: a row is selected by click or key, and marked apart from a hovered one. */
+  [data-skin='tarot'] .arc-table-row[data-familiar-row] {
+    cursor: pointer;
+    user-select: none;
+  }
+
+  [data-skin='tarot'] .arc-table-row[data-familiar-row]:focus-visible {
+    outline: 2px solid var(--arc-accent-purple);
+    outline-offset: -2px;
+  }
+
+  [data-skin='tarot'] .arc-table-row[data-familiar-row][data-selected] > .arc-table-cell:first-child {
+    box-shadow: inset 3px 0 0 var(--arc-accent-purple);
+  }
+
+  /* Red on the theme's text, so that the small figures stay readable. */
+  [data-skin='tarot'] .arc-wt-dirty {
+    color: color-mix(in oklab, var(--arc-accent-red) 65%, var(--arc-text-primary));
+  }
+
+  /* A state under way moves: the busy one fades, the waiting one sends out a ring. */
+  [data-skin='tarot'] .arc-state-motion[data-state='active'] {
+    animation: arc-state-fade 2.6s ease-in-out infinite;
+  }
+
+  [data-skin='tarot'] .arc-state-motion[data-state='needs-you']::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border: 1.5px solid currentColor;
+    border-radius: 50%;
+    opacity: 0;
+    pointer-events: none;
+    animation: arc-state-ring 2.2s ease-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-skin='tarot'] .arc-state-motion[data-state='active'],
+    [data-skin='tarot'] .arc-state-motion[data-state='needs-you']::after {
+      animation: none;
+    }
   }
 }
 

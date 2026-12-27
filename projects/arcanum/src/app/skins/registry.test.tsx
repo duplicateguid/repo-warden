@@ -62,7 +62,11 @@ const FIXTURES: SlotProps = {
     loading: false,
     error: '',
     onRetry: () => {},
-    actions: { onOpenTerminal: () => {}, onOpenSession: () => {}, onRemove: () => {}, onPrune: () => {} },
+    actions: { onOpenTerminal: () => {}, onOpenSession: () => {}, onOpen: () => {}, onCopyPath: () => {}, onRemove: () => {}, onPrune: () => {} },
+    onSelect: () => {},
+    collapsed: new Set(),
+    onToggleCollapsed: () => {},
+    wide: false,
   },
   familiarStateFilter: { rows: FIXTURE_FAMILIARS.rows, selected: null, onSelect: () => {} },
   clusterOverview: {

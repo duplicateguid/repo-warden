@@ -20,6 +20,7 @@ const row = (repoId: string, state: WorktreeState, extra: Partial<Familiar> = {}
   repoId,
   repoName: repoId === 'twin' ? 'kite' : repoId,
   worktree,
+  cleanup: { wouldRemove: (state === 'landed' || state === 'orphaned') && !extra.session },
   ...extra,
 });
 
@@ -51,6 +52,12 @@ describe('cleanUpTargets', () => {
       { repoId: 'lantern', name: 'lantern', stale: 1, parked: 1 },
       { repoId: 'moth', name: 'moth', stale: 0, parked: 1 },
     ]);
+  });
+
+  it('counts only what the server says a prune takes', () => {
+    const locked = row('kite', 'landed', { cleanup: { wouldRemove: false, keptReason: 'it is locked' } });
+    expect(cleanUpTargets([locked, row('kite', 'orphaned')])).toEqual([{ repoId: 'kite', name: 'kite', stale: 1, parked: 0 }]);
+    expect(cleanUpTargets([locked])).toEqual([]);
   });
 
   it('tells same names apart and ignores rows outside a repository', () => {

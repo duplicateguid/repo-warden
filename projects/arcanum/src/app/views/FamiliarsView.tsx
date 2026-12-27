@@ -2,19 +2,28 @@ import { useMemo } from 'react';
 import { X } from 'lucide-react';
 import { type Familiar, type Repository, type WorktreeState } from '../api/client';
 import { CleanUp } from '../components/familiar/CleanUp';
+import { FamiliarDetails, type StartedBy } from '../components/familiar/FamiliarDetails';
 import { FamiliarFreshness } from '../components/familiar/FamiliarFreshness';
-import { FAMILIAR_GROUPINGS, matchesFamiliar, type FamiliarGroupBy } from '../components/familiar/familiarRows';
+import { FAMILIAR_GROUPINGS, familiarName, matchesFamiliar, type FamiliarGroupBy } from '../components/familiar/familiarRows';
 import { Pill } from '../components/familiar/Pill';
 import { useTopbar } from '../shell/ShellContext';
 import { SkinSlot } from '../skins/SkinSlot';
 import { useFamiliarActions } from './useFamiliarActions';
+import { useFamiliarSelection } from './useFamiliarSelection';
 import { useFamiliarsParams, useSearchInUrl } from './useFamiliarsParams';
 import type { FamiliarsState } from './useFamiliars';
+import { useIsWide } from './useIsWide';
 
 const GROUP_BY_LABEL = 'Group by';
 const GROUP_LABELS: Record<FamiliarGroupBy, string> = { state: 'State', repo: 'Repository', origin: 'Origin', lineage: 'Lineage' };
 const NONE: ReadonlyArray<Familiar> = [];
 const NO_REPOS: ReadonlyArray<Pick<Repository, 'id' | 'name'>> = [];
+/**
+ * From this width of the page the table has a "Why" column and the details pane
+ * is broader. At the default workspace width the page is about 1220px wide in a
+ * 1440px window, which has both, and 960px in an 1100px one, which has neither.
+ */
+export const WIDE_PAGE_PX = 1200;
 
 function GroupByControl({ value, onChange }: Readonly<{ value: FamiliarGroupBy; onChange: (next: FamiliarGroupBy) => void }>) {
   return (
@@ -56,10 +65,20 @@ function filterRows(rows: ReadonlyArray<Familiar>, query: string, state: Worktre
   return { searched, shown: searched.filter((row) => state === null || row.state === state) };
 }
 
+type Selection = ReturnType<typeof useFamiliarSelection>;
+
+/** Who started the selected row, as its details name it. */
+function startedBy({ selected, parent, parentShown, select }: Selection): StartedBy | undefined {
+  const name = parent ? familiarName(parent) : selected?.parentName;
+  if (!name) return undefined;
+  return { name, onShow: parent && parentShown ? () => select(parent) : undefined };
+}
+
 /**
  * Familiars destination: every live agent session and linked worktree across the
- * repos. The active skin draws the state filter and the table; "Group by" is
- * the same in every skin. The filters are the URL's (see `familiarsLink`).
+ * repos. The active skin draws the state filter and the table, beside the
+ * selected row's details; "Group by" is the same in every skin. The filters and
+ * the selected row are the URL's (see `familiarsLink`).
  * `repos` names the repository of the `repo` filter.
  */
 export function FamiliarsView({ familiars, repos = NO_REPOS }: Readonly<{
@@ -67,7 +86,7 @@ export function FamiliarsView({ familiars, repos = NO_REPOS }: Readonly<{
   repos?: ReadonlyArray<Pick<Repository, 'id' | 'name'>>;
 }>) {
   const { data, loading, error, reload } = familiars;
-  const { state, repo, group, q, set } = useFamiliarsParams();
+  const { state, repo, group, q, row: urlRow, set } = useFamiliarsParams();
   useSearchInUrl(q, set);
   const { actions, dialog } = useFamiliarActions(reload);
 
@@ -79,6 +98,15 @@ export function FamiliarsView({ familiars, repos = NO_REPOS }: Readonly<{
   const loose = filterRows(inRepo(unattached, repo), q, state);
   const allRows = useMemo(() => [...rows, ...unattached], [rows, unattached]);
   const sessions = allRows.filter((row) => row.session).length;
+  const selection = useFamiliarSelection({
+    allRows,
+    matching: [...tracked.shown, ...loose.shown],
+    group,
+    urlRow,
+    writeRow: (row) => set({ row }),
+  });
+  const { selected } = selection;
+  const [measure, wide] = useIsWide(WIDE_PAGE_PX);
 
   useTopbar(
     useMemo(
@@ -92,7 +120,7 @@ export function FamiliarsView({ familiars, repos = NO_REPOS }: Readonly<{
   );
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div ref={measure} className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-end gap-3 border-b border-[var(--arc-border)] px-4 py-2">
         <SkinSlot name="familiarStateFilter" rows={[...tracked.searched, ...loose.searched]} selected={state} onSelect={(next) => set({ state: next })} />
         {/* One block, so that in a tight header the two stack beside the filter instead of adding a line under it. */}
@@ -108,20 +136,38 @@ export function FamiliarsView({ familiars, repos = NO_REPOS }: Readonly<{
           </FamiliarFreshness>
         </div>
       </div>
-      <div className="flex-1 overflow-y-auto px-4 py-3">
-        <SkinSlot
-          name="familiarList"
-          rows={tracked.shown}
-          unattached={loose.shown}
-          allRows={allRows}
-          groupBy={group}
-          totalCount={rows.length + unattached.length}
-          available={data?.available !== false}
-          loading={loading}
-          error={error}
-          onRetry={reload}
-          actions={actions}
-        />
+      {/* A size container, so that the pane is never taller than the room it sticks in. */}
+      <div className="flex-1 overflow-y-auto px-4 py-3 [container-type:size]">
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <SkinSlot
+              name="familiarList"
+              rows={tracked.shown}
+              unattached={loose.shown}
+              allRows={allRows}
+              groupBy={group}
+              totalCount={rows.length + unattached.length}
+              available={data?.available !== false}
+              loading={loading}
+              error={error}
+              onRetry={reload}
+              actions={actions}
+              selectedId={selected?.id}
+              onSelect={selection.select}
+              collapsed={selection.collapsed}
+              onToggleCollapsed={selection.toggle}
+              wide={wide}
+            />
+          </div>
+          {selected && (
+            <FamiliarDetails
+              row={selected}
+              actions={actions}
+              startedBy={startedBy(selection)}
+              className={`sticky top-0 max-h-[100cqh] shrink-0 overflow-y-auto ${wide ? 'w-[380px]' : 'w-[340px]'}`}
+            />
+          )}
+        </div>
       </div>
       {dialog}
     </div>

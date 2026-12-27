@@ -10,7 +10,8 @@ const LOAD_FAILED = 'Failed to load familiars';
 
 /**
  * Everything a Familiars presenter renders from and calls back into. The
- * presenter fetches nothing; the state filter and "Group by" are the view's.
+ * presenter fetches nothing; the state filter, "Group by" and the selection are
+ * the view's.
  */
 export interface FamiliarListProps {
   /** Rows in tracked repos, after the state pill and the search. */
@@ -30,6 +31,14 @@ export interface FamiliarListProps {
   error: string;
   onRetry: () => void;
   actions: FamiliarActions;
+  /** The row whose details are shown; see `useFamiliarSelection`. */
+  selectedId?: string;
+  onSelect: (row: Familiar) => void;
+  /** The keys of the closed lineage rows, and a way to open or close one. */
+  collapsed: ReadonlySet<string>;
+  onToggleCollapsed: (row: Familiar) => void;
+  /** Whether the page is wide enough for the "Why" column. */
+  wide: boolean;
 }
 
 /** What a state filter presenter renders from and calls back into. */

@@ -119,12 +119,12 @@ A session can start another session, and a session's subagents can each work in 
 - A parent shows the most urgent state among all the rows under it, such as **1 needs you**.
 - The button beside a parent's name collapses it. The row keeps that state and says how many rows are hidden.
 - With a state filter or a search, the rows above a matching row stay in place, faded.
-- Trees are under **Started by a session**. Rows with no listed parent and nothing under them are under **No known parent**.
-- While no listed row has a listed parent, the rows are one list without groups.
+- Trees are under **Started by a session**. Rows whose parent is no longer listed are under **Started by** and its name, with the rows under them. Rows with no known parent and nothing under them are under **No known parent**.
+- While no row has a listed or named parent, the rows are one list without groups.
 
 Under the other groupings the line under a name says **started by** or **subagent of** with the parent's name. Selecting the name moves to the parent's row. It is plain text when that row is filtered out, or when the parent is no longer listed.
 
-Lineage between sessions is known only for sessions of the Claude desktop app. It is read from files that are **not a documented interface**, so a Claude release can stop it being recorded. Rows then show no parent.
+Lineage between sessions is known only for sessions of the Claude desktop app. A parent that has ended is named by its title in that app. Without a title, it is named only if Arcanum saw it run since it started. Lineage is read from files that are **not a documented interface**, so a Claude release can stop it being recorded. Rows then show no parent.
 
 The same states appear in two other places. A repository page has a worktree table with these states and an extra **Ahead / behind** column. The worktree chip on a repository card shows the number of linked worktrees and the glyph of the most urgent state among them.
 

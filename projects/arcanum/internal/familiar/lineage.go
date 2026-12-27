@@ -9,9 +9,9 @@ package familiar
 //   - the CLI keeps <project>/<session id>/subagents/agent-<id>.meta.json for
 //     each subagent, and a subagent's worktree is .claude/worktrees/agent-<id>.
 //
-// Those files also hold prompts and settings. Only the ids named above are
-// decoded from the desktop records, and a subagent record is never opened: its
-// path is all that is needed. Anything missing, unreadable or in an unexpected
+// Those files also hold prompts and settings. Only the ids named above and the
+// session's title are decoded from the desktop records, and a subagent record
+// is never opened: its path is all that is needed. Anything missing, unreadable or in an unexpected
 // shape is left out, which yields no parent rather than an error.
 
 import (
@@ -23,6 +23,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -71,24 +72,40 @@ type Lineage struct {
 	agents map[string]string
 	// current maps an earlier id of a desktop session to its present one.
 	current map[string]string
+	// titles maps a session that started another to its desktop title.
+	titles map[string]string
 }
 
 // ReadLineage reads the records in dirs.
 func ReadLineage(dirs LineageDirs) Lineage {
-	l := Lineage{parents: map[string]string{}, agents: map[string]string{}, current: map[string]string{}}
+	l := Lineage{parents: map[string]string{}, agents: map[string]string{}, current: map[string]string{}, titles: map[string]string{}}
 	l.readDesktop(dirs.DesktopSessions)
 	l.readAgents(dirs.Projects)
+	l.dropUnusedTitles()
 	return l
+}
+
+// dropUnusedTitles keeps the titles of the sessions that started something.
+func (l *Lineage) dropUnusedTitles() {
+	used := map[string]bool{}
+	for _, links := range []map[string]string{l.parents, l.agents} {
+		for _, id := range links {
+			used[l.presentID(id)] = true
+		}
+	}
+	maps.DeleteFunc(l.titles, func(id, _ string) bool { return !used[id] })
 }
 
 // Equal reports whether two reads found the same.
 func (l Lineage) Equal(o Lineage) bool {
-	return maps.Equal(l.parents, o.parents) && maps.Equal(l.agents, o.agents) && maps.Equal(l.current, o.current)
+	return maps.Equal(l.parents, o.parents) && maps.Equal(l.agents, o.agents) &&
+		maps.Equal(l.current, o.current) && maps.Equal(l.titles, o.titles)
 }
 
 // Annotate sets the parent of each row that has a known one. A parent that is a
-// listed session is named by Parent; otherwise ParentName is set to what name
-// returns for it, and nothing is set when that is empty. name may be nil.
+// listed session is named by Parent, and its live name is the one shown.
+// Otherwise ParentName is set to its desktop title or, without one, to what
+// name returns for it, and nothing is set when both are empty. name may be nil.
 func (l Lineage) Annotate(resp *ListResponse, name func(sessionID string) string) {
 	listed := map[string]bool{}
 	for _, rows := range [][]Familiar{resp.Rows, resp.Unattached} {
@@ -111,6 +128,8 @@ func (l Lineage) annotateRow(row *Familiar, listed map[string]bool, name func(st
 	case parent == "":
 	case listed[parent]:
 		row.Parent = parent
+	case l.titles[parent] != "":
+		row.ParentName = l.titles[parent]
 	case name != nil:
 		row.ParentName = name(parent)
 	}
@@ -157,10 +176,11 @@ func agentWorktree(row Familiar) string {
 	return name
 }
 
-// desktopRecord holds the ids read from a desktop session record. Nothing else
-// in the file is decoded.
+// desktopRecord holds the ids and the title read from a desktop session record.
+// Nothing else in the file is decoded.
 type desktopRecord struct {
 	CLISessionID string          `json:"cliSessionId"`
+	Title        string          `json:"title"`
 	PriorIDs     json.RawMessage `json:"priorCliSessionIds"`
 	SpawnedFrom  struct {
 		SessionID string `json:"sessionId"`
@@ -175,14 +195,19 @@ func (l *Lineage) readDesktop(dir string) {
 			readRecords(org, records)
 		}
 	}
-	for _, record := range records {
+	// In order, so that two records of one session always give the same title.
+	for _, id := range slices.Sorted(maps.Keys(records)) {
+		record := records[id]
 		l.addRecord(record, records[record.SpawnedFrom.SessionID])
 	}
 }
 
-// addRecord remembers a session's earlier ids and, when the record of the one
-// that started it is known, its parent.
+// addRecord remembers a session's title and earlier ids and, when the record of
+// the one that started it is known, its parent.
 func (l *Lineage) addRecord(record, parent desktopRecord) {
+	if title := strings.TrimSpace(record.Title); title != "" {
+		l.titles[record.CLISessionID] = title
+	}
 	var prior []string
 	// An absent or reshaped list names no earlier ids.
 	_ = json.Unmarshal(record.PriorIDs, &prior)

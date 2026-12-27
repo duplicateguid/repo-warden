@@ -33,6 +33,7 @@ export const FAMILIAR_TEXT = {
   none: 'No agent sessions or worktrees',
   noMatch: 'Nothing matches the filters',
   prune: 'Prune',
+  selectHint: 'Ctrl/Cmd-click or Space selects several rows, Shift-click a range; Escape returns to one.',
   trees: 'Started by a session',
   noParent: 'No known parent',
 } as const;
@@ -111,6 +112,7 @@ function tableProps({ parents, selection }: ViewProps) {
     rowKey: parents.keyOf,
     isSelected: selection.isSelected,
     rowProps: selection.rowProps,
+    hint: FAMILIAR_TEXT.selectHint,
   };
 }
 

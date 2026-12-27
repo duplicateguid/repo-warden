@@ -184,14 +184,17 @@ const counted = (count: number, noun: string) => `${count} ${noun}${count === 1 
 
 function LineageTable({ allRows, actions, parents, focus }: ViewProps) {
   const { collapsed, toggle } = useCollapsed();
-  const { trees, treeCount, flat } = buildLineage(allRows, parents.matching, collapsed);
+  const { trees, treeCount, ended, flat } = buildLineage(allRows, parents.matching, collapsed);
   const nodes = new Map(trees.map((node) => [node.row, node]));
+  const named = new Set(ended.flatMap((parent) => parent.rows));
+  const started = trees.map((node) => node.row).filter((row) => !named.has(row));
   const groups: DataGroup<Familiar>[] = [
     {
       name: FAMILIAR_TEXT.trees,
-      countLabel: `${counted(treeCount, 'tree')}, ${counted(trees.length, 'row')}`,
-      rows: trees.map((node) => node.row),
+      countLabel: `${counted(treeCount, 'tree')}, ${counted(started.length, 'row')}`,
+      rows: started,
     },
+    ...ended.map(({ name, rows }) => ({ name: `${LINEAGE_TEXT.startedByGroup} ${name}`, rows: [...rows] })),
     { name: FAMILIAR_TEXT.noParent, rows: flat },
   ];
   return (
@@ -207,7 +210,7 @@ function LineageTable({ allRows, actions, parents, focus }: ViewProps) {
   );
 }
 
-/** Lineage with no row under another: the rows in one list, without groups. */
+/** Lineage with no row under another or under a name: the rows in one list, without groups. */
 function FlatTable({ rows, unattached, actions, parents, focus }: ViewProps) {
   return (
     <DataTable
@@ -228,7 +231,7 @@ export function FamiliarTable(props: Props) {
   const { groupBy } = props;
   let table;
   if (groupBy !== 'lineage') table = <BucketTable {...view} groupBy={groupBy} />;
-  else if (parents.links.size > 0) table = <LineageTable {...view} />;
+  else if (parents.links.size > 0 || props.allRows.some((row) => row.parentName)) table = <LineageTable {...view} />;
   else table = <FlatTable {...view} />;
   return <div ref={focus.container}>{table}</div>;
 }

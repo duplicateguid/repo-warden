@@ -35,10 +35,20 @@ export interface TreeRow {
   otherRepo: boolean;
 }
 
+/** The rows of one parent that is not listed, and what is under them. */
+export interface EndedParent {
+  name: string;
+  rows: ReadonlyArray<Familiar>;
+}
+
 export interface Lineage {
+  /** Every row of a tree, those under an unlisted parent included. */
   trees: ReadonlyArray<TreeRow>;
+  /** The trees whose root names no parent. */
   treeCount: number;
-  /** Matching rows with neither a parent nor a child, in the order given. */
+  /** One per name of an unlisted parent, the most urgent first. */
+  ended: ReadonlyArray<EndedParent>;
+  /** Matching rows with no parent, named or listed, and no child, in the order given. */
   flat: ReadonlyArray<Familiar>;
 }
 
@@ -118,6 +128,8 @@ interface Forest {
   /** The rows under each parent, the subtree with the most urgent row first. */
   children: ReadonlyMap<Familiar, ReadonlyArray<Familiar>>;
   roots: ReadonlyArray<Familiar>;
+  /** The most urgent state of a row and everything under it, lower being more urgent. */
+  rank: (row: Familiar) => number;
   keys: ReadonlyMap<Familiar, string>;
 }
 
@@ -152,7 +164,7 @@ function growForest(rows: ReadonlyArray<Familiar>): Forest {
   const byRank = (a: Familiar, b: Familiar) => rank(a) - rank(b);
   for (const siblings of children.values()) siblings.sort(byRank);
   const roots = rows.filter((row) => children.has(row) && !links.has(row)).sort(byRank);
-  return { links, children, roots, keys: familiarKeys(rows) };
+  return { links, children, roots, rank, keys: familiarKeys(rows) };
 }
 
 /** The matching rows and every ancestor of one. */
@@ -211,6 +223,30 @@ function walkRow(walk: Walk, row: Familiar, trail: ReadonlyArray<boolean>): void
 }
 
 /**
+ * Walks the trees of the rows that name an unlisted parent, and the childless
+ * ones beside them, into one group for each name.
+ */
+function endedParents(walk: Walk, all: ReadonlyArray<Familiar>): EndedParent[] {
+  const { links, children, rank } = walk.forest;
+  const shows = (row: Familiar) => (children.has(row) ? walk.shown : walk.matching).has(row);
+  const named = all.filter((row) => row.parentName && !links.has(row) && shows(row)).sort((a, b) => rank(a) - rank(b));
+  const groups = new Map<string, Familiar[]>();
+  for (const row of named) {
+    const name = row.parentName ?? '';
+    const rows = groups.get(name) ?? [];
+    groups.set(name, rows);
+    if (!children.has(row)) {
+      rows.push(row);
+      continue;
+    }
+    const from = walk.out.length;
+    walkRow(walk, row, []);
+    rows.push(...walk.out.slice(from).map((node) => node.row));
+  }
+  return Array.from(groups, ([name, rows]) => ({ name, rows }));
+}
+
+/**
  * The trees and the rows outside them. `all` is every row before the filters,
  * `matching` those that pass them, and `collapsed` the keys of the closed rows.
  */
@@ -221,8 +257,11 @@ export function buildLineage(
 ): Lineage {
   const forest = growForest(all);
   const walk: Walk = { forest, shown: shownRows(forest, matching), matching, collapsed, out: [] };
-  const roots = forest.roots.filter((root) => walk.shown.has(root));
+  const roots = forest.roots.filter((root) => !root.parentName && walk.shown.has(root));
   for (const root of roots) walkRow(walk, root, []);
-  const flat = all.filter((row) => matching.has(row) && !forest.links.has(row) && !forest.children.has(row));
-  return { trees: walk.out, treeCount: roots.length, flat };
+  const ended = endedParents(walk, all);
+  const flat = all.filter(
+    (row) => matching.has(row) && !row.parentName && !forest.links.has(row) && !forest.children.has(row),
+  );
+  return { trees: walk.out, treeCount: roots.length, ended, flat };
 }

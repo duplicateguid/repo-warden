@@ -18,6 +18,7 @@ export const LINEAGE_TEXT = {
   subagentWorktree: 'Subagent worktree',
   otherRepo: 'in another repository',
   under: 'Under',
+  startedByGroup: 'Started by',
   attention: 'The most urgent state of the rows under this one',
 } as const;
 

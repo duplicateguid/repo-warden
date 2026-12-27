@@ -1,0 +1,135 @@
++++
+title = "Repositories"
+description = "List, update and open tracked repositories."
+icon = "folder"
+draft = false
+toc = true
+weight = 302
++++
+
+`:id` is the repository's `id` from the list. An unknown one gets `404`.
+
+| Method and path | Does | Returns |
+|-----------------|------|---------|
+| `GET /api/repos` | Lists tracked repositories | Array of repositories |
+| `GET /api/repos/:id/status` | Reads one repository | Repository |
+| `POST /api/repos/:id/fetch` | Fetches from the remotes | Repository |
+| `POST /api/repos/:id/pull` | Pulls | Repository |
+| `POST /api/repos/:id/switch-to-ssh` | Changes an HTTPS `origin` to SSH; `400` if it cannot | Repository |
+| `DELETE /api/repos/:id` | **Deletes the directory from disk** and stops tracking it | `{ "deleted": "<path>" }` |
+
+```json
+[{
+  "id": "home-user-Git-my-project",
+  "name": "my-project",
+  "path": "/home/user/Git/my-project",
+  "branch": "main",
+  "status": "clean",
+  "lastCommit": "2h ago",
+  "lastPull": "1d ago",
+  "ahead": 0,
+  "behind": 0,
+  "uncommittedChanges": 0,
+  "isGitHub": true,
+  "hasGolem": false,
+  "hasDocs": false,
+  "headCommit": "a1b2c3d",
+  "remoteUrl": "git@github.com:user/my-project.git",
+  "remoteProtocol": "ssh",
+  "isWorktree": false,
+  "worktreeCount": 0
+}]
+```
+
+`status` is `clean`, `uncommitted`, `ahead`, `behind`, `diverged`, `conflict` or `missing`. These fields appear only where they apply: `securitySummary`, `securityStatus`, `ecosystems`, `ecosystemPaths`, `mainRepoPath`, `worktrees` (see [Worktrees](../worktrees/)) and `version`. `worktreeCount` (linked worktrees) and `worktreeState` (the most urgent [state](../familiars/#states)) are sent by the list only.
+
+## Sync Repository
+
+```
+POST /api/repos/:id/sync
+```
+
+Syncs according to the current branch:
+
+- **Default branch** (`main`, `master`, `release/*`): fetch with prune and fast-forward.
+- **Branch whose remote was pruned after a merge**: check out the default branch and delete the stale local branch.
+- **Branch with a live remote**: rebase onto `origin/<branch>` if others pushed to it, rebase onto the default branch, then push with `--force-with-lease`. A conflict, or a remote change that would be lost, gives `skipped` and pushes nothing.
+
+```json
+{ "result": { "status": "synced", "detail": "rebased onto origin/main" }, "repo": { "id": "home-user-Git-my-project" } }
+```
+
+`status` is `synced`, `cleaned`, `skipped` or `failed`. `repo` is a full repository object. See also [Sync and Scan](../sync-and-scan/).
+
+## Refresh Branches
+
+```
+POST /api/repos/:id/refresh-branches
+```
+
+Fetches all remotes with prune and fast-forwards every eligible local branch, like `arc refresh`.
+
+```json
+{ "path": "/home/user/Git/my-project", "branches": [{ "name": "main", "upstream": "origin/main", "status": 0, "detail": "" }] }
+```
+
+Branch `status`: `0` updated, `1` up to date, `2` skipped (diverged), `3` no upstream, `4` error. A failure that stops the whole repository is in a top-level `error`.
+
+## Last Commit and Amend
+
+```
+GET  /api/repos/:id/last-commit   # { "message": "feat: add login" }
+POST /api/repos/:id/amend
+```
+
+Amend stages all changes, amends the last commit and, by default, force pushes. Body: `push` (default `true`) and `message` (empty keeps the current one).
+
+```json
+{ "push": false, "message": "fix: correct a typo" }
+```
+
+The response is the repository object plus `lastCommitMessage` and `pushed`.
+
+## Pull Request of a Branch
+
+```
+GET /api/repos/:id/pr?branch=
+```
+
+`branch` defaults to the current branch. `{ "pr": null }` when there is none or the remote is not GitHub. `503` without the `gh` CLI.
+
+```json
+{ "pr": { "number": 42, "title": "feat: add login", "state": "OPEN", "url": "https://github.com/user/repo/pull/42",
+  "reviewDecision": "APPROVED", "checkStatus": "pass", "headBranch": "login", "baseBranch": "main",
+  "isDraft": false, "createdAt": "2026-03-30T10:00:00Z", "additions": 42, "deletions": 18 } }
+```
+
+## Open Terminal
+
+```
+POST /api/repos/:id/terminal
+```
+
+Opens a window of the configured [terminal emulator](../../configuration/). The optional body `{ "path": "<worktree path>" }` opens one of the repository's worktrees; the path must be one [List Worktrees](../worktrees/#list-worktrees) returns.
+
+```json
+{ "method": "terminal-emulator", "terminal": "ghostty" }
+```
+
+`404` when `path` is not a worktree of this repository, `409` when its directory is gone, `500` when the terminal cannot start.
+
+## Card Labels
+
+The label on a repository's Tarot card. `custom` is typed by you, `suggested` is written by the AI CLI.
+
+| Method and path | Does |
+|-----------------|------|
+| `GET /api/repo-labels` | Stored labels keyed by repository ID; repositories without one are absent |
+| `PUT /api/repos/:id/label` | Sets `custom` and/or `suggested`; an absent field is kept, `""` clears it |
+| `POST /api/repos/:id/label/suggest` | Asks the AI CLI for a suggestion and stores it; `502` if it fails |
+
+```json
+{ "custom": "the watcher", "suggested": "The Builder" }
+```
+
+Labels are trimmed and cut to 40 characters. `PUT` and `suggest` return the stored label.

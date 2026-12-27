@@ -243,6 +243,24 @@ func (w *Watcher) ReturnEnded(s Session) {
 	}
 }
 
+// NameOf is the name of a session this watcher has seen, live or ended, and ""
+// when it has seen none by that id.
+func (w *Watcher) NameOf(id string) string {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	for _, s := range w.held {
+		if s.ID == id && s.Name != "" {
+			return s.Name
+		}
+	}
+	for _, e := range w.ended {
+		if e.ID == id {
+			return e.Name
+		}
+	}
+	return ""
+}
+
 func containsID(sessions []Session, id string) bool {
 	return slices.ContainsFunc(sessions, func(s Session) bool { return s.ID == id })
 }

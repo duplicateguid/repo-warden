@@ -11,13 +11,16 @@ export interface StatsBoardProps {
   summary: GolemStatsSummary;
   /** Absent when arc summarised the runs itself, without `gol stats --json`. */
   golem?: GolemStatsDetail;
-  /** The way to the full list of achievements, of which the board shows only a count. */
+  /**
+   * The way to the full list of achievements, of which the board shows only a
+   * count. Absent while the Achievements aspect is off, which hides the count.
+   */
   achievementsHref?: string;
 }
 
 const LOADING = <p className={MUTED_NOTE}>Loading…</p>;
 
-function PanelContent({ stats, failed, achievementsHref }: Readonly<{ stats: GolemStatsResponse | null; failed: boolean; achievementsHref: string }>) {
+function PanelContent({ stats, failed, achievementsHref }: Readonly<{ stats: GolemStatsResponse | null; failed: boolean; achievementsHref?: string }>) {
   if (failed) return <p className={MUTED_NOTE}>Could not read the golem stats.</p>;
   if (!stats) return LOADING;
   if (!stats.available) return <p className={MUTED_NOTE}>Golem has not saved any runs or security scans for this repository on this machine.</p>;
@@ -27,9 +30,10 @@ function PanelContent({ stats, failed, achievementsHref }: Readonly<{ stats: Gol
 /**
  * The golem stats saved on this machine for one repository: how many runs, how
  * often they pass, how long they take, what is slowest or fails most, what the
- * security scans found, and how many achievements are earned.
+ * security scans found, and, with the Achievements aspect on, how many
+ * achievements are earned.
  */
-export function GolemStatsPanel({ repoId }: Readonly<{ repoId: string }>) {
+export function GolemStatsPanel({ repoId, showAchievements }: Readonly<{ repoId: string; showAchievements: boolean }>) {
   const [days, setDays] = useState<number>(DEFAULT_GOLEM_DAYS);
   const [stats, setStats] = useState<GolemStatsResponse | null>(null);
   const [failed, setFailed] = useState(false);
@@ -68,7 +72,7 @@ export function GolemStatsPanel({ repoId }: Readonly<{ repoId: string }>) {
           ))}
         </div>
       </div>
-      <PanelContent stats={stats} failed={failed} achievementsHref={achievementsHref(repoId, days)} />
+      <PanelContent stats={stats} failed={failed} achievementsHref={showAchievements ? achievementsHref(repoId, days) : undefined} />
     </section>
   );
 }

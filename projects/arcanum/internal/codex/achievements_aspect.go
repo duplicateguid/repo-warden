@@ -1,18 +1,17 @@
 package codex
 
-// achievementsAspectName is the aspect behind the Achievements destination.
+// achievementsAspectName is the aspect behind the Achievements surfaces of the
+// dashboard.
 const achievementsAspectName = "achievements"
 
 // The aspect registers itself from its own file, so that adding an aspect does
 // not rewrite the lists in core_aspects.go.
 func init() {
-	registerCoreAspect(achievementsAspectName)
+	registerBundledAspect(achievementsAspectName)
 }
 
-// registerCoreAspect adds a bundled aspect that is essential and cannot be
-// disabled.
-func registerCoreAspect(name string) {
+// registerBundledAspect adds a bundled aspect that is neither core nor locked,
+// so it can be turned off. Its manifest decides whether it starts enabled.
+func registerBundledAspect(name string) {
 	bundledAspectNames = append(bundledAspectNames, name)
-	coreAspectNames = append(coreAspectNames, name)
-	lockedAspectNames = append(lockedAspectNames, name)
 }

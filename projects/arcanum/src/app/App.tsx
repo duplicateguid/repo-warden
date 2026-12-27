@@ -24,6 +24,7 @@ import { AppShell } from './shell/AppShell';
 import { DocsServerProvider } from './context/DocsServerContext';
 import { HeaderDocsStatus } from './components/DocsControls';
 import {
+  ACHIEVEMENTS_ASPECT,
   CLUSTERS_ASPECT,
   FAMILIARS_ASPECT,
   isAspectEnabled,
@@ -137,6 +138,7 @@ function AppInner() {
     familiarsAvailable: familiars.available,
   };
   const clustersEnabled = isAspectEnabled(ws.installedPlugins, CLUSTERS_ASPECT);
+  const achievementsEnabled = isAspectEnabled(ws.installedPlugins, ACHIEVEMENTS_ASPECT);
 
   return (
     <DndProvider backend={HTML5Backend}>
@@ -201,7 +203,7 @@ function AppInner() {
               }
             />
             <Route path="stats" element={<StatsView />} />
-            <Route path={ACHIEVEMENTS_PATH} element={<AchievementsView repos={ws.repositories} />} />
+            {achievementsEnabled && <Route path={ACHIEVEMENTS_PATH} element={<AchievementsView repos={ws.repositories} />} />}
             <Route
               path="settings"
               element={

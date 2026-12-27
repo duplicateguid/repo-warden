@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, Component, lazy, Suspense, type ErrorInfo, type ReactNode } from 'react';
-import { Copy, Check, GitBranch, GitCommit, Clock, Upload, Download, AlertCircle, CheckCircle, Loader2, RotateCcw, GitMerge, Trash2, Eraser, LayoutDashboard, Terminal as TerminalIcon, Rocket, ShieldCheck, Tag } from 'lucide-react';
+import { Copy, Check, GitBranch, GitCommit, Clock, Upload, Download, AlertCircle, CheckCircle, Loader2, RotateCcw, GitMerge, Trash2, Eraser, LayoutDashboard, Terminal as TerminalIcon, Rocket, ShieldCheck, Tag, Award } from 'lucide-react';
 import { Tabs, TabsContent } from '@loom/ui/tabs';
 import type { SecondaryNavItem } from '../shell/SecondaryRail';
 import { ShellRail } from '../shell/skinnedNav';
@@ -13,6 +13,8 @@ import { FAMILIAR_LIVE_EVENTS, PRUNE_IGNORED_FILES } from '../lib/familiar-const
 import { Checkbox } from './Checkbox';
 import { toast } from 'sonner';
 import { GolemStatsPanel } from './GolemStatsPanel';
+import { RepoAchievementsTab } from './RepoAchievementsTab';
+import { ACHIEVEMENTS_TITLE } from '../skins/golemParts';
 import { useSkin } from '../skins/useSkin';
 import { RepoLabelEditor } from './RepoLabelEditor';
 import { tarotTitle } from './RepoCardTarot';
@@ -30,6 +32,8 @@ interface RepoDetailContentProps {
   onTabChange: (tab: string) => void;
   initialCommand?: string;
   commandKey?: number;
+  /** Whether the Achievements aspect is on. */
+  achievementsEnabled?: boolean;
 }
 
 function CopyButton({ text }: Readonly<{ text: string }>) {
@@ -127,7 +131,7 @@ function hasPendingWork(repo: Repository): boolean {
   return repo.ahead > 0 || repo.behind > 0 || repo.uncommittedChanges > 0;
 }
 
-export function OverviewTab({ repo }: Readonly<{ repo: Repository }>) {
+export function OverviewTab({ repo, achievementsEnabled = false }: Readonly<{ repo: Repository; achievementsEnabled?: boolean }>) {
   const { cardStyle } = useSkin();
   return (
     <div className="space-y-4 p-4">
@@ -182,7 +186,7 @@ export function OverviewTab({ repo }: Readonly<{ repo: Repository }>) {
 
       <WorktreesSection repoId={repo.id} initial={repo.worktrees} />
 
-      {repo.hasGolem && <GolemStatsPanel key={repo.id} repoId={repo.id} />}
+      {repo.hasGolem && <GolemStatsPanel key={repo.id} repoId={repo.id} showAchievements={achievementsEnabled} />}
     </div>
   );
 }
@@ -515,15 +519,23 @@ export function setLastActiveTab(tab: string): void {
 
 const FALLBACK_TAB = 'overview';
 const GOLEM_TAB = 'golem';
-const TAB_IDS: ReadonlySet<string> = new Set([FALLBACK_TAB, 'terminal', GOLEM_TAB, 'security']);
+const ACHIEVEMENTS_TAB = 'achievements';
+const TAB_IDS: ReadonlySet<string> = new Set([FALLBACK_TAB, 'terminal', GOLEM_TAB, 'security', ACHIEVEMENTS_TAB]);
+
+/** Only golem has achievements, and only while their aspect is on. */
+function hasAchievementsTab(repo: Pick<Repository, 'hasGolem'>, achievementsEnabled: boolean): boolean {
+  return repo.hasGolem && achievementsEnabled;
+}
 
 /**
  * Returns the tab if this repo can show it, falling back to overview for an
- * unknown tab id and for golem on a repo without that plugin.
+ * unknown tab id, for golem on a repo without that plugin and for achievements
+ * where there is no such tab.
  */
-export function resolveAvailableTab(tab: string, repo: Pick<Repository, 'hasGolem'>): string {
+export function resolveAvailableTab(tab: string, repo: Pick<Repository, 'hasGolem'>, achievementsEnabled = false): string {
   if (!TAB_IDS.has(tab)) return FALLBACK_TAB;
   if (tab === GOLEM_TAB && !repo.hasGolem) return FALLBACK_TAB;
+  if (tab === ACHIEVEMENTS_TAB && !hasAchievementsTab(repo, achievementsEnabled)) return FALLBACK_TAB;
   return tab;
 }
 
@@ -531,8 +543,8 @@ export function resolveAvailableTab(tab: string, repo: Pick<Repository, 'hasGole
  * Resolves the tab to show for a repo when no explicit tab is requested:
  * the last-used tab, when it is available for this repo.
  */
-export function resolveDefaultTab(repo: Pick<Repository, 'hasGolem'>): string {
-  return resolveAvailableTab(lastActiveTab, repo);
+export function resolveDefaultTab(repo: Pick<Repository, 'hasGolem'>, achievementsEnabled = false): string {
+  return resolveAvailableTab(lastActiveTab, repo, achievementsEnabled);
 }
 
 // Error boundary to keep a tab crash from taking down repository details.
@@ -574,12 +586,14 @@ class TabErrorBoundary extends Component<TabErrorBoundaryProps, TabErrorBoundary
   }
 }
 
-export function RepoDetailContent({ repo, activeTab, onTabChange, initialCommand, commandKey }: Readonly<RepoDetailContentProps>) {
+export function RepoDetailContent({ repo, activeTab, onTabChange, initialCommand, commandKey, achievementsEnabled = false }: Readonly<RepoDetailContentProps>) {
+  const showAchievementsTab = hasAchievementsTab(repo, achievementsEnabled);
   const navItems: SecondaryNavItem[] = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard, accent: 'var(--arc-accent-cyan)' },
     { id: 'terminal', label: 'Terminal', icon: TerminalIcon, accent: 'var(--arc-accent-blue)' },
     ...(repo.hasGolem ? [{ id: 'golem', label: 'Golem', icon: Rocket, accent: 'var(--arc-accent-cyan)' }] : []),
     { id: 'security', label: 'Security', icon: ShieldCheck, accent: 'var(--arc-accent-red)' },
+    ...(showAchievementsTab ? [{ id: ACHIEVEMENTS_TAB, label: ACHIEVEMENTS_TITLE, icon: Award, accent: 'var(--arc-accent-gold)' }] : []),
   ];
 
   return (
@@ -592,7 +606,7 @@ export function RepoDetailContent({ repo, activeTab, onTabChange, initialCommand
       <ShellRail items={navItems} aria-label="Repository sections" />
       <div className="flex-1 min-w-0 min-h-0 overflow-hidden flex flex-col">
         <TabsContent value="overview" className="flex-1 overflow-y-auto mt-0">
-          <OverviewTab repo={repo} />
+          <OverviewTab repo={repo} achievementsEnabled={achievementsEnabled} />
         </TabsContent>
         <TabsContent value="terminal" className="flex-1 flex flex-col min-h-0 mt-0" forceMount style={{ display: activeTab === 'terminal' ? undefined : 'none' }}>
           <Suspense fallback={<div className="flex-1 flex items-center justify-center" style={{ color: 'var(--arc-text-secondary)' }}>Loading terminal...</div>}>
@@ -609,6 +623,13 @@ export function RepoDetailContent({ repo, activeTab, onTabChange, initialCommand
             <SecurityTab key={repo.id} repo={repo} />
           </TabErrorBoundary>
         </TabsContent>
+        {showAchievementsTab && (
+          <TabsContent value={ACHIEVEMENTS_TAB} className="flex-1 overflow-y-auto mt-0">
+            <TabErrorBoundary tabName={ACHIEVEMENTS_TITLE}>
+              <RepoAchievementsTab key={repo.id} repoId={repo.id} />
+            </TabErrorBoundary>
+          </TabsContent>
+        )}
       </div>
     </Tabs>
   );

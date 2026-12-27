@@ -56,6 +56,8 @@ export interface Destination {
 /** Name of the optional Kubernetes clusters aspect. */
 export const CLUSTERS_ASPECT = 'clusters';
 
+/** Name of the aspect behind every achievements surface. */
+export const ACHIEVEMENTS_ASPECT = 'achievements';
 /** Name of the Familiars aspect, which ships enabled and can be disabled. */
 export const FAMILIARS_ASPECT = 'familiars';
 
@@ -71,6 +73,8 @@ export function isAspectEnabled(plugins: InstalledPlugin[], name: string): boole
 function isAvailable(dest: Destination, ctx: DestinationContext): boolean {
   return dest.isAvailable ? dest.isAvailable(ctx) : true;
 }
+
+const achievementsEnabled = (ctx: DestinationContext) => isAspectEnabled(ctx.installedPlugins, ACHIEVEMENTS_ASPECT);
 
 function isFamiliarsEnabled(ctx: DestinationContext): boolean {
   return isAspectEnabled(ctx.installedPlugins, FAMILIARS_ASPECT);
@@ -105,8 +109,9 @@ export const DESTINATIONS: Destination[] = [
     path: ACHIEVEMENTS_PATH,
     label: 'Achievements',
     icon: Award,
-    // Only golem has achievements.
-    isAvailable: (ctx) => ctx.golemInUse === true,
+    // Only golem has achievements; a link to them resolves while the aspect is on.
+    isAvailable: (ctx) => achievementsEnabled(ctx) && ctx.golemInUse === true,
+    isEnabled: achievementsEnabled,
     routedWhenHidden: true,
   },
 ];

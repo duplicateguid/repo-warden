@@ -94,47 +94,55 @@ func TestHandleGetAspect_NotFound(t *testing.T) {
 	}
 }
 
-// TestOptionalBundledAspectCanBeToggled covers the clusters aspect's demotion
-// from a locked core aspect: it can be turned off and on, but not removed.
-func TestOptionalBundledAspectCanBeToggled(t *testing.T) {
-	aspectRoot := t.TempDir()
-	if err := codex.EnsureCoreAspects(aspectRoot); err != nil {
-		t.Fatalf("seeding bundled aspects: %v", err)
+// TestBundledAspectCanBeToggled covers the bundled aspects that are not locked:
+// they can be turned off and on, but not removed.
+func TestBundledAspectCanBeToggled(t *testing.T) {
+	tests := []struct {
+		name         string
+		shipsEnabled bool
+		steps        []string
+	}{
+		{"clusters", false, []string{"enable", "disable"}},
+		{"achievements", true, []string{"disable", "enable"}},
 	}
-	srv := NewWithDeps(&config.Config{}, &mockGit{}, &mockScanner{}, nil, WithPluginDirs(t.TempDir(), aspectRoot))
-	t.Cleanup(func() { srv.Close() })
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			aspectRoot := t.TempDir()
+			if err := codex.EnsureCoreAspects(aspectRoot); err != nil {
+				t.Fatalf("seeding bundled aspects: %v", err)
+			}
+			srv := NewWithDeps(&config.Config{}, &mockGit{}, &mockScanner{}, nil, WithPluginDirs(t.TempDir(), aspectRoot))
+			t.Cleanup(func() { srv.Close() })
 
-	enabled := func() bool {
-		t.Helper()
-		a, err := srv.aspectManager.Get("clusters")
-		if err != nil {
-			t.Fatalf("clusters aspect not discovered: %v", err)
-		}
-		return a.Manifest.IsEnabled()
-	}
+			enabled := func() bool {
+				t.Helper()
+				a, err := srv.aspectManager.Get(tt.name)
+				if err != nil {
+					t.Fatalf("%s aspect not discovered: %v", tt.name, err)
+				}
+				return a.Manifest.IsEnabled()
+			}
+			call := func(method, path string) *httptest.ResponseRecorder {
+				rr := httptest.NewRecorder()
+				srv.Handler().ServeHTTP(rr, newLocalRequest(method, "/api/aspects/"+tt.name+path, nil))
+				return rr
+			}
 
-	if enabled() {
-		t.Fatal("clusters must ship disabled")
-	}
-	for _, step := range []struct {
-		action string
-		want   bool
-	}{{"enable", true}, {"disable", false}} {
-		req := newLocalRequest(http.MethodPost, "/api/aspects/clusters/"+step.action, nil)
-		rr := httptest.NewRecorder()
-		srv.Handler().ServeHTTP(rr, req)
-		if rr.Code != http.StatusOK {
-			t.Fatalf("%s status = %d, body=%s", step.action, rr.Code, rr.Body.String())
-		}
-		if got := enabled(); got != step.want {
-			t.Errorf("after %s: enabled = %v, want %v", step.action, got, step.want)
-		}
-	}
-
-	req := newLocalRequest(http.MethodDelete, "/api/aspects/clusters", nil)
-	rr := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(rr, req)
-	if rr.Code != http.StatusForbidden {
-		t.Errorf("remove status = %d, want %d", rr.Code, http.StatusForbidden)
+			if enabled() != tt.shipsEnabled {
+				t.Fatalf("%s ships enabled = %v, want %v", tt.name, enabled(), tt.shipsEnabled)
+			}
+			for _, action := range tt.steps {
+				rr := call(http.MethodPost, "/"+action)
+				if rr.Code != http.StatusOK {
+					t.Fatalf("%s status = %d, body=%s", action, rr.Code, rr.Body.String())
+				}
+				if got, want := enabled(), action == "enable"; got != want {
+					t.Errorf("after %s: enabled = %v, want %v", action, got, want)
+				}
+			}
+			if rr := call(http.MethodDelete, ""); rr.Code != http.StatusForbidden {
+				t.Errorf("remove status = %d, want %d", rr.Code, http.StatusForbidden)
+			}
+		})
 	}
 }

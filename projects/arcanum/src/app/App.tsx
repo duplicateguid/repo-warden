@@ -191,7 +191,7 @@ function AppInner() {
           <Routes>
             <Route index element={<RepositoriesView ws={ws} />} />
             <Route path="pull-requests" element={<PullRequestsView />} />
-            {familiarsEnabled && <Route path="familiars" element={<FamiliarsView familiars={familiars} />} />}
+            {familiarsEnabled && <Route path="familiars" element={<FamiliarsView familiars={familiars} repos={ws.repositories} />} />}
             {clustersEnabled && <Route path="clusters" element={<ClustersView />} />}
             <Route
               path="codex"

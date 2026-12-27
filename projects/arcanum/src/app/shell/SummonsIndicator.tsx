@@ -1,8 +1,9 @@
 import { Link } from 'react-router';
+import { familiarsLink } from '../components/familiar/familiarsLink';
 import { StateGlyph } from '../components/familiar/StateGlyph';
 
-/** Familiars with the "needs you" pill pressed; `FamiliarsView` reads the `state` parameter. */
-export const SUMMONS_PATH = '/familiars?state=needs-you';
+/** Familiars with the "needs you" pill pressed. */
+export const SUMMONS_PATH = familiarsLink({ state: 'needs-you' });
 
 /** `Summons: 2 agent sessions waiting for you`. */
 export function summonsLabel(count: number): string {

@@ -1,0 +1,67 @@
+/**
+ * The address of the Familiars page. Its query parameters are the page's filter
+ * state, so every link to the page is built here. All are optional, their order
+ * does not matter, and an unknown value is ignored.
+ */
+import { WORKTREE_STATES, type WorktreeState } from '../../api/client';
+import { FAMILIAR_GROUPINGS, type FamiliarGroupBy } from './familiarRows';
+
+export const FAMILIARS_PATH = '/familiars';
+
+export interface FamiliarsLinkFields {
+  /** Only worktrees in this state. */
+  state?: WorktreeState | null;
+  /** Only this repository, by id. */
+  repo?: string | null;
+  group?: FamiliarGroupBy | null;
+  /** The search text. */
+  q?: string | null;
+  /** The selected row, by its id. */
+  row?: string | null;
+}
+
+export interface FamiliarsFilters {
+  state: WorktreeState | null;
+  repo: string | null;
+  group: FamiliarGroupBy;
+  q: string;
+  row: string | null;
+}
+
+const DEFAULT_GROUP: FamiliarGroupBy = 'state';
+const FIELDS = ['state', 'repo', 'group', 'q', 'row'] as const;
+
+const oneOf = <T extends string>(values: ReadonlyArray<T>, value: string | null): T | null =>
+  (values as ReadonlyArray<string | null>).includes(value) ? (value as T) : null;
+
+export function parseFamiliarsParams(params: URLSearchParams): FamiliarsFilters {
+  return {
+    state: oneOf(WORKTREE_STATES, params.get('state')),
+    repo: params.get('repo') || null,
+    group: oneOf(FAMILIAR_GROUPINGS, params.get('group')) ?? DEFAULT_GROUP,
+    q: params.get('q') ?? '',
+    row: params.get('row') || null,
+  };
+}
+
+/**
+ * A copy of `params` with the given fields set. A field that is empty, null or
+ * the default is removed; a field that is not given is kept, as is any other
+ * parameter.
+ */
+export function withFamiliarsParams(params: URLSearchParams, fields: FamiliarsLinkFields): URLSearchParams {
+  const next = new URLSearchParams(params);
+  for (const key of FIELDS) {
+    const value = fields[key];
+    if (value === undefined) continue;
+    if (!value || (key === 'group' && value === DEFAULT_GROUP)) next.delete(key);
+    else next.set(key, value);
+  }
+  return next;
+}
+
+/** A link to the Familiars page with these filters. */
+export function familiarsLink(fields: FamiliarsLinkFields = {}): string {
+  const query = withFamiliarsParams(new URLSearchParams(), fields).toString();
+  return query ? `${FAMILIARS_PATH}?${query}` : FAMILIARS_PATH;
+}

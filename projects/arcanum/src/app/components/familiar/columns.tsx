@@ -43,10 +43,7 @@ export interface WorktreeColumnsSpec<Row> {
     after?: (row: Row) => ReactNode;
     /** A key to find and focus the row's name cell by, in `data-familiar-row`. */
     anchor?: (row: Row) => string | undefined;
-    /**
-     * A wider minimum, for a name column that also holds `leading` and `after`;
-     * in a narrow window the state column shrinks to make the room.
-     */
+    /** A wider minimum, for a name column that also holds `leading` and `after`. */
     wide?: boolean;
   };
   /** The one-line column after the name: repository, or who made the worktree. */
@@ -75,12 +72,6 @@ const WIDTHS = {
 } as const;
 
 const widthsFor = ({ compact }: { compact?: boolean }) => (compact ? WIDTHS.compact : WIDTHS.roomy);
-
-/** Beside a wide name column, the state column gives up room until the window has it. */
-const NARROWED_STATE = 'max-w-[11rem] min-w-[8rem] xl:max-w-[16rem]';
-
-const stateWidthFor = (spec: { compact?: boolean; name: { wide?: boolean } }) =>
-  spec.name.wide ? NARROWED_STATE : widthsFor(spec).state;
 
 const WIDE_NAME = 'min-w-[17rem]';
 
@@ -217,7 +208,7 @@ function stateColumn<Row>(spec: WorktreeColumnsSpec<Row>): DataColumn<Row> {
     header: 'State',
     title: (row) => fullText(label(row), stateDetail(row)),
     cell: (row) => (
-      <span className={`block ${stateWidthFor(spec)}`}>
+      <span className={`block ${widthsFor(spec).state}`}>
         <TwoLines primary={label(row)} secondary={stateDetail(row)} />
       </span>
     ),

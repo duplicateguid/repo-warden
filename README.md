@@ -8,6 +8,8 @@
   A CLI tool (<code>arc</code>) and web dashboard for discovering, monitoring, and managing all your cloned git repositories.
 </p>
 
+https://github.com/user-attachments/assets/4d3093af-b581-473b-b2d2-e481501c6813
+
 <p align="center">
   <a href="https://github.com/duplicateguid/repo-warden/tree/golem-stats"><img src="https://github.com/duplicateguid/repo-warden/raw/golem-stats/stats.svg" alt="Builds of arcanum in the last 30 days"></a>
 </p>

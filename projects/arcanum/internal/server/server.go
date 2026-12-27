@@ -467,9 +467,11 @@ func WithTestLineageDirs(dirs familiar.LineageDirs) TestOption {
 }
 
 // SetScheduler attaches a scheduler for auto-refresh functionality.
-// If the server has an event bus, it is propagated to the scheduler.
+// If the server has an event bus, it is propagated to the scheduler. Each
+// scheduled sync is followed by the automatic worktree prune.
 func (s *Server) SetScheduler(sched *scheduler.Scheduler) {
 	s.scheduler = sched
+	sched.SetAfterSync(s.autoPruneWorktrees)
 	if s.eventBus != nil {
 		sched.SetEventBus(s.eventBus)
 	}
@@ -1340,6 +1342,7 @@ func (s *Server) applyPresentConfigFields(raw map[string]json.RawMessage, newCfg
 	apply("pr_cache_ttl_minutes", func() { s.cfg.PRCacheTTLMinutes = newCfg.PRCacheTTLMinutes })
 	apply("pr_expanded_view", func() { s.cfg.PRExpandedView = newCfg.PRExpandedView })
 	apply("pr_layout", func() { s.cfg.PRLayout = config.NormalizePRLayout(newCfg.PRLayout) })
+	apply("worktree_auto_prune", func() { s.cfg.WorktreeAutoPrune = newCfg.WorktreeAutoPrune })
 	apply("auto_update", func() { s.cfg.AutoUpdate = newCfg.AutoUpdate })
 	apply("appearance", func() { s.cfg.Appearance = s.cfg.Appearance.ReplacedBy(newCfg.Appearance) })
 	apply("agent_cli", func() { s.applyAgentCLIConfig(newCfg) })

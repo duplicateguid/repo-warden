@@ -180,6 +180,10 @@ copilot:
 Every `refresh_interval` minutes the dashboard server runs the same smart sync as `arc sync --all`,
 which can rebase and push task branches and delete merged ones. Set it to `0` to turn that off.
 
+With `worktree_auto_prune: true` (off by default, also a toggle in Settings) each of those syncs, and
+`arc sync`, then removes landed and orphaned worktrees. A removed worktree takes its git-ignored files
+(build output, a local `.env`) with it.
+
 `auto_sync_excluded_repos` lists repo IDs (same ID format as `pinned_repos`) that are frozen:
 they are skipped by the scheduled auto-sync and by manual "Sync all", and reported as skipped
 with the detail "excluded from auto-sync". Syncing a single repo explicitly still works.

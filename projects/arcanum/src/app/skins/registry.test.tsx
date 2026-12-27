@@ -96,7 +96,7 @@ const FIXTURES: SlotProps = {
     },
     achievementsHref: '/achievements',
   },
-  achievementList: { achievements: [{ id: 'fixture', title: REPO.name, description: '', earned: true, progress: 1 }] },
+  achievementList: { achievements: [{ id: 'fixture', title: REPO.name, description: '', earned: true, progress: 1 }], selected: null, onSelect: () => {}, compact: true },
   dock: { destinationContext: { installedPlugins: [] } },
   secondaryRail: { items: [{ id: 'overview', label: 'Overview', icon: LayoutDashboard }], 'aria-label': 'Sections' },
 };

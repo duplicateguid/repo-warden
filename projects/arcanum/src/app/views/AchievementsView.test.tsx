@@ -54,15 +54,16 @@ describe('AchievementsView', () => {
     vi.resetAllMocks();
   });
 
-  it('lists the achievements of the repository and window in the link, as rows under Tarot too', async () => {
+  it('shows the achievements of the repository and window in the link, as badges under Tarot too', async () => {
     respond(GOLEM_ACHIEVEMENTS, { golem: GOLEM });
     renderAt('/achievements?repo=golem&days=7');
 
-    expect(await screen.findByText('2 of 3 earned · last 7 days')).toBeInTheDocument();
+    expect(await screen.findByText('last 7 days')).toBeInTheDocument();
     expect(apiMock.getGolemStats).toHaveBeenCalledWith('golem', 7);
     expect(pressed('Repository')).toEqual(['golem']);
     expect(pressed('Period')).toEqual(['7d']);
     expect(within(await screen.findByRole('list', { name: 'Runs' })).getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.getByRole('img', { name: '2 of 3 earned, 66%' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'plain-repo' })).not.toBeInTheDocument();
     expect(topbar).toHaveBeenLastCalledWith({ subtitle: 'golem', showSearch: false });
   });
@@ -83,23 +84,37 @@ describe('AchievementsView', () => {
     respond(OWN);
     const { container } = renderAt('/achievements?repo=warden');
 
-    expect(await screen.findByText(/^1 of 3 earned · last 30 days · worked out by Arcanum/)).toBeInTheDocument();
-    expect(await screen.findAllByRole('listitem')).toHaveLength(3);
+    expect(await screen.findByText(/^last 30 days · worked out by Arcanum/)).toBeInTheDocument();
+    expect(within(await screen.findByRole('list', { name: 'Achievements' })).getAllByRole('button')).toHaveLength(3);
+    expect(screen.getByRole('img', { name: '1 of 3 earned, 33%' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Latest' })).not.toBeInTheDocument();
     expect(container.querySelector('img')).toBeNull();
-    expect(container.querySelectorAll('li svg')).toHaveLength(3);
+    expect(container.querySelectorAll('li button svg').length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('keeps the badge picked in the address, beside the repository', async () => {
+    respond(OWN);
+    renderAt('/achievements?repo=warden&badge=golem-keeper');
+    const detail = await screen.findByRole('complementary');
+    expect(detail).toHaveAccessibleName('About Golem keeper');
+
+    await userEvent.click(within(screen.getByRole('list', { name: 'Achievements' })).getByRole('button', { name: /Quick fix/ }));
+
+    expect(screen.getByRole('complementary')).toHaveAccessibleName('About Quick fix');
+    expect(screen.getByTestId('search')).toHaveTextContent('?repo=warden&badge=quick-fix');
   });
 
   it('keeps the choice of repository and window in the address', async () => {
     respond(OWN);
     renderAt('/achievements');
-    await screen.findByText(/1 of 3 earned/);
+    await screen.findByRole('img', { name: /1 of 3 earned/ });
 
     await userEvent.click(screen.getByRole('button', { name: 'golem' }));
     await userEvent.click(screen.getByRole('button', { name: 'All' }));
 
     await waitFor(() => expect(apiMock.getGolemStats).toHaveBeenLastCalledWith('golem', 0));
     expect(screen.getByTestId('search')).toHaveTextContent('?repo=golem&days=0');
-    expect(await screen.findByText(/1 of 3 earned · all time/)).toBeInTheDocument();
+    expect(await screen.findByText(/^all time/)).toBeInTheDocument();
   });
 
   it('says so when no tracked repository is built with golem', () => {
@@ -123,6 +138,6 @@ describe('AchievementsView', () => {
 
     respond(OWN);
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByText(/1 of 3 earned/)).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: /1 of 3 earned/ })).toBeInTheDocument();
   });
 });

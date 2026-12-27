@@ -18,7 +18,7 @@ export function RepoAchievementsTab({ repoId }: Readonly<{ repoId: string }>) {
       <div className="flex justify-end">
         <PeriodPills days={days} onSelect={setDays} />
       </div>
-      <AchievementsBody state={state} days={days} />
+      <AchievementsBody state={state} days={days} compact />
     </section>
   );
 }

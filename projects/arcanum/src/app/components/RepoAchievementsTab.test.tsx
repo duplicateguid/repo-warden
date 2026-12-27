@@ -32,24 +32,25 @@ describe('RepoAchievementsTab', () => {
     vi.resetAllMocks();
   });
 
-  it('counts and lists the achievements of the repository over 30 days', async () => {
+  it('shows the achievements of the repository over 30 days, compactly', async () => {
     respond();
     render(<RepoAchievementsTab repoId={REPO_ID} />);
 
     expect(screen.getByText('Loading…')).toBeInTheDocument();
-    expect(await screen.findByText('2 of 3 earned · last 30 days')).toBeInTheDocument();
+    expect(await screen.findByText('last 30 days')).toBeInTheDocument();
     expect(apiMock.getGolemStats).toHaveBeenCalledWith(REPO_ID, 30);
-    expect(await screen.findByRole('list', { name: 'Runs' })).toBeInTheDocument();
+    expect(await screen.findByRole('list', { name: 'Earned' })).toBeInTheDocument();
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
     expect(period().getByRole('button', { pressed: true })).toHaveTextContent('30d');
   });
 
   it.each([
-    { label: '7d', days: 7, text: '2 of 3 earned · last 7 days' },
-    { label: 'All', days: 0, text: '2 of 3 earned · all time' },
+    { label: '7d', days: 7, text: 'last 7 days' },
+    { label: 'All', days: 0, text: 'all time' },
   ])('asks again over $label', async ({ label, days, text }) => {
     respond();
     render(<RepoAchievementsTab repoId={REPO_ID} />);
-    await screen.findByText(/2 of 3 earned/);
+    await screen.findByText('last 30 days');
 
     await userEvent.click(period().getByRole('button', { name: label }));
 
@@ -64,7 +65,7 @@ describe('RepoAchievementsTab', () => {
   ])('starts over the window of $address', async ({ address, days }) => {
     respond();
     render(<RepoAchievementsTab repoId={REPO_ID} />, address);
-    await screen.findByText(/2 of 3 earned/);
+    await screen.findByRole('list', { name: 'Earned' });
     expect(apiMock.getGolemStats).toHaveBeenCalledWith(REPO_ID, days);
   });
 
@@ -89,6 +90,6 @@ describe('RepoAchievementsTab', () => {
     respond();
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
-    await waitFor(() => expect(screen.getByText(/2 of 3 earned/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('list', { name: 'Earned' })).toBeInTheDocument());
   });
 });

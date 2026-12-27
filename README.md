@@ -8,6 +8,8 @@
   A CLI tool (<code>arc</code>) and web dashboard for discovering, monitoring, and managing all your cloned git repositories.
 </p>
 
+https://github.com/user-attachments/assets/4d3093af-b581-473b-b2d2-e481501c6813
+
 <p align="center">
   <a href="https://github.com/duplicateguid/repo-warden/tree/golem-stats"><img src="https://github.com/duplicateguid/repo-warden/raw/golem-stats/stats.svg" alt="Builds of arcanum in the last 30 days"></a>
 </p>
@@ -36,11 +38,6 @@ arc daemon install    # run the dashboard in the background and open it
 - **Work from the dashboard**: repository cards, a page per repository with a terminal and security scans, pull requests, clusters, plugins and usage stats. It comes in a Tarot or a Ledger style with a choice of colour themes.
 - **Follow your agent sessions**: Familiars shows your live Claude Code sessions and the worktrees they are in, which are waiting for you, and which work is at risk or ready to prune.
 - **Extend it**: Runes add `arc` commands, Cantrips are scripts run from the Ctrl+K palette, and Aspects add dashboard views.
-
-<p align="center">
-  <img src="docs/static/screenshots/cantrip-palette.jpg" alt="The Ctrl+K cantrip palette" width="425" />
-  <img src="docs/static/screenshots/settings-appearance.jpg" alt="Appearance settings with a live preview of a repository card" width="425" />
-</p>
 
 ## Documentation
 

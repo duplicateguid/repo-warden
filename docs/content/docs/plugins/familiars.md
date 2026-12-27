@@ -95,7 +95,7 @@ Git details are cached. They are read again when the repositories are listed or 
 
 ## The Familiars page
 
-The page is one table of every session and every linked worktree across the tracked repositories. Sessions that share a worktree have one row each. Unattached sessions form the last group.
+The page is one table of every session and every linked worktree across the tracked repositories. Sessions that share a worktree have one row each. Unattached sessions form the last group, except when the rows are grouped by lineage.
 
 | Column | Content |
 |--------|---------|
@@ -105,10 +105,26 @@ The page is one table of every session and every linked worktree across the trac
 | In state | Time since the session's status changed, or since the last commit without a session |
 | PR | The branch's pull request, from your cached list of open pull requests |
 
-- The pills above the table filter by state, and the search box filters by name, repository, branch or path.
-- **Group by** arranges the rows by state (the default), repository or origin.
+- The filters above the table show one state at a time, with a count for each: small cards in the Tarot skin, pills in the Ledger skin. Selecting the chosen state again shows every state. The search box filters by name, repository, branch or path.
+- **Group by** arranges the rows by state (the default), repository, origin or [lineage](#lineage).
 - At the right of the filters, **Sessions checked** and **worktrees read** say how old the data is. Hover a time to see it exactly. Sessions are checked every [`familiar_poll_interval`]({{< relref "/docs/configuration" >}}#familiar_poll_interval) seconds, and the open page re-reads them every 10 seconds. The worktree time is that of the oldest read among the tracked repositories.
 - The refresh button beside them checks the sessions and lists the worktrees of every tracked repository again. It runs local git only and fetches nothing. A failure is reported in a notice.
+
+### Lineage
+
+A session can start another session, and a session's subagents can each work in a worktree of their own. Where Claude records it, Familiars shows which row started which.
+
+**Group by: Lineage** draws this as trees. Each row is indented under the row that started it, with a line connecting them, also when it is in another repository.
+
+- A parent shows the most urgent state among all the rows under it, such as **1 needs you**.
+- The button beside a parent's name collapses it. The row keeps that state and says how many rows are hidden.
+- With a state filter or a search, the rows above a matching row stay in place, faded.
+- Trees are under **Started by a session**. Rows with no listed parent and nothing under them are under **No known parent**.
+- While no listed row has a listed parent, the rows are one list without groups.
+
+Under the other groupings the line under a name says **started by** or **subagent of** with the parent's name. Selecting the name moves to the parent's row. It is plain text when that row is filtered out, or when the parent is no longer listed.
+
+Lineage between sessions is known only for sessions of the Claude desktop app. It is read from files that are **not a documented interface**, so a Claude release can stop it being recorded. Rows then show no parent.
 
 The same states appear in two other places. A repository page has a worktree table with these states and an extra **Ahead / behind** column. The worktree chip on a repository card shows the number of linked worktrees and the glyph of the most urgent state among them.
 

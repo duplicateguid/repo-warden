@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, type Familiar, type FamiliarsResponse } from '../api/client';
+import { api, type Familiar, type FamiliarsResponse, type WorktreeState } from '../api/client';
 import type { FamiliarGroupBy } from '../components/familiar/familiarRows';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { FAMILIAR_LIVE_EVENTS } from '../lib/familiar-constants';
@@ -10,13 +10,15 @@ const LOAD_FAILED = 'Failed to load familiars';
 
 /**
  * Everything a Familiars presenter renders from and calls back into. The
- * presenter fetches nothing; the filter pills and "Group by" are the view's.
+ * presenter fetches nothing; the state filter and "Group by" are the view's.
  */
 export interface FamiliarListProps {
   /** Rows in tracked repos, after the state pill and the search. */
   rows: ReadonlyArray<Familiar>;
   /** Sessions in no tracked repo, after the same filters. */
   unattached: ReadonlyArray<Familiar>;
+  /** Rows and unattached before the filters, which lineage is read from. */
+  allRows: ReadonlyArray<Familiar>;
   /** See `familiarGroups`. */
   groupBy: FamiliarGroupBy;
   /** Rows and unattached before the filters, to tell "none" from "none match". */
@@ -28,6 +30,14 @@ export interface FamiliarListProps {
   error: string;
   onRetry: () => void;
   actions: FamiliarActions;
+}
+
+/** What a state filter presenter renders from and calls back into. */
+export interface FamiliarStateFilterProps {
+  /** Rows and unattached after the search, which the counts are of. */
+  rows: ReadonlyArray<Familiar>;
+  selected: WorktreeState | null;
+  onSelect: (state: WorktreeState | null) => void;
 }
 
 export interface FamiliarsState {

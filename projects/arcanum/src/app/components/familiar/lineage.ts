@@ -1,0 +1,228 @@
+/**
+ * Which row started which, and the order and connector lines of the trees that
+ * "Group by: Lineage" draws. Pure functions over the rows; nothing is rendered.
+ */
+import { WORKTREE_STATES, type Familiar, type WorktreeState } from '../../api/client';
+
+const AGENT_PREFIX = 'agent-';
+const AGENT_DIR = '/.claude/worktrees';
+/** How much of a subagent worktree's id a row shows. */
+const AGENT_ID_LENGTH = 6;
+
+/** What one connector column draws beside a row. */
+export type Guide = 'pass' | 'blank' | 'tee' | 'elbow';
+
+/** The most urgent state below a row, and how many rows below are in it. */
+export interface Attention {
+  state: WorktreeState;
+  count: number;
+}
+
+export interface TreeRow {
+  row: Familiar;
+  /** One per level above the row; empty for a root. */
+  guides: ReadonlyArray<Guide>;
+  /** Shown only as the ancestor of a matching row. */
+  dimmed: boolean;
+  /** Whether rows are shown under it, so it can be collapsed. */
+  collapsible: boolean;
+  collapsed: boolean;
+  /** Rows the collapse took away. */
+  hidden: number;
+  /** Set on every row that started another, whatever the filters show. */
+  attention?: Attention;
+  /** Set when the row is in a repository other than its parent's. */
+  otherRepo: boolean;
+}
+
+export interface Lineage {
+  trees: ReadonlyArray<TreeRow>;
+  treeCount: number;
+  /** Matching rows with neither a parent nor a child, in the order given. */
+  flat: ReadonlyArray<Familiar>;
+}
+
+const location = ({ worktree, session }: Familiar) => worktree?.path ?? session?.cwd ?? '';
+
+/**
+ * A key for each row. Rows can share an id (one session in several
+ * directories), so the directory is part of it.
+ */
+export function familiarKeys(rows: ReadonlyArray<Familiar>): Map<Familiar, string> {
+  const keys = new Map<Familiar, string>();
+  const used = new Map<string, number>();
+  for (const row of rows) {
+    const key = `${row.id}|${location(row)}`;
+    const seen = used.get(key) ?? 0;
+    used.set(key, seen + 1);
+    keys.set(row, seen === 0 ? key : `${key}#${seen}`);
+  }
+  return keys;
+}
+
+/** The short id of a subagent's worktree, or nothing for any other row. */
+export function subagentId({ worktree }: Familiar): string | undefined {
+  if (!worktree) return undefined;
+  const cut = worktree.path.lastIndexOf('/');
+  const name = worktree.path.slice(cut + 1);
+  if (!name.startsWith(AGENT_PREFIX) || !worktree.path.slice(0, cut).endsWith(AGENT_DIR)) return undefined;
+  return name.slice(0, AGENT_PREFIX.length + AGENT_ID_LENGTH);
+}
+
+function rowsBySession(rows: ReadonlyArray<Familiar>): Map<string, Familiar[]> {
+  const bySession = new Map<string, Familiar[]>();
+  for (const row of rows) {
+    if (!row.session) continue;
+    const same = bySession.get(row.session.id);
+    if (same) same.push(row);
+    else bySession.set(row.session.id, [row]);
+  }
+  return bySession;
+}
+
+/**
+ * The one row of the parent session that a child goes under: one in the child's
+ * repository when there is one, and not a subagent worktree of its own.
+ */
+function parentRow(child: Familiar, candidates: ReadonlyArray<Familiar>): Familiar | undefined {
+  const score = (row: Familiar) => (row.repoId === child.repoId ? 2 : 0) + (subagentId(row) ? 0 : 1);
+  return candidates.reduce<Familiar | undefined>(
+    (best, row) => (best && score(best) >= score(row) ? best : row),
+    undefined,
+  );
+}
+
+/** Whether `target` is `from` or one of its ancestors. */
+function reaches(links: ReadonlyMap<Familiar, Familiar>, from: Familiar, target: Familiar): boolean {
+  for (let at: Familiar | undefined = from; at; at = links.get(at)) {
+    if (at === target) return true;
+  }
+  return false;
+}
+
+/** Each row's parent row. A link that would close a circle is left out. */
+export function linkParents(rows: ReadonlyArray<Familiar>): Map<Familiar, Familiar> {
+  const bySession = rowsBySession(rows);
+  const links = new Map<Familiar, Familiar>();
+  for (const row of rows) {
+    const parent = row.parent ? parentRow(row, bySession.get(row.parent) ?? []) : undefined;
+    if (parent && !reaches(links, parent, row)) links.set(row, parent);
+  }
+  return links;
+}
+
+const urgency = (state: WorktreeState) => WORKTREE_STATES.indexOf(state);
+
+interface Forest {
+  links: ReadonlyMap<Familiar, Familiar>;
+  /** The rows under each parent, the subtree with the most urgent row first. */
+  children: ReadonlyMap<Familiar, ReadonlyArray<Familiar>>;
+  roots: ReadonlyArray<Familiar>;
+  keys: ReadonlyMap<Familiar, string>;
+}
+
+function descendants(forest: Pick<Forest, 'children'>, row: Familiar): Familiar[] {
+  return (forest.children.get(row) ?? []).flatMap((child) => [child, ...descendants(forest, child)]);
+}
+
+function childLists(rows: ReadonlyArray<Familiar>, links: ReadonlyMap<Familiar, Familiar>): Map<Familiar, Familiar[]> {
+  const children = new Map<Familiar, Familiar[]>();
+  for (const row of rows) {
+    const parent = links.get(row);
+    if (!parent) continue;
+    const siblings = children.get(parent);
+    if (siblings) siblings.push(row);
+    else children.set(parent, [row]);
+  }
+  return children;
+}
+
+function growForest(rows: ReadonlyArray<Familiar>): Forest {
+  const links = linkParents(rows);
+  const children = childLists(rows, links);
+  const ranks = new Map<Familiar, number>();
+  const rank = (row: Familiar) => {
+    let value = ranks.get(row);
+    if (value === undefined) {
+      value = Math.min(...[row, ...descendants({ children }, row)].map((each) => urgency(each.state)));
+      ranks.set(row, value);
+    }
+    return value;
+  };
+  const byRank = (a: Familiar, b: Familiar) => rank(a) - rank(b);
+  for (const siblings of children.values()) siblings.sort(byRank);
+  const roots = rows.filter((row) => children.has(row) && !links.has(row)).sort(byRank);
+  return { links, children, roots, keys: familiarKeys(rows) };
+}
+
+/** The matching rows and every ancestor of one. */
+function shownRows(forest: Forest, matching: ReadonlySet<Familiar>): Set<Familiar> {
+  const shown = new Set<Familiar>();
+  for (const row of matching) {
+    for (let at: Familiar | undefined = row; at && !shown.has(at); at = forest.links.get(at)) shown.add(at);
+  }
+  return shown;
+}
+
+function attentionOf(below: ReadonlyArray<Familiar>): Attention | undefined {
+  if (below.length === 0) return undefined;
+  const state = WORKTREE_STATES[Math.min(...below.map((row) => urgency(row.state)))];
+  return { state, count: below.filter((row) => row.state === state).length };
+}
+
+interface Walk {
+  forest: Forest;
+  shown: ReadonlySet<Familiar>;
+  matching: ReadonlySet<Familiar>;
+  collapsed: ReadonlySet<string>;
+  out: TreeRow[];
+}
+
+const shownChildren = (walk: Walk, row: Familiar) =>
+  (walk.forest.children.get(row) ?? []).filter((child) => walk.shown.has(child));
+
+const shownBelow = (walk: Walk, row: Familiar): number =>
+  shownChildren(walk, row).reduce((total, child) => total + 1 + shownBelow(walk, child), 0);
+
+/**
+ * Adds a row and what is under it. `trail` says, for each level above, whether
+ * the row on the way at that level is followed by a sibling.
+ */
+function walkRow(walk: Walk, row: Familiar, trail: ReadonlyArray<boolean>): void {
+  const children = shownChildren(walk, row);
+  const collapsed = children.length > 0 && walk.collapsed.has(walk.forest.keys.get(row) ?? '');
+  const parent = walk.forest.links.get(row);
+  walk.out.push({
+    row,
+    guides: trail.map((more, level): Guide => {
+      if (level < trail.length - 1) return more ? 'pass' : 'blank';
+      return more ? 'tee' : 'elbow';
+    }),
+    dimmed: !walk.matching.has(row),
+    collapsible: children.length > 0,
+    collapsed,
+    hidden: collapsed ? shownBelow(walk, row) : 0,
+    attention: attentionOf(descendants(walk.forest, row)),
+    // An unattached session is in no repository, so not in another one.
+    otherRepo: Boolean(parent && row.repoId) && parent?.repoId !== row.repoId,
+  });
+  if (collapsed) return;
+  children.forEach((child, at) => walkRow(walk, child, [...trail, at < children.length - 1]));
+}
+
+/**
+ * The trees and the rows outside them. `all` is every row before the filters,
+ * `matching` those that pass them, and `collapsed` the keys of the closed rows.
+ */
+export function buildLineage(
+  all: ReadonlyArray<Familiar>,
+  matching: ReadonlySet<Familiar>,
+  collapsed: ReadonlySet<string>,
+): Lineage {
+  const forest = growForest(all);
+  const walk: Walk = { forest, shown: shownRows(forest, matching), matching, collapsed, out: [] };
+  const roots = forest.roots.filter((root) => walk.shown.has(root));
+  for (const root of roots) walkRow(walk, root, []);
+  const flat = all.filter((row) => matching.has(row) && !forest.links.has(row) && !forest.children.has(row));
+  return { trees: walk.out, treeCount: roots.length, flat };
+}

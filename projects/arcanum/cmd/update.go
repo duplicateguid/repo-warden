@@ -12,6 +12,13 @@ import (
 	"udit.ca/arcanum/internal/updater"
 )
 
+// Seams for testing runUpdate without reaching GitHub or replacing the process.
+var (
+	forceUpdate          = updater.ForceUpdate
+	forceUpdateToVersion = updater.ForceUpdateToVersion
+	restartCLI           = reExecSelf
+)
+
 func updateCmd() *cobra.Command {
 	var targetVersion string
 
@@ -22,7 +29,8 @@ func updateCmd() *cobra.Command {
 
 If a newer version is found, the binary is replaced and the command
 is re-executed with the updated binary. Use --version to install a
-specific release (e.g. for rollback).`,
+specific release (e.g. for rollback). It installs that release once,
+and does nothing if it is already the installed version.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runUpdate(targetVersion)
 		},
@@ -35,27 +43,57 @@ specific release (e.g. for rollback).`,
 }
 
 func runUpdate(targetVersion string) error {
-	var tag string
-	var err error
-
 	if targetVersion != "" {
-		tag, err = updater.ForceUpdateToVersion(Version, targetVersion)
-	} else {
-		tag, err = updater.ForceUpdate(Version)
+		return installVersion(targetVersion)
 	}
 
-	if err != nil && !errors.Is(err, updater.ErrUpdateApplied) {
-		return fmt.Errorf("update failed: %w", err)
+	return installLatest()
+}
+
+// installVersion installs one release and does not re-execute: the arguments
+// name that release again, and after a rollback the binary that would receive
+// them may be one that reinstalls it forever.
+func installVersion(targetVersion string) error {
+	tag, err := forceUpdateToVersion(Version, targetVersion)
+	switch {
+	case errors.Is(err, updater.ErrAlreadyInstalled):
+		fmt.Printf("%s Version %s is already installed\n", ui.Success.Render("✓"), tag)
+	case errors.Is(err, updater.ErrUpdateApplied):
+		printUpdated(tag)
+	case err != nil:
+		return updateFailed(err)
+	default:
+		printUpToDate()
 	}
 
-	if errors.Is(err, updater.ErrUpdateApplied) {
-		fmt.Printf("%s Updated to %s\n", ui.Success.Render("✓"), tag)
-		reExecSelf()
-		return nil
-	}
-
-	fmt.Printf("%s Already up to date (%s)\n", ui.Success.Render("✓"), Version)
 	return nil
+}
+
+func installLatest() error {
+	tag, err := forceUpdate(Version)
+	switch {
+	case errors.Is(err, updater.ErrUpdateApplied):
+		printUpdated(tag)
+		restartCLI()
+	case err != nil:
+		return updateFailed(err)
+	default:
+		printUpToDate()
+	}
+
+	return nil
+}
+
+func printUpdated(tag string) {
+	fmt.Printf("%s Updated to %s\n", ui.Success.Render("✓"), tag)
+}
+
+func printUpToDate() {
+	fmt.Printf("%s Already up to date (%s)\n", ui.Success.Render("✓"), Version)
+}
+
+func updateFailed(err error) error {
+	return fmt.Errorf("update failed: %w", err)
 }
 
 // reExecSelf replaces the current process with the updated binary,

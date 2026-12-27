@@ -7,18 +7,25 @@ toc = true
 weight = 200
 +++
 
-Arcanum's CLI is invoked as `arc`. All commands support `--help` for inline documentation.
+Arcanum's command line is `arc`. Every command and subcommand accepts `--help`.
 
-```bash
-arc --help
+```console
+$ arc --version
+arc version 1.8.0 (commit: 1a2b3c4, built: 2026-01-15)
 ```
 
-## Global Flags
+## Global flags
 
 | Flag | Description |
 |------|-------------|
-| `-v`, `--version` | Print version, git commit, and build date |
-| `-h`, `--help` | Show help for any command |
+| `-h`, `--help` | Show help for a command |
+| `-v`, `--version` | Print the version, git commit and build date (on `arc` itself only) |
+
+## Naming a repository
+
+Commands that take `[repo-name]` accept the repository's directory name (`atlas-api`), the end of its path (`work/atlas-api`) or its full path. If two tracked repositories share a name, the first one tracked wins, so use a longer path.
+
+A command that fails prints the error followed by its usage and exits non-zero. A batch run (`--all`) reports failures per repository and still exits zero.
 
 ## Commands
 
@@ -27,16 +34,18 @@ arc --help
 | [`arc scan`](scan/) | Discover git repositories under a directory and track them. |
 | [`arc status`](status/) | Show the status of all tracked repositories. |
 | [`arc pull`](pull/) | Pull one or all tracked repositories. |
-| [`arc amend`](amend/) | Amend the last commit and force push with lease. |
-| [`arc pr`](pr/) | Show GitHub pull request status for tracked repositories. |
 | [`arc refresh`](refresh/) | Fetch all remotes and fast-forward eligible branches. |
 | [`arc sync`](sync/) | Context-aware sync for default, merged and task branches. |
-| [`arc ssh`](ssh/) | Switch a repository origin remote from HTTPS to SSH. |
+| [`arc amend`](amend/) | Amend the last commit and force push with lease. |
+| [`arc pr`](pr/) | Show open GitHub pull requests for tracked repositories. |
+| [`arc ssh`](ssh/) | Switch a repository's origin remote from HTTPS to SSH. |
 | [`arc rune`](rune/) | Manage rune plugins. |
 | [`arc aspect`](aspect/) | Manage aspect plugins. |
 | [`arc cantrip`](cantrip/) | Manage and run cantrips. |
 | [`arc codex`](codex/) | Browse the plugin registry. |
-| [`arc tls`](tls/) | Manage the dashboard HTTPS certificates. |
-| [`arc update`](update/) | Update arcanum to the latest or a specific release. |
+| [`arc tls`](tls/) | Manage the dashboard's HTTPS certificates. |
+| [`arc update`](update/) | Update Arcanum to the latest release. |
 | [`arc daemon`](daemon/) | Run the dashboard server and manage its systemd service. |
 | [`arc completion`](completion/) | Generate shell completion scripts. |
+
+Installed [runes](../plugins/runes/) add further commands of their own.

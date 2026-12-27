@@ -5,7 +5,8 @@ import { useConfirmDialog } from '@loom/ui/confirm-dialog';
 import { api, request, type Cantrip } from '../api/client';
 import { SkinSlot } from '../skins/SkinSlot';
 import { Surface } from '../skins/primitives/Surface';
-import type { AspectInfo, CantripGroup, RuneInfo } from './codexTypes';
+import { useSearchParams } from 'react-router';
+import { CODEX_ASPECT_PARAM, codexAspectId, type AspectInfo, type CantripGroup, type RuneInfo } from './codexTypes';
 import { useTopbar } from '../shell/ShellContext';
 import { toast } from 'sonner';
 
@@ -125,6 +126,13 @@ function AspectsTab({ onChanged }: Readonly<{ onChanged?: () => void }>) {
   }, []);
 
   useEffect(() => { fetchAspects(); }, [fetchAspects]);
+
+  // A link to one aspect brings its entry into view once the list is there.
+  const [searchParams] = useSearchParams();
+  const linked = searchParams.get(CODEX_ASPECT_PARAM);
+  useEffect(() => {
+    if (linked && !loading) document.getElementById(codexAspectId(linked))?.scrollIntoView?.({ block: 'center' });
+  }, [linked, loading]);
 
   const toggleEnabled = async (name: string, enabled: boolean) => {
     setActionLoading(name);

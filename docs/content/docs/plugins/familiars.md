@@ -34,12 +34,12 @@ While it is off:
 
 | Goes | Stays |
 |------|-------|
-| The Familiars icon and page. A link to `/familiars` shows Repositories | The worktree table on a repository page |
+| The Familiars icon and page. A link to `/familiars` shows Repositories | A [plain count of worktrees](#worktrees-on-a-repository-page) on a repository page |
 | The Summons count and `session_waiting` notifications | The states git alone decides: at risk, parked, landed and orphaned |
-| Sessions, session states and the **Open** button in the worktree table | **Terminal**, **Remove** and **Prune** |
+| Sessions, session states, and every way to open or remove a worktree in the dashboard | [`worktree_auto_prune`]({{< relref "/docs/configuration" >}}#worktree_auto_prune) and the worktree endpoints of the [API]({{< relref "/docs/api-reference" >}}) |
 | Session states on the repository card's worktree chip | The chip's count and git state |
 
-The daemon stops polling the session registry, and nothing is resumed. **Remove and prune are still protected:** they read the registry when you use them, and keep a worktree that has a live session. Such a worktree looks like any other in the table, and removing it is refused with the reason.
+The daemon stops polling the session registry, and nothing is resumed. **Remove and prune are still protected:** they read the registry when you use them, and keep a worktree that has a live session. Removing such a worktree is refused with the reason.
 
 ## Where the sessions come from
 
@@ -95,7 +95,7 @@ The main checkout has a state only while a session is in it. A session is placed
 
 A parked worktree reads **Nothing to lose** when removing it loses no work: it is clean (no modified, staged, untracked or conflicted files), its branch has an upstream and is not ahead of it, no commit is missing from every remote, it is not locked, no other worktree or tracked repository is inside it, and no live session is in it. It is typically a branch with an open pull request, or paused work. It stays parked, and neither Prune nor the automatic clean-up removes it. [Clean up](#cleaning-up-every-repository) does when its box is ticked, as does a prune request that sets [`includeParked`]({{< relref "/docs/api-reference" >}}#prune-worktrees).
 
-The Familiars page says so in the **Why** column and in the row's details. The repository page shows the same words in place of the session and git details.
+The Familiars page says so in the **Why** column and in the row's details.
 
 Git details are cached. They are read again when the repositories are listed or refreshed, when a session starts or ends, after a worktree is removed or pruned, and when you select the refresh button on the Familiars page.
 
@@ -206,7 +206,20 @@ Under the other groupings the line under a name says **started by** or **subagen
 
 Lineage between sessions is known only for sessions of the Claude desktop app. A parent that has ended is named by its title in that app. Without a title, it is named only if Arcanum saw it run since it started. Lineage is read from files that are **not a documented interface**, so a Claude release can stop it being recorded. Rows then show no parent.
 
-The same states appear in two other places. A repository page has a worktree table with these states named in a **State** column and its actions in each row. The worktree chip on a repository card shows the number of linked worktrees and the glyph of the most urgent state among them.
+The same states appear in two other places. A [repository page](#worktrees-on-a-repository-page) counts its worktrees by state. The worktree chip on a repository card shows the number of linked worktrees and the glyph of the most urgent state among them.
+
+## Worktrees on a repository page
+
+The **Overview** tab of a repository summarises its worktrees. They are managed on the Familiars page.
+
+| Part | Content |
+|------|---------|
+| **Worktrees · N** | The number of linked worktrees |
+| State chips | One for each state present, with its count. It opens Familiars on this repository and that state. The counts are those of the Familiars rows, so two sessions in one worktree count twice, and a session in the main checkout counts too |
+| Line below | The number of live sessions, and how many worktrees [Clean up](#cleaning-up-every-repository) would remove. The latter opens Familiars on this repository |
+| **Open in Familiars** | Opens Familiars on this repository |
+
+With Familiars [turned off](#turning-familiars-off), the page only counts the linked worktrees that have uncommitted changes, are merged, have a remote branch that is gone, or none of these, and links to the Familiars entry in the Codex. On a machine without a session registry it shows the same counts. A repository with no worktrees has no summary.
 
 ## Summons
 
@@ -222,7 +235,7 @@ The daemon reads the registry every [`familiar_poll_interval`]({{< relref "/docs
 
 ## Actions
 
-On the Familiars page, the actions of a row are in its [details](#the-selected-row). On a repository page they are in the worktree table.
+The actions of a row are in its [details](#the-selected-row).
 
 | Action | Offered on | What it does |
 |--------|------------|--------------|
@@ -257,13 +270,13 @@ Each listed repository is then pruned in turn, by the [same rules](#what-prune-k
 
 ### One repository at a time
 
-On the Familiars page, group by repository to get a **Prune** button in each repository's heading. On a repository page it is **Prune stale**, above the worktree table.
+Group by repository to get a **Prune** button in each repository's heading, or follow the clean-up link on a [repository page](#worktrees-on-a-repository-page) to clean up that repository alone.
 
 {{< notice warning >}}
 Removing a worktree, by hand or by prune, **also deletes its git-ignored files**, such as `.env` files and build output. Ignored files do not make a worktree count as having uncommitted work.
 {{< /notice >}}
 
-The Familiars page can [remove several selected worktrees](#selecting-several-rows) at once, and so can the repository page. A worktree with a live session cannot be selected, and Arcanum refuses to remove one that a session has since moved into.
+The Familiars page can [remove several selected worktrees](#selecting-several-rows) at once. A worktree with a live session cannot be selected, and Arcanum refuses to remove one that a session has since moved into.
 
 To prune after every scheduled sync and `arc sync`, turn on [`worktree_auto_prune`]({{< relref "/docs/configuration" >}}#worktree_auto_prune).
 

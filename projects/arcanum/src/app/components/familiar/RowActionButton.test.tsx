@@ -1,23 +1,21 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Session } from '../../api/client';
-import { OpenSessionButton, RowActionButton, TERMINAL_ACTION } from './RowActionButton';
+import { OpenSessionButton, RowActionButton } from './RowActionButton';
 
 const TARGET = 'feat/kite';
 
 describe('RowActionButton', () => {
-  it('shows an icon action as its icon alone, with the label as name and tooltip', () => {
+  it('shows its label, names the row it acts on and calls back', () => {
     const onClick = vi.fn();
-    render(<RowActionButton {...TERMINAL_ACTION} target={TARGET} onClick={onClick} />);
+    render(<RowActionButton label="Open terminal" accent="cyan" target={TARGET} onClick={onClick} />);
     const button = screen.getByRole('button', { name: `Open terminal: ${TARGET}` });
-    expect(button).toHaveAttribute('title', 'Open terminal');
-    expect(button).toHaveTextContent('');
-    expect(button.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    expect(button).toHaveTextContent('Open terminal');
     fireEvent.click(button);
     expect(onClick).toHaveBeenCalledOnce();
   });
 
-  it('shows any other action as text, and can be disabled', () => {
+  it('can be disabled', () => {
     render(<RowActionButton label="Remove" accent="red" target={TARGET} onClick={vi.fn()} disabled />);
     const button = screen.getByRole('button', { name: `Remove: ${TARGET}` });
     expect(button).toHaveTextContent('Remove');

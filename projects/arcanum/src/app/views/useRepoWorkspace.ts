@@ -220,6 +220,8 @@ export function useRepoWorkspace(searchQuery: string) {
   const [reposWithPR, setReposWithPR] = useState<Set<string>>(new Set());
   const [cantrips, setCantrips] = useState<Record<string, Cantrip>>({});
   const [installedPlugins, setInstalledPlugins] = useState<InstalledPlugin[]>([]);
+  // Until the aspects have been listed, one that is missing is not known to be off.
+  const [aspectsListed, setAspectsListed] = useState(false);
   const navigate = useNavigate();
 
   const handlePRLoaded = useCallback((repoId: string, pr: PRInfo | null) => {
@@ -305,16 +307,17 @@ export function useRepoWorkspace(searchQuery: string) {
     try {
       const [runeRes, aspectRes] = await Promise.all([
         api.listRunes().catch(() => ({ runes: [] })),
-        api.listAspects().catch(() => ({ aspects: [] })),
+        api.listAspects().catch(() => null),
       ]);
       const plugins: InstalledPlugin[] = [];
       for (const r of runeRes.runes) {
         if (r.enabled) plugins.push({ name: r.name, type: 'rune', shortDescription: r.shortDescription });
       }
-      for (const a of aspectRes.aspects) {
+      for (const a of aspectRes?.aspects ?? []) {
         if (a.enabled) plugins.push({ name: a.name, type: 'aspect', shortDescription: a.shortDescription });
       }
       setInstalledPlugins(plugins);
+      if (aspectRes) setAspectsListed(true);
     } catch { /* best-effort */ }
   }, []);
 
@@ -683,6 +686,7 @@ export function useRepoWorkspace(searchQuery: string) {
     refreshStatus,
     cantrips,
     installedPlugins,
+    aspectsListed,
     prDisplayFields,
     syncErrors,
     // sorting / filtering

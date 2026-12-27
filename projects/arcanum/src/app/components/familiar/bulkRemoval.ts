@@ -1,11 +1,10 @@
 /**
  * Removing several worktrees at once: the requests, the words of the
- * confirmation and the report. Shared by the Familiars page and a repository's
- * worktrees.
+ * confirmation and the report.
  */
 import { toast } from 'sonner';
 import { api, type RepoWorktree, type WorktreeInfo } from '../../api/client';
-import { worktreeLabel } from './WorktreesTable';
+import { worktreeLabel } from './familiarRows';
 
 /** Whether removing the worktree needs `--force` (dirty, conflicted or locked). */
 export function worktreeNeedsForce(wt: Pick<WorktreeInfo, 'uncommittedChanges' | 'locked' | 'status'>): boolean {

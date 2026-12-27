@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { CodexPanel, CodexView } from './CodexView';
 import type { Cantrip } from '../api/client';
 
@@ -197,7 +198,7 @@ function renderPanel(overrides: Partial<React.ComponentProps<typeof CodexPanel>>
     onPluginsChanged: vi.fn(),
     ...overrides,
   };
-  return { ...render(<CodexPanel {...props} />), props };
+  return { ...render(<CodexPanel {...props} />, { wrapper: MemoryRouter }), props };
 }
 
 /** Under a skin with no rail every section is already on the page. */
@@ -505,14 +506,14 @@ describe.each(['ledger', 'tarot'])('CodexView tabs under %s', (skin) => {
     expect(onPluginsChanged).toHaveBeenCalledTimes(1);
 
     seedResolvedData('runes');
-    render(<CodexView onCantripsChanged={onCantripsChanged} onPluginsChanged={onPluginsChanged} />);
+    render(<CodexView onCantripsChanged={onCantripsChanged} onPluginsChanged={onPluginsChanged} />, { wrapper: MemoryRouter });
     expect(await screen.findByText('git-tools')).toBeInTheDocument();
   });
 
   it('keeps the latest onPluginsChanged callback for panel unmount', () => {
     const first = vi.fn();
     const second = vi.fn();
-    const { rerender, unmount } = render(<CodexPanel onCantripsChanged={vi.fn()} onPluginsChanged={first} />);
+    const { rerender, unmount } = render(<CodexPanel onCantripsChanged={vi.fn()} onPluginsChanged={first} />, { wrapper: MemoryRouter });
     rerender(<CodexPanel onCantripsChanged={vi.fn()} onPluginsChanged={second} />);
 
     unmount();
@@ -584,5 +585,30 @@ describe('CodexView layout', () => {
       expect(kind).toHaveClass('uppercase', 'font-[family-name:var(--arc-ui-font)]');
       expect(kind).not.toHaveClass('italic');
     }
+  });
+});
+
+describe('a Codex link to an aspect', () => {
+  const familiarsAspect = { name: 'familiars', version: '1.0.0', shortDescription: 'Agent sessions', enabled: false, type: 'dashboard-widget' };
+
+  afterEach(cleanup);
+
+  it.each(['ledger', 'tarot'])('opens the Codex at its entry under %s', async (skin) => {
+    skinMock.id = skin;
+    vi.resetAllMocks();
+    seedResolvedData('aspects');
+    apiMock.listAspects.mockResolvedValue({ aspects: [familiarsAspect] });
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+
+    render(
+      <MemoryRouter initialEntries={['/codex?aspect=familiars']}>
+        <CodexPanel onCantripsChanged={vi.fn()} onPluginsChanged={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('familiars')).toBeInTheDocument();
+    await waitFor(() => expect(scrolled).toHaveBeenCalledWith({ block: 'center' }));
+    expect(scrolled.mock.contexts[0]).toHaveProperty('id', 'aspect-familiars');
   });
 });

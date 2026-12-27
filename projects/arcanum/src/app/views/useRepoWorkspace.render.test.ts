@@ -417,3 +417,19 @@ describe('useRepoWorkspace render actions', () => {
     expect(toastMock.error).not.toHaveBeenCalled();
   });
 });
+
+describe('useRepoWorkspace aspects', () => {
+  it.each([
+    { what: 'listed', list: () => Promise.resolve({ aspects: [] }), listed: true },
+    { what: 'not listed', list: () => Promise.reject(new Error('down')), listed: false },
+  ])('says whether the aspects are $what', async ({ list, listed }) => {
+    apiMock.listAspects.mockImplementation(list);
+    const rendered = await renderWorkspace();
+
+    await waitFor(() => expect(apiMock.listAspects).toHaveBeenCalled());
+    await act(async () => {
+      await rendered.result.current.fetchPlugins();
+    });
+    expect(rendered.result.current.aspectsListed).toBe(listed);
+  });
+});

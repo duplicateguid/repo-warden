@@ -38,6 +38,9 @@ type aspectDetailEntry struct {
 }
 
 func (s *Server) handleListAspects(w http.ResponseWriter, _ *http.Request) {
+	// `arc aspect` changes the directory from another process. A failed scan
+	// leaves the last one.
+	_ = s.aspectManager.Reload()
 	aspects := s.aspectManager.List()
 
 	entries := make([]aspectListEntry, 0, len(aspects))
@@ -49,7 +52,7 @@ func (s *Server) handleListAspects(w http.ResponseWriter, _ *http.Request) {
 
 	// Include bundled aspects from the codex registry that weren't discovered
 	// on disk (e.g., not yet seeded). This ensures the UI always shows them
-	// regardless of filesystem state. Only locked ones count as enabled: an
+	// regardless of filesystem state. Only core ones count as enabled: an
 	// optional bundled aspect stays off until the user enables it.
 	idx, err := codex.LoadIndex()
 	if err == nil {
@@ -60,7 +63,7 @@ func (s *Server) handleListAspects(w http.ResponseWriter, _ *http.Request) {
 					Name:             a.Name,
 					Version:          "0.0.0",
 					ShortDescription: a.Description,
-					Enabled:          locked, // locked aspects are always enabled
+					Enabled:          codex.IsCoreAspect(a.Name), // core aspects ship enabled
 					Type:             a.Type,
 					Author:           a.Author,
 					Core:             codex.IsCoreAspect(a.Name),
@@ -93,6 +96,7 @@ func (s *Server) handleGetAspect(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleEnableAspect(w http.ResponseWriter, r *http.Request) {
 	name := chi.URLParam(r, "name")
 	setPluginEnabled(w, s.aspectManager.SetEnabled, name, true, "enabled")
+	s.applyAspectToggle(name)
 }
 
 func (s *Server) handleDisableAspect(w http.ResponseWriter, r *http.Request) {
@@ -105,6 +109,14 @@ func (s *Server) handleDisableAspect(w http.ResponseWriter, r *http.Request) {
 	}
 
 	setPluginEnabled(w, s.aspectManager.SetEnabled, name, false, "disabled")
+	s.applyAspectToggle(name)
+}
+
+// applyAspectToggle makes the server follow an aspect being enabled or disabled.
+func (s *Server) applyAspectToggle(name string) {
+	if name == codex.FamiliarsAspectName {
+		s.syncFamiliarWatcher()
+	}
 }
 
 func (s *Server) handleInstallAspect(w http.ResponseWriter, r *http.Request) {

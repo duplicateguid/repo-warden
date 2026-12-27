@@ -42,6 +42,11 @@ export interface Destination {
    */
   isAvailable?: (ctx: DestinationContext) => boolean;
   /**
+   * False when the destination is switched off: neither its tile nor its route
+   * exists, whatever `routedWhenHidden` says.
+   */
+  isEnabled?: (ctx: DestinationContext) => boolean;
+  /**
    * The route exists even while the dock hides the tile, so a link to it still
    * resolves to this destination.
    */
@@ -50,6 +55,9 @@ export interface Destination {
 
 /** Name of the optional Kubernetes clusters aspect. */
 export const CLUSTERS_ASPECT = 'clusters';
+
+/** Name of the Familiars aspect, which ships enabled and can be disabled. */
+export const FAMILIARS_ASPECT = 'familiars';
 
 /**
  * Whether the named aspect is installed and enabled. `installedPlugins` only
@@ -64,6 +72,10 @@ function isAvailable(dest: Destination, ctx: DestinationContext): boolean {
   return dest.isAvailable ? dest.isAvailable(ctx) : true;
 }
 
+function isFamiliarsEnabled(ctx: DestinationContext): boolean {
+  return isAspectEnabled(ctx.installedPlugins, FAMILIARS_ASPECT);
+}
+
 /** The ordered list of top-level destinations rendered in the floating dock. */
 export const DESTINATIONS: Destination[] = [
   { id: 'repositories', path: '', label: 'Repositories', icon: LayoutGrid, end: true },
@@ -73,7 +85,9 @@ export const DESTINATIONS: Destination[] = [
     path: 'familiars',
     label: 'Familiars',
     icon: Cat,
-    isAvailable: (ctx) => ctx.familiarsAvailable === true,
+    // Hidden on a machine without a session registry, where the page says so.
+    isAvailable: (ctx) => isFamiliarsEnabled(ctx) && ctx.familiarsAvailable === true,
+    isEnabled: isFamiliarsEnabled,
     routedWhenHidden: true,
   },
   {
@@ -124,7 +138,9 @@ export function resolveActiveDestination(
   ctx: DestinationContext,
 ): Destination {
   const normalized = normalizePath(pathname);
-  const candidates = DESTINATIONS.filter((d) => d.routedWhenHidden || isAvailable(d, ctx));
+  const candidates = DESTINATIONS.filter(
+    (d) => (d.isEnabled?.(ctx) ?? true) && (d.routedWhenHidden || isAvailable(d, ctx)),
+  );
   const root = candidates.find((d) => d.path === '') ?? DESTINATIONS[0];
 
   if (normalized === '') return root;

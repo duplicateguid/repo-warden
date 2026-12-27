@@ -17,7 +17,29 @@ keywords: ["familiar", "agent session", "claude code", "worktree state", "summon
 | Summons | The agent sessions that are waiting for you |
 | Unattached | A live session whose directory is in no tracked repository |
 
-Familiars is a core [aspect]({{< relref "aspects" >}}): it is always enabled and cannot be removed.
+Familiars is a core [aspect]({{< relref "aspects" >}}): it is enabled by default and cannot be removed, but you can [turn it off](#turning-familiars-off).
+
+## Turning Familiars off
+
+Disable the `familiars` aspect in the [Codex]({{< relref "codex" >}}) or from the command line:
+
+```bash
+arc aspect disable familiars
+arc aspect enable familiars
+```
+
+The daemon does not need a restart. A change made in the Codex applies at once. One made from the command line applies within [`familiar_poll_interval`]({{< relref "/docs/configuration" >}}#familiar_poll_interval) seconds; reload an open dashboard to see it.
+
+While it is off:
+
+| Goes | Stays |
+|------|-------|
+| The Familiars icon and page. A link to `/familiars` shows Repositories | The worktree table on a repository page |
+| The Summons count and `session_waiting` notifications | The states git alone decides: at risk, parked, landed and orphaned |
+| Sessions, session states and the **Open** button in the worktree table | **Terminal**, **Remove** and **Prune** |
+| Session states on the repository card's worktree chip | The chip's count and git state |
+
+The daemon stops polling the session registry, and nothing is resumed. **Remove and prune are still protected:** they read the registry when you use them, and keep a worktree that has a live session. Such a worktree looks like any other in the table, and removing it is refused with the reason.
 
 ## Where the sessions come from
 

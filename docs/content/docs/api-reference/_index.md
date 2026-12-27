@@ -332,6 +332,8 @@ GET /api/familiars
 
 Returns every session and linked worktree across the tracked repositories.
 
+While the [`familiars` aspect is disabled](../plugins/familiars/#turning-familiars-off), `available` is false, `rows` and `unattached` are empty and every count is zero. Worktree lists and `worktreeState` then carry no sessions, and states come from git alone.
+
 **Response** `200 OK`
 
 | Field | Type | Description |
@@ -386,7 +388,7 @@ Only sessions that this daemon saw running and then end can be resumed; the 256 
 
 **Response** `400 Bad Request` — The id is not in the accepted form.
 
-**Response** `404 Not Found` — No session with this id is known to have ended.
+**Response** `404 Not Found` — No session with this id is known to have ended, or the `familiars` aspect is disabled.
 
 **Response** `409 Conflict` — The session is still running. `code` is then `session_live`, and `error` names its process id and directory:
 

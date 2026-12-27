@@ -230,7 +230,7 @@ func TestHandleListFamiliarsSessionReads(t *testing.T) {
 		{"unknown sessions", func(_ *Server, f *fakeSource) { f.fail() }, http.StatusInternalServerError, false, ""},
 		{"last seen sessions", func(s *Server, f *fakeSource) {
 			f.set(famSession("one", famTree, familiar.StatusBusy))
-			s.familiars.watcher.Poll()
+			s.familiars.watcher.Load().Poll()
 			f.fail()
 		}, http.StatusOK, true, familiar.StateActive},
 	}

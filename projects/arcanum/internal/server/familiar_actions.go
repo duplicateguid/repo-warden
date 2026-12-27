@@ -30,6 +30,7 @@ const (
 	// (fish reads one inside single quotes) and no control character.
 	copyablePunctuation = "/._-+=:,@% "
 
+	errFamiliarsOff     = "the Familiars aspect is disabled"
 	errSessionIDForm    = "the session id is not in a form that can be resumed"
 	errSessionUnknown   = "no agent session with this id has ended since Arcanum started; reload the page"
 	errSessionStarting  = "this session was resumed a moment ago; if no window shows it, try again in half a minute"
@@ -62,6 +63,10 @@ var sessionIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
 // shape and must be that of a session the watcher saw end, whose directory is
 // the one used: the request names no path.
 func (s *Server) handleResumeFamiliar(w http.ResponseWriter, r *http.Request) {
+	if !s.familiarsEnabled() {
+		writeJSON(w, http.StatusNotFound, errorBody(errFamiliarsOff))
+		return
+	}
 	id := chi.URLParam(r, "sessionId")
 	if !sessionIDPattern.MatchString(id) {
 		writeJSON(w, http.StatusBadRequest, errorBody(errSessionIDForm))
@@ -69,12 +74,13 @@ func (s *Server) handleResumeFamiliar(w http.ResponseWriter, r *http.Request) {
 	}
 	// Taken before the live sessions are read, so that a second request cannot
 	// find it ended after the first one has started it.
-	ended, known, starting := s.familiars.watcher.TakeEnded(id)
+	watcher := s.familiars.watcher.Load()
+	ended, known, starting := watcher.TakeEnded(id)
 	status, body := s.resumeRefusal(id, ended, known, starting)
 	if body != nil {
 		// Returning a session that another request holds would release it.
 		if known && !starting {
-			s.familiars.watcher.ReturnEnded(ended)
+			watcher.ReturnEnded(ended)
 		}
 		writeJSON(w, status, body)
 		return
@@ -87,7 +93,7 @@ func (s *Server) handleResumeFamiliar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.logf("familiars: resume: %v\n", err)
-	s.familiars.watcher.ReturnEnded(ended)
+	watcher.ReturnEnded(ended)
 	command, ok := resumeCommand(dir, id)
 	if !ok {
 		writeJSON(w, http.StatusConflict, errorBody(fmt.Sprintf(errResumeNotCopyFmt, id)))

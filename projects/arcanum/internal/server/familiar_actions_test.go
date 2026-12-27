@@ -77,11 +77,11 @@ func endedServer(t *testing.T, session familiar.Session) (*Server, *fakeSource) 
 	source := &fakeSource{}
 	s := newFamServer(t, newFamGit(), source)
 	source.set(session)
-	s.familiars.watcher.Poll()
+	s.familiars.watcher.Load().Poll()
 	source.set()
 	// One poll that misses a session does not end it.
-	s.familiars.watcher.Poll()
-	s.familiars.watcher.Poll()
+	s.familiars.watcher.Load().Poll()
+	s.familiars.watcher.Load().Poll()
 	return s, source
 }
 

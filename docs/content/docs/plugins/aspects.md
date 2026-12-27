@@ -19,7 +19,7 @@ Aspects are implemented with a **manifest-driven discovery** model. Each aspect 
 |--------|------|-------|
 | `pull-requests` | `full-page` | Core and locked: always enabled |
 | `achievements` | `full-page` | Core and locked: always enabled. Its destination shows in the dock once a tracked repository is built with golem |
-| [`familiars`]({{< ref "familiars" >}}) | `full-page` | Core and locked: always enabled. Its dock icon is hidden on a machine without a Claude Code session registry |
+| [`familiars`]({{< ref "familiars" >}}) | `full-page` | Core: enabled by default and can be [disabled]({{< ref "familiars" >}}#turning-familiars-off). Its dock icon is hidden on a machine without a Claude Code session registry |
 | [`clusters`]({{< ref "cluster-aspect" >}}) | `dashboard-widget` | Optional: disabled until you enable it |
 
 The repo page's **Security** tab is built into the app and is not toggled by an aspect.

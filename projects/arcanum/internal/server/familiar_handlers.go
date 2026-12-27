@@ -7,6 +7,10 @@ package server
 // goroutine that lists them when asked: at startup, after a refresh of the
 // repositories, when a session appears in or leaves a directory, and after a
 // worktree removal or prune.
+//
+// The Familiars aspect can be disabled. The watcher then does not run and the
+// sessions are not shown, but the worktree cache is still kept, and removing or
+// pruning a worktree still reads the registry.
 
 import (
 	"cmp"
@@ -15,10 +19,12 @@ import (
 	"net/http"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"udit.ca/arcanum/internal/codex"
 	"udit.ca/arcanum/internal/familiar"
 	"udit.ca/arcanum/internal/git"
 	"udit.ca/arcanum/internal/notification"
@@ -61,8 +67,15 @@ func (noSessions) Sessions() (familiar.Snapshot, error) {
 
 // familiarService is the state behind the familiars endpoints and watcher.
 type familiarService struct {
-	cache   *familiar.Cache
-	watcher *familiar.Watcher
+	cache *familiar.Cache
+	// watcher is replaced each time polling stops, so that it remembers no
+	// session from before the aspect was disabled.
+	watcher    atomic.Pointer[familiar.Watcher]
+	newWatcher func() *familiar.Watcher
+	// disabled is what the aspect's manifest last said.
+	disabled atomic.Bool
+	// superviseEvery is how often the manifest is checked for a change.
+	superviseEvery func() time.Duration
 	// registryDir is where the sessions are read from, "" when the source
 	// does not say.
 	registryDir string
@@ -81,8 +94,12 @@ type familiarService struct {
 	// asked holds the unlisted repositories the poll has already requested.
 	asked map[string]bool
 
+	// runMu guards the fields below. ctx is what StartFamiliarWatcher was
+	// given, and stopPolling is nil while the watcher is not running.
 	runMu       sync.Mutex
+	ctx         context.Context
 	cancel      context.CancelFunc
+	stopPolling func()
 	unsubscribe func()
 	running     sync.WaitGroup
 }
@@ -121,19 +138,42 @@ func (s *Server) initFamiliars(source familiar.Source, fetchPRs func()) {
 	if located, ok := source.(interface{ Dir() string }); ok {
 		s.familiars.registryDir = located.Dir()
 	}
-	s.familiars.watcher = familiar.NewWatcher(source, familiar.WatcherOptions{
-		Repos:      s.watchedRepos,
-		StaleAfter: s.worktreeStaleAfter,
-		Interval:   s.familiarPollEvery,
-		Changed:    s.publishFamiliarChanged,
-		Waiting:    s.publishSessionWaiting,
-		Moved:      s.requestAllWorktrees,
-	})
+	s.familiars.superviseEvery = s.familiarPollEvery
+	s.familiars.newWatcher = func() *familiar.Watcher {
+		return familiar.NewWatcher(source, familiar.WatcherOptions{
+			Repos:      s.watchedRepos,
+			StaleAfter: s.worktreeStaleAfter,
+			Interval:   s.familiarPollEvery,
+			// A poll can still be under way when the aspect is disabled.
+			Changed: func() {
+				if s.familiarsEnabled() {
+					s.publishFamiliarChanged()
+				}
+			},
+			Waiting: func(row familiar.Familiar) {
+				if s.familiarsEnabled() {
+					s.publishSessionWaiting(row)
+				}
+			},
+			Moved: s.requestAllWorktrees,
+		})
+	}
+	s.familiars.watcher.Store(s.familiars.newWatcher())
+}
+
+// familiarsEnabled reports whether the Familiars aspect is enabled. It reads the
+// manifest, so that a change by `arc aspect` is seen. One that cannot be read
+// keeps the last answer, which starts as enabled: the aspect ships that way.
+func (s *Server) familiarsEnabled() bool {
+	if enabled, ok := s.aspectManager.EnabledOnDisk(codex.FamiliarsAspectName); ok {
+		s.familiars.disabled.Store(!enabled)
+	}
+	return !s.familiars.disabled.Load()
 }
 
 // StartFamiliarWatcher polls the agent sessions, publishing familiar_changed
-// and session_waiting, until ctx is done or the server is closed. Later calls
-// do nothing.
+// and session_waiting, while the Familiars aspect is enabled, until ctx is done
+// or the server is closed. Later calls do nothing.
 func (s *Server) StartFamiliarWatcher(ctx context.Context) {
 	f := s.familiars
 	f.runMu.Lock()
@@ -141,7 +181,8 @@ func (s *Server) StartFamiliarWatcher(ctx context.Context) {
 	if f.cancel != nil {
 		return
 	}
-	ctx, f.cancel = context.WithCancel(ctx)
+	f.ctx, f.cancel = context.WithCancel(ctx)
+	ctx = f.ctx
 	if s.eventBus != nil {
 		filter := notification.SubscribeFilter{EventTypes: []notification.EventType{notification.EventRefreshComplete}}
 		f.unsubscribe = s.eventBus.Subscribe(filter, func(notification.Event) { s.requestAllWorktrees() })
@@ -154,23 +195,89 @@ func (s *Server) StartFamiliarWatcher(ctx context.Context) {
 	}()
 	go func() {
 		defer f.running.Done()
-		f.watcher.Run(ctx)
+		s.superviseFamiliarWatcher(ctx)
 	}()
+	s.syncPollingLocked()
+}
+
+// superviseFamiliarWatcher starts and stops the polling when the aspect is
+// enabled or disabled by another process, until ctx is done.
+func (s *Server) superviseFamiliarWatcher(ctx context.Context) {
+	for {
+		timer := time.NewTimer(s.familiars.superviseEvery())
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+		s.syncFamiliarWatcher()
+	}
+}
+
+// syncFamiliarWatcher makes the polling match whether the aspect is enabled.
+// Before StartFamiliarWatcher and after the server is closed it does nothing.
+func (s *Server) syncFamiliarWatcher() {
+	s.familiars.runMu.Lock()
+	defer s.familiars.runMu.Unlock()
+	s.syncPollingLocked()
+}
+
+// syncPollingLocked is syncFamiliarWatcher for a caller that holds runMu.
+func (s *Server) syncPollingLocked() {
+	f := s.familiars
+	if f.ctx == nil || f.ctx.Err() != nil {
+		return
+	}
+	enabled := s.familiarsEnabled()
+	switch {
+	case enabled && f.stopPolling == nil:
+		s.startPollingLocked()
+	case !enabled && f.stopPolling != nil:
+		f.stopPolling()
+		f.stopPolling = nil
+		f.watcher.Store(f.newWatcher())
+	}
+}
+
+func (s *Server) startPollingLocked() {
+	f := s.familiars
+	ctx, cancel := context.WithCancel(f.ctx)
+	watcher := f.watcher.Load()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		watcher.Run(ctx)
+	}()
+	f.stopPolling = func() {
+		cancel()
+		<-done
+	}
 }
 
 // stopFamiliarWatcher stops what StartFamiliarWatcher started and waits for it.
 func (s *Server) stopFamiliarWatcher() {
 	f := s.familiars
 	f.runMu.Lock()
-	defer f.runMu.Unlock()
 	if f.cancel == nil {
+		f.runMu.Unlock()
 		return
 	}
 	f.cancel()
 	if f.unsubscribe != nil {
 		f.unsubscribe()
 	}
+	f.runMu.Unlock()
+
+	// Without the lock: the supervisor may be waiting for it.
 	f.running.Wait()
+
+	f.runMu.Lock()
+	defer f.runMu.Unlock()
+	if f.stopPolling != nil {
+		f.stopPolling()
+		f.stopPolling = nil
+	}
 }
 
 // liveSessions returns the live sessions, including one the registry has only
@@ -180,7 +287,17 @@ func (s *Server) stopFamiliarWatcher() {
 // either case no worktree may be taken to be free: a prune must refuse when
 // err != nil or Skipped > 0.
 func (s *Server) liveSessions() (familiar.Snapshot, error) {
-	return s.familiars.watcher.Sessions()
+	return s.familiars.watcher.Load().Sessions()
+}
+
+// shownSessions is liveSessions for showing them: none, without reading the
+// registry, while the Familiars aspect is disabled. A removal or a prune must
+// use liveSessions.
+func (s *Server) shownSessions() (familiar.Snapshot, error) {
+	if !s.familiarsEnabled() {
+		return familiar.Snapshot{}, nil
+	}
+	return s.liveSessions()
 }
 
 // latestSession returns the session with the given id. When several entries
@@ -399,6 +516,11 @@ func (s *Server) publishSessionWaiting(row familiar.Familiar) {
 // handleListFamiliars returns every session and worktree across repositories.
 func (s *Server) handleListFamiliars(w http.ResponseWriter, _ *http.Request) {
 	s.reloadConfigIfChanged()
+	if !s.familiarsEnabled() {
+		// Not available: no rows, and every count at zero.
+		writeJSON(w, http.StatusOK, s.joinFamiliars(nil, nil))
+		return
+	}
 	paths := s.RepoPaths()
 	s.loadMissingWorktrees(paths)
 
@@ -485,7 +607,7 @@ func (s *Server) worktreeViews(repoPath string, worktrees []git.WorktreeInfo) []
 	for i, wt := range worktrees {
 		views[i] = familiar.Worktree{WorktreeInfo: wt}
 	}
-	snap, err := s.liveSessions()
+	snap, err := s.shownSessions()
 	if sessionsUnknown(snap, err) {
 		return views
 	}
@@ -551,7 +673,7 @@ func (s *Server) summariseRepos(paths []string, repos []*git.RepoInfo) []repoRes
 // the sessions are unknown.
 func (s *Server) worktreeStates(paths []string) map[string]familiar.WorktreeState {
 	states := map[string]familiar.WorktreeState{}
-	snap, err := s.liveSessions()
+	snap, err := s.shownSessions()
 	if sessionsUnknown(snap, err) {
 		return states
 	}

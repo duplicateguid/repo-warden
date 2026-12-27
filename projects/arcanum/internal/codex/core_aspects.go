@@ -14,26 +14,29 @@ import (
 // Names of the core aspects.
 const (
 	pullRequestsAspectName = "pull-requests"
-	familiarsAspectName    = "familiars"
+	// FamiliarsAspectName is the aspect behind the Familiars destination. It
+	// ships enabled and can be disabled.
+	FamiliarsAspectName = "familiars"
 )
 
 // bundledAspectNames lists every aspect embedded in the binary and seeded to
 // the aspects directory on startup. Bundled aspects cannot be removed (they
 // would simply be re-seeded), but only the core ones are essential.
-var bundledAspectNames = []string{"clusters", pullRequestsAspectName, familiarsAspectName}
+var bundledAspectNames = []string{"clusters", pullRequestsAspectName, FamiliarsAspectName}
 
 // coreAspectNames lists the bundled aspects that provide essential
-// functionality. The rest of the bundled aspects are optional: they ship
-// disabled (their embedded manifest sets enabled: false) and stay hidden until
-// the user turns them on in the Codex.
-var coreAspectNames = []string{pullRequestsAspectName, familiarsAspectName}
+// functionality and ship enabled. A core aspect can be disabled unless it is
+// also locked. The rest of the bundled aspects are optional: they ship disabled
+// (their embedded manifest sets enabled: false) and stay hidden until the user
+// turns them on in the Codex.
+var coreAspectNames = []string{pullRequestsAspectName, FamiliarsAspectName}
 
 // aspectManifestFileName is the manifest file name for an aspect on disk.
 const aspectManifestFileName = "aspect.yaml"
 
 // lockedAspectNames lists core aspects that cannot be disabled.
 // These provide essential functionality and are always enabled.
-var lockedAspectNames = []string{pullRequestsAspectName, familiarsAspectName}
+var lockedAspectNames = []string{pullRequestsAspectName}
 
 // CoreAspectNames returns the names of all core aspects that ship with Arcanum.
 func CoreAspectNames() []string {

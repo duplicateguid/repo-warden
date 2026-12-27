@@ -65,4 +65,16 @@ describe('useFamiliars', () => {
     await act(async () => { settle(resolve, reject); });
     expect(result.current).toMatchObject({ data: FIXTURE_FAMILIARS, error: '' });
   });
+
+  it('loads and returns nothing while the aspect is disabled', async () => {
+    const hook = renderHook(({ enabled }) => useFamiliars(enabled), { initialProps: { enabled: false } });
+    await act(async () => { hook.result.current.reload(); });
+    expect(mocks.listFamiliars).not.toHaveBeenCalled();
+    expect(hook.result.current).toMatchObject({ data: null, available: false });
+
+    hook.rerender({ enabled: true });
+    await waitFor(() => expect(hook.result.current.data).toEqual(FIXTURE_FAMILIARS));
+    hook.rerender({ enabled: false });
+    expect(hook.result.current).toMatchObject({ data: null, available: false });
+  });
 });

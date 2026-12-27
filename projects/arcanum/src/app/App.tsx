@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { Route, Routes, useLocation } from 'react-router';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
@@ -23,7 +23,12 @@ import { ShellProvider, useShell } from './shell/ShellContext';
 import { AppShell } from './shell/AppShell';
 import { DocsServerProvider } from './context/DocsServerContext';
 import { HeaderDocsStatus } from './components/DocsControls';
-import { CLUSTERS_ASPECT, isAspectEnabled, type DestinationContext } from './shell/destinations';
+import {
+  CLUSTERS_ASPECT,
+  FAMILIARS_ASPECT,
+  isAspectEnabled,
+  type DestinationContext,
+} from './shell/destinations';
 import { useRepoWorkspace } from './views/useRepoWorkspace';
 import { RepositoriesView } from './views/RepositoriesView';
 import { useFamiliars } from './views/useFamiliars';
@@ -75,6 +80,20 @@ export function useIdlePrefetch(loaders: ReadonlyArray<() => Promise<unknown>>):
   }, [loaders]);
 }
 
+/**
+ * Calls `onChange` when a setting changes from one known value to another. An
+ * undefined value is one that is not known yet.
+ */
+export function useOnToggle(value: boolean | undefined, onChange: () => void): void {
+  const previous = useRef(value);
+  useEffect(() => {
+    if (value === undefined) return;
+    const changed = previous.current !== undefined && previous.current !== value;
+    previous.current = value;
+    if (changed) onChange();
+  }, [value, onChange]);
+}
+
 /** Lightweight route fallback: no layout of its own, so it never shifts content. */
 export function RouteFallback() {
   return (
@@ -106,8 +125,12 @@ function AppInner() {
   // mounted above the router and so cannot navigate for itself.
   useDeepLinkNavigation();
 
+  const familiarsEnabled = isAspectEnabled(ws.installedPlugins, FAMILIARS_ASPECT);
+  // The cards' worktree states are the server's, which follows the aspect. The
+  // plugin list is empty until it has loaded.
+  useOnToggle(ws.installedPlugins.length > 0 ? familiarsEnabled : undefined, ws.fetchRepos);
   // Loaded here because the dock needs to know whether the destination exists.
-  const familiars = useFamiliars();
+  const familiars = useFamiliars(familiarsEnabled);
   const destinationContext: DestinationContext = {
     golemInUse: ws.repositories.some((repo) => repo.hasGolem),
     installedPlugins: ws.installedPlugins,
@@ -166,7 +189,7 @@ function AppInner() {
           <Routes>
             <Route index element={<RepositoriesView ws={ws} />} />
             <Route path="pull-requests" element={<PullRequestsView />} />
-            <Route path="familiars" element={<FamiliarsView familiars={familiars} />} />
+            {familiarsEnabled && <Route path="familiars" element={<FamiliarsView familiars={familiars} />} />}
             {clustersEnabled && <Route path="clusters" element={<ClustersView />} />}
             <Route
               path="codex"

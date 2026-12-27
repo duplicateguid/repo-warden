@@ -40,8 +40,11 @@ export interface FamiliarsState {
   reload: () => void;
 }
 
-/** Every live session and linked worktree, refreshed when the server says they changed. */
-export function useFamiliars(): FamiliarsState {
+/**
+ * Every live session and linked worktree, refreshed when the server says they
+ * changed. Nothing is loaded or returned while the Familiars aspect is disabled.
+ */
+export function useFamiliars(enabled = true): FamiliarsState {
   const [data, setData] = useState<FamiliarsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -62,10 +65,13 @@ export function useFamiliars(): FamiliarsState {
     setLoading(false);
   }, []);
 
-  const reload = useCallback(() => { void load(); }, [load]);
+  const reload = useCallback(() => {
+    if (enabled) void load();
+  }, [enabled, load]);
 
   useEffect(reload, [reload]);
   useLiveRefresh(FAMILIAR_LIVE_EVENTS, reload, { debounceMs: DEBOUNCE_MS, visibilityGated: true });
 
-  return { data, available: data?.available === true, loading, error, reload };
+  const shown = enabled ? data : null;
+  return { data: shown, available: shown?.available === true, loading, error, reload };
 }

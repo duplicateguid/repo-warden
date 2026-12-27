@@ -236,7 +236,7 @@ Returns the worktrees linked to the repository. The first entry is always the ma
 { "worktrees": [ { "path": "…", "branch": "main", "isMain": true, "status": "clean" } ] }
 ```
 
-Each entry is a `WorktreeInfo` that may also carry `state`, `stateSince`, `session` and `pr`, as described under [Familiars](#familiars). A main worktree without a live session has no state.
+Each entry is a `WorktreeInfo` that may also carry `state`, `stateSince`, `session`, `pr` and `nothingToLose`, as described under [Familiars](#familiars). A main worktree without a live session has no state.
 
 **Response** `404 Not Found` / `500 Internal Server Error` — Same error format as pull.
 
@@ -281,7 +281,17 @@ Removes a linked worktree via `git worktree remove`. The branch itself is not de
 POST /api/repos/:id/worktrees/prune
 ```
 
-Removes the worktrees that are **landed** (branch merged into the default branch) or **orphaned** (directory gone, or branch deleted on the remote), with `git worktree remove` and never `--force`. The request has no body.
+Removes the worktrees that are **landed** (branch merged into the default branch) or **orphaned** (directory gone, or branch deleted on the remote), with `git worktree remove` and never `--force`.
+
+**Request body** (optional):
+
+```json
+{ "includeParked": true }
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `includeParked` | bool | Also remove the parked worktrees with `nothingToLose` (see [Familiars](#familiars)). Default false. The scheduled clean-up and `arc sync` never set it. As with any removal, git-ignored files in the worktree are deleted |
 
 A worktree is left in place, and listed under `skipped`, when:
 
@@ -291,7 +301,7 @@ A worktree is left in place, and listed under `skipped`, when:
 - it has uncommitted changes, untracked files or conflicts. Untracked files count whatever `status.showUntrackedFiles` is set to;
 - another worktree of the repository, another tracked repository or one of that repository's worktrees is inside it;
 - its directory exists but git no longer recognises it as a worktree, for example because its `.git` file was deleted. `git worktree prune` in the repository drops the entry and keeps the directory;
-- it is in any other state (`parked`, `at-risk`);
+- it is in any other state (`parked`, `at-risk`). With `includeParked`, a parked one is kept when its branch has no upstream or has commits that are not pushed;
 - git refuses to remove it, for example because it changed after it was listed. The reason is then git's message.
 
 The sessions are read again before each removal. A worktree a session has moved into since the prune started is skipped, and if the sessions can no longer be read, every worktree not yet removed is skipped with that as the reason.
@@ -315,6 +325,8 @@ The main worktree is never a candidate. A repository that is not tracked by Arca
 | `worktrees` | array | The refreshed worktree list, as `GET /api/repos/:id/worktrees` returns it |
 | `removed` | array | Paths of the removed worktrees; `[]` when there are none |
 | `skipped` | array | The linked worktrees left in place, each with `path` and `reason`; `[]` when there are none |
+
+**Response** `400 Bad Request` — The body is not valid JSON.
 
 **Response** `409 Conflict` — Nothing was removed, because the live sessions are not all known: the session registry could not be read, or some of its files could not be read or understood. The message names the registry directory, and the prune keeps refusing until those files are repaired or deleted.
 
@@ -347,7 +359,7 @@ While the [`familiars` aspect is disabled](../plugins/familiars/#turning-familia
 
 Both times are absent while the aspect is disabled.
 
-Each row has `id`, `state`, `stateSince`, `origin` and, where they apply, `repoId`, `repoName`, `session`, `worktree`, `pr`, `parent` and `parentName`. Sessions that share a worktree have one row each.
+Each row has `id`, `state`, `stateSince`, `origin` and, where they apply, `repoId`, `repoName`, `session`, `worktree`, `pr`, `nothingToLose`, `parent` and `parentName`. Sessions that share a worktree have one row each.
 
 `parent` is the session id (the `session.id` of another row, in `rows` or `unattached`) of the session that started this one. It comes from the Claude desktop app's session records (`~/.config/Claude/claude-code-sessions`, for desktop-app sessions started by another one) or, for a `.claude/worktrees/agent-<id>` worktree, from the location of the subagent's record under `~/.claude/projects`. Neither is a documented Claude Code interface, so a record that is missing, unreadable or of another shape gives no parent. Only session and agent ids and the session's title are read from them; no prompts, transcripts or settings are sent.
 
@@ -356,6 +368,8 @@ A parent that is not listed is not given as `parent`. `parentName` carries its n
 A `session` has `id`, `name`, `cwd`, `status`, `statusSince`, `startedAt`, `origin`, `waitingFor` while it waits, and `hostSessionId` when the Claude desktop app runs it. `hostSessionId` is sent only when it matches `^local_[A-Za-z0-9-]{1,64}$`; `claude://code/continue?session=<hostSessionId>` opens it in the app.
 
 The states, most urgent first, are `needs-you` (a session is waiting), `active` (busy), `resting` (idle), `at-risk` (unpushed or uncommitted work older than [`worktree_stale_after_days`](../configuration/#worktree_stale_after_days)), `parked`, `landed` (merged) and `orphaned` (directory or remote branch gone).
+
+`nothingToLose` is `true` on a `parked` worktree that is clean (no modified, staged, untracked or conflicted files), has an upstream and is not ahead of it, has no commit that is on no remote, is not locked, holds no other worktree or tracked repository, and has no live session in it; for a subagent worktree, no live session anywhere in the repository. It is omitted otherwise. While the aspect is disabled no sessions are considered, so it is never set; a prune still reads them. A [prune](#prune-worktrees) with `includeParked` removes these worktrees.
 
 `pr` comes from the cached [pull request list](#pull-requests-across-repositories), so only your open pull requests appear. Git details are cached too: they are read again when the repositories are listed or refreshed, when a session starts or ends, after a worktree is removed or pruned, and on a [manual refresh](#refresh-familiars).
 

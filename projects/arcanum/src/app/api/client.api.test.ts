@@ -100,6 +100,7 @@ function requestCases(): ApiCallCase[] {
     { name: 'listWorktrees', call: () => api.listWorktrees(repoId), expectedPath: `/repos/${encodedRepoId}/worktrees` },
     { name: 'removeWorktree', call: () => api.removeWorktree(repoId, '/worktree', true), expectedPath: `/repos/${encodedRepoId}/worktrees`, expectedMethod: 'DELETE', expectedBody: { path: '/worktree', force: true } },
     { name: 'pruneWorktrees', call: () => api.pruneWorktrees(repoId), expectedPath: `/repos/${encodedRepoId}/worktrees/prune`, expectedMethod: 'POST' },
+    { name: 'pruneWorktrees with parked', call: () => api.pruneWorktrees(repoId, { includeParked: true }), expectedPath: `/repos/${encodedRepoId}/worktrees/prune`, expectedMethod: 'POST', expectedBody: { includeParked: true } },
     { name: 'scan with path', call: () => api.scan('/repos'), expectedPath: '/scan', expectedMethod: 'POST', expectedBody: { path: '/repos' } },
     { name: 'scan without path', call: () => api.scan(), expectedPath: '/scan', expectedMethod: 'POST', expectedBody: {} },
     { name: 'getConfig', call: () => api.getConfig(), expectedPath: '/config' },

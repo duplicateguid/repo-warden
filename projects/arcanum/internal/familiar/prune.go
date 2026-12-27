@@ -20,6 +20,8 @@ const (
 	PruneSkipLocked   = "it is locked"
 	PruneSkipDirty    = "it has uncommitted changes"
 	PruneSkipNested   = "another worktree or tracked repository is inside it"
+	// PruneSkipUnpushed is for a parked worktree when parked ones were asked for.
+	PruneSkipUnpushed = "it is parked, and its branch has no upstream or has commits that are not pushed"
 	// PruneSkipBroken is for a directory that lost its .git file: git lists it
 	// as prunable, but refuses to remove it even when forced.
 	PruneSkipBroken = "its directory exists but git no longer recognises it as a worktree; run `git worktree prune` in the repository to drop the entry and keep the directory"
@@ -44,10 +46,14 @@ type PruneRequest struct {
 	Protected  []string
 	Now        time.Time
 	StaleAfter time.Duration
+	// IncludeParked also removes the parked worktrees with nothing to lose.
+	// Only a prune the user asked for sets it.
+	IncludeParked bool
 }
 
 // PlanPrune decides what a prune of one repository's worktrees removes: the
-// landed and the orphaned ones. The main and bare worktrees are never
+// landed and the orphaned ones, and with IncludeParked also the parked ones
+// that are clean and fully pushed. The main and bare worktrees are never
 // candidates and appear in neither result. Every other worktree is either in
 // remove or in skipped with the reason, in the order given. skipped is never
 // nil.
@@ -90,16 +96,50 @@ func pruneSkipReason(wt git.WorktreeInfo, req PruneRequest) string {
 		return PruneSkipBroken
 	}
 	state := Classify(wt, nil, req.Now, req.StaleAfter)
+	if reason := stateSkipReason(wt, state, req.IncludeParked); reason != "" {
+		return reason
+	}
+	if holdsAnother(wt, req.Worktrees, req.Protected) {
+		return PruneSkipNested
+	}
+	return ""
+}
+
+// stateSkipReason says why the state of a worktree keeps it from being pruned,
+// or "" when it does not.
+func stateSkipReason(wt git.WorktreeInfo, state WorktreeState, includeParked bool) string {
 	switch state {
 	case StateLanded, StateOrphaned:
-		if holdsAnother(wt, req.Worktrees, req.Protected) {
-			return PruneSkipNested
+		return ""
+	case StateParked:
+		if !includeParked {
+			break
+		}
+		if !fullyPushed(wt) {
+			return PruneSkipUnpushed
 		}
 		return ""
-	case StateNeedsYou, StateActive, StateResting, StateAtRisk, StateParked:
+	case StateNeedsYou, StateActive, StateResting, StateAtRisk:
 		// Kept, as is a state this code does not know.
 	}
 	return fmt.Sprintf(pruneSkipStateFmt, state)
+}
+
+// fullyPushed reports whether the branch of the worktree has an upstream and
+// holds nothing that the upstream or a remote lacks.
+func fullyPushed(wt git.WorktreeInfo) bool {
+	return wt.HasUpstream && wt.Ahead == 0 && !wt.Unpushed
+}
+
+// nothingToLose reports whether wt is a parked worktree that a prune with
+// req.IncludeParked would remove: clean, fully pushed, not locked, with
+// nothing inside it and no live session in it.
+func nothingToLose(wt git.WorktreeInfo, req PruneRequest) bool {
+	if wt.IsMain || wt.IsBare || !fullyPushed(wt) {
+		return false
+	}
+	req.IncludeParked = true
+	return Classify(wt, nil, req.Now, req.StaleAfter) == StateParked && pruneSkipReason(wt, req) == ""
 }
 
 // SessionSkipReason says why the live sessions keep a worktree from being

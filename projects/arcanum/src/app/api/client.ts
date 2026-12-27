@@ -77,6 +77,8 @@ export interface RepoWorktree extends WorktreeDetail {
   /** The most urgent live session in this worktree. */
   session?: Session;
   pr?: PRRef;
+  /** As `Familiar.nothingToLose`. */
+  nothingToLose?: boolean;
 }
 
 /**
@@ -96,6 +98,12 @@ export interface Familiar {
   session?: Session;
   worktree?: WorktreeDetail;
   pr?: PRRef;
+  /**
+   * A parked worktree that is clean, fully pushed, not locked, holds nothing
+   * else and has no live session, so that a prune with `includeParked` removes
+   * it. Absent means false.
+   */
+  nothingToLose?: boolean;
   /**
    * The id of the session that started this row's session or subagent
    * worktree, when that session is listed (`session.id` of another row).
@@ -888,9 +896,11 @@ export const api = {
     });
   },
 
-  pruneWorktrees(id: string): Promise<PruneResponse> {
+  /** `includeParked` also removes the parked worktrees with `nothingToLose`. */
+  pruneWorktrees(id: string, options: { includeParked?: boolean } = {}): Promise<PruneResponse> {
     return request<PruneResponse>(`/repos/${encodeURIComponent(id)}/worktrees/prune`, {
       method: 'POST',
+      ...(options.includeParked && { body: JSON.stringify({ includeParked: true }) }),
     });
   },
 

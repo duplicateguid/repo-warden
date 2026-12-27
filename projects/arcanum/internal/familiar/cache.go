@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"time"
 
 	"udit.ca/arcanum/internal/git"
 )
@@ -26,16 +27,18 @@ type Cache struct {
 	mu      sync.RWMutex
 	last    uint64
 	entries map[string]cacheEntry
+	now     func() time.Time
 }
 
 type cacheEntry struct {
 	ticket uint64
 	state  RepoState
+	readAt time.Time
 }
 
 // NewCache returns an empty Cache.
 func NewCache() *Cache {
-	return &Cache{entries: map[string]cacheEntry{}}
+	return &Cache{entries: map[string]cacheEntry{}, now: time.Now}
 }
 
 // Ticket marks the start of a listing.
@@ -55,8 +58,22 @@ func (c *Cache) Store(path string, ticket uint64, state RepoState) bool {
 		return false
 	}
 	state.Worktrees = slices.Clone(state.Worktrees)
-	c.entries[path] = cacheEntry{ticket: ticket, state: state}
+	c.entries[path] = cacheEntry{ticket: ticket, state: state, readAt: c.now()}
 	return true
+}
+
+// OldestRead returns when the least recently read of the repositories among
+// paths was stored, and false when none has been.
+func (c *Cache) OldestRead(paths []string) (oldest time.Time, ok bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	for _, path := range paths {
+		entry, stored := c.entries[path]
+		if stored && (!ok || entry.readAt.Before(oldest)) {
+			oldest, ok = entry.readAt, true
+		}
+	}
+	return oldest, ok
 }
 
 // Get returns the state of the repository at path.

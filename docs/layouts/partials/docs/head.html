@@ -58,8 +58,6 @@
     {{ end }}
     {{ end }}
     {{ end }}
-    <!-- Google Fonts -->
-    {{- partialCached "google-fonts" . }}
     <!-- Theme SCSS -->
     {{- $options := dict "enableSourceMap" true }}
     {{- if hugo.IsProduction}}
@@ -73,7 +71,7 @@
     {{- end -}}
     <link rel="stylesheet" href="{{ $style.RelPermalink }}" {{ if hugo.IsProduction
         }}integrity="{{ $style.Data.Integrity }}" {{ end -}} crossorigin="anonymous">
-    <!-- Tokyo Night Custom CSS -->
+    <!-- Theme colours, fonts and look -->
     {{- $customCSS := resources.Get "css/custom.css" }}
     {{- if $customCSS }}
     {{- if hugo.IsProduction }}

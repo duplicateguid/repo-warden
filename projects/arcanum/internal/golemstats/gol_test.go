@@ -2,6 +2,7 @@ package golemstats
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -77,6 +78,41 @@ func TestParseReport_Sample(t *testing.T) {
 	}
 	if !report.HasData() {
 		t.Error("HasData = false")
+	}
+}
+
+func TestParseReport_EarnedAt(t *testing.T) {
+	const at = "2026-12-20T10:30:00Z"
+	const other = "2026-12-21T10:30:00Z"
+	current, next := `"earned_at":`+strconv.Quote(at), `"earnedAt":`+strconv.Quote(other)
+	for name, c := range map[string]struct{ fields, want string }{
+		"absent":         {fields: `"earned":true`},
+		"the key":        {fields: current, want: at},
+		"the next key":   {fields: next, want: other},
+		"both":           {fields: current + "," + next, want: at},
+		"null":           {fields: `"earned_at":null`},
+		"not a time":     {fields: `"earned_at":"soon"`},
+		"an empty value": {fields: `"earned_at":""`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			document := strings.Replace(minimalDocument, `"achievements":[]`, `"achievements":[{`+c.fields+`}]`, 1)
+			report, err := parseReport([]byte(document), 30)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := json.Marshal(report.Summary.Achievements[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got map[string]any
+			if err := json.Unmarshal(out, &got); err != nil {
+				t.Fatal(err)
+			}
+			value, present := got["earnedAt"]
+			if present != (c.want != "") || (present && value != c.want) {
+				t.Errorf("earnedAt = %v (present %v), want %q", value, present, c.want)
+			}
+		})
 	}
 }
 

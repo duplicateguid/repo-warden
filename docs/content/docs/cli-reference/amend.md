@@ -12,16 +12,7 @@ tags = ["cli", "git"]
 
 Stages everything (`git add -A`, including untracked files), amends the last commit and runs `git push --force-with-lease`, which fails if the remote branch has moved since your last fetch.
 
-```console
-$ arc amend --all --no-push
-  Arcanum — Git Repository Manager
-
-  Amending all repos with uncommitted changes...
-
-  ⟳ billing-service ✓ Amended
-
-  1 amended, 4 skipped, 0 failed
-```
+{{< cli "amend" >}}
 
 ```bash
 arc amend atlas-api                              # amend and force push

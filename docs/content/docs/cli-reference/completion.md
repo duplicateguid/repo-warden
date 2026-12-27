@@ -12,10 +12,7 @@ tags = ["cli", "shell"]
 
 Prints a completion script for `bash`, `zsh`, `fish` or `powershell`. Every shell accepts `--no-descriptions` to leave out the descriptions.
 
-```console
-$ arc completion bash | head -1
-# bash completion V2 for arc                                  -*- shell-script -*-
-```
+{{< cli "completion" >}}
 
 The bash script needs the `bash-completion` package. `task install-arcanum` sets up bash completion for you. To do it by hand:
 

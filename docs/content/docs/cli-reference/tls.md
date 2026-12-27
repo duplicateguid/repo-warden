@@ -12,13 +12,7 @@ tags = ["cli", "tls", "security"]
 
 Manages the certificates the dashboard uses for HTTPS, kept in `~/.config/arcanum/tls`. [`arc daemon install`](../daemon/) normally sets these up for you.
 
-```console
-$ arc tls status
-  Cert dir: /home/dev/.config/arcanum/tls
-  CA cert: /home/dev/.config/arcanum/tls/ca.pem
-  Server cert: /home/dev/.config/arcanum/tls/server.pem
-  WSL: false
-```
+{{< cli "tls-status" >}}
 
 ## `arc tls status`
 
@@ -36,7 +30,4 @@ Deletes the certificate directory, creates new certificates and installs trust a
 
 Prints the path of the CA certificate, creating the certificates if needed, so you can import it by hand.
 
-```console
-$ arc tls export-ca
-/home/dev/.config/arcanum/tls/ca.pem
-```
+{{< cli "tls-export-ca" >}}

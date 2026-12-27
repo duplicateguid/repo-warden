@@ -1,0 +1,6 @@
+{{- /* A recording of real arc output, in colour: {{< cli "status" >}} shows
+       assets/cli/status.html, which scripts/cli-output.sh writes. */ -}}
+{{- $name := .Get 0 -}}
+{{- $recording := resources.Get (printf "cli/%s.html" $name) -}}
+{{- if not $recording }}{{ errorf "cli shortcode: no recording named %q at %s; see docs/scripts/cli-output.sh" $name .Position }}{{ end -}}
+<div class="cli-output"><pre tabindex="0"><code>{{ $recording.Content | safeHTML }}</code></pre></div>

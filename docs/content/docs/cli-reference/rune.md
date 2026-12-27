@@ -33,16 +33,4 @@ Installing over an existing rune needs `--force`.
 
 ## Example
 
-```console
-$ arc rune install ./hello
-✓ Rune "hello" (v1.0.0) installed successfully
-$ arc rune list
-NAME    COMMAND   VERSION   STATUS    DESCRIPTION                           SOURCE
-hello   hello     1.0.0     enabled   Say hello to the current repository   (local)
-$ arc hello
-hello from /home/dev/Git/atlas-api
-$ arc rune update
-✓ hello: already up-to-date (v1.0.0)
-$ arc rune remove hello --yes
-✓ Rune "hello" removed
-```
+{{< cli "rune" >}}

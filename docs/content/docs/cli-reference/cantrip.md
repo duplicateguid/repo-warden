@@ -45,14 +45,7 @@ A cantrip marked `confirm` (such as `hard-reset` and `nuke-all`) lists the targe
 
 ## Example
 
-```console
-$ arc cantrip add last-commit --run 'git log -1 --format=%s' --scope all
-Cantrip "last-commit" added.
-$ arc cantrip run last-commit
-✓ atlas-api — feat: add rate limiting
-✓ billing-service — chore: initial commit
-✓ docs-site — chore: initial commit
-```
+{{< cli "cantrip" >}}
 
 A failed run is reported like this:
 

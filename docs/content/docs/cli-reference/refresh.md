@@ -14,20 +14,7 @@ A normal run fetches all remotes (with `--prune`) and fast-forwards every local 
 
 With `--dry-run` it does not fetch or move any branch. It reports which branches would be fast-forwarded (`would fast-forward (N behind)`), judging from the tracking refs as of the last fetch, so commits pushed since then are not shown.
 
-```console
-$ arc refresh
-  Arcanum — Git Repository Manager
-
-  ⟳ atlas-api
-    · feature/rate-limit   already up to date
-    ✓ main                 fast-forwarded (1 behind)
-
-  ⟳ billing-service
-    · main                 already up to date
-
-  ⟳ docs-site
-    ✓ main                 fast-forwarded (1 behind)
-```
+{{< cli "refresh" >}}
 
 | Mark | Meaning |
 |------|---------|

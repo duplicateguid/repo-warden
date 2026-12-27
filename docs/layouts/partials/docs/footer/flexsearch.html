@@ -1,4 +1,5 @@
-{{/* Copy of the Lotus Docs v0.3.0 partial with two changes: a page's tags are
+{{/* Copy of the Lotus Docs v0.3.0 partial with three changes: a commented-out block that
+     used a deprecated field is gone, a page's tags are
      indexed, and each tag's own page is a result. */}}
 <script type="module">
     var suggestions = document.getElementById('suggestions');
@@ -106,17 +107,6 @@
     // Not yet supported: https://github.com/nextapps-de/flexsearch#complex-documents
 
 
-    // var docs = [
-    //     {{ range $index, $page := (where .Site.Pages "Section" "docs") -}}
-    //     {
-    //         id: {{ $index }},
-    //         href: {{ .Permalink }},
-    //         title: {{ .Title }},
-    //         description: {{ .Params.description }},
-    //         content: {{ .Content }}
-    //     },
-    //     {{ end -}}
-    // ];
 
 
     // https://discourse.gohugo.io/t/range-length-or-last-element/3803/2

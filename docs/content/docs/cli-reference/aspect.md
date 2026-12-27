@@ -26,14 +26,4 @@ A source takes the same forms as for [runes](../rune/#sources). `update` needs a
 
 ## Example
 
-```console
-$ arc aspect install ./uptime
-Installed aspect "uptime" (v0.2.0)
-$ arc aspect list
-NAME    VERSION  TYPE              ENABLED  DESCRIPTION
-uptime  0.2.0    dashboard-widget  yes      Show service uptime on each repository
-$ arc aspect disable uptime
-Disabled aspect "uptime"
-$ arc aspect update uptime
-uptime: already up to date (v0.2.0)
-```
+{{< cli "aspect" >}}

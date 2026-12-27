@@ -12,20 +12,7 @@ tags = ["cli", "repositories", "scan"]
 
 Searches a directory tree for git repositories and adds them to the tracked list.
 
-```console
-$ arc scan ~/Git
-  Arcanum — Git Repository Manager
-
-  Scanning /home/dev/Git
-
-  • /home/dev/Git/atlas-api
-  • /home/dev/Git/billing-service
-  • /home/dev/Git/docs-site
-  • /home/dev/Git/web-client
-  • /home/dev/Git/mobile-app  GONE 
-
-  Found 4 repositories (0 new, 1 removed)
-```
+{{< cli "scan" >}}
 
 - The path is also remembered as a scan root, so the dashboard's **Scan for Repos** button rescans it.
 - Tracked repositories under the path that are no longer found are dropped from the list (marked `GONE`). Nothing on disk is deleted.

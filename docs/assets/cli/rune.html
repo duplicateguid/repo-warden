@@ -1,0 +1,11 @@
+<span class="cli-prompt">$</span> <span class="cli-command">arc rune install ./hello</span>
+✓ Rune "hello" (v1.0.0) installed successfully
+<span class="cli-prompt">$</span> <span class="cli-command">arc rune list</span>
+NAME    COMMAND   VERSION   STATUS    DESCRIPTION                           SOURCE
+hello   hello     1.0.0     enabled   Say hello to the current repository   (local)
+<span class="cli-prompt">$</span> <span class="cli-command">arc hello</span>
+hello from /home/demo/Git/atlas-api
+<span class="cli-prompt">$</span> <span class="cli-command">arc rune update</span>
+✓ hello: already up-to-date (v1.0.0)
+<span class="cli-prompt">$</span> <span class="cli-command">arc rune remove hello --yes</span>
+✓ Rune "hello" removed

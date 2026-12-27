@@ -12,10 +12,7 @@ tags = ["cli", "update", "release"]
 
 Installs the latest GitHub release if it is newer than the current one.
 
-```console
-$ arc update
-✓ Already up to date (1.8.0)
-```
+{{< cli "update" >}}
 
 When a new version is installed, `arc` prints `✓ Updated to <version>` and runs the same command again with the new binary.
 

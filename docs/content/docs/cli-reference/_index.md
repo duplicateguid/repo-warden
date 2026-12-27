@@ -10,10 +10,7 @@ tags = ["cli"]
 
 Arcanum's command line is `arc`. Every command and subcommand accepts `--help`.
 
-```console
-$ arc --version
-arc version 1.8.0 (commit: 1a2b3c4, built: 2026-01-15)
-```
+{{< cli "version" >}}
 
 ## Global flags
 

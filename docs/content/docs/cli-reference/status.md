@@ -12,22 +12,7 @@ tags = ["cli", "repositories", "git"]
 
 Shows every tracked repository in one table. It does not fetch, so **Behind** reflects the last fetch; run [`arc refresh`](../refresh/) first for current numbers.
 
-```console
-$ arc status
-  Arcanum — Git Repository Manager
-
-  5 repositories  ✓ 2 clean  ·  ● 1 uncommitted  ·  ↑ 1 ahead  ·  ↓ 1 behind
-
-╭─────────────────┬────────────────────┬─────────────────┬───┬───┬───╮
-│ NAME            │ BRANCH             │ STATUS          │ ↑ │ ↓ │ Δ │
-├─────────────────┼────────────────────┼─────────────────┼───┼───┼───┤
-│ atlas-api       │ feature/rate-limit │  ✓ Clean        │ · │ · │ · │
-│ billing-service │ main               │  ● Uncommitted  │ · │ · │ 2 │
-│ docs-site       │ main               │  ↓ Behind       │ · │ 1 │ · │
-│ mobile-app      │ main               │  ↑ Ahead        │ 1 │ · │ · │
-│ web-client      │ feature/login      │  ✓ Clean        │ · │ · │ · │
-╰─────────────────┴────────────────────┴─────────────────┴───┴───┴───╯
-```
+{{< cli "status" >}}
 
 `↑` and `↓` count commits ahead of and behind the upstream branch; `Δ` counts changed files. A repository that cannot be read shows `error`. With nothing tracked, the command suggests running [`arc scan`](../scan/).
 

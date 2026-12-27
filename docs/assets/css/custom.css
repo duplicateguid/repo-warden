@@ -953,3 +953,53 @@ footer a {
     content: none;
     display: none;
 }
+
+/* ---------------------------------------------------------------------------
+   CLI RECORDINGS
+   Real arc output from scripts/cli-output.sh. The colours are the ones arc
+   prints (its Tokyo Night palette), so the panel is a dark terminal in both
+   the light and the dark mode. A Nerd Font is used where one is installed;
+   every character arc prints is also in the fallbacks.
+   --------------------------------------------------------------------------- */
+.docs-content .main-content .cli-output {
+    margin: 0 0 1.25rem;
+}
+.docs-content .main-content .cli-output pre {
+    margin: 0;
+    padding: 14px 16px;
+    overflow-x: auto;
+    border: 1px solid #2a2d3d;
+    border-radius: 8px;
+    /* Lotus sets the background of every code block with !important. */
+    background: #1a1b26 !important;
+    color: #c0caf5;
+    font-family: "CaskaydiaCove Nerd Font Mono", "CaskaydiaMono Nerd Font", "JetBrainsMono Nerd Font Mono",
+        "FiraCode Nerd Font Mono", "Hack Nerd Font Mono", "Cascadia Mono", "JetBrains Mono", "DejaVu Sans Mono",
+        ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+    /* Tight enough for the lines of a table border to meet. */
+    line-height: 1.3;
+    font-variant-ligatures: none;
+    tab-size: 8;
+}
+.docs-content .main-content .cli-output pre:focus-visible {
+    outline: 2px solid var(--ds-accent);
+    outline-offset: 2px;
+}
+.docs-content .main-content .cli-output pre code {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    white-space: pre;
+}
+.cli-output .cli-prompt {
+    color: #e0af68;
+    user-select: none;
+}
+.cli-output .cli-command {
+    color: #c0caf5;
+    font-weight: 700;
+}

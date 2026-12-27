@@ -1,6 +1,6 @@
 +++
 title = "arc pr"
-description = "Show GitHub pull request status for tracked repositories."
+description = "Show open GitHub pull requests for tracked repositories."
 icon = "merge"
 draft = false
 toc = true
@@ -9,37 +9,32 @@ weight = 250
 
 ## `arc pr [repo-name] [--all]`
 
-Show GitHub pull request status for the current branch of tracked repositories.
+Shows the open pull request for the current branch of each tracked repository. Merged and closed pull requests are not shown. It needs the [GitHub CLI](https://cli.github.com), installed and authenticated (`gh auth login`).
+
+```console
+$ arc pr --all
+  Arcanum — Git Repository Manager
+
+  atlas-api · #42 · ● Open · ✓ Approved · CI ✓ · feat: add rate limiting
+  billing-service · #7 · ● Open · ⏳ Review Required · CI ⏳ · fix: round invoice totals
+  docs-site · No PR
+  mobile-app · not a GitHub repo
+  web-client · No PR
+```
 
 ```bash
-# Show PRs for all repos that have open PRs
-arc pr
-
-# Show PR for a specific repo
-arc pr my-project
-
-# Show all repos, including those without PRs
-arc pr --all
+arc pr              # only repositories with an open PR
+arc pr atlas-api    # one repository
 ```
 
-**How it works:** Uses the `gh` CLI to query GitHub for pull requests matching each repo's current branch. Displays a compact line per repo with: PR number, state (Open/Merged/Closed), review decision, CI status, and title.
-
-**Requirements:** The `gh` CLI must be installed and authenticated (`gh auth login`).
-
-| Argument / Flag | Required | Description |
-|-----------------|----------|-------------|
-| `repo-name` | No | Show PR for a specific repo |
-| `--all` | No | Include repos without open PRs |
-
-**Output example:**
-
-```
-  my-project · #42 · ● Open · ✓ Approved · CI ✓ · feat: add user auth
-  my-lib     · #18 · ● Open · ⏳ Review Required · CI ⏳ · fix: memory leak
-```
+| Argument / Flag | Description |
+|-----------------|-------------|
+| `repo-name` | Show only this repository |
+| `--all` | Also list repositories with no open PR or not hosted on GitHub |
 
 | Field | Values |
 |-------|--------|
-| State | `● Open`, `● Merged`, `● Closed` |
-| Review | `✓ Approved`, `✗ Changes Requested`, `⏳ Review Required` |
-| CI | `CI ✓` (pass), `CI ✗` (fail), `CI ⏳` (pending) |
+| Review | `✓ Approved`, `✗ Changes Requested`, `⏳ Review Required` (omitted if none) |
+| Checks | `CI ✓`, `CI ✗`, `CI ⏳` (omitted if there are no checks) |
+
+Long titles are shortened. Each repository has a 15 second limit, so one unreachable remote does not stall the list.

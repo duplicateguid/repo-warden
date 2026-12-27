@@ -7,37 +7,31 @@ toc = true
 weight = 240
 +++
 
-## `arc amend [repo-name] [--all] [--no-push] [--message "msg"]`
+## `arc amend [repo-name] [--all] [--no-push] [-m <msg>]`
 
-Stage all changes, amend the last commit, and force push with `--force-with-lease`.
+Stages everything (`git add -A`, including untracked files), amends the last commit and runs `git push --force-with-lease`, which fails if the remote branch has moved since your last fetch.
 
-```bash
-# Amend last commit and force push (most common)
-arc amend my-project
+```console
+$ arc amend --all --no-push
+  Arcanum — Git Repository Manager
 
-# Amend without pushing
-arc amend my-project --no-push
+  Amending all repos with uncommitted changes...
 
-# Amend with a new commit message
-arc amend my-project -m "fix: correct typo in README"
+  ⟳ billing-service ✓ Amended
 
-# Amend all repos with uncommitted changes
-arc amend --all
+  1 amended, 4 skipped, 0 failed
 ```
 
-**How it works:** Runs `git add -A` to stage all changes, then `git commit --amend --no-edit` (or `--message` if provided), then `git push --force-with-lease`. The `--force-with-lease` flag is always used instead of `--force` for safety — it will fail if someone else has pushed to the branch.
+```bash
+arc amend atlas-api                              # amend and force push
+arc amend atlas-api -m "fix: round totals"       # also change the message
+```
 
-**Safety checks:**
-- Refuses if the current branch has no upstream tracking branch
-- Uses `--force-with-lease` to prevent overwriting others' work
+| Argument / Flag | Description |
+|-----------------|-------------|
+| `repo-name` | Repository to amend |
+| `--all` | Amend every tracked repository that has uncommitted changes |
+| `--no-push` | Amend only |
+| `-m`, `--message` | New commit message (default: keep the existing one) |
 
-| Argument / Flag | Required | Description |
-|-----------------|----------|-------------|
-| `repo-name` | No* | Name or path of the repo |
-| `--all` | No* | Amend all repos that have uncommitted changes |
-| `--no-push` | No | Skip the force push step (amend only) |
-| `-m`, `--message` | No | New commit message (default: keep existing) |
-
-*One of `repo-name` or `--all` is required.
-
-**Output:** Per-repo `✓ Amended & pushed` or `✗ FAILED` indicators, summary count when using `--all`.
+One of `repo-name` or `--all` is required. Pushing needs an upstream branch; without one the command stops before amending. `--no-push` does not need one.

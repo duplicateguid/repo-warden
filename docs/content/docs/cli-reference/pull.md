@@ -9,23 +9,32 @@ weight = 230
 
 ## `arc pull [repo-name] [--all]`
 
-Pull one or all tracked repositories.
+Runs `git fetch --all --prune` and then `git pull` on the current branch, so your git settings decide whether a pull merges or rebases.
 
-```bash
-# Pull a single repo by name
-arc pull my-project
+```console
+$ arc pull --all
+  Arcanum — Git Repository Manager
 
-# Pull all tracked repos
-arc pull --all
+  Pulling all tracked repositories...
+
+  ⟳ atlas-api ✓ OK
+  ⟳ billing-service ✓ OK
+  ⟳ docs-site ✓ OK
+  ⟳ mobile-app ✓ OK
+  ⟳ web-client ✗ FAILED
+
+  4 pulled, 1 failed
 ```
 
-**Repo matching:** The `repo-name` argument matches against the directory basename or the full path. For example, if `/home/user/Git/my-project` is tracked, both `my-project` and the full path work.
+Here `web-client` is on a branch that was deleted on the remote; [`arc sync`](../sync/) handles that case.
 
-| Argument / Flag | Required | Description |
-|-----------------|----------|-------------|
-| `repo-name` | No* | Name or path of the repo to pull |
-| `--all` | No* | Pull all tracked repos |
+```bash
+arc pull atlas-api   # one repository
+```
 
-*One of `repo-name` or `--all` is required.
+| Argument / Flag | Description |
+|-----------------|-------------|
+| `repo-name` | Repository to pull (see [naming a repository](../#naming-a-repository)) |
+| `--all` | Pull every tracked repository |
 
-**Output:** Per-repo `✓ OK` or `✗ FAILED` indicators, followed by a summary count.
+One of `repo-name` or `--all` is required. A failed single pull prints git's error and exits non-zero.

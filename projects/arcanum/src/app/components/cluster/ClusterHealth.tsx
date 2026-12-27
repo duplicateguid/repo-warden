@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef } from 'react';
 import type { ProblemPod, ClusterDataCache } from './types';
 import { Skeleton } from '@loom/ui/skeleton';
+import { useConfirmDialog } from '@loom/ui/confirm-dialog';
 import { Loader2 } from 'lucide-react';
 import {
   KubectlMissingBanner,
@@ -22,11 +23,21 @@ export function ClusterHealth({ cache, expanded }: Props) {
   const [actionOutput, setActionOutput] = useState<OutputLine[]>([]);
   const [actionRunning, setActionRunning] = useState(false);
   const outputRef = useRef<HTMLDivElement>(null);
+  const [confirmDialog, confirm] = useConfirmDialog();
 
   const callbacks = buildStreamCallbacks(setActionOutput);
 
   const handlePodAction = useCallback(async (action: string, pod: ProblemPod) => {
     if (actionRunning) return;
+    if (action === 'delete') {
+      const confirmed = await confirm({
+        title: 'Delete pod',
+        description: `Delete pod "${pod.name}" in namespace "${pod.namespace}"?`,
+        confirmLabel: 'Delete',
+        variant: 'destructive',
+      });
+      if (!confirmed) return;
+    }
     setActionRunning(true);
     let cmd = '';
     switch (action) {
@@ -88,6 +99,7 @@ export function ClusterHealth({ cache, expanded }: Props) {
   if (expanded) {
     return (
       <div className="flex-1 overflow-y-auto flex gap-3 px-4 py-3">
+        {confirmDialog}
         <div className="flex-1 space-y-3 min-w-0">
           <Section title="Problem Pods">
             {hasPodProblems ? (
@@ -132,6 +144,7 @@ export function ClusterHealth({ cache, expanded }: Props) {
   // Narrow: unified attention feed
   return (
     <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
+      {confirmDialog}
       <Section title="Problem Pods">
         {hasPodProblems ? (
           <div className="space-y-2">

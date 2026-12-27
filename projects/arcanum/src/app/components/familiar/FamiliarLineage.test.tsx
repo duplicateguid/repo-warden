@@ -1,0 +1,119 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import type { Familiar } from '../../api/client';
+import type { FamiliarListProps } from '../../views/useFamiliars';
+import { FamiliarTable } from './FamiliarTable';
+import { coordinator, familiar, firstAgent, LINEAGE_ROWS, loner, orphan, root, second } from './lineageFixture';
+
+function props(over: Partial<FamiliarListProps> = {}): FamiliarListProps {
+  return {
+    rows: LINEAGE_ROWS,
+    unattached: [],
+    allRows: LINEAGE_ROWS,
+    groupBy: 'lineage',
+    totalCount: LINEAGE_ROWS.length,
+    available: true,
+    loading: false,
+    error: '',
+    onRetry: vi.fn(),
+    actions: { onOpenTerminal: vi.fn(), onOpenSession: vi.fn(), onRemove: vi.fn(), onPrune: vi.fn() },
+    ...over,
+  };
+}
+
+/** The data rows' name cells, in order. */
+const names = () => screen.getAllByRole('row').flatMap((row) => row.querySelector('[data-grow]') ?? []);
+const rowOf = (name: string) => names().find((cell) => cell.textContent?.includes(name))!.closest('tr')!;
+const groupNames = () => screen.getAllByRole('rowgroup').slice(1).map((group) => group.getAttribute('aria-label'));
+
+describe('FamiliarTable grouped by lineage', () => {
+  it('nests each row under its parent and lists the rest in a second group', () => {
+    render(<FamiliarTable {...props()} />);
+    expect(groupNames()).toEqual(['Started by a session', 'No known parent']);
+    expect(screen.getByRole('rowheader', { name: 'Started by a session (2 trees, 6 rows)' })).toBeInTheDocument();
+    expect(screen.getByRole('rowheader', { name: 'No known parent (2)' })).toBeInTheDocument();
+
+    const guides = names().map((cell) => Array.from(cell.querySelectorAll('[data-guide]'), (guide) => guide.getAttribute('data-guide')));
+    expect(guides.slice(0, 4)).toEqual([[], ['elbow'], ['blank', 'tee'], ['blank', 'elbow']]);
+    expect(rowOf('block/one')).toHaveTextContent('Subagent worktree · agent-a11111');
+    expect(rowOf('block/one')).toHaveTextContent('Under Coordinate.');
+    expect(rowOf('Check export')).toHaveTextContent('· in another repository');
+    expect(rowOf('Plan the work')).toHaveTextContent('1 needs you');
+    expect(rowOf('Release notes')).toHaveTextContent('1 at risk');
+    expect(rowOf('Alone')).not.toHaveTextContent('in another repository');
+  });
+
+  it('names an unlisted parent on a row outside the trees', () => {
+    render(<FamiliarTable {...props()} />);
+    expect(rowOf('block/three')).toHaveTextContent('agent-a33333·subagent of An ended session');
+    expect(within(rowOf('block/three')).queryByRole('link')).toBeNull();
+  });
+
+  it('collapses and expands a parent, keeping the pill and counting what it hid', () => {
+    render(<FamiliarTable {...props()} />);
+    const collapse = screen.getByRole('button', { name: 'Collapse Plan the work' });
+    expect(collapse).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(collapse);
+    expect(names()).toHaveLength(5);
+    expect(rowOf('Plan the work')).toHaveTextContent('1 needs you3 hidden');
+    expect(screen.getByRole('rowheader', { name: 'Started by a session (2 trees, 3 rows)' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Plan the work' }));
+    expect(names()).toHaveLength(8);
+  });
+
+  it('dims the ancestors kept for a match', () => {
+    render(<FamiliarTable {...props({ rows: [firstAgent] })} />);
+    expect(groupNames()).toEqual(['Started by a session']);
+    expect(screen.getByRole('rowheader', { name: 'Started by a session (1 tree, 3 rows)' })).toBeInTheDocument();
+    expect(rowOf('Plan the work')).toHaveAttribute('data-dimmed', 'true');
+    expect(rowOf('Coordinate')).toHaveAttribute('data-dimmed', 'true');
+    expect(rowOf('block/one')).not.toHaveAttribute('data-dimmed');
+  });
+
+  it('keeps the table to one flat list while no row has a listed parent', () => {
+    const lonely = [loner, orphan];
+    render(<FamiliarTable {...props({ rows: lonely, allRows: lonely })} />);
+    expect(screen.queryAllByRole('rowheader')).toEqual([]);
+    expect(names()).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /^Collapse/ })).toBeNull();
+    expect(rowOf('block/three')).toHaveTextContent('subagent of An ended session');
+  });
+
+  it('says how many need you', () => {
+    const waiting = ['w1', 'w2'].map((id) => familiar({ id, state: 'needs-you', session: id, parent: 'root' }));
+    const rows = [...waiting, root];
+    render(<FamiliarTable {...props({ rows, allRows: rows })} />);
+    expect(rowOf('Plan the work')).toHaveTextContent('2 need you');
+  });
+});
+
+describe('lineage under another grouping', () => {
+  const byState = (rows: ReadonlyArray<Familiar> = LINEAGE_ROWS) => <FamiliarTable {...props({ groupBy: 'state', rows })} />;
+
+  it("names the parent under the row, linked to the parent's row", () => {
+    render(byState());
+    expect(rowOf('block/one')).toHaveTextContent('agent-a11111·subagent of Coordinate');
+    expect(within(rowOf('Check export')).getByRole('link', { name: 'Coordinate' }).closest('span')).toHaveTextContent('started by Coordinate');
+    expect(rowOf('Check export').querySelector('[data-grow]')).toHaveAttribute(
+      'title',
+      expect.stringContaining('started by Coordinate'),
+    );
+    expect(screen.queryByRole('button', { name: /^Collapse/ })).toBeNull();
+
+    fireEvent.click(within(rowOf('block/one')).getByRole('link', { name: 'Coordinate' }));
+    expect((document.activeElement as HTMLElement).dataset.familiarRow).toBe(`${coordinator.id}|${coordinator.worktree!.path}`);
+    expect(document.activeElement!.closest('tr')).toHaveAttribute('data-selected', 'true');
+  });
+
+  it('gives no link to a parent the filters hide', () => {
+    render(byState([firstAgent]));
+    expect(rowOf('block/one')).toHaveTextContent('subagent of Coordinate');
+    expect(screen.queryByRole('link', { name: 'Coordinate' })).toBeNull();
+  });
+
+  it('leaves a row without a parent as it was', () => {
+    render(byState([second]));
+    expect(rowOf('Release notes')).not.toHaveTextContent('started by');
+  });
+});

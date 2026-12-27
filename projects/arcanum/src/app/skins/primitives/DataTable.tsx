@@ -23,6 +23,8 @@ export interface DataTableProps<Row> {
   /** Shown instead of the table when there are no rows. */
   empty?: ReactNode;
   isSelected?: (row: Row) => boolean;
+  /** A row shown for context only, which the skin draws faded. */
+  isDimmed?: (row: Row) => boolean;
   className?: string;
 }
 
@@ -44,7 +46,7 @@ function DataCell<Row>({ column, row }: Readonly<{ column: DataColumn<Row>; row:
   );
 }
 
-type RowProps<Row> = Pick<DataTableProps<Row>, 'columns' | 'rowKey' | 'isSelected'> & { rows: ReadonlyArray<Row> };
+type RowProps<Row> = Pick<DataTableProps<Row>, 'columns' | 'rowKey' | 'isSelected' | 'isDimmed'> & { rows: ReadonlyArray<Row> };
 
 function DataHead<Row>({ columns }: Readonly<{ columns: ReadonlyArray<DataColumn<Row>> }>) {
   return (
@@ -60,11 +62,16 @@ function DataHead<Row>({ columns }: Readonly<{ columns: ReadonlyArray<DataColumn
   );
 }
 
-function DataRows<Row>({ columns, rows, rowKey, isSelected }: Readonly<RowProps<Row>>) {
+function DataRows<Row>({ columns, rows, rowKey, isSelected, isDimmed }: Readonly<RowProps<Row>>) {
   return (
     <>
       {rows.map((row) => (
-        <tr key={rowKey(row)} className="arc-table-row" data-selected={isSelected?.(row) || undefined}>
+        <tr
+          key={rowKey(row)}
+          className="arc-table-row"
+          data-selected={isSelected?.(row) || undefined}
+          data-dimmed={isDimmed?.(row) || undefined}
+        >
           {columns.map((column) => (
             <DataCell key={column.id} column={column} row={row} />
           ))}
@@ -75,14 +82,23 @@ function DataRows<Row>({ columns, rows, rowKey, isSelected }: Readonly<RowProps<
 }
 
 /** A table whose look comes from the active skin's `.arc-table*` rules. */
-export function DataTable<Row>({ columns, rows, rowKey, label, empty, isSelected, className }: Readonly<DataTableProps<Row>>) {
+export function DataTable<Row>({
+  columns,
+  rows,
+  rowKey,
+  label,
+  empty,
+  isSelected,
+  isDimmed,
+  className,
+}: Readonly<DataTableProps<Row>>) {
   if (rows.length === 0 && empty !== undefined) return <div className="arc-table-empty">{empty}</div>;
   return (
     <div className={cn('arc-table-wrap', className)}>
       <table className="arc-table" aria-label={label}>
         <DataHead columns={columns} />
         <tbody>
-          <DataRows columns={columns} rows={rows} rowKey={rowKey} isSelected={isSelected} />
+          <DataRows columns={columns} rows={rows} rowKey={rowKey} isSelected={isSelected} isDimmed={isDimmed} />
         </tbody>
       </table>
     </div>
@@ -94,6 +110,8 @@ export interface DataGroup<Row> {
   rows: ReadonlyArray<Row>;
   /** Tooltip of the heading, saying what the group holds. */
   title?: string;
+  /** What the heading says in brackets, instead of the number of rows. */
+  countLabel?: string;
 }
 
 export type GroupedDataTableProps<Row, Group extends DataGroup<Row> = DataGroup<Row>> = Omit<DataTableProps<Row>, 'rows'> & {
@@ -120,7 +138,7 @@ function SpanRow({ span, className, header, title, children }: SpanRowProps) {
 }
 
 /** The heading's text, with the group's control laid over its right end. */
-function GroupHeading({ name, count, action }: Readonly<{ name: string; count: number; action: ReactNode }>) {
+function GroupHeading({ name, count, action }: Readonly<{ name: string; count: number | string; action: ReactNode }>) {
   const text = `${name} (${count})`;
   if (!action) return <>{text}</>;
   return (
@@ -142,6 +160,7 @@ export function GroupedDataTable<Row, Group extends DataGroup<Row> = DataGroup<R
   label,
   empty,
   isSelected,
+  isDimmed,
   className,
   groupAction,
 }: Readonly<GroupedDataTableProps<Row, Group>>) {
@@ -159,14 +178,14 @@ export function GroupedDataTable<Row, Group extends DataGroup<Row> = DataGroup<R
               title={group.title}
               className="arc-table-group-cell border-b border-[var(--arc-border)] px-2 pt-4 pb-1 text-left text-sm font-semibold"
             >
-              <GroupHeading name={group.name} count={group.rows.length} action={groupAction?.(group)} />
+              <GroupHeading name={group.name} count={group.countLabel ?? group.rows.length} action={groupAction?.(group)} />
             </SpanRow>
             {group.rows.length === 0 && empty !== undefined && (
               <SpanRow span={span} className="arc-table-empty px-2 py-2">
                 {empty}
               </SpanRow>
             )}
-            <DataRows columns={columns} rows={group.rows} rowKey={rowKey} isSelected={isSelected} />
+            <DataRows columns={columns} rows={group.rows} rowKey={rowKey} isSelected={isSelected} isDimmed={isDimmed} />
           </tbody>
         ))}
       </table>

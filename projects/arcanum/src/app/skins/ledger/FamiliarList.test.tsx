@@ -11,6 +11,7 @@ function props(over: Partial<FamiliarListProps> = {}): FamiliarListProps {
   return {
     rows,
     unattached,
+    allRows: [...rows, ...unattached],
     groupBy: 'state',
     totalCount: rows.length + unattached.length,
     available: true,

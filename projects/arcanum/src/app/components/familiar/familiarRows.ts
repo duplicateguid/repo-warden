@@ -6,8 +6,10 @@ import { WORKTREE_STATES, type Familiar, type Origin } from '../../api/client';
 import type { DataGroup } from '../../skins/primitives/DataTable';
 import { NO_VALUE, ORIGIN_LABELS, STATE_META } from './stateMeta';
 
-export const FAMILIAR_GROUPINGS = ['state', 'repo', 'origin'] as const;
+export const FAMILIAR_GROUPINGS = ['state', 'repo', 'origin', 'lineage'] as const;
 export type FamiliarGroupBy = (typeof FAMILIAR_GROUPINGS)[number];
+/** The groupings that sort rows into named buckets; lineage draws trees. */
+export type BucketGroupBy = Exclude<FamiliarGroupBy, 'lineage'>;
 
 export const UNATTACHED_GROUP = 'Unattached';
 /** What the unattached group holds; the tooltip of its heading. */
@@ -92,7 +94,7 @@ function byRepo(rows: ReadonlyArray<Familiar>): FamiliarGroup[] {
   });
 }
 
-const GROUPERS: Record<FamiliarGroupBy, (rows: ReadonlyArray<Familiar>) => FamiliarGroup[]> = {
+const GROUPERS: Record<BucketGroupBy, (rows: ReadonlyArray<Familiar>) => FamiliarGroup[]> = {
   state: byState,
   repo: byRepo,
   origin: byOrigin,
@@ -102,7 +104,7 @@ const GROUPERS: Record<FamiliarGroupBy, (rows: ReadonlyArray<Familiar>) => Famil
 export function familiarGroups(
   rows: ReadonlyArray<Familiar>,
   unattached: ReadonlyArray<Familiar>,
-  groupBy: FamiliarGroupBy,
+  groupBy: BucketGroupBy,
 ): FamiliarGroup[] {
   const groups = GROUPERS[groupBy](rows);
   return unattached.length > 0 ? [...groups, { name: UNATTACHED_GROUP, title: UNATTACHED_HINT, rows: unattached }] : groups;

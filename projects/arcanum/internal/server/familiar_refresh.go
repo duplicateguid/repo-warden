@@ -64,6 +64,7 @@ func (s *Server) refreshFamiliars() error {
 		s.loadAndLog(repoPath)
 		return struct{}{}
 	})
+	s.reloadLineage()
 	// After the listing, so that the poll sees the new worktrees.
 	err := s.familiars.watcher.Load().Poll()
 	s.publishFamiliarChanged()

@@ -64,9 +64,9 @@ func TestListWorktrees(t *testing.T) {
 		"branch refs/heads/gone\n"
 
 	m := newMock(map[string]resp{
-		"repo worktree list --porcelain":            {output: out},
-		dir + " status --porcelain":                 {output: " M file.go"},
-		dir + " rev-parse --abbrev-ref @{upstream}": {output: "", err: errors.New("no upstream")},
+		"repo worktree list --porcelain":                     {output: out},
+		dir + " status --porcelain --untracked-files=normal": {output: " M file.go"},
+		dir + " rev-parse --abbrev-ref @{upstream}":          {output: "", err: errors.New("no upstream")},
 	})
 	useMock(t, m)
 
@@ -116,7 +116,7 @@ func TestEnrichWorktreeStatusSkips(t *testing.T) {
 func TestEnrichWorktreeStatusConflict(t *testing.T) {
 	dir := t.TempDir()
 	m := newMock(map[string]resp{
-		dir + " status --porcelain": {output: "UU conflicted.go"},
+		dir + " status --porcelain --untracked-files=normal": {output: "UU conflicted.go"},
 	})
 	useMock(t, m)
 
@@ -130,7 +130,7 @@ func TestEnrichWorktreeStatusConflict(t *testing.T) {
 func TestEnrichWorktreeStatusGitError(t *testing.T) {
 	dir := t.TempDir()
 	m := newMock(map[string]resp{
-		dir + " status --porcelain": {output: "", err: errors.New("boom")},
+		dir + " status --porcelain --untracked-files=normal": {output: "", err: errors.New("boom")},
 	})
 	useMock(t, m)
 
@@ -144,10 +144,10 @@ func TestEnrichWorktreeStatusGitError(t *testing.T) {
 func TestEnrichWorktreeStatusMerged(t *testing.T) {
 	dir := t.TempDir()
 	m := newMock(map[string]resp{
-		dir + " status --porcelain":                 {output: ""},
-		dir + " rev-parse --abbrev-ref @{upstream}": {output: "", err: errors.New("none")},
-		dir + " rev-parse --verify --quiet main":    {output: "abc123"},
-		dir + " merge-base --is-ancestor HEAD main": {output: ""},
+		dir + " status --porcelain --untracked-files=normal": {output: ""},
+		dir + " rev-parse --abbrev-ref @{upstream}":          {output: "", err: errors.New("none")},
+		dir + " rev-parse --verify --quiet main":             {output: "abc123"},
+		dir + " merge-base --is-ancestor HEAD main":          {output: ""},
 	})
 	useMock(t, m)
 
@@ -197,117 +197,14 @@ func TestWorktreeMerged(t *testing.T) {
 	}
 }
 
-func TestIsStaleWorktree(t *testing.T) {
-	tests := []struct {
-		name string
-		wt   WorktreeInfo
-		want bool
-	}{
-		{"main never stale", WorktreeInfo{IsMain: true, Merged: true}, false},
-		{"prunable is stale", WorktreeInfo{Prunable: true}, true},
-		{"merged clean is stale", WorktreeInfo{Merged: true}, true},
-		{"merged dirty not stale", WorktreeInfo{Merged: true, UncommittedChanges: 2}, false},
-		{"merged locked not stale", WorktreeInfo{Merged: true, Locked: true}, false},
-		{"merged conflict not stale", WorktreeInfo{Merged: true, Status: StatusConflict}, false},
-		{"unmerged not stale", WorktreeInfo{Status: StatusClean}, false},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := IsStaleWorktree(&tc.wt); got != tc.want {
-				t.Errorf("IsStaleWorktree = %v, want %v", got, tc.want)
-			}
-		})
-	}
-}
-
-func TestPruneStaleWorktrees(t *testing.T) {
-	root := t.TempDir()
-	mainDir := filepath.Join(root, "main")
-	mergedClean := filepath.Join(root, "merged-clean")
-	dirtyMerged := filepath.Join(root, "dirty-merged")
-	for _, d := range []string{mainDir, mergedClean, dirtyMerged} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	out := "worktree " + mainDir + "\nHEAD aaaaaaa\nbranch refs/heads/main\n\n" +
-		"worktree " + mergedClean + "\nHEAD bbbbbbb\nbranch refs/heads/feat-a\n\n" +
-		"worktree " + dirtyMerged + "\nHEAD ccccccc\nbranch refs/heads/feat-b\n\n" +
-		"worktree /does/not/exist\nHEAD ddddddd\nbranch refs/heads/old\n"
-
-	m := newMock(map[string]resp{
-		"repo worktree list --porcelain":             {output: out},
-		"repo symbolic-ref refs/remotes/origin/HEAD": {output: "refs/remotes/origin/main\n"},
-
-		mainDir + " status --porcelain":                 {output: ""},
-		mainDir + " rev-parse --abbrev-ref @{upstream}": {output: "", err: errors.New("none")},
-
-		mergedClean + " status --porcelain":                 {output: ""},
-		mergedClean + " rev-parse --abbrev-ref @{upstream}": {output: "", err: errors.New("none")},
-		mergedClean + " rev-parse --verify --quiet main":    {output: "x"},
-		mergedClean + " merge-base --is-ancestor HEAD main": {output: ""},
-
-		dirtyMerged + " status --porcelain":                 {output: " M f.go"},
-		dirtyMerged + " rev-parse --abbrev-ref @{upstream}": {output: "", err: errors.New("none")},
-		dirtyMerged + " rev-parse --verify --quiet main":    {output: "x"},
-		dirtyMerged + " merge-base --is-ancestor HEAD main": {output: ""},
-
-		"repo worktree remove -- " + mergedClean: {output: ""},
-		"repo worktree prune":                    {output: ""},
-	})
-	useMock(t, m)
-
-	if err := PruneStaleWorktrees("repo"); err != nil {
-		t.Fatalf("PruneStaleWorktrees: %v", err)
-	}
-}
-
-func TestPruneStaleWorktreesListError(t *testing.T) {
-	m := newMock(map[string]resp{
-		"repo worktree list --porcelain": {output: "boom", err: errors.New("x")},
-	})
-	useMock(t, m)
-	if PruneStaleWorktrees("repo") == nil {
-		t.Fatal("expected error when listing fails")
-	}
-}
-
-func TestPruneStaleWorktreesRemoveError(t *testing.T) {
-	root := t.TempDir()
-	mergedClean := filepath.Join(root, "merged-clean")
-	if err := os.MkdirAll(mergedClean, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	out := "worktree " + root + "\nHEAD aaaaaaa\nbranch refs/heads/main\n\n" +
-		"worktree " + mergedClean + "\nHEAD bbbbbbb\nbranch refs/heads/feat-a\n"
-
-	m := newMock(map[string]resp{
-		"repo worktree list --porcelain":                    {output: out},
-		"repo symbolic-ref refs/remotes/origin/HEAD":        {output: "refs/remotes/origin/main\n"},
-		root + " status --porcelain":                        {output: ""},
-		root + " rev-parse --abbrev-ref @{upstream}":        {output: "", err: errors.New("none")},
-		mergedClean + " status --porcelain":                 {output: ""},
-		mergedClean + " rev-parse --abbrev-ref @{upstream}": {output: "", err: errors.New("none")},
-		mergedClean + " rev-parse --verify --quiet main":    {output: "x"},
-		mergedClean + " merge-base --is-ancestor HEAD main": {output: ""},
-		"repo worktree remove -- " + mergedClean:            {output: "busy", err: errors.New("exit 128")},
-	})
-	useMock(t, m)
-
-	if PruneStaleWorktrees("repo") == nil {
-		t.Fatal("expected error when removing a stale worktree fails")
-	}
-}
-
 func TestRemoveWorktree(t *testing.T) {
 	tests := []struct {
 		name  string
 		force bool
 		key   string
 	}{
-		{"no force", false, "repo worktree remove -- /wt"},
-		{"force", true, "repo worktree remove --force -- /wt"},
+		{"no force", false, "repo -c status.showUntrackedFiles=normal worktree remove -- /wt"},
+		{"force", true, "repo -c status.showUntrackedFiles=normal worktree remove --force -- /wt"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -322,24 +219,10 @@ func TestRemoveWorktree(t *testing.T) {
 
 func TestRemoveWorktreeError(t *testing.T) {
 	m := newMock(map[string]resp{
-		"repo worktree remove -- /wt": {output: "is dirty", err: errors.New("exit 128")},
+		"repo -c status.showUntrackedFiles=normal worktree remove -- /wt": {output: "is dirty", err: errors.New("exit 128")},
 	})
 	useMock(t, m)
 	if RemoveWorktree("repo", "/wt", false) == nil {
-		t.Fatal("expected error")
-	}
-}
-
-func TestPruneWorktrees(t *testing.T) {
-	m := newMock(map[string]resp{"repo worktree prune": {output: ""}})
-	useMock(t, m)
-	if err := PruneWorktrees("repo"); err != nil {
-		t.Fatalf("PruneWorktrees: %v", err)
-	}
-
-	m = newMock(map[string]resp{"repo worktree prune": {output: "x", err: errors.New("boom")}})
-	useMock(t, m)
-	if PruneWorktrees("repo") == nil {
 		t.Fatal("expected error")
 	}
 }
@@ -368,11 +251,11 @@ func TestAttachWorktreeSummary(t *testing.T) {
 		"worktree " + other + "\nHEAD bbbbbbb\nbranch refs/heads/feat\n"
 
 	m := newMock(map[string]resp{
-		"repo worktree list --porcelain":              {output: out},
-		dir + " status --porcelain":                   {output: ""},
-		dir + " rev-parse --abbrev-ref @{upstream}":   {output: "", err: errors.New("none")},
-		other + " status --porcelain":                 {output: ""},
-		other + " rev-parse --abbrev-ref @{upstream}": {output: "", err: errors.New("none")},
+		"repo worktree list --porcelain":                       {output: out},
+		dir + " status --porcelain --untracked-files=normal":   {output: ""},
+		dir + " rev-parse --abbrev-ref @{upstream}":            {output: "", err: errors.New("none")},
+		other + " status --porcelain --untracked-files=normal": {output: ""},
+		other + " rev-parse --abbrev-ref @{upstream}":          {output: "", err: errors.New("none")},
 	})
 	useMock(t, m)
 

@@ -195,7 +195,9 @@ func (f *Fixer) RecoverStaleFixes() {
 		if err := f.store.SaveFixState(state); err != nil {
 			f.log("RecoverStaleFixes: failed to persist recovered state for %s: %v", state.RepoID, err)
 		}
-		// Don't clean up worktrees — leave them so the user can resume.
+		// Don't clean up worktrees — leave them so the user can resume. The
+		// interrupted run could not remove its lock, though.
+		f.releaseWorktree(state.WorktreePath)
 	}
 }
 
@@ -466,6 +468,12 @@ func (f *Fixer) fixResume(ctx context.Context, job *FixJob, params fixResumePara
 	}
 
 	defer f.cleanupWorktreeOnSuccess(job, repoPath, worktreePath)
+	// The worktree of the failed run is worked in again, so it is locked
+	// again. A resume from the first step replaces the worktree and its lock.
+	defer f.releaseWorktree(worktreePath)
+	if err := lockFixWorktree(ctx, repoPath, worktreePath); err != nil {
+		f.log("resume: %v", err)
+	}
 
 	steps := f.buildFixSteps(ctx, job, fixStepInputs{
 		repoID:       repoID,
@@ -619,6 +627,8 @@ func (f *Fixer) fix(
 	// Only clean up worktree on success. On failure, leave it so the user
 	// can inspect or manually fix issues and then resume.
 	defer f.cleanupWorktreeOnSuccess(job, repoPath, worktreePath)
+	// Runs first: the worktree is locked only while the run is working in it.
+	defer f.releaseWorktree(worktreePath)
 
 	steps := f.buildFixSteps(ctx, job, fixStepInputs{
 		repoID:       repoID,
@@ -689,7 +699,20 @@ func (f *Fixer) stepCreateWorktree(ctx context.Context, repoPath, worktreePath, 
 	if err != nil {
 		return fmt.Errorf("git worktree add failed: %s (%w)", out, err)
 	}
-	return nil
+	// Locked before the agent starts, and unlocked when the run ends.
+	return lockFixWorktree(ctx, repoPath, worktreePath)
+}
+
+// releaseWorktree removes the lock of a fix run that has ended, however it
+// ended, so that a failed run's worktree can be cleaned up by the user. The
+// run's context may be cancelled by then, so it is not used.
+func (f *Fixer) releaseWorktree(worktreePath string) {
+	if worktreePath == "" {
+		return
+	}
+	if err := unlockFixWorktree(context.Background(), worktreePath); err != nil {
+		f.log("worktree unlock failed: %v", err)
+	}
 }
 
 func (f *Fixer) stepInvokeAgent(

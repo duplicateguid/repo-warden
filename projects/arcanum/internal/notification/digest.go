@@ -98,8 +98,11 @@ func (d *Digester) Stop() {
 // ShouldDigest reports whether a notification is buffered into a digest rather
 // than delivered as its own toast. The frontend applies the same rule so that a
 // notification is never both digested and toasted.
+//
+// EventSessionWaiting is never held: a session is stopped until the user
+// answers it, so a late toast is a useless one.
 func ShouldDigest(prefs Preferences, n Notification) bool {
-	if !prefs.Digest.Enabled || n.Silent || IsDigest(n.Type) {
+	if !prefs.Digest.Enabled || n.Silent || IsDigest(n.Type) || n.Type == EventSessionWaiting {
 		return false
 	}
 	if prefs.Digest.BreakOutErrors && n.Severity == SeverityError {

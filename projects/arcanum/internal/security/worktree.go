@@ -17,6 +17,13 @@ const (
 
 	fixBranchRef           = "refs/heads/" + fixBranchPrefix
 	worktreeCommandTimeout = 30 * time.Second
+
+	// fixLockReason is the reason of the lock a fix run holds on its worktree.
+	// It also tells that lock from one the user made.
+	fixLockReason = "Arcanum security fix in progress"
+	// porcelainWorktreePrefix starts the line of `git worktree list
+	// --porcelain` that names a worktree.
+	porcelainWorktreePrefix = "worktree "
 )
 
 // errForeignWorktree marks a path the fix workflow must not delete.
@@ -35,11 +42,80 @@ func removeFixWorktree(ctx context.Context, repoPath, worktreePath string) error
 	if !owned {
 		return fmt.Errorf("%s already exists and is %w; move or delete it, then try again", worktreePath, errForeignWorktree)
 	}
+	// A run that was cut short leaves its lock, which would stop the removal.
+	if err := unlockFixWorktree(ctx, worktreePath); err != nil {
+		return err
+	}
 	cmd := fmt.Sprintf("git worktree remove %s --force", shellQuote(worktreePath))
 	if out, err := runCommand(ctx, repoPath, cmd, worktreeCommandTimeout); err != nil {
 		return fmt.Errorf("git worktree remove failed: %s (%w)", out, err)
 	}
 	return nil
+}
+
+// lockFixWorktree locks the worktree a fix run works in. The agent of a fix run
+// is not in the session registry, so the lock is what keeps a worktree prune,
+// Arcanum's or the user's, from removing the worktree under it.
+func lockFixWorktree(ctx context.Context, repoPath, worktreePath string) error {
+	cmd := fmt.Sprintf("git worktree lock --reason %s %s", shellQuote(fixLockReason), shellQuote(worktreePath))
+	if out, err := runCommand(ctx, repoPath, cmd, worktreeCommandTimeout); err != nil {
+		return fmt.Errorf("git worktree lock failed: %s (%w)", out, err)
+	}
+	return nil
+}
+
+// unlockFixWorktree removes the lock lockFixWorktree put on a worktree. A
+// worktree that is not locked, or that someone else locked, is left as it is.
+func unlockFixWorktree(ctx context.Context, worktreePath string) error {
+	if !lockedByFix(ctx, worktreePath) {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, worktreeCommandTimeout)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "git", "-C", worktreePath, "worktree", "unlock", worktreePath).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("git worktree unlock failed: %s (%w)", strings.TrimSpace(string(out)), err)
+	}
+	return nil
+}
+
+// lockedByFix reports whether git lists the worktree at worktreePath as locked
+// with the reason a fix run gives. It is false when git cannot say.
+func lockedByFix(ctx context.Context, worktreePath string) bool {
+	target, err := os.Stat(worktreePath)
+	if err != nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, worktreeCommandTimeout)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "git", "-C", worktreePath, "worktree", "list", "--porcelain").Output()
+	if err != nil {
+		return false
+	}
+	for _, path := range fixLockedPaths(string(out)) {
+		if info, statErr := os.Stat(path); statErr == nil && os.SameFile(info, target) {
+			return true
+		}
+	}
+	return false
+}
+
+// fixLockedPaths extracts from `git worktree list --porcelain` output the
+// paths of the worktrees locked with the reason a fix run gives.
+func fixLockedPaths(porcelain string) []string {
+	var paths []string
+	current := ""
+	for _, line := range strings.Split(porcelain, "\n") {
+		line = strings.TrimRight(line, "\r")
+		if path, ok := strings.CutPrefix(line, porcelainWorktreePrefix); ok {
+			current = path
+			continue
+		}
+		if line == "locked "+fixLockReason {
+			paths = append(paths, current)
+		}
+	}
+	return paths
 }
 
 // isFixWorktree reports whether worktreePath is registered with the repository
@@ -91,7 +167,7 @@ func fixWorktreePaths(porcelain string) []string {
 	current := ""
 	for _, line := range strings.Split(porcelain, "\n") {
 		line = strings.TrimRight(line, "\r")
-		if path, ok := strings.CutPrefix(line, "worktree "); ok {
+		if path, ok := strings.CutPrefix(line, porcelainWorktreePrefix); ok {
 			current = path
 			continue
 		}

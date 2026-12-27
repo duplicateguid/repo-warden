@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -43,6 +44,28 @@ func (m *AspectManager) Refresh() error {
 		m.aspects[a.Manifest.Name] = a
 	}
 	return nil
+}
+
+// Reload re-scans the aspect directory once no change is in progress, so that a
+// change made by another process is seen.
+func (m *AspectManager) Reload() error {
+	m.opMu.Lock()
+	defer m.opMu.Unlock()
+	return m.Refresh()
+}
+
+// EnabledOnDisk reports whether the named aspect's manifest says it is enabled,
+// reading it now rather than from the last scan. ok is false when the manifest
+// cannot be read.
+func (m *AspectManager) EnabledOnDisk(name string) (enabled, ok bool) {
+	if m.aspectDir == "" {
+		return false, false
+	}
+	manifest, err := ParseAspectManifest(filepath.Join(m.aspectDir, name, AspectManifestFileName))
+	if err != nil {
+		return false, false
+	}
+	return manifest.IsEnabled(), true
 }
 
 // List returns all discovered aspects sorted by name.

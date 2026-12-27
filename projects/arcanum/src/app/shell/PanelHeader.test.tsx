@@ -48,6 +48,20 @@ describe('PanelHeader', () => {
     expect(screen.getByTestId('topbar-actions')).toContainElement(screen.getByRole('button', { name: 'Sync All' }));
   });
 
+  it.each([
+    { summons: undefined, shown: false },
+    { summons: 0, shown: false },
+    { summons: 3, shown: true },
+  ])('shows the Summons count before the bell only while sessions wait ($summons)', ({ summons, shown }) => {
+    renderHeader({ showSearch: false }, { summons });
+    const link = screen.queryByRole('link', { name: /^Summons: 3 agent sessions/ });
+    expect(link !== null).toBe(shown);
+    if (!link) return;
+    expect(link).toHaveAttribute('href', '/familiars?state=needs-you');
+    const bell = screen.getByRole('button', { name: /notifications/i });
+    expect(link.compareDocumentPosition(bell) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('prefers a published title override over the destination label', () => {
     renderHeader({ title: 'Settings', showSearch: false });
     expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();

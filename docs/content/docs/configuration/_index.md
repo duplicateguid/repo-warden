@@ -86,6 +86,13 @@ cluster_poll_interval: 300
 zellij_reap_interval_minutes: 5
 zellij_reap_min_age_minutes: 2
 
+# Days after its last commit before a worktree with unpushed or uncommitted
+# work and no live agent session counts as at risk.
+worktree_stale_after_days: 7
+
+# Seconds between reads of the live agent sessions.
+familiar_poll_interval: 3
+
 # Cross-repo Pull Requests page.
 pr_cache_ttl_minutes: 120
 pr_expanded_view: false
@@ -291,6 +298,22 @@ refresh_interval: 15
 refresh_interval: 0
 ```
 
+### `worktree_stale_after_days`
+
+| Field | Type | Default |
+|-------|------|---------|
+| `worktree_stale_after_days` | `int` | `7` |
+
+How many days after its last commit a [worktree]({{< relref "/docs/plugins/familiars" >}}#worktree-states) with no live agent session, and with unpushed or uncommitted work, is classified as at risk instead of parked. A value of `0` or less uses the default. It is read from the config file only; `PUT /api/config` ignores it.
+
+### `familiar_poll_interval`
+
+| Field | Type | Default |
+|-------|------|---------|
+| `familiar_poll_interval` | `int` | `3` |
+
+How often, in seconds, the daemon reads the live Claude Code sessions from `~/.claude/sessions` to publish `familiar_changed` and `session_waiting` (see [Familiars](../api-reference/#familiars)). Reading them runs no git. A value of `0` or less uses the default. It is read from the config file only, and `PUT /api/config` ignores it. The polling itself does not re-read the file: an edit applies without a restart once the daemon next reads it, for example when the dashboard lists the repositories.
+
 ### `auto_update`
 
 | Field | Type | Default |
@@ -332,9 +355,11 @@ Managed by clicking the snowflake icon on a repo card (on Ledger cards it appear
 |-------|------|---------|
 | `terminal_emulator` | `string` | `"ghostty"` |
 
-The terminal emulator to launch when clicking the "Terminal" button on a repo card in the web dashboard. Set this to the command name of your preferred terminal (e.g., `kitty`, `alacritty`, `wezterm`, `ghostty`).
+The terminal emulator to launch when opening a terminal from the web dashboard: on a repo card, in a worktree, or to resume an agent session. Set this to the command name of your preferred terminal (e.g., `kitty`, `alacritty`, `ghostty`).
 
-If Zellij is installed and a session is active, Arcanum opens a new pane in it. Otherwise it launches the terminal emulator in the repo directory, starting Zellij inside it when Zellij is installed.
+Arcanum always opens a new window, and never uses Zellij for it. The emulator is started in the directory to open, with `--working-directory=<directory>`, and with `-e <command> <arguments>` when it resumes a session. It must accept those options.
+
+When Arcanum runs as a systemd service, the emulator is started through `systemd-run --user --scope`, so restarting or updating Arcanum does not close its windows. Without `systemd-run` it is started directly, and the windows close with the service.
 
 ```yaml
 terminal_emulator: kitty
@@ -554,7 +579,7 @@ Controls which notifications are delivered, how loudly, and whether bursts are r
 | `muted_types` | `string[]` | `[]` | Fully-qualified event types to suppress regardless of category (e.g. `security.scan.failed`). Never bare category names. |
 | `digest` | `object` | enabled, 2m | Global roll-up controls — see below. |
 | `desktop_when_hidden` | `bool` | `true` | Only raise desktop notifications while the browser tab is hidden. |
-| `collapse_repeats` | `bool` | `true` | Fold adjacent repeats of the same event on the same repo. Applies **only when digest mode is off**; digest subsumes it. |
+| `collapse_repeats` | `bool` | `true` | Fold adjacent repeats of the same event on the same repo. Applies **only when digest mode is off**; digest subsumes it. `session_waiting` is never folded. |
 
 #### `categories.<name>`
 

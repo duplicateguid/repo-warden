@@ -28,7 +28,7 @@ func adapterRunnerOutput(repoPath, key string) string {
 	switch key {
 	case "rev-parse --abbrev-ref HEAD":
 		return "main"
-	case "status --porcelain":
+	case "status --porcelain --untracked-files=normal":
 		return ""
 	case "log -1 --format=%cr":
 		return "just now"
@@ -46,7 +46,7 @@ func adapterRunnerOutput(repoPath, key string) string {
 		return "No local changes to save"
 	case "symbolic-ref refs/remotes/origin/HEAD":
 		return "refs/remotes/origin/main"
-	case "fetch --all", "fetch --all --prune", "pull", "pull --ff-only", "add -A", "commit --amend --message updated", "worktree prune":
+	case "fetch --all", "fetch --all --prune", "pull", "pull --ff-only", "add -A", "commit --amend --message updated":
 		return ""
 	default:
 		return ""
@@ -73,8 +73,7 @@ func TestDefaultGitServiceMethodsDelegateToGitPackage(t *testing.T) {
 		{name: "list worktrees", act: func(s defaultGitService) error { _, err := s.ListWorktrees(repoPath); return err }, wantCall: "worktree list --porcelain"},
 		{name: "remove worktree", act: func(s defaultGitService) error {
 			return s.RemoveWorktree(repoPath, filepath.Join(repoPath, "wt"), true)
-		}, wantCall: "worktree remove --force -- " + filepath.Join(repoPath, "wt")},
-		{name: "prune stale worktrees", act: func(s defaultGitService) error { return s.PruneStaleWorktrees(repoPath) }, wantCall: "worktree prune"},
+		}, wantCall: "-c status.showUntrackedFiles=normal worktree remove --force -- " + filepath.Join(repoPath, "wt")},
 	}
 
 	for _, tc := range tests {

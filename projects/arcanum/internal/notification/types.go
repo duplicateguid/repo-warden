@@ -148,6 +148,10 @@ const (
 	// System events — emitted during server lifecycle.
 	EventSystemUpdate EventType = "system.update"
 
+	// EventSessionWaiting is emitted when an agent session starts waiting for
+	// the user. Its name has no category prefix; see unprefixedCategories.
+	EventSessionWaiting EventType = "session_waiting"
+
 	// EventDigestSuffix is appended to a category to form the synthetic event
 	// type published by the digest aggregator, e.g. "refresh.digest".
 	EventDigestSuffix = ".digest"
@@ -164,9 +168,19 @@ func IsDigest(t EventType) bool {
 	return strings.HasSuffix(string(t), EventDigestSuffix)
 }
 
+// unprefixedCategories gives a category to the event types whose names carry
+// none. Without it their notifications would be dropped as unknown.
+var unprefixedCategories = map[EventType]Category{
+	EventSessionWaiting: CategorySystem,
+}
+
 // CategoryOf extracts the category from an event type by taking the prefix
 // before the first dot. For example, "security.scan.complete" → "security".
+// The types in unprefixedCategories are looked up instead.
 func CategoryOf(t EventType) Category {
+	if c, ok := unprefixedCategories[t]; ok {
+		return c
+	}
 	s := string(t)
 	if idx := strings.IndexByte(s, '.'); idx > 0 {
 		return Category(s[:idx])

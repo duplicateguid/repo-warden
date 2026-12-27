@@ -14,6 +14,7 @@ func TestIsCoreAspect(t *testing.T) {
 	}{
 		{"clusters", false},
 		{"pull-requests", true},
+		{"familiars", true},
 		{"unknown", false},
 		{"", false},
 	}
@@ -33,6 +34,7 @@ func TestIsLockedAspect(t *testing.T) {
 	}{
 		{"clusters", false},
 		{"pull-requests", true},
+		{"familiars", false},
 		{"unknown", false},
 		{"", false},
 	}
@@ -46,7 +48,7 @@ func TestIsLockedAspect(t *testing.T) {
 }
 
 func TestIsBundledAspect(t *testing.T) {
-	for name, want := range map[string]bool{"clusters": true, "pull-requests": true, "unknown": false, "": false} {
+	for name, want := range map[string]bool{"clusters": true, "pull-requests": true, "familiars": true, "unknown": false, "": false} {
 		if got := IsBundledAspect(name); got != want {
 			t.Errorf("IsBundledAspect(%q) = %v, want %v", name, got, want)
 		}
@@ -201,4 +203,26 @@ func writeAspect(t *testing.T, root, name, manifest string) string {
 		t.Fatal(err)
 	}
 	return dir
+}
+
+// Familiars is a core aspect that ships enabled, and a user's choice to disable
+// it survives the next seeding.
+func TestEnsureCoreAspects_FamiliarsCanStayDisabled(t *testing.T) {
+	dir := t.TempDir()
+	manifest := filepath.Join(dir, FamiliarsAspectName, aspectManifestFileName)
+	if err := EnsureCoreAspects(dir); err != nil {
+		t.Fatal(err)
+	}
+	if enabled := readExistingEnabled(manifest); enabled != nil && !*enabled {
+		t.Fatal("familiars must ship enabled")
+	}
+	if err := patchEnabledField(manifest, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := EnsureCoreAspects(dir); err != nil {
+		t.Fatal(err)
+	}
+	if enabled := readExistingEnabled(manifest); enabled == nil || *enabled {
+		t.Errorf("familiars enabled = %v, want an explicit false", enabled)
+	}
 }

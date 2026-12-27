@@ -1,4 +1,5 @@
 import { trackFeature } from '../lib/usageTracking';
+import { openedWindow } from '../lib/openedWindow';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
@@ -115,8 +116,8 @@ async function pullRepoAction(ctx: RepoActionContext): Promise<void> {
 /** Opens a terminal for the repo, surfacing any failure as a toast. */
 async function openTerminalAction(repo: Repository): Promise<void> {
   try {
-    await api.openTerminal(repo.id);
-    toast.success(`Terminal opened for ${repo.name}`);
+    const { terminal } = await api.openTerminal(repo.id);
+    toast.success(openedWindow(terminal));
   } catch (err) {
     toast.error(`Failed to open terminal: ${actionErrorMessage(err)}`);
   }

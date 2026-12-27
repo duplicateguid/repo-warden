@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Search } from 'lucide-react';
 import { NotificationBell } from '../components/notifications/NotificationBell';
 import { useShell } from './ShellContext';
+import { SummonsIndicator } from './SummonsIndicator';
 
 interface PanelHeaderProps {
   /** Active destination label (left-aligned title). Overridden by topbar meta title. */
@@ -14,19 +15,21 @@ interface PanelHeaderProps {
   navigation?: ReactNode;
   /** App-wide status (such as a running docs server), shown after the title. */
   status?: ReactNode;
+  /** How many agent sessions are waiting for the user; the count is hidden at zero. */
+  summons?: number;
 }
 
 /**
  * The header at the top of the floating content panel. From the left: the
  * Arcanum sigil, the active destination title with its contextual
  * subtitle/count, the active view's own actions, and any app-wide status; then, pushed right, the primary
- * navigation, the shared search box (when the destination opts in) and the
- * notification bell.
+ * navigation, the shared search box (when the destination opts in), the
+ * Summons count (while agent sessions are waiting) and the notification bell.
  *
  * Search visibility, placeholder, title override, and subtitle are published by
  * the active destination via `ShellContext`/`useTopbar`.
  */
-export function PanelHeader({ title, onNotificationNavigate, buildVersion, navigation, status }: Readonly<PanelHeaderProps>) {
+export function PanelHeader({ title, onNotificationNavigate, buildVersion, navigation, status, summons = 0 }: Readonly<PanelHeaderProps>) {
   const { searchQuery, setSearchQuery, topbarMeta, setTopbarSlot } = useShell();
   const logoLabel = buildVersion ? `Arcanum v${buildVersion}` : 'Arcanum';
 
@@ -78,6 +81,7 @@ export function PanelHeader({ title, onNotificationNavigate, buildVersion, navig
         </div>
       )}
 
+      <SummonsIndicator count={summons} />
       <NotificationBell onNavigate={onNotificationNavigate} />
     </header>
   );

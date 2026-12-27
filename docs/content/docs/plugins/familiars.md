@@ -1,0 +1,179 @@
+---
+title: "Familiars"
+description: "Live agent sessions, the worktrees they are in, and which of them need you."
+icon: "pets"
+draft: false
+toc: true
+weight: 6
+tags: ["familiars", "worktrees", "sessions", "aspect"]
+keywords: ["familiar", "agent session", "claude code", "worktree state", "summons", "prune"]
+---
+
+**Familiars** shows the agent sessions running on this machine, the worktree each one is in, and which of them are waiting for you. It covers Claude Code sessions only.
+
+| Term | Meaning |
+|------|---------|
+| Familiar | One live agent session |
+| Summons | The agent sessions that are waiting for you |
+| Unattached | A live session whose directory is in no tracked repository |
+
+Familiars is a core [aspect]({{< relref "aspects" >}}): it is enabled by default and cannot be removed, but you can [turn it off](#turning-familiars-off).
+
+## Turning Familiars off
+
+Disable the `familiars` aspect in the [Codex]({{< relref "codex" >}}) or from the command line:
+
+```bash
+arc aspect disable familiars
+arc aspect enable familiars
+```
+
+The daemon does not need a restart. A change made in the Codex applies at once. One made from the command line applies within [`familiar_poll_interval`]({{< relref "/docs/configuration" >}}#familiar_poll_interval) seconds; reload an open dashboard to see it.
+
+While it is off:
+
+| Goes | Stays |
+|------|-------|
+| The Familiars icon and page. A link to `/familiars` shows Repositories | The worktree table on a repository page |
+| The Summons count and `session_waiting` notifications | The states git alone decides: at risk, parked, landed and orphaned |
+| Sessions, session states and the **Open** button in the worktree table | **Terminal**, **Remove** and **Prune** |
+| Session states on the repository card's worktree chip | The chip's count and git state |
+
+The daemon stops polling the session registry, and nothing is resumed. **Remove and prune are still protected:** they read the registry when you use them, and keep a worktree that has a live session. Such a worktree looks like any other in the table, and removing it is refused with the reason.
+
+## Where the sessions come from
+
+Arcanum reads the session registry that Claude Code keeps in `~/.claude/sessions`, one `<pid>.json` file per running process.
+
+{{< notice warning >}}
+The session registry is **not a documented Claude Code interface**. A Claude Code release can change or remove it, and Familiars then shows less than is really running.
+{{< /notice >}}
+
+A file counts only while its process is running. On Linux the process start time must match the recorded one too, so that a reused process id is not taken for a session.
+
+| Situation | What happens |
+|-----------|--------------|
+| The directory does not exist | The Familiars icon is hidden from the dock. `/familiars` still opens and says that no registry was found. There are no notifications and no Summons count, and worktrees are classified as if no session were running. **A prune is then not protected by sessions.** |
+| The directory cannot be read | The sessions are unknown, not absent. Worktree lists come without states, and prune removes nothing. The Familiars page reports the error when no earlier sessions are known |
+| A file cannot be read or understood | That session is missing from the list, and prune removes nothing until the file is repaired or deleted |
+| A session has a status Arcanum does not know | It is shown as resting |
+
+## Worktree states
+
+Each linked worktree has one of seven states, listed here from most to least urgent. The same order sorts the tables and picks the state shown for a repository.
+
+| State | Meaning |
+|-------|---------|
+| Needs you | A session in it is waiting for you |
+| Active | A session in it is busy |
+| Resting | A session in it is idle |
+| At risk | Unfinished work, no session, and the last commit is `worktree_stale_after_days` (default 7) or more old |
+| Parked | No session, and nothing that puts it in another state |
+| Landed | No session, nothing uncommitted, and its commit is already in the default branch |
+| Orphaned | No session, and its directory is gone, git no longer recognises it, or its upstream branch was deleted |
+
+**Unfinished work** means uncommitted or untracked files, conflicts, or commits that are not pushed. Untracked files count whatever `status.showUntrackedFiles` is set to. Ignored files do not count.
+
+With live sessions, the most urgent session decides the state. Without one, the first rule that matches applies:
+
+1. The directory is gone, or git no longer recognises it as a worktree: **orphaned**.
+2. There are uncommitted changes or conflicts: **at risk** or **parked**, by the age of the last commit.
+3. The commit is in the default branch: **landed**.
+4. The upstream branch was deleted: **orphaned**.
+5. There are unpushed commits: **at risk** or **parked**, by age.
+6. Otherwise: **parked**.
+
+Some results may be unexpected:
+
+- A **new worktree with no commits and no session is landed**, because its commit is already in the default branch. A prune removes it.
+- The age is that of the last commit, not of the latest edit. Uncommitted work on an old commit is at risk straight away.
+- A squash-merged or rebase-merged branch is not landed. It becomes orphaned once its remote branch is deleted and a pruning fetch has run, even if it has later commits that were never pushed. The branch and its commits are kept when the worktree is removed.
+
+The main checkout has a state only while a session is in it. A session is placed in the deepest worktree that contains its directory.
+
+Git details are cached. They are read again when the repositories are listed or refreshed, when a session starts or ends, and after a worktree is removed or pruned.
+
+## The Familiars page
+
+The page is one table of every session and every linked worktree across the tracked repositories. Sessions that share a worktree have one row each. Unattached sessions form the last group.
+
+| Column | Content |
+|--------|---------|
+| Familiar | The session's name, or the worktree's branch, with the branch or path below |
+| Repository | The tracked repository |
+| State | The state, with what the session waits for, the number of uncommitted changes, or who made it |
+| In state | Time since the session's status changed, or since the last commit without a session |
+| PR | The branch's pull request, from your cached list of open pull requests |
+
+- The pills above the table filter by state, and the search box filters by name, repository, branch or path.
+- **Group by** arranges the rows by state (the default), repository or origin.
+
+The same states appear in two other places. A repository page has a worktree table with these states and an extra **Ahead / behind** column. The worktree chip on a repository card shows the number of linked worktrees and the glyph of the most urgent state among them.
+
+## Summons
+
+While any session is waiting, the header shows how many, on every page. Selecting the count opens Familiars filtered to **Needs you**. The count is hidden at zero.
+
+A `session_waiting` notification is also sent each time a session starts waiting. It is titled with the session's name, carries what the session is waiting for, and opens Familiars.
+
+- It belongs to the **System** notification category, so that category's settings apply, including the desktop setting (off by default).
+- It is never held for a digest, and its toast is never collapsed into an earlier one.
+- Sessions already waiting when the daemon starts are not announced. They still count in the Summons.
+
+The daemon reads the registry every [`familiar_poll_interval`]({{< relref "/docs/configuration" >}}#familiar_poll_interval) seconds (default 3).
+
+## Actions
+
+| Action | Offered on | What it does |
+|--------|------------|--------------|
+| Terminal | A worktree in a tracked repository | Opens a window of the configured [terminal emulator]({{< relref "/docs/configuration" >}}#terminal_emulator) in it |
+| Open | A row with a session | Opens the session, in one of the ways described [below](#opening-a-session) |
+| Remove | A linked worktree without a session | Removes the worktree after you confirm, with force if it is locked or has uncommitted changes. The branch is kept. Arcanum refuses, with or without force, if a session is live in the worktree by then, or if the sessions cannot all be read |
+| Prune | A repository | Removes its landed and orphaned worktrees |
+
+### Opening a session
+
+Every session has one **Open** button. What it does depends on where the session runs, and its tooltip says which.
+
+| Session | What **Open** does |
+|---------|--------------------|
+| In the Claude desktop app | Follows a `claude://` link that opens the Claude app. Your browser may ask for permission first |
+| In a terminal, and still running | Says where it is running: its process id and directory. Arcanum cannot bring that window forward, and does not start a second process on a running session |
+| In a terminal, and ended since the page was loaded | Opens a terminal window in the session's directory that runs `claude --resume <id>` |
+
+A listed terminal session was running when the page was loaded, so its tooltip reads **Show where it is running**. After a window has been opened for a session, Arcanum refuses to open another for about 30 seconds.
+
+If no terminal window can be opened, the command to resume is copied to the clipboard instead. A path with characters that are unsafe to paste into a shell gets no command to copy. Arcanum then tells you to open a terminal there and resume by hand.
+
+On the Familiars page, group by repository to get a **Prune** button in each repository's heading. On a repository page it is **Prune stale**, above the worktree table.
+
+{{< notice warning >}}
+Removing a worktree, by hand or by prune, **also deletes its git-ignored files**, such as `.env` files and build output. Ignored files do not make a worktree count as having uncommitted work.
+{{< /notice >}}
+
+The repository page can also remove several selected worktrees at once. A worktree with a live session cannot be selected, and Arcanum refuses to remove one that a session has since moved into.
+
+### What prune keeps
+
+Prune removes only landed and orphaned worktrees, never with force, and never the main checkout. It reports how many it removed and how many it skipped. It keeps a worktree when:
+
+- a live session is in it, or any live session has an unknown directory;
+- it is a Claude subagent worktree (`agent-*` directly under the main checkout's `.claude/worktrees`) and a session is live in any worktree of the repository, the main checkout included;
+- it is locked. The security fix job locks its worktree while it works there and releases that lock when the run ends or fails. A lock you set yourself is never removed;
+- it has uncommitted changes, untracked files or conflicts;
+- another worktree of the repository, another tracked repository or one of that repository's worktrees is inside it;
+- its directory exists but git no longer recognises it as a worktree, for example because its `.git` file was deleted. Run `git worktree prune` in the repository to drop the entry and keep the directory;
+- git refuses to remove it, for example because it changed after it was listed.
+
+A repository that Arcanum does not track, in an ignored directory of a worktree, is **not** detected and is deleted with the worktree.
+
+The sessions are read again before each removal. A worktree that a session has moved into is skipped. If the sessions can no longer all be read, every worktree not yet removed is skipped.
+
+## Configuration
+
+| Setting | Default | Purpose |
+|---------|---------|---------|
+| [`worktree_stale_after_days`]({{< relref "/docs/configuration" >}}#worktree_stale_after_days) | `7` | Age of the last commit at which unfinished work is at risk |
+| [`familiar_poll_interval`]({{< relref "/docs/configuration" >}}#familiar_poll_interval) | `3` | Seconds between reads of the session registry |
+
+The endpoints are listed in the [API Reference]({{< relref "/docs/api-reference" >}}#familiars).

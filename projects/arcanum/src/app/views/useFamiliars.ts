@@ -34,6 +34,12 @@ export interface FamiliarListProps {
   /** The row whose details are shown; see `useFamiliarSelection`. */
   selectedId?: string;
   onSelect: (row: Familiar) => void;
+  /** The rows marked for removal together, once marking has begun. */
+  markedIds?: ReadonlySet<string>;
+  /** Marks a row or takes its mark; see `useFamiliarSelection`. */
+  onToggleMark: (row: Familiar) => void;
+  /** Marks these rows instead of the marked ones. */
+  onMarkRange: (rows: ReadonlyArray<Familiar>) => void;
   /** The keys of the closed lineage rows, and a way to open or close one. */
   collapsed: ReadonlySet<string>;
   onToggleCollapsed: (row: Familiar) => void;

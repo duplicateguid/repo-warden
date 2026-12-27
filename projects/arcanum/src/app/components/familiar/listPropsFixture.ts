@@ -14,6 +14,7 @@ export function spyActions(): FamiliarActions {
     onOpen: vi.fn(),
     onCopyPath: vi.fn(),
     onRemove: vi.fn(),
+    onRemoveMany: vi.fn(),
     onPrune: vi.fn(),
   };
 }
@@ -32,6 +33,8 @@ export function listProps(over: Partial<FamiliarListProps> = {}): FamiliarListPr
     onRetry: vi.fn(),
     actions: spyActions(),
     onSelect: vi.fn(),
+    onToggleMark: vi.fn(),
+    onMarkRange: vi.fn(),
     collapsed: new Set<string>(),
     onToggleCollapsed: vi.fn(),
     wide: false,

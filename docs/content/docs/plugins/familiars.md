@@ -170,6 +170,26 @@ The address of the page holds its filters, so that a view can be linked to and s
 
 For example, `/familiars?repo=<id>&state=landed` shows one repository's landed worktrees.
 
+### Selecting several rows
+
+Several worktrees can be removed at once. A line under the column headings says how to select them.
+
+| Input | What it does |
+|-------|--------------|
+| Ctrl-click (Cmd-click on macOS) | Adds a row to the selection, or takes it out |
+| Shift-click | Selects the rows from the last selected one to this one |
+| Space | Adds or takes out the focused row. The arrow keys then move without changing the selection |
+| Escape, or a plain click | Returns to one row |
+
+Only a linked worktree without a live session can be added. Hover the name of another row to see why it cannot. A row that a session moves into, or that a filter or a collapsed tree hides, leaves the selection.
+
+With two or more rows selected, the pane beside the table lists them in place of the details, with these buttons:
+
+- **Remove N** removes the worktrees after you confirm. Those with uncommitted changes, conflicts or a lock are not removed.
+- **Force remove N** appears when a selected worktree needs it. It discards that work.
+
+The worktrees of each repository are removed one at a time and branches are kept. Those that could not be removed stay selected, to be retried or forced. The address of the page holds one selected row, never a selection of several.
+
 ### Lineage
 
 A session can start another session, and a session's subagents can each work in a worktree of their own. Where Claude records it, Familiars shows which row started which.
@@ -243,7 +263,7 @@ On the Familiars page, group by repository to get a **Prune** button in each rep
 Removing a worktree, by hand or by prune, **also deletes its git-ignored files**, such as `.env` files and build output. Ignored files do not make a worktree count as having uncommitted work.
 {{< /notice >}}
 
-The repository page can also remove several selected worktrees at once. A worktree with a live session cannot be selected, and Arcanum refuses to remove one that a session has since moved into.
+The Familiars page can [remove several selected worktrees](#selecting-several-rows) at once, and so can the repository page. A worktree with a live session cannot be selected, and Arcanum refuses to remove one that a session has since moved into.
 
 To prune after every scheduled sync and `arc sync`, turn on [`worktree_auto_prune`]({{< relref "/docs/configuration" >}}#worktree_auto_prune).
 

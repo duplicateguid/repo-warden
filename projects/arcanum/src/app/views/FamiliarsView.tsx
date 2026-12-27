@@ -1,14 +1,15 @@
-import { useMemo } from 'react';
+import { useMemo, useState, type KeyboardEvent } from 'react';
 import { X } from 'lucide-react';
 import { type Familiar, type Repository, type WorktreeState } from '../api/client';
 import { CleanUp } from '../components/familiar/CleanUp';
 import { FamiliarDetails, type StartedBy } from '../components/familiar/FamiliarDetails';
+import { FamiliarBulkSelection } from '../components/familiar/FamiliarBulkSelection';
 import { FamiliarFreshness } from '../components/familiar/FamiliarFreshness';
 import { FAMILIAR_GROUPINGS, familiarName, matchesFamiliar, type FamiliarGroupBy } from '../components/familiar/familiarRows';
 import { Pill } from '../components/familiar/Pill';
 import { useTopbar } from '../shell/ShellContext';
 import { SkinSlot } from '../skins/SkinSlot';
-import { useFamiliarActions } from './useFamiliarActions';
+import { useFamiliarActions, type FamiliarActions } from './useFamiliarActions';
 import { useFamiliarSelection } from './useFamiliarSelection';
 import { useFamiliarsParams, useSearchInUrl } from './useFamiliarsParams';
 import type { FamiliarsState } from './useFamiliars';
@@ -72,6 +73,41 @@ function startedBy({ selected, parent, parentShown, select }: Selection): Starte
   const name = parent ? familiarName(parent) : selected?.parentName;
   if (!name) return undefined;
   return { name, onShow: parent && parentShown ? () => select(parent) : undefined };
+}
+
+const onEscape = ({ markedIds, clearMarks }: Selection) => (event: KeyboardEvent) => {
+  if (event.key === 'Escape' && markedIds) clearMarks();
+};
+
+interface PaneProps {
+  selection: Selection;
+  actions: FamiliarActions;
+  wide: boolean;
+}
+
+/** The pane beside the table: the selected row's details, or what is selected together. */
+function Pane({ selection, actions, wide }: Readonly<PaneProps>) {
+  const [busy, setBusy] = useState(false);
+  const { selected, several, mark } = selection;
+  const className = `sticky top-0 max-h-[100cqh] shrink-0 overflow-y-auto ${wide ? 'w-[380px]' : 'w-[340px]'}`;
+
+  const removeMany = async (force: boolean) => {
+    if (!several) return;
+    setBusy(true);
+    try {
+      // Only the failures stay selected, to be retried or forced.
+      const failed = await actions.onRemoveMany(several, force);
+      if (failed) mark(failed);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (several) {
+    return <FamiliarBulkSelection rows={several} busy={busy} onRemove={(force) => void removeMany(force)} className={className} />;
+  }
+  if (!selected) return null;
+  return <FamiliarDetails row={selected} actions={actions} startedBy={startedBy(selection)} className={className} />;
 }
 
 /**
@@ -138,7 +174,7 @@ export function FamiliarsView({ familiars, repos = NO_REPOS }: Readonly<{
       </div>
       {/* A size container, so that the pane is never taller than the room it sticks in. */}
       <div className="flex-1 overflow-y-auto px-4 py-3 [container-type:size]">
-        <div className="flex items-start gap-3">
+        <div className="flex items-start gap-3" onKeyDown={onEscape(selection)}>
           <div className="min-w-0 flex-1">
             <SkinSlot
               name="familiarList"
@@ -154,19 +190,15 @@ export function FamiliarsView({ familiars, repos = NO_REPOS }: Readonly<{
               actions={actions}
               selectedId={selected?.id}
               onSelect={selection.select}
+              markedIds={selection.markedIds}
+              onToggleMark={selection.toggleMark}
+              onMarkRange={selection.markRange}
               collapsed={selection.collapsed}
               onToggleCollapsed={selection.toggle}
               wide={wide}
             />
           </div>
-          {selected && (
-            <FamiliarDetails
-              row={selected}
-              actions={actions}
-              startedBy={startedBy(selection)}
-              className={`sticky top-0 max-h-[100cqh] shrink-0 overflow-y-auto ${wide ? 'w-[380px]' : 'w-[340px]'}`}
-            />
-          )}
+          <Pane selection={selection} actions={actions} wide={wide} />
         </div>
       </div>
       {dialog}

@@ -50,7 +50,7 @@ describe('FamiliarTable', () => {
     render(<FamiliarTable {...props({ groupBy: 'state' })} />);
     const headers = screen.getAllByRole('columnheader').map((cell) => cell.textContent);
     expect(headers).toEqual(['Status icon', 'Familiar', 'Repository', 'In state', 'PR']);
-    const cells = screen.getAllByRole('row').map((row) => within(row).queryAllByRole('cell').length);
+    const cells = screen.getAllByRole('row').filter((row) => !row.closest('thead')).map((row) => within(row).queryAllByRole('cell').length);
     expect(new Set(cells.filter((count) => count > 0))).toEqual(new Set([headers.length]));
   });
 

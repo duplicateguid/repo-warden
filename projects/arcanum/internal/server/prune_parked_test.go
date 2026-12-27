@@ -65,6 +65,24 @@ func TestScheduledPruneLeavesParkedWorktrees(t *testing.T) {
 	}
 }
 
+// With the aspect off the sessions are not considered, so no worktree can be
+// said to be free of one.
+func TestListWorktreesMarksNothingToLoseOnlyWithSessions(t *testing.T) {
+	s, aspects := newToggleServer(t, newPruneGit(pushedWorktrees()...), &fakeSource{})
+	for _, enabled := range []bool{false, true} {
+		disableOnDisk(t, aspects, enabled)
+		var got struct {
+			Worktrees []familiar.Worktree `json:"worktrees"`
+		}
+		if status := serve(t, s, http.MethodGet, removePath, "", &got); status != http.StatusOK {
+			t.Fatalf("status %d", status)
+		}
+		if len(got.Worktrees) != 2 || got.Worktrees[1].State != familiar.StateParked || got.Worktrees[1].NothingToLose != enabled {
+			t.Errorf("enabled %t: worktrees = %+v", enabled, got.Worktrees)
+		}
+	}
+}
+
 func TestListWorktreesMarksNothingToLose(t *testing.T) {
 	s := newFamServer(t, newPruneGit(pushedWorktrees()...), &fakeSource{})
 	var got struct {

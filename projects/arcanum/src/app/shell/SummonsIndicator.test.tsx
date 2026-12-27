@@ -40,6 +40,6 @@ describe('SummonsIndicator', () => {
     show(2);
     await userEvent.click(screen.getByRole('link'));
     expect(screen.getByRole('status')).toHaveTextContent(SUMMONS_PATH);
-    expect(SUMMONS_PATH).toBe('/familiars?state=needs-you');
+    expect(SUMMONS_PATH).toBe('/familiars?state=needs-you&group=state');
   });
 });

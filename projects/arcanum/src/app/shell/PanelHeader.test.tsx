@@ -57,7 +57,7 @@ describe('PanelHeader', () => {
     const link = screen.queryByRole('link', { name: /^Summons: 3 agent sessions/ });
     expect(link !== null).toBe(shown);
     if (!link) return;
-    expect(link).toHaveAttribute('href', '/familiars?state=needs-you');
+    expect(link).toHaveAttribute('href', '/familiars?state=needs-you&group=state');
     const bell = screen.getByRole('button', { name: /notifications/i });
     expect(link.compareDocumentPosition(bell) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

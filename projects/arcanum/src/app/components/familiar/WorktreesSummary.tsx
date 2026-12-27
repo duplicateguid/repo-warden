@@ -15,7 +15,7 @@ import { codexAspectLink } from '../../views/codexTypes';
 import type { FamiliarsState } from '../../views/useFamiliars';
 import { FAMILIARS_ASPECT } from '../../shell/destinations';
 import { isPrunable } from './familiarRows';
-import { familiarsLink } from './familiarsLink';
+import { COUNTED_GROUP, familiarsLink } from './familiarsLink';
 import { FAMILIAR_TEXT } from './FamiliarTable';
 import { StateGlyph } from './StateGlyph';
 import { STATE_META } from './stateMeta';
@@ -70,7 +70,7 @@ function StateChip({ repoId, state, count }: Readonly<{ repoId: string; state: W
   const { label } = STATE_META[state];
   return (
     <Link
-      to={familiarsLink({ repo: repoId, state })}
+      to={familiarsLink({ repo: repoId, state, group: COUNTED_GROUP })}
       aria-label={`${label}: ${count}`}
       className={`${toolbarToggle(false)} !h-7 !gap-1.5 !px-2.5 !text-[11px]`}
     >
@@ -85,7 +85,7 @@ function StateChip({ repoId, state, count }: Readonly<{ repoId: string; state: W
 function CleanUpLine({ repoId, stale }: Readonly<{ repoId: string; stale: number }>) {
   if (stale === 0) return <>{SUMMARY_TEXT.noCleanUp}</>;
   return (
-    <Link to={familiarsLink({ repo: repoId })} className={LINK}>
+    <Link to={familiarsLink({ repo: repoId, group: COUNTED_GROUP })} className={LINK}>
       {counted(stale, 'worktree')} can be cleaned up
     </Link>
   );

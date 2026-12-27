@@ -29,6 +29,11 @@ export interface FamiliarsFilters {
 }
 
 const DEFAULT_GROUP: FamiliarGroupBy = 'lineage';
+/**
+ * The grouping of a link that counts rows. Lineage would spread them over trees,
+ * among the faded rows that started them; this lists them together.
+ */
+export const COUNTED_GROUP: FamiliarGroupBy = 'state';
 const FIELDS = ['state', 'repo', 'group', 'q', 'row'] as const;
 
 const oneOf = <T extends string>(values: ReadonlyArray<T>, value: string | null): T | null =>

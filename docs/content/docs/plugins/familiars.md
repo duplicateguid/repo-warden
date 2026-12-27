@@ -116,6 +116,20 @@ The page is one table of every session and every linked worktree across the trac
 - At the right of the filters, **Sessions checked** and **worktrees read** say how old the data is. Hover a time to see it exactly. Sessions are checked every [`familiar_poll_interval`]({{< relref "/docs/configuration" >}}#familiar_poll_interval) seconds, and the open page re-reads them every 10 seconds. The worktree time is that of the oldest read among the tracked repositories.
 - The refresh button beside them checks the sessions and lists the worktrees of every tracked repository again. It runs local git only and fetches nothing. A failure is reported in a notice.
 
+### Links to the page
+
+The address of the page holds its filters, so that a view can be linked to and survives a reload. Every parameter is optional, their order does not matter, and an unknown value is ignored. Changing a filter replaces the history entry, so Back leaves the page.
+
+| Parameter | Value | Effect |
+|-----------|-------|--------|
+| `state` | A [worktree state](#worktree-states), such as `needs-you` | Shows that state only |
+| `repo` | A repository id | Shows that repository only. A chip beside the filters names it and removes the filter; an id that matches no repository shows the id and an empty table |
+| `group` | `state` (default), `repo`, `origin` or `lineage` | Sets **Group by** |
+| `q` | Search text | Fills the search box |
+| `row` | A row id, as in the [API]({{< relref "/docs/api-reference" >}}#familiars) | Names the selected row |
+
+For example, `/familiars?repo=<id>&state=landed` shows one repository's landed worktrees.
+
 ### Lineage
 
 A session can start another session, and a session's subagents can each work in a worktree of their own. Where Claude records it, Familiars shows which row started which.
@@ -172,7 +186,7 @@ If no terminal window can be opened, the command to resume is copied to the clip
 
 ### Cleaning up every repository
 
-**Clean up (N)**, beside the refresh button in the Familiars header, is shown in every grouping. N counts the landed and orphaned worktrees of all repositories, whatever the search and state filter show. The button is hidden when N is 0, even if there are parked worktrees with [nothing to lose](#parked-worktrees-with-nothing-to-lose).
+**Clean up (N)**, beside the refresh button in the Familiars header, is shown in every grouping. N counts the landed and orphaned worktrees of all repositories, whatever the search and state filter show. With a [`repo` filter](#links-to-the-page) on, the button reads **Clean up <repository> (N)**, and N and the run cover that repository only. The button is hidden when N is 0, even if there are parked worktrees with [nothing to lose](#parked-worktrees-with-nothing-to-lose).
 
 It asks once, listing the count for each repository and warning that git-ignored files are deleted too. The box **Also remove N parked worktrees with nothing to lose (clean and fully pushed)** is unticked each time, and is offered only when there are such worktrees. Ticking it adds them, and their repositories, to the run.
 

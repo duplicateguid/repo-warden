@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import {
+  familiarsLink,
+  parseFamiliarsParams,
+  withFamiliarsParams,
+  type FamiliarsFilters,
+  type FamiliarsLinkFields,
+} from './familiarsLink';
+
+const NONE: FamiliarsFilters = { state: null, repo: null, group: 'state', q: '', row: null };
+const parse = (url: string) => parseFamiliarsParams(new URL(url, 'http://localhost').searchParams);
+
+describe('familiarsLink', () => {
+  it.each<{ fields: FamiliarsLinkFields; want: string }>([
+    { fields: {}, want: '/familiars' },
+    { fields: { state: 'needs-you' }, want: '/familiars?state=needs-you' },
+    { fields: { repo: 'repo-kite' }, want: '/familiars?repo=repo-kite' },
+    { fields: { group: 'lineage' }, want: '/familiars?group=lineage' },
+    { fields: { group: 'state', q: '', row: null }, want: '/familiars' },
+    { fields: { q: 'paper kite & co' }, want: '/familiars?q=paper+kite+%26+co' },
+  ])('builds $want', ({ fields, want }) => {
+    expect(familiarsLink(fields)).toBe(want);
+  });
+
+  it.each<FamiliarsLinkFields>([
+    { state: 'parked' },
+    { repo: 'repo-kite' },
+    { group: 'repo' },
+    { q: 'a b#c?d' },
+    { row: 'repo-kite:/srv/demo/paper kite#session' },
+    { state: 'landed', repo: 'r', group: 'origin', q: 'x', row: 'y' },
+  ])('round-trips $state $repo $group $q $row', (fields) => {
+    expect(parse(familiarsLink(fields))).toEqual({ ...NONE, ...fields });
+  });
+
+  it('ignores unknown values and parameters, in any order', () => {
+    expect(parse('/familiars?group=colour&extra=1&state=bogus&repo=&row=')).toEqual(NONE);
+  });
+
+  it('keeps the fields and parameters it is not given', () => {
+    const next = withFamiliarsParams(new URLSearchParams('state=parked&extra=1&q=x'), { q: '', repo: 'r' });
+    expect(next.toString()).toBe('state=parked&extra=1&repo=r');
+  });
+});

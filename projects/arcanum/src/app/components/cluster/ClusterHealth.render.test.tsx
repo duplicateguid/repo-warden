@@ -193,6 +193,22 @@ describe('ClusterHealth render states', () => {
     expect(screen.getByTestId('session-output')).toHaveTextContent('$ kubectl describe pod api-7d9f -n default');
   });
 
+  it.each([
+    { name: 'runs after confirmation', answer: 'Delete', expanded: false, calls: 1 },
+    { name: 'runs after confirmation when expanded', answer: 'Delete', expanded: true, calls: 1 },
+    { name: 'does nothing when cancelled', answer: 'Cancel', expanded: false, calls: 0 },
+  ])('Delete Pod $name', async ({ answer, expanded, calls }) => {
+    streamCommandMock.mockResolvedValue({ exitCode: 0, duration: '1s', output: [] });
+    render(<ClusterHealth cache={makeCache({ problemPods: [makePod()] })} expanded={expanded} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Delete Pod' }));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Delete pod "api-7d9f" in namespace "default"?');
+    expect(streamCommandMock).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: answer }));
+
+    expect(streamCommandMock).toHaveBeenCalledTimes(calls);
+  });
+
   it('streams delete output and prevents overlapping pod actions', async () => {
     let resolveStream: (value: unknown) => void = () => {};
     streamCommandMock.mockImplementation(() => new Promise(resolve => {
@@ -202,6 +218,7 @@ describe('ClusterHealth render states', () => {
     render(<ClusterHealth cache={makeCache({ problemPods: [makePod()] })} expanded={false} />);
 
     await userEvent.click(screen.getByRole('button', { name: 'Delete Pod' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await userEvent.click(screen.getByRole('button', { name: 'Describe' }));
 
     expect(streamCommandMock).toHaveBeenCalledTimes(1);

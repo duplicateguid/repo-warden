@@ -78,11 +78,13 @@ The old flat format (`repos: ["/path/a", "/path/b"]`) is auto-migrated on first 
 
 ```bash
 arc cantrip list                  # List all cantrips (core + user)
-arc cantrip run <name> [--repo <path>]  # Execute a cantrip; scope: single needs --repo
+arc cantrip run <name> [--repo <name|path>] [--yes]  # Execute a cantrip; scope: single needs --repo
 arc cantrip add <name> --run <cmd>      # Register a new cantrip
 arc cantrip remove <name>         # Remove a user cantrip
 arc cantrip info <name>           # Show cantrip details
 ```
+
+`run` asks before running a cantrip marked `confirm`; `--yes` skips the question.
 
 `add` also takes `--description`, `--scope` (default `single`), `--group`, `--output` (default `silent`), `--condition`, `--confirm` and `--repos`. A command is stopped after 60 seconds.
 

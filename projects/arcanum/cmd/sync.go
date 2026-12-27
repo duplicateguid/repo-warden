@@ -109,17 +109,23 @@ func dryRunSync(repoPath, name string) error {
 		fmt.Println(ui.Warning.Render("⏭ would skip: rebase in progress"))
 		return nil
 	}
-	if !git.HasUpstream(repoPath) {
+
+	defaultBranch, defaultErr := git.GetDefaultBranch(repoPath)
+	currentBranch, currentErr := git.GetCurrentBranch(repoPath)
+	onDefault := defaultErr == nil && currentErr == nil && currentBranch == defaultBranch
+	// A real sync fast-forwards the default branch without asking for an upstream.
+	if !onDefault && !git.HasUpstream(repoPath) {
 		fmt.Println(ui.Warning.Render("⏭ would skip: no upstream"))
 		return nil
 	}
-
-	defaultBranch, err := git.GetDefaultBranch(repoPath)
-	if err != nil {
+	if defaultErr != nil {
 		fmt.Println(ui.Error.Render("✗ cannot determine default branch"))
 		return nil
 	}
 	detail := fmt.Sprintf("✓ would rebase onto origin/%s & push", defaultBranch)
+	if onDefault {
+		detail = fmt.Sprintf("✓ would fast-forward %s", defaultBranch)
+	}
 	if git.HasUncommittedChanges(repoPath) {
 		detail += " (will auto-stash)"
 	}

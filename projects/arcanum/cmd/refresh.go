@@ -44,6 +44,10 @@ func runRefreshCommand(args []string, dryRun bool) error {
 	}
 
 	printRefreshHeader(dryRun)
+	if dryRun {
+		previewRepos(repos)
+		return nil
+	}
 	refreshRepos(repos)
 	return nil
 }
@@ -63,7 +67,7 @@ func printRefreshHeader(dryRun bool) {
 	fmt.Println(ui.Banner())
 	fmt.Println()
 	if dryRun {
-		printBanner(ui.Dim.Render("Dry run — no changes will be made"))
+		printBanner(ui.Dim.Render("Dry run — no changes will be made; based on the last fetch"))
 	}
 }
 
@@ -77,6 +81,13 @@ func refreshRepos(repos []string) {
 	for i := range summary.Repos {
 		result := summary.Repos[i]
 		printRefreshResult(filepath.Base(result.Path), &result)
+	}
+}
+
+func previewRepos(repos []string) {
+	runner := git.DefaultRunner()
+	for _, repoPath := range repos {
+		printRefreshResult(filepath.Base(repoPath), refresh.PreviewRepo(repoPath, runner))
 	}
 }
 

@@ -94,8 +94,8 @@ func TestSyncHelpersCoverage(t *testing.T) {
 			t.Fatalf("dryRunSync() error: %v", err)
 		}
 	})
-	if !strings.Contains(out, "would rebase onto origin/main") {
-		t.Fatalf("dryRunSync() output = %q, want rebase preview", out)
+	if !strings.Contains(out, "would fast-forward main") {
+		t.Fatalf("dryRunSync() output = %q, want fast-forward preview", out)
 	}
 
 	out = captureStdout(t, func() { syncAllRepos([]string{repo}, false) })
@@ -303,10 +303,10 @@ func TestCantripRunCoverage(t *testing.T) {
 		t.Fatalf("cantrip output = %q, want hello", out.String())
 	}
 
-	if runCantrip(newCantripRunCmd(), "missing", "") == nil {
+	if runCantrip(newCantripRunCmd(), "missing", "", false) == nil {
 		t.Fatal("runCantrip() error = nil, want missing cantrip error")
 	}
-	if runCantrip(newCantripRunCmd(), "one", "") == nil {
+	if runCantrip(newCantripRunCmd(), "one", "", false) == nil {
 		t.Fatal("runCantrip() error = nil, want single-scope repo error")
 	}
 }
@@ -421,7 +421,7 @@ func TestConfiguredCommandBranchesCoverage(t *testing.T) {
 	}{
 		{name: "pull single", cmd: pullCmd(), args: []string{filepath.Base(repo)}, want: "OK"},
 		{name: "amend single", cmd: amendCmd(), args: []string{filepath.Base(repo), "--no-push"}, want: "Amended"},
-		{name: "sync single dry", cmd: syncCmd(), args: []string{filepath.Base(repo), "--dry-run"}, want: "would rebase"},
+		{name: "sync single dry", cmd: syncCmd(), args: []string{filepath.Base(repo), "--dry-run"}, want: "would fast-forward"},
 		{name: "ssh single dry", cmd: sshCmd(), args: []string{filepath.Base(repo), "--dry-run"}, want: "git@github.com"},
 	}
 	for _, tc := range cases {
@@ -631,7 +631,7 @@ func TestMoreCommandBranchesCoverage(t *testing.T) {
 	}{
 		{name: "pull all", cmd: pullCmd(), args: []string{"--all"}, want: "pulled"},
 		{name: "amend all", cmd: amendCmd(), args: []string{"--all", "--no-push"}, want: "amended"},
-		{name: "sync all dry", cmd: syncCmd(), args: []string{"--all", "--dry-run"}, want: "would rebase"},
+		{name: "sync all dry", cmd: syncCmd(), args: []string{"--all", "--dry-run"}, want: "would fast-forward"},
 		{name: "ssh all", cmd: sshCmd(), args: []string{"--all", "--dry-run"}, want: "would switch"},
 	}
 	for _, tc := range cases {

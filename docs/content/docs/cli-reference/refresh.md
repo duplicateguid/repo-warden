@@ -22,7 +22,9 @@ arc refresh my-project
 arc refresh --dry-run
 ```
 
-**How it works:** For each repo, runs `git fetch --all --prune`, then iterates every local branch. Branches that are behind their upstream and have no local divergence are fast-forwarded. Diverged branches are safely skipped.
+**Dry run:** `--dry-run` does not fetch or move any branch. It reports which branches would be fast-forwarded, judging from the tracking refs as of the last fetch, so commits pushed since then are not shown.
+
+**How it works:** For each repo, a real run runs `git fetch --all --prune`, then iterates every local branch. Branches that are behind their upstream and have no local divergence are fast-forwarded. Diverged branches are safely skipped.
 
 | Argument / Flag | Required | Description |
 |-----------------|----------|-------------|

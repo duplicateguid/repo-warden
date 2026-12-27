@@ -92,6 +92,23 @@ func RefreshRepo(repoPath string, r git.Runner) *RepoResult {
 	return result
 }
 
+// PreviewRepo reports what RefreshRepo would do, judged from the tracking refs
+// already on disk. It does not fetch and changes nothing.
+func PreviewRepo(repoPath string, r git.Runner) *RepoResult {
+	result := &RepoResult{Path: repoPath}
+
+	branches, err := listBranches(repoPath, r)
+	if err != nil {
+		result.Error = fmt.Sprintf("listing branches: %v", err)
+		return result
+	}
+
+	for _, b := range branches {
+		result.Branches = append(result.Branches, previewBranch(b))
+	}
+	return result
+}
+
 // RefreshAll refreshes every repo in the list and returns an aggregate summary.
 func RefreshAll(repos []string, r git.Runner) *Summary {
 	// Each RefreshRepo runs a network fetch plus several git subprocesses, so
@@ -174,27 +191,48 @@ func parseTrackInfo(track string) (ahead, behind int) {
 }
 
 func updateBranch(repoPath string, b branchInfo, currentBranch string, r git.Runner) BranchResult {
+	if br, settled := settledBranch(b); settled {
+		return br
+	}
+	return fastForwardBranch(repoPath, b, currentBranch, r)
+}
+
+func previewBranch(b branchInfo) BranchResult {
+	if br, settled := settledBranch(b); settled {
+		return br
+	}
+	return BranchResult{
+		Name:     b.name,
+		Upstream: b.upstream,
+		Status:   StatusUpdated,
+		Detail:   fmt.Sprintf("would fast-forward (%d behind)", b.behind),
+	}
+}
+
+// settledBranch reports the outcome for a branch that is not to be moved.
+// settled is false when the branch is eligible for a fast-forward.
+func settledBranch(b branchInfo) (result BranchResult, settled bool) {
 	br := BranchResult{Name: b.name, Upstream: b.upstream}
 
 	if b.upstream == "" {
 		br.Status = StatusNoUpstream
 		br.Detail = "no upstream tracking branch"
-		return br
+		return br, true
 	}
 
 	if b.ahead > 0 && b.behind > 0 {
 		br.Status = StatusSkipped
 		br.Detail = fmt.Sprintf("diverged (%d ahead, %d behind)", b.ahead, b.behind)
-		return br
+		return br, true
 	}
 
 	if b.behind == 0 {
 		br.Status = StatusUpToDate
 		br.Detail = "already up to date"
-		return br
+		return br, true
 	}
 
-	return fastForwardBranch(repoPath, b, currentBranch, r)
+	return br, false
 }
 
 func fastForwardBranch(repoPath string, b branchInfo, currentBranch string, r git.Runner) BranchResult {

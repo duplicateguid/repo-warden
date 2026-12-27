@@ -22,6 +22,8 @@ arc sync --all
 arc sync --all --dry-run
 ```
 
+`--dry-run` does not fetch. It reports `would fast-forward <default>` for a repository on the default branch and `would rebase onto origin/<default> & push` for one on a task branch.
+
 **How it works:** For each repo, `arc sync` picks the right strategy:
 
 | Situation | Action |

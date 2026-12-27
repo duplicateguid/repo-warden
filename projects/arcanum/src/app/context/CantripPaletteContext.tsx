@@ -12,6 +12,7 @@ import {
   partitionCantrips,
   repoIdFromPath,
   type PaletteEntry,
+  fleetRunCommand,
 } from '../lib/cantripPalette';
 
 const PALETTE_KEY = 'k';
@@ -196,7 +197,7 @@ export function CantripPaletteProvider({
     // Defer terminal runs so the palette fully closes first, preventing
     // Radix dismiss events from closing the terminal that opens next.
     if (!repo) {
-      requestAnimationFrame(() => onRunFleet(`arc cantrip run ${name}`));
+      requestAnimationFrame(() => onRunFleet(fleetRunCommand(name, cantrip.confirm)));
     } else if (cantrip.output === 'terminal') {
       runInTerminal(repo, cantrip.run, label);
     } else {

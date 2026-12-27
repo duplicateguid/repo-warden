@@ -77,7 +77,7 @@ func TestTargetReposForCantripAssigned(t *testing.T) {
 		{
 			name:    "explicit repo wins",
 			cantrip: config.Cantrip{Scope: "single"},
-			repo:    "relative/repo",
+			repo:    ".",
 			wantAbs: true,
 		},
 		{
@@ -110,7 +110,7 @@ func TestTargetReposForCantripAssigned(t *testing.T) {
 				t.Fatalf("targetReposForCantrip() error: %v", err)
 			}
 			if tc.wantAbs {
-				if len(got) != 1 || !filepath.IsAbs(got[0]) || filepath.Base(got[0]) != "repo" {
+				if len(got) != 1 || !filepath.IsAbs(got[0]) || filepath.Base(got[0]) != "cmd" {
 					t.Fatalf("targetReposForCantrip() = %#v, want one absolute repo path ending in repo", got)
 				}
 				return

@@ -1,8 +1,10 @@
 package cmd
 
 import (
+	"bufio"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -77,7 +79,10 @@ func newCantripListCmd() *cobra.Command {
 // --- run ---
 
 func newCantripRunCmd() *cobra.Command {
-	var repo string
+	var (
+		repo string
+		yes  bool
+	)
 
 	cmd := &cobra.Command{
 		Use:   "run <name>",
@@ -87,15 +92,16 @@ func newCantripRunCmd() *cobra.Command {
 			return completeCantripNames(), cobra.ShellCompDirectiveNoFileComp
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runCantrip(cmd, args[0], repo)
+			return runCantrip(cmd, args[0], repo, yes)
 		},
 	}
 
-	cmd.Flags().StringVar(&repo, "repo", "", "Run against a specific repo path")
+	cmd.Flags().StringVar(&repo, "repo", "", "Run against a tracked repo name or a directory path")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Run a cantrip marked confirm without prompting")
 	return cmd
 }
 
-func runCantrip(cmd *cobra.Command, name, repo string) error {
+func runCantrip(cmd *cobra.Command, name, repo string, yes bool) error {
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf(config.ErrLoadFmt, err)
@@ -114,6 +120,10 @@ func runCantrip(cmd *cobra.Command, name, repo string) error {
 		fmt.Println("No repos to run against.")
 		return nil
 	}
+	if c.Confirm && !yes && !confirmCantrip(cmd, name, repos) {
+		cmd.SilenceUsage = true
+		return fmt.Errorf("cantrip %q not run: not confirmed (answer y, or pass --yes)", name)
+	}
 
 	printCantripResults(cmd, cantrip.Execute(name, c, repos, nil))
 	return nil
@@ -129,13 +139,47 @@ func resolveCantrip(cfg *config.Config, name string) (config.Cantrip, error) {
 	return config.Cantrip{}, fmt.Errorf(errCantripNotFound, name)
 }
 
+// confirmCantrip lists the targets and asks before running. Anything but a
+// yes, including a closed stdin, is a no.
+func confirmCantrip(cmd *cobra.Command, name string, repos []string) bool {
+	out := cmd.OutOrStdout()
+	_, _ = fmt.Fprintf(out, "Cantrip %q will run in:\n", name)
+	for _, repo := range repos {
+		_, _ = fmt.Fprintf(out, singleLineFormat, repo)
+	}
+	_, _ = fmt.Fprint(out, "Continue? [y/N] ")
+
+	answer, _ := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
+	switch strings.ToLower(strings.TrimSpace(answer)) {
+	case "y", "yes":
+		return true
+	}
+	return false
+}
+
+// repoFlagPath resolves --repo: a tracked repository by name or path, else an
+// existing directory.
+func repoFlagPath(cfg *config.Config, repo string) (string, error) {
+	if tracked := cfg.FindRepo(repo); tracked != "" {
+		return tracked, nil
+	}
+	abs, err := filepath.Abs(config.ExpandPath(repo))
+	if err != nil {
+		return "", fmt.Errorf("resolving %q: %w", repo, err)
+	}
+	if info, err := os.Stat(abs); err != nil || !info.IsDir() {
+		return "", fmt.Errorf("repository %q is neither a tracked repo nor a directory", repo)
+	}
+	return abs, nil
+}
+
 func targetReposForCantrip(cfg *config.Config, c config.Cantrip, name, repo string) ([]string, error) {
 	if repo != "" {
-		abs, err := filepath.Abs(repo)
+		path, err := repoFlagPath(cfg, repo)
 		if err != nil {
-			abs = repo
+			return nil, err
 		}
-		return []string{abs}, nil
+		return []string{path}, nil
 	}
 	if c.Scope == "all" {
 		return cfg.RepoPaths(), nil

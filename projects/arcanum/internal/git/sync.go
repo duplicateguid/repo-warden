@@ -130,8 +130,8 @@ func getCurrentHead(repoPath string) (string, error) {
 	return strings.TrimSpace(out), nil
 }
 
-// getCurrentBranch returns the current branch name.
-func getCurrentBranch(repoPath string) (string, error) {
+// GetCurrentBranch returns the checked-out branch, or "HEAD" when detached.
+func GetCurrentBranch(repoPath string) (string, error) {
 	out, err := runner.Run(repoPath, gitSubcmdRevParse, "--abbrev-ref", "HEAD")
 	if err != nil {
 		return "", fmt.Errorf("getting current branch: %w", err)
@@ -579,7 +579,7 @@ func SyncRepo(repoPath string) (*SyncResult, error) {
 	if err != nil {
 		return nil, fmt.Errorf("detecting default branch: %w", err)
 	}
-	currentBranch, err := getCurrentBranch(repoPath)
+	currentBranch, err := GetCurrentBranch(repoPath)
 	if err != nil {
 		return nil, err
 	}

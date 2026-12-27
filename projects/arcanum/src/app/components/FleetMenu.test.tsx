@@ -100,7 +100,7 @@ describe('FleetMenu', () => {
       confirmLabel: 'Run',
       variant: 'destructive',
     });
-    await waitFor(() => expect(onRunFleetCantrip).toHaveBeenCalledWith('arc cantrip run prune'));
+    await waitFor(() => expect(onRunFleetCantrip).toHaveBeenCalledWith('arc cantrip run prune --yes'));
   }, 15_000);
 
   it('does not run a fleet cantrip when confirmation is cancelled', async () => {

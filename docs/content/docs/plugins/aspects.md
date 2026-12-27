@@ -9,37 +9,78 @@ tags: ["aspects", "plugins", "dashboard", "ui"]
 keywords: ["aspect", "visual plugin", "detail pane", "widget", "theme"]
 ---
 
-An **Aspect** is a visual plugin that extends the Arcanum web dashboard — adding detail panes, widgets, or whole dashboard destinations.
+An **Aspect** is a plugin for the web dashboard: it adds a view and can be turned on and off.
 
-## Current Status
+## Turning aspects on and off
 
-Aspects are implemented with a **manifest-driven discovery** model. Each aspect lives in its own directory under `~/.config/arcanum/aspects/<name>/` with an `aspect.yaml` manifest. Bundled aspects are embedded in the binary and written there on startup:
+Use the **Codex** view in the dashboard, or the command line:
 
-| Aspect | Type | State |
-|--------|------|-------|
-| `pull-requests` | `full-page` | Core and locked: always enabled |
-| `achievements` | `full-page` | Enabled by default, and can be turned off. Its destination shows in the dock once a tracked repository is built with golem. A golem repository's page also has an **Achievements** tab. Turned off, the destination, its route, the tab and the achievements count under **Golem stats** are all gone |
-| [`familiars`]({{< ref "familiars" >}}) | `full-page` | Core: enabled by default and can be [disabled]({{< ref "familiars" >}}#turning-familiars-off). Its dock icon is hidden on a machine without a Claude Code session registry |
-| [`clusters`]({{< ref "cluster-aspect" >}}) | `dashboard-widget` | Optional: disabled until you enable it |
+```bash
+arc aspect list                  # what is installed, and whether it is enabled
+arc aspect enable clusters
+arc aspect disable achievements
+```
 
-The repo page's **Security** tab is built into the app and is not toggled by an aspect.
+Four aspects ship with Arcanum. They are written to `~/.config/arcanum/aspects/` when the daemon starts, and cannot be removed.
 
-`arc aspect install` and `arc aspect update` work from the source's `aspect.yaml`. An aspect you install yourself is listed in the Codex and can be enabled or disabled, but the dashboard does not load or render its UI.
+| Aspect | What it shows | State |
+|--------|---------------|-------|
+| `pull-requests` | Pull requests across your repositories | Core: always on, with a lock in the Codex |
+| [`familiars`](../familiars/) | Agent sessions and worktrees | Core: on by default, and can be [turned off](../familiars/#turning-familiars-off). Its dock icon is hidden on a machine without a Claude Code session registry |
+| `achievements` | Golem achievements | On by default. Its destination shows in the dock once a tracked repository is built with golem, and a golem repository's page also has an **Achievements** tab. Turned off, the destination, its page, the tab and the achievements count under **Golem stats** are all gone |
+| [`clusters`](../cluster-aspect/) | Kubernetes cluster health | Off until you enable it |
 
-### Inline vs. Bundled Aspects
+The repository page's **Security** tab is built in and is not an aspect.
 
-There are two implementation strategies for aspects:
+## Installing your own aspect
 
-| Strategy | UI Code Lives In | Best For |
-|----------|-----------------|----------|
-| **Inline** | Main arcanum app (`src/app/components/`) | Core aspects tightly integrated with host infrastructure |
-| **External bundle** | Self-contained JS file served at `/api/aspects/{name}/bundle` | Nothing yet: the dashboard does not load it |
+```bash
+arc aspect install <source>      # local path, git or a release
+arc aspect update <name>         # or --all
+arc aspect remove <name> [--yes]
+```
 
-**All current aspects use the inline strategy.** The manifest still lives in `~/.config/arcanum/aspects/` for Codex discovery and metadata display, but the actual UI is compiled into the main application. The `entrypoint` field in the manifest is optional for inline aspects.
+`install` and `update` work from the source's `aspect.yaml`, take the same [sources and safety rules as runes](../runes/#sources), and use release assets named `arc-aspect-*` and per-plugin tags `aspects/<name>/…`. An aspect you install yourself is listed in the Codex and can be enabled or disabled, but **the dashboard does not load or render its UI**.
 
-## Writing an Inline Aspect
+`arc aspect info <name>` shows an aspect's manifest details, and `arc aspect list --json` prints the list as JSON.
 
-This is the recommended approach for aspects that need access to arcanum's shared infrastructure (session persistence, SSE streaming, output panes).
+## Aspect Types
+
+| Type | Description | Used by |
+|------|-------------|---------|
+| `detail-pane` | Adds tabs to the repo detail side panel | — |
+| `dashboard-widget` | Adds a panel or destination to the dashboard | `clusters` |
+| `full-page` | Adds a dashboard destination of its own | `pull-requests`, `familiars`, `achievements` |
+
+The manifest parser also accepts the types `animation-layer` and `theme`, but the dashboard renders nothing for them.
+
+## Manifest Reference
+
+```yaml
+apiVersion: arcanum.dev/v1          # Required — must be arcanum.dev/v1
+name: my-aspect                     # Required — must match directory name; see below
+version: 1.0.0                      # Required — semver
+shortDescription: "Short desc"      # Required — one line
+longDescription: >                  # Optional — multi-line
+  Extended description.
+author: username                    # Optional
+type: detail-pane                   # Required — see Aspect Types
+entrypoint: ./dist/bundle.js        # Optional — relative path inside the aspect directory, or "inline"
+enabled: true                       # Optional — default true
+tabs:                               # Optional — for detail-pane aspects
+  - id: health
+    label: Health
+    icon: heart-pulse               # Lucide icon name
+hooks:                              # Optional
+  install: npm run build
+  update: npm run build
+```
+
+`name` starts with a letter or digit, followed by letters, digits, `.`, `_` or `-`, and cannot contain `..`. An `entrypoint` that is absolute or leads outside the aspect directory is rejected, and it must be a regular file. An install hook may build it, but an aspect whose entrypoint is still missing afterwards is not loaded.
+
+## Writing a built-in aspect
+
+Only aspects compiled into Arcanum render in the dashboard, so writing one means changing this repository. Their UI code lives in `projects/arcanum/src/app/components/`, and the manifest supplies the Codex listing. The `entrypoint` field is optional. Loading a bundle at `/api/aspects/{name}/bundle` is not supported by the dashboard: a script loaded that way cannot reach the app's React context, streaming or output panes.
 
 ### 1. Create the Manifest
 
@@ -163,7 +204,7 @@ If the aspect depends on an external CLI tool:
 To ship the aspect with arcanum:
 
 1. Add the manifest to `internal/codex/registry/aspects/<name>/aspect.yaml` and mirror it at `plugins/aspects/<name>/aspect.yaml`
-2. Register the name in `bundledAspectNames` in `internal/codex/core_aspects.go`
+2. Register the name in `bundledAspectNames` in `internal/codex/core_aspects.go`, or with `registerBundledAspect` from its own file
 3. Add the entry to `internal/codex/registry/codex.yaml` and to the root `codex.yaml`, which must be identical (a test checks both copies)
 
 Bundled aspects are seeded to disk on server startup and cannot be removed via the Codex UI. There are two kinds:
@@ -175,154 +216,10 @@ Bundled aspects are seeded to disk on server startup and cannot be removed via t
 
 An `enabled` value the user set explicitly survives upgrades; a manifest with no `enabled` key takes the embedded default.
 
-## Aspect Types
+## Pitfalls
 
-| Type | Description | Used by |
-|------|-------------|---------|
-| `detail-pane` | Adds tabs to the repo detail side panel | — |
-| `dashboard-widget` | Adds a panel or destination to the dashboard | `clusters` |
-| `full-page` | Adds a dashboard destination of its own | `pull-requests`, `familiars`, `achievements` |
-
-The manifest parser also accepts the types `animation-layer` and `theme`, but the dashboard renders nothing for them.
-
-## Manifest Reference
-
-```yaml
-apiVersion: arcanum.dev/v1          # Required — must be arcanum.dev/v1
-name: my-aspect                     # Required — must match directory name; see below
-version: 1.0.0                      # Required — semver
-shortDescription: "Short desc"      # Required — one line
-longDescription: >                  # Optional — multi-line
-  Extended description.
-author: username                    # Optional
-type: detail-pane                   # Required — see Aspect Types
-entrypoint: ./dist/bundle.js        # Optional — relative path inside the aspect directory, or "inline"
-enabled: true                       # Optional — default true
-tabs:                               # Optional — for detail-pane aspects
-  - id: health
-    label: Health
-    icon: heart-pulse               # Lucide icon name
-hooks:                              # Optional
-  install: npm run build
-  update: npm run build
-```
-
-`name` starts with a letter or digit, followed by letters, digits, `.`, `_` or `-`, and cannot contain `..`. An `entrypoint` that is absolute or leads outside the aspect directory is rejected, and it must be a regular file. An install hook may build it, but an aspect whose entrypoint is still missing afterwards is not loaded.
-
-`arc aspect install` and `arc aspect update` follow the same [release lookup and safety rules]({{< ref "architecture" >}}#installation-sources) as runes, with release assets named `arc-aspect-*` and per-plugin tags `aspects/<name>/…`.
-
-## Pitfalls and Lessons Learned
-
-The following pitfalls apply to anyone writing aspects.
-
-### Don't Use Dynamic Bundle Loading for Core Aspects
-
-An early attempt loaded aspect UI code as self-contained IIFE bundles via `<script>` tag injection. This approach failed because:
-
-- **`process.env.NODE_ENV` is undefined** in dynamically loaded scripts. Libraries like recharts and d3 reference it at module init time, causing `ReferenceError: process is not defined`.
-- **React context is lost.** Dynamically loaded bundles can't access the host app's React context, hooks, or shared state. Exposing `window.React` etc. is fragile.
-- **Runtime errors in `<script>` tags don't trigger `onerror`** — only network errors do, making debugging extremely difficult.
-- **No access to host infrastructure.** Session persistence (`useSessionOutput`), SSE streaming (`streamCommand`), and the shared output pane (`SessionOutputPane`) must be reimplemented from scratch in each bundle, losing battle-tested behavior.
-
-**Use inline components instead** for anything that needs the host's streaming, session, or UI infrastructure.
-
-### Match Your Types to Actual CLI Output
-
-When integrating a CLI tool with `--json` output, **always test with real output** rather than guessing the schema:
-
-```bash
-my-tool status --json 2>/dev/null | python3 -c "import json,sys; print(json.dumps(json.load(sys.stdin), indent=2))"
-```
-
-Common mismatches:
-- Fields may be absent depending on the repo (e.g., `components` only appears when source helpers are configured)
-- Array field names differ from what you'd expect (`results` vs. `validators`)
-- Some fields are optional and won't appear in every response
-
-### Handle Stderr Mixed Into Stdout
-
-The command runner merges stderr into stdout (`cmd.Stderr = cmd.Stdout`). When parsing JSON from command output:
-
-```typescript
-// BAD — breaks if stderr lines like "Error: validation failed" are appended
-const parsed = JSON.parse(collected.join('\n'));
-
-// GOOD — extract the JSON object from mixed output
-const raw = collected.join('\n');
-const firstBrace = raw.indexOf('{');
-const lastBrace = raw.lastIndexOf('}');
-if (firstBrace >= 0 && lastBrace > firstBrace) {
-  const parsed = JSON.parse(raw.slice(firstBrace, lastBrace + 1));
-}
-```
-
-Commands that fail validation can still produce valid JSON on stdout — a nonzero exit code doesn't mean no output.
-
-### streamCommand Callback Signatures
-
-`streamCommand`'s `onOutput` callback receives `(text: string, stream: string)`, **not** an array of `OutputLine`. This is a common mistake when copying from `buildStreamCallbacks`:
-
-```typescript
-// WRONG — iterates over characters of the string
-onOutput: (lines) => { for (const l of lines) collected.push(l.text); }
-
-// RIGHT — text is a single line string
-onOutput: (text) => { collected.push(text); }
-```
-
-### Tab Visibility Must Handle Missing Features
-
-When a tab depends on a feature that may not exist (e.g., a CLI tool not installed, or optional JSON fields), always guard:
-
-```tsx
-// In RepoDetailContent — don't list the tab if the tool isn't available
-...(repo.hasMyTool ? [{ id: 'my-tab', label: 'My Tab', icon: Wrench }] : []),
-
-// In the component — handle missing/optional data gracefully
-const items = status?.components?.items ?? [];
-```
-
-### Use forceMount with display toggle for Stateful Tabs
-
-Tabs that hold state (running commands, output history) should use `forceMount` to prevent unmount/remount when switching tabs:
-
-```tsx
-<TabsContent value="my-tab" forceMount
-  style={{ display: activeTab === 'my-tab' ? undefined : 'none' }}>
-  <MyTab key={repo.id} repo={repo} />
-</TabsContent>
-```
-
-Without `forceMount`, switching away from a tab and back destroys all state.
-
-## CLI Reference
-
-```bash
-arc aspect list [--json]          # List installed aspects
-arc aspect info <name>            # Show aspect details
-arc aspect enable <name>          # Enable
-arc aspect disable <name>         # Disable without removing
-arc aspect install <source>       # Install from a local path, git or a release
-arc aspect update <name>|--all    # Update from source
-arc aspect remove <name> [--yes]  # Remove (asks first unless --yes)
-```
-
-Aspects can also be enabled and disabled in the Codex view in the dashboard, which shows each aspect's version, type and tabs. Core aspects display a blue "core" badge. Bundled aspects (core or optional) cannot be removed there; optional ones such as `clusters` can be enabled and disabled.
-
-## Filesystem Layout
-
-```
-~/.config/arcanum/aspects/
-├── achievements/
-│   └── aspect.yaml
-├── clusters/
-│   └── aspect.yaml               # Manifest (metadata only for inline aspects)
-├── familiars/
-│   └── aspect.yaml
-├── pull-requests/
-│   └── aspect.yaml
-└── my-custom-aspect/
-    ├── aspect.yaml               # Manifest with entrypoint
-    └── dist/
-        └── bundle.js             # Self-contained JS file (not loaded by the dashboard)
-```
+- **Parse real output.** Run the tool with `--json` and look before writing types: fields are often optional.
+- **Output is mixed.** The command runner merges stderr into stdout, so cut the JSON out of the text (first `{` to last `}`) before parsing it. A failing command can still print valid JSON.
+- **`streamCommand`'s `onOutput` gets one line**: `(text: string, stream: string)`, not an array.
+- **Guard missing features.** Do not list a tab whose tool is not installed.
+- **Keep stateful tabs mounted.** Use `forceMount` with a `display` toggle, or switching tabs discards the output.

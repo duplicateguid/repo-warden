@@ -135,7 +135,7 @@ function parentLink(startedBy: StartedBy | undefined): ReactNode {
   const { name, onShow } = startedBy;
   if (!onShow) return name;
   return (
-    <button type="button" onClick={onShow} className="text-left text-[var(--arc-accent-cyan)] underline underline-offset-2">
+    <button type="button" onClick={onShow} className="text-left text-xs font-normal text-[var(--arc-accent-cyan)] underline underline-offset-2">
       {name}
     </button>
   );

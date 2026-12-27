@@ -91,7 +91,30 @@ describe('buildLineage', () => {
     ]);
     expect(trees.map((node) => node.otherRepo)).toEqual([false, false, true, false, false, false]);
     expect(trees.every((node) => !node.dimmed)).toBe(true);
-    expect(ids(flat)).toEqual(ids([loner, orphan]));
+    expect(ids(flat)).toEqual(ids([loner]));
+  });
+
+  it('groups the rows of an unlisted parent under its name, with what is under them', () => {
+    const quiet = familiar({ id: 'quiet', state: 'resting', session: 'Quiet', parentName: 'Old plan' });
+    const lead = familiar({ id: 'lead', state: 'resting', session: 'Lead', parentName: 'Old plan' });
+    const leaf = familiar({ id: 'leaf', state: 'needs-you', session: 'Leaf', parent: 'lead' });
+    const rows = [leaf, quiet, lead, orphan];
+    const { trees, treeCount, ended, flat } = buildLineage(rows, new Set(rows), none);
+    expect(ended.map((group) => [group.name, ids(group.rows)])).toEqual([
+      ['Old plan', ['lead', 'leaf', 'quiet']],
+      ['An ended session', ['app:a3']],
+    ]);
+    expect(ids(trees.map((node) => node.row))).toEqual(['lead', 'leaf']);
+    expect(treeCount).toBe(0);
+    expect(flat).toEqual([]);
+  });
+
+  it('keeps a named row only while it or something under it matches', () => {
+    const lead = familiar({ id: 'lead', state: 'resting', session: 'Lead', parentName: 'Old plan' });
+    const leaf = familiar({ id: 'leaf', state: 'active', session: 'Leaf', parent: 'lead' });
+    const rows = [lead, leaf, orphan];
+    expect(buildLineage(rows, new Set([leaf]), none).ended).toEqual([{ name: 'Old plan', rows: [lead, leaf] }]);
+    expect(buildLineage(rows, new Set<typeof lead>(), none).ended).toEqual([]);
   });
 
   it('continues a line past a child that has children of its own', () => {
@@ -126,7 +149,7 @@ describe('buildLineage', () => {
     expect(trees[2].guides).toEqual(['blank', 'elbow']);
     // The pill speaks of every row below, shown or not.
     expect(trees[0].attention).toEqual({ state: 'needs-you', count: 1 });
-    expect(ids(flat)).toEqual(['app:a3']);
+    expect(ids(flat)).toEqual([]);
   });
 
   it('shows a matching parent with no matching child as a root that cannot collapse', () => {

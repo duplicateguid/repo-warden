@@ -29,9 +29,9 @@ const groupNames = () => screen.getAllByRole('rowgroup').slice(1).map((group) =>
 describe('FamiliarTable grouped by lineage', () => {
   it('nests each row under its parent and lists the rest in a second group', () => {
     render(<FamiliarTable {...props()} />);
-    expect(groupNames()).toEqual(['Started by a session', 'No known parent']);
+    expect(groupNames()).toEqual(['Started by a session', 'Started by An ended session', 'No known parent']);
     expect(screen.getByRole('rowheader', { name: 'Started by a session (2 trees, 6 rows)' })).toBeInTheDocument();
-    expect(screen.getByRole('rowheader', { name: 'No known parent (2)' })).toBeInTheDocument();
+    expect(screen.getByRole('rowheader', { name: 'No known parent (1)' })).toBeInTheDocument();
 
     const guides = names().map((cell) => Array.from(cell.querySelectorAll('[data-guide]'), (guide) => guide.getAttribute('data-guide')));
     expect(guides.slice(0, 4)).toEqual([[], ['elbow'], ['blank', 'tee'], ['blank', 'elbow']]);
@@ -45,6 +45,7 @@ describe('FamiliarTable grouped by lineage', () => {
 
   it('names an unlisted parent on a row outside the trees', () => {
     render(<FamiliarTable {...props()} />);
+    expect(screen.getByRole('rowheader', { name: 'Started by An ended session (1)' })).toBeInTheDocument();
     expect(rowOf('block/three')).toHaveTextContent('agent-a33333·subagent of An ended session');
     expect(within(rowOf('block/three')).queryByRole('link')).toBeNull();
   });
@@ -71,13 +72,18 @@ describe('FamiliarTable grouped by lineage', () => {
     expect(rowOf('block/one')).not.toHaveAttribute('data-dimmed');
   });
 
-  it('keeps the table to one flat list while no row has a listed parent', () => {
-    const lonely = [loner, orphan];
+  it('groups under an unlisted parent while no row has a listed one', () => {
+    const rows = [loner, orphan];
+    render(<FamiliarTable {...props({ rows, allRows: rows })} />);
+    expect(groupNames()).toEqual(['Started by An ended session', 'No known parent']);
+  });
+
+  it('keeps the table to one flat list while no row has a parent', () => {
+    const lonely = [loner, second];
     render(<FamiliarTable {...props({ rows: lonely, allRows: lonely })} />);
     expect(screen.queryAllByRole('rowheader')).toEqual([]);
     expect(names()).toHaveLength(2);
     expect(screen.queryByRole('button', { name: /^Collapse/ })).toBeNull();
-    expect(rowOf('block/three')).toHaveTextContent('subagent of An ended session');
   });
 
   it('says how many need you', () => {

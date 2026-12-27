@@ -647,6 +647,7 @@ func (s *Server) registerAPIRoutes(r chi.Router) {
 			r.Delete("/repos/{id}/worktrees", s.refreshingWorktrees(s.handleRemoveWorktree))
 			r.Post("/repos/{id}/worktrees/prune", s.refreshingWorktrees(s.handlePruneWorktrees))
 			r.Get(routeFamiliars, s.handleListFamiliars)
+			r.Post(routeFamiliars+"/refresh", s.handleRefreshFamiliars)
 			r.Post(routeFamiliars+"/{sessionId}/resume", s.handleResumeFamiliar)
 			r.Delete("/repos/{id}", s.handleDeleteRepo)
 			r.Post("/repos/{id}/docs", s.handleStartDocs)

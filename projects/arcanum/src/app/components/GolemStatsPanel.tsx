@@ -13,7 +13,8 @@ export interface StatsBoardProps {
   golem?: GolemStatsDetail;
   /**
    * The way to the full list of achievements, of which the board shows only a
-   * count. Absent while the Achievements aspect is off, which hides the count.
+   * count and the latest. Absent while the Achievements aspect is off, which
+   * hides both.
    */
   achievementsHref?: string;
 }
@@ -31,7 +32,7 @@ function PanelContent({ stats, failed, achievementsHref }: Readonly<{ stats: Gol
  * The golem stats saved on this machine for one repository: how many runs, how
  * often they pass, how long they take, what is slowest or fails most, what the
  * security scans found, and, with the Achievements aspect on, how many
- * achievements are earned.
+ * achievements are earned and which were earned last.
  */
 export function GolemStatsPanel({ repoId, showAchievements }: Readonly<{ repoId: string; showAchievements: boolean }>) {
   const [days, setDays] = useState<number>(DEFAULT_GOLEM_DAYS);

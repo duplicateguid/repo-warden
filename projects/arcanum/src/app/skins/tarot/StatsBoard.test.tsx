@@ -76,6 +76,14 @@ describe('Tarot golem stats board', () => {
     expect(screen.queryByText(OPEN_TITLE)).not.toBeInTheDocument();
   });
 
+  it('adds the latest earned achievements once one says when', () => {
+    renderBoard({ achievements: [{ ...SUMMARY.achievements[1], earnedAt: '2026-12-20T10:00:00Z' }] });
+    const recent = screen.getByRole('region', { name: 'Recent achievements' });
+    expect(within(recent).getByText(EARNED_TITLE)).toBeInTheDocument();
+    expect(within(recent).queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See all' })).toHaveAttribute('href', HREF);
+  });
+
   it('leaves the achievements out when it is told no destination', () => {
     renderUnderSkin('tarot', <StatsBoard summary={SUMMARY} />);
     expect(screen.queryByText('1 of 3 earned')).not.toBeInTheDocument();

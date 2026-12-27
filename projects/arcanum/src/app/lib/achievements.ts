@@ -15,10 +15,15 @@ export const GOLEM_WINDOWS = [
 ] as const;
 export const DEFAULT_GOLEM_DAYS = 30;
 
-/** The link to the achievements of one repository over a window. */
+/** Query parameter naming the tab of a repository's page. */
+export const TAB_PARAM = 'tab';
+/** The id of the Achievements tab of a repository's page. */
+export const ACHIEVEMENTS_TAB = 'achievements';
+
+/** The link to the Achievements tab of a repository's page, over a window. */
 export function achievementsHref(repoId: string, days: number = DEFAULT_GOLEM_DAYS): string {
-  const params = new URLSearchParams({ [REPO_PARAM]: repoId, [DAYS_PARAM]: String(days) });
-  return `/${ACHIEVEMENTS_PATH}?${params.toString()}`;
+  const params = new URLSearchParams({ [TAB_PARAM]: ACHIEVEMENTS_TAB, [DAYS_PARAM]: String(days) });
+  return `/repo/${encodeURIComponent(repoId)}?${params.toString()}`;
 }
 
 /** The window a `days` parameter names, or the default for anything else. */

@@ -1,12 +1,17 @@
 import { useState } from 'react';
-import { DEFAULT_GOLEM_DAYS } from '../lib/achievements';
+import { useSearchParams } from 'react-router';
+import { DAYS_PARAM, parseDays } from '../lib/achievements';
 import { ACHIEVEMENTS_TITLE } from '../skins/golemParts';
 import { AchievementsBody, PeriodPills } from '../views/achievementParts';
 import { useAchievements } from '../views/useAchievements';
 
-/** Every golem achievement of the repository whose page this is. */
+/**
+ * Every golem achievement of the repository whose page this is, first over the
+ * window the address names.
+ */
 export function RepoAchievementsTab({ repoId }: Readonly<{ repoId: string }>) {
-  const [days, setDays] = useState<number>(DEFAULT_GOLEM_DAYS);
+  const [searchParams] = useSearchParams();
+  const [days, setDays] = useState<number>(() => parseDays(searchParams.get(DAYS_PARAM)));
   const state = useAchievements(repoId, days);
   return (
     <section aria-label={ACHIEVEMENTS_TITLE} className="space-y-3 p-4">

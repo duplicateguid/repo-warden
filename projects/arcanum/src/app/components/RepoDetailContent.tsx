@@ -12,6 +12,7 @@ import { openSession, openTerminal } from '../views/useFamiliarActions';
 import { FAMILIAR_LIVE_EVENTS, PRUNE_IGNORED_FILES } from '../lib/familiar-constants';
 import { Checkbox } from './Checkbox';
 import { toast } from 'sonner';
+import { ACHIEVEMENTS_TAB } from '../lib/achievements';
 import { GolemStatsPanel } from './GolemStatsPanel';
 import { RepoAchievementsTab } from './RepoAchievementsTab';
 import { ACHIEVEMENTS_TITLE } from '../skins/golemParts';
@@ -519,7 +520,6 @@ export function setLastActiveTab(tab: string): void {
 
 const FALLBACK_TAB = 'overview';
 const GOLEM_TAB = 'golem';
-const ACHIEVEMENTS_TAB = 'achievements';
 const TAB_IDS: ReadonlySet<string> = new Set([FALLBACK_TAB, 'terminal', GOLEM_TAB, 'security', ACHIEVEMENTS_TAB]);
 
 /** Only golem has achievements, and only while their aspect is on. */

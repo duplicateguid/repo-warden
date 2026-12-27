@@ -4,6 +4,7 @@ import { Star } from 'lucide-react';
 import { Link } from 'react-router';
 import type { GolemAchievement, GolemStatsSummary } from '../api/client';
 import { barHeight, describeWindow, formatSeconds } from '../lib/golemStats';
+import { formatAgo } from '../lib/usageTracking';
 import type { Spark } from './golemSections';
 
 export const SLOWEST_TITLE = 'Slowest';
@@ -12,6 +13,8 @@ export const NOTHING_FAILED = 'Nothing failed';
 export const ACHIEVEMENTS_TITLE = 'Achievements';
 export const EARNED = 'earned';
 export const ALL_ACHIEVEMENTS = 'See all';
+export const RECENT_TITLE = 'Recent achievements';
+const RECENT_LIMIT = 3;
 export const MUTED_NOTE = 'text-xs text-[var(--arc-text-tertiary)]';
 
 export function noRunsText(summary: GolemStatsSummary): string {
@@ -149,6 +152,56 @@ export function AchievementsLine({ achievements, href, className }: Readonly<{ a
       <span>{earnedText(achievements)}</span>
       <Link to={href} className="text-[var(--arc-accent-cyan)] hover:underline">{ALL_ACHIEVEMENTS}</Link>
     </p>
+  );
+}
+
+type DatedAchievement = GolemAchievement & { earnedAt: string };
+
+function isDated(achievement: GolemAchievement): achievement is DatedAchievement {
+  return achievement.earned && !Number.isNaN(Date.parse(achievement.earnedAt ?? ''));
+}
+
+/**
+ * The latest earned achievements that say when, newest first. Those earned at
+ * the same moment keep the order they came in.
+ */
+export function recentAchievements(achievements: ReadonlyArray<GolemAchievement>): DatedAchievement[] {
+  return achievements
+    .filter(isDated)
+    .sort((a, b) => Date.parse(b.earnedAt) - Date.parse(a.earnedAt))
+    .slice(0, RECENT_LIMIT);
+}
+
+function RecentRow({ achievement }: Readonly<{ achievement: DatedAchievement }>) {
+  return (
+    <li className="flex items-center gap-2">
+      <AchievementMark achievement={achievement} className={achievement.icon ? 'h-6 w-6 shrink-0' : 'h-3.5 w-3.5 shrink-0'} starClassName="text-[var(--arc-accent-gold)]" />
+      <span className="min-w-0 truncate font-semibold text-[var(--arc-text-primary)]">{achievement.title}</span>
+      {achievement.tier && <span className="shrink-0 text-[var(--arc-accent-gold)]">{achievement.tier}</span>}
+      <time dateTime={achievement.earnedAt} title={new Date(achievement.earnedAt).toLocaleString()} className="shrink-0 text-[var(--arc-text-tertiary)]">
+        {formatAgo(achievement.earnedAt)}
+      </time>
+    </li>
+  );
+}
+
+/**
+ * The few achievements earned last. Nothing while not `shown`, or when no earned
+ * achievement says when it was earned. {@link AchievementsLine} has the way to
+ * all of them.
+ */
+export function RecentAchievements({ achievements, shown, className }: Readonly<{ achievements: ReadonlyArray<GolemAchievement>; shown: boolean; className: string }>) {
+  const recent = recentAchievements(achievements);
+  if (!shown || recent.length === 0) return null;
+  return (
+    <section aria-label={RECENT_TITLE} className="space-y-1.5 text-xs">
+      <h4 className={className}>{RECENT_TITLE}</h4>
+      <ul className="space-y-1.5">
+        {recent.map((achievement) => (
+          <RecentRow key={achievement.id} achievement={achievement} />
+        ))}
+      </ul>
+    </section>
   );
 }
 

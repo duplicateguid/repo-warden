@@ -1,0 +1,82 @@
++++
+title = "Conventions"
+description = "Code, test, commit and pull request rules."
+icon = "rule"
+draft = false
+toc = true
+weight = 550
++++
+
+## Go
+
+- **No external git library** — We shell out to the `git` binary via `os/exec` for reliability and to match what the user has installed.
+- **Cobra** for CLI commands — Each command is a separate file in `cmd/`.
+- **Chi** for HTTP routing — Lightweight, stdlib-compatible.
+- **Lipgloss** for terminal styling — Tokyo Night color palette defined in `internal/ui/theme.go`.
+- Keep packages small and focused. Each `internal/` package has a single responsibility.
+
+## Frontend
+
+- **React 19** with TypeScript
+- **Tailwind CSS 4** for styling; colours come from the selected theme (`src/app/lib/themes.ts`) as `--arc-*` CSS variables
+- **@loom/ui** — shared component library (Radix primitives), imported as `@loom/ui/button`
+- **@loom/utils** — shared utilities (`cn()` helper)
+- **Sonner** for toast notifications
+- API client in `src/app/api/client.ts` — all fetch calls go through typed functions
+- UI components live in `packages/ui/src/` and are consumed via pnpm workspace protocol
+
+## Colour and contrast
+
+Tests enforce these across every theme:
+
+- Text uses the `--arc-text-*` colours, each of which holds 4.5:1 on every surface. Tell tiers apart by size, weight or spacing as well as colour.
+- `--arc-accent-*` colours are for borders, dots, icons and focus, which need only 3:1. Do not paint text with an accent on a tint of itself or on `--arc-bg-hover`.
+- Build accent buttons and badges with `accentAction` and `accentBadge` from `src/app/lib/controls.ts`.
+- Focus rings use the `--ring` token.
+
+## Tests
+
+- **Table-driven / parameterised tests** for anything validating multiple inputs, rather than duplicated test bodies.
+- **Make a new guard fail before you trust it.** Change the thing it protects, watch the named test go red, then revert. A guard that has never been observed failing has not been shown to guard anything, and this is much cheaper to do when you write it than to discover later.
+
+  When doing this, copy the file aside and `diff` it after applying the change, to prove the edit actually landed. An edit that silently matches nothing is indistinguishable from a genuine coverage gap, and it will send you off writing a test for a hole that does not exist. Don't revert with `git checkout <file>` — on a tracked file that discards your *implementation* rather than the experiment, and on an untracked file it does nothing at all.
+
+- **Assert on totals, not on the presence of a token.** `expect(cls).toContain('px-2')` still passes after someone appends `px-4`, which is exactly the edit that breaks a width budget. Parse the values and assert the sum.
+- **Read every channel a value can arrive through.** A guard that inspects `className` will not see an equivalent cost written as an inline style. Sum the channels rather than preferring one — what matters is the total, not the syntax that expressed it.
+- **jsdom computes no layout.** Every width in it is `0`, so a test comparing two measured values can pass by comparing nothing. Where a real box model is the point, stub `getBoundingClientRect` with concrete numbers, or measure in a browser.
+- **Delete coverage whose subject is gone.** A test whose subject no longer exists cannot fail, and reads as protection while providing none. When removing a module, check each referencing test for whether it tests the dead thing or merely *through* it — the second kind is live coverage that happens to sit next to dead coverage, and deleting it wholesale loses real guards.
+
+  Grepping for importers only finds coupling **by name**. Tests can be coupled to a subject **by value** — contrast suites that import only colour tokens, snapshots, fixtures keyed on string ids, anything asserting against a DOM query — and those have no edge in the import graph at all, so a careful reading of it will not surface them. For a token-only test the question is "what element renders this pair, and does it still exist?", which is a search of the render tree instead.
+
+  That list is the set we have hit, not the set that exists; add to it when you find a sixth. It was assembled by applying the rule above twice from different vantage points, and the second application found a gap the first could not see — nothing in the rule's own logic surfaces its limits, so treat the categories as evidence rather than as a specification.
+
+  When such a test is orphaned, delete it rather than repointing it at some other element that happens to use the same values. A green test guarding a pair nobody chose to guard is the assertion's subject invented to justify its survival.
+
+## Commits
+
+Follow [Conventional Commits](https://www.conventionalcommits.org/):
+
+```
+feat: add repo grouping support
+fix: handle repos with detached HEAD
+docs: update CLI reference for pull command
+refactor: extract status badge into shared component
+```
+
+## Submitting Changes
+
+1. Create a feature branch from `main`
+2. Make focused, atomic commits
+3. Ensure `task build-arcanum` succeeds
+4. Open a pull request with a clear description
+5. Address review feedback
+
+## Reporting Issues
+
+When filing a bug, please include:
+
+- Output of `arc --version`
+- Operating system and Go version (`go version`)
+- Steps to reproduce
+- Expected vs. actual behavior
+- Relevant terminal output or screenshots

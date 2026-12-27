@@ -12,7 +12,7 @@ import (
 func TestWorktreeHistoryHelpers(t *testing.T) {
 	const (
 		wt       = "/wt"
-		logKey   = wt + " log -1 --format=%ct HEAD"
+		logKey   = wt + " log -1 --format=%ct%x00%s HEAD"
 		trackKey = wt + " for-each-ref --format=%(upstream:track) refs/heads/feat"
 		countKey = wt + " rev-list --count HEAD --not --remotes"
 	)
@@ -22,31 +22,41 @@ func TestWorktreeHistoryHelpers(t *testing.T) {
 	tests := []struct {
 		name         string
 		responses    map[string]resp
-		wantTime     time.Time
+		wantCommit   Commit
 		wantGone     bool
 		wantUnpushed bool
 	}{
 		{"all present", map[string]resp{
-			logKey:   {output: "1767261600"},
+			logKey:   {output: "1767261600\x00feat: add a thing"},
 			trackKey: {output: "[gone]"},
 			countKey: {output: "2"},
-		}, stamp, true, true},
+		}, Commit{Subject: "feat: add a thing", At: stamp}, true, true},
+		{"empty subject", map[string]resp{
+			logKey:   {output: "1767261600\x00"},
+			trackKey: {output: ""},
+			countKey: {output: "0"},
+		}, Commit{At: stamp}, false, false},
+		{"unreadable time", map[string]resp{
+			logKey:   {output: "soon\x00feat: add a thing"},
+			trackKey: {output: ""},
+			countKey: {output: "0"},
+		}, Commit{}, false, false},
 		{"nothing to report", map[string]resp{
 			logKey:   {output: ""},
 			trackKey: {output: "[ahead 1]"},
 			countKey: {output: "0"},
-		}, time.Time{}, false, false},
+		}, Commit{}, false, false},
 		{"git fails", map[string]resp{
 			logKey:   {err: failed},
 			trackKey: {output: "[gone]", err: failed},
 			countKey: {output: "3", err: failed},
-		}, time.Time{}, false, false},
+		}, Commit{}, false, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.responses))
-			if got := lastCommitTime(wt); !got.Equal(tt.wantTime) {
-				t.Errorf("lastCommitTime = %v, want %v", got, tt.wantTime)
+			if got := lastCommit(wt); got != tt.wantCommit {
+				t.Errorf("lastCommit = %+v, want %+v", got, tt.wantCommit)
 			}
 			if got := upstreamGone(wt, "feat"); got != tt.wantGone {
 				t.Errorf("upstreamGone = %v, want %v", got, tt.wantGone)
@@ -107,6 +117,9 @@ func TestListWorktreesHistory(t *testing.T) {
 	commit(linked)
 	if wt := listLinked(); !wt.Unpushed || wt.Ahead != 0 || wt.RemoteGone || wt.LastCommitAt.IsZero() {
 		t.Errorf("without upstream: %+v", wt)
+	}
+	if wt := listLinked(); wt.LastCommit.Subject != "change" || !wt.LastCommit.At.Equal(wt.LastCommitAt) {
+		t.Errorf("last commit: %+v", wt.LastCommit)
 	}
 
 	git(linked, "push", "-u", "origin", "feat")

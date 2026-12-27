@@ -104,14 +104,7 @@ func (p Pruner) Prune(repoPath string) (removed []string, skipped []PruneSkip, e
 		return nil, nil, &PruneRefusedError{Reason: refusal}
 	}
 
-	remove, skipped := PlanPrune(PruneRequest{
-		Worktrees:     worktrees,
-		Sessions:      snap.Sessions,
-		Protected:     p.Protected(repoPath),
-		Now:           time.Now(),
-		StaleAfter:    p.StaleAfter,
-		IncludeParked: p.IncludeParked,
-	})
+	remove, skipped := PlanPrune(p.request(repoPath, worktrees, snap.Sessions))
 	removed = []string{}
 	for _, wt := range remove {
 		if reason := p.pruneOne(repoPath, wt, worktrees); reason != "" {
@@ -121,6 +114,38 @@ func (p Pruner) Prune(repoPath string) (removed []string, skipped []PruneSkip, e
 		removed = append(removed, wt.Path)
 	}
 	return removed, skipped, nil
+}
+
+// request is what Prune gives PlanPrune.
+func (p Pruner) request(repoPath string, worktrees []git.WorktreeInfo, sessions []Session) PruneRequest {
+	return PruneRequest{
+		Worktrees:     worktrees,
+		Sessions:      sessions,
+		Protected:     p.Protected(repoPath),
+		Now:           time.Now(),
+		StaleAfter:    p.StaleAfter,
+		IncludeParked: p.IncludeParked,
+	}
+}
+
+// Preview says what Prune would do with each linked worktree of a repository,
+// by path, given worktrees and sessions the caller has already read: it runs no
+// git and removes nothing. snap and err are what reading the sessions returned.
+// It cannot foresee git refusing a removal.
+func (p Pruner) Preview(repoPath string, worktrees []git.WorktreeInfo, snap Snapshot, err error) map[string]Cleanup {
+	remove, skipped := PlanPrune(p.request(repoPath, worktrees, snap.Sessions))
+	decisions := make(map[string]Cleanup, len(remove)+len(skipped))
+	for _, skip := range skipped {
+		decisions[skip.Path] = Cleanup{KeptReason: skip.Reason}
+	}
+	picked := Cleanup{WouldRemove: true}
+	if refusal := PruneRefusal(snap, err, p.RegistryDir); refusal != "" {
+		picked = Cleanup{KeptReason: PruneNothing + refusal}
+	}
+	for _, wt := range remove {
+		decisions[wt.Path] = picked
+	}
+	return decisions
 }
 
 // pruneOne removes one worktree a prune picked and returns "", or leaves it and

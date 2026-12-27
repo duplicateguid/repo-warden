@@ -200,7 +200,13 @@ A `WorktreeInfo` object has this shape:
   "prunableReason": "",
   "merged": false,
   "status": "uncommitted",
-  "uncommittedChanges": 3
+  "uncommittedChanges": 3,
+  "ahead": 2,
+  "behind": 0,
+  "hasUpstream": true,
+  "lastCommitAt": "2026-01-10T09:00:00Z",
+  "lastCommit": { "subject": "fix: retry a dropped request", "at": "2026-01-10T09:00:00Z" },
+  "remoteGone": false
 }
 ```
 
@@ -217,6 +223,11 @@ A `WorktreeInfo` object has this shape:
 | `merged` | bool | True when the worktree's branch is already merged into the default branch |
 | `status` | string | Working-tree status (same values as repo `status`) |
 | `uncommittedChanges` | int | Number of modified/added/deleted files |
+| `ahead`, `behind` | int | Commits against the branch's upstream; both zero without one |
+| `hasUpstream` | bool | True when `ahead` and `behind` were counted against an upstream. Omitted otherwise, including after the upstream was deleted |
+| `lastCommitAt` | string | Committer time of HEAD, RFC 3339. Omitted when unknown |
+| `lastCommit` | object | The commit at HEAD: `subject` and `at` (as `lastCommitAt`). Omitted when unknown |
+| `remoteGone` | bool | True when the upstream branch was deleted on the remote |
 
 A worktree is **stale**, and removed by [Prune Worktrees](#prune-worktrees), when it is landed or orphaned and nothing listed there keeps it. It is landed when its branch is merged into the default branch. It is orphaned when its directory is gone or its branch was deleted on the remote, **even if the branch was never merged**: this is how a squash-merged or rebase-merged branch ends up. The branch and its commits are kept. A worktree with uncommitted changes, untracked files, conflicts or a lock is never pruned.
 
@@ -359,7 +370,7 @@ While the [`familiars` aspect is disabled](../plugins/familiars/#turning-familia
 
 Both times are absent while the aspect is disabled.
 
-Each row has `id`, `state`, `stateSince`, `origin` and, where they apply, `repoId`, `repoName`, `session`, `worktree`, `pr`, `nothingToLose`, `parent` and `parentName`. Sessions that share a worktree have one row each.
+Each row has `id`, `state`, `stateSince`, `origin` and, where they apply, `repoId`, `repoName`, `session`, `worktree`, `pr`, `nothingToLose`, `cleanup`, `parent` and `parentName`. Sessions that share a worktree have one row each.
 
 `id` is the same from one read and one daemon start to the next. A row with a worktree is `<repoId>:<worktree path>`, so it keeps its id when a session starts or ends there; of several sessions in one worktree, the first to start has that id and each other one has `#<session id>` after it. A session in no tracked repository has its session id. The Familiars page takes an id as its [`row` parameter](../plugins/familiars/#links-to-the-page).
 
@@ -372,6 +383,17 @@ A `session` has `id`, `name`, `cwd`, `status`, `statusSince`, `startedAt`, `orig
 The states, most urgent first, are `needs-you` (a session is waiting), `active` (busy), `resting` (idle), `at-risk` (unpushed or uncommitted work older than [`worktree_stale_after_days`](../configuration/#worktree_stale_after_days)), `parked`, `landed` (merged) and `orphaned` (directory or remote branch gone).
 
 `nothingToLose` is `true` on a `parked` worktree that is clean (no modified, staged, untracked or conflicted files), has an upstream and is not ahead of it, has no commit that is on no remote, is not locked, holds no other worktree or tracked repository, and has no live session in it; for a subagent worktree, no live session anywhere in the repository. It is omitted otherwise. While the aspect is disabled no sessions are considered, so it is never set; a prune still reads them. A [prune](#prune-worktrees) with `includeParked` removes these worktrees.
+
+`cleanup` says what a [prune](#prune-worktrees) without `includeParked` would do with the row's worktree. It is set on rows with a linked worktree, not on a main checkout or an unattached session.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `wouldRemove` | bool | True when the prune would remove the worktree. Git can still refuse at the time, for example when the worktree changed since it was listed |
+| `keptReason` | string | Why the worktree would be kept, as the prune reports it under `skipped`; when the live sessions are not all known, why nothing would be pruned. Omitted when `wouldRemove` is true |
+
+It is decided from the cached Git details and the sessions of this request; no Git command runs for it. A parked worktree with `nothingToLose` has `wouldRemove` false: only a prune with `includeParked` removes it.
+
+A `pr` has `number`, `url`, `state` and `isDraft`, and where the list holds them `title`, `checks` (`pass`, `fail` or `pending`, for the head commit; omitted when it has no checks) and `review` (GitHub's review decision, `APPROVED`, `CHANGES_REQUESTED` or `REVIEW_REQUIRED`; omitted when there is none).
 
 `pr` comes from the cached [pull request list](#pull-requests-across-repositories), so only your open pull requests appear. Git details are cached too: they are read again when the repositories are listed or refreshed, when a session starts or ends, after a worktree is removed or pruned, and on a [manual refresh](#refresh-familiars).
 

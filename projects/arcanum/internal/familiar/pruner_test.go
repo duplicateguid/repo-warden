@@ -130,3 +130,61 @@ func TestProtectedDirs(t *testing.T) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+// Preview gives the decisions of the prune itself, for the same worktrees and
+// sessions.
+func TestPrunerPreview(t *testing.T) {
+	const (
+		busy    = "a live agent session is in it"
+		refused = PruneNothing
+	)
+	dirty := Cleanup{KeptReason: PruneSkipDirty}
+	removable := Cleanup{WouldRemove: true}
+
+	tests := []struct {
+		name            string
+		read            func() (Snapshot, error)
+		landed, refuses Cleanup
+	}{
+		{"all sessions known", readOK, removable, removable},
+		{"a session is in one", readBusy, Cleanup{KeptReason: busy}, removable},
+		{"a registry file was skipped", readSkipped,
+			Cleanup{KeptReason: refused + "1 session registry file(s) in " + UnknownRegistryDir}, Cleanup{}},
+		{"the sessions cannot be read", readFails,
+			Cleanup{KeptReason: refused + PruneSessionsUnknown + errPrunerBoom.Error()}, Cleanup{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var removals []string
+			pruner := testPruner(&removals, tt.read)
+			worktrees, err := pruner.ListWorktrees(prunerRepo)
+			if err != nil {
+				t.Fatal(err)
+			}
+			snap, err := tt.read()
+
+			got := pruner.Preview(prunerRepo, worktrees, snap, err)
+
+			if _, main := got[prunerRepo]; main || len(got) != len(worktrees)-1 {
+				t.Errorf("decisions = %+v, want one per linked worktree", got)
+			}
+			assertDecision(t, got[prunerLanded], tt.landed)
+			assertDecision(t, got[prunerDirty], dirty)
+			if tt.refuses == removable && got[prunerRefuses] != removable {
+				t.Errorf("refusing worktree = %+v, git's refusal cannot be foreseen", got[prunerRefuses])
+			}
+			if len(removals) != 0 {
+				t.Errorf("a preview removed %v", removals)
+			}
+		})
+	}
+}
+
+// assertDecision compares a decision, taking the wanted reason as a prefix.
+func assertDecision(t *testing.T, got, want Cleanup) {
+	t.Helper()
+	if got.WouldRemove != want.WouldRemove || !strings.HasPrefix(got.KeptReason, want.KeptReason) ||
+		(want.KeptReason == "" && got.KeptReason != "") {
+		t.Errorf("decision = %+v, want %+v", got, want)
+	}
+}

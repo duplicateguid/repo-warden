@@ -42,6 +42,7 @@ projects/arcanum/
 │   │   ├── daemon.go              # Install/Remove/Start/Stop/Restart/IsActive
 │   │   └── templates.go           # Systemd user unit template
 │   ├── docserver/                 # Runs `hugo serve` for a repo's docs
+│   ├── familiar/                  # Agent session registry, worktree states and prune planning
 │   ├── git/                       # Git operations, sync, amend, worktrees, PathToID
 │   ├── github/                    # GitHub (gh CLI) integration
 │   ├── golemstats/                # Summarises golem's saved run history
@@ -136,7 +137,7 @@ User runs `arc daemon foreground`
 - Status priority: Conflict > Uncommitted > Diverged > Ahead > Behind > Clean
 - `PathToID()` converts absolute paths to deterministic IDs: `/` and `.` become `-`, and every other byte that is not URL-safe is hex-escaped as `~XX` — including the Windows separator `\` (`~5C`) and drive colon `:` (`~3A`), so `C:\src\repo` becomes `C~3A~5Csrc~5Crepo`. `~` itself escapes to `~7E`. IDs longer than 64 characters keep their tail and gain a 128-bit truncation digest, so two long paths sharing a tail stay distinct. `LegacyPathToID()` reproduces the earlier scheme — `/` and `.` replaced, everything else left as-is, bare truncation to 64 characters, no digest — and exists only so startup can migrate state stored under the old IDs
 - Last pull time is derived from the `FETCH_HEAD` file's modification timestamp
-- `ListWorktrees()` parses `git worktree list --porcelain` and enriches each entry with per-worktree status and whether its branch has been merged into the default branch (`git merge-base --is-ancestor`). `RemoveWorktree()` wraps `git worktree remove`; `PruneStaleWorktrees()` removes merged-and-clean worktrees and prunes entries whose working directories are gone. `GetRepoInfo()` attaches the worktree list only when a repo has more than one worktree, keeping the common single-worktree case cheap
+- `ListWorktrees()` parses `git worktree list --porcelain` and enriches each entry with per-worktree status and whether its branch has been merged into the default branch (`git merge-base --is-ancestor`). `RemoveWorktree()` wraps `git worktree remove`, which without `--force` refuses a dirty or locked worktree. Both the status read and the removal set `status.showUntrackedFiles=normal`, so a user setting of `no` cannot hide untracked files from either. A prune is planned by `familiar.PlanPrune()`, which picks the landed and orphaned worktrees and keeps any with a live session, a lock, uncommitted changes, or another worktree or tracked repository inside it, and any Claude subagent worktree while a session is live in the repository; the server then reads the sessions again before each removal and removes each one without `--force`. The security fix job locks its worktree while its agent works there, because that agent is in no session registry. `GetRepoInfo()` attaches the worktree list only when a repo has more than one worktree, keeping the common single-worktree case cheap
 
 ### Scanner (`internal/scanner`)
 
@@ -165,7 +166,7 @@ User runs `arc daemon foreground`
 - **Host check:** every request's `Host` must name this daemon (`localhost`, a loopback IP, `arcanum`, the listen address, or the host of an `allowed_origins` entry); otherwise `421`. Over plain HTTP, `arcanum` is accepted only when `/etc/hosts` maps it to `127.0.0.1` (read at startup) and the daemon is not under WSL, or when its origin is listed in `allowed_origins`
 - **CORS and WebSocket Origin:** cross-origin access is limited to `allowed_origins`, plus the origin in `ARCANUM_DEV_ORIGIN` when that is set. A same-origin WebSocket must match the scheme too, so a TLS-terminating proxy in front of a plain-HTTP daemon must be listed. See [Configuration](../configuration/#listen_address-and-allowed_origins)
 - **Auth:** `/api` (except `/api/health` and `/api/version`) and the `/ws/*` endpoints require the per-start token
-- **Terminal:** `handleRepoTerminal` detects Zellij sessions and opens panes, falling back to the configured terminal emulator
+- **Terminal:** `handleRepoTerminal` and `handleResumeFamiliar` open a window of the configured terminal emulator (`terminal_window.go`)
 - **Zellij reaper (`zellij_reaper.go`):** Long-lived agent backends (e.g. `copilot --server --stdio`) spawn `zellij --server` sessions that are abandoned without being torn down. They do **not** transition to `(EXITED)` — the server keeps running forever waiting for a re-attach that never comes — so they pile up as live-looking sessions plus serialized folders under `~/.cache/zellij`. `StartZellijReaper` runs a background loop that detects these orphans by scanning `/proc`: a `zellij --server <socket>` process is reaped only when **all** of the following hold — (1) its session socket has **no established (connected) client** in `/proc/net/unix` (the hard safety gate, so a terminal the user actually has open is never touched), (2) its parent is PID 1 (re-parented to init after its launcher exited), and (3) its server process is at least `DefaultZellijMinAge` (2 minutes) old (to avoid racing a still-launching session). It also still sweeps any genuinely `(EXITED)` sessions reported by `zellij list-sessions`. Targets are removed with `zellij delete-session --force`, which terminates the running server, deletes the `/run` socket, and clears the `~/.cache/zellij` folder. The reaper runs on daemon startup (clearing the backlog), every `DefaultZellijReapInterval` (5 minutes), and once more on shutdown; it is a no-op when `zellij` is not installed. The interval and minimum age are configurable without a rebuild via `zellij_reap_interval_minutes` (default 5; set to a negative value to disable) and `zellij_reap_min_age_minutes` (default 2) in the config file. Every sweep logs a concise line — `zellij-reaper: sweep: scanned=N protected=N targeted=N reaped=N` — so the behavior is observable in the daemon logs.
 - **Command Runner:** Streams command execution over SSE; buffers output and persists each completed command as a session entry via `session.Store.Append()`
 
@@ -639,7 +640,7 @@ installed plugins and hides it from the dock entirely when unavailable. The dock
 and routing both use `dockDestinations()`, the list of available destinations.
 
 The current destinations are **Repositories** (`/`, the dashboard),
-**Pull Requests** (`/pull-requests`), **Clusters** (`/clusters`),
+**Pull Requests** (`/pull-requests`), [**Familiars**]({{< relref "/docs/plugins/familiars" >}}) (`/familiars`), **Clusters** (`/clusters`),
 **Codex** (`/codex`, the plugin manager), **Stats** (`/stats`, feature
 usage, errors and cantrip runs recorded on this machine) and **Achievements**
 (`/achievements`, the golem achievements of one repository). Achievements is in

@@ -16,6 +16,7 @@ Arcanum keeps every git repository you have cloned in view: which are clean, beh
 
 - **CLI** (`arc`): scan a directory for repositories, see their status in one table, and pull, refresh or sync all of them at once.
 - **Dashboard**: an app-wide Tarot or Ledger style with a choice of colour themes; repository cards, pull requests, clusters, security findings and usage stats, served locally by a background service.
+- **Familiars**: see your live Claude Code sessions and the worktrees they are in, which are waiting for you, and which work is at risk or ready to prune.
 - **Plugins**: extend it with Runes (CLI commands), Cantrips (scripts run from the Ctrl+K palette) and Aspects (dashboard views).
 
 <p align="center">
@@ -49,6 +50,7 @@ The full documentation is at **[duplicateguid.github.io/repo-warden](https://dup
 | [CLI Reference](https://duplicateguid.github.io/repo-warden/docs/cli-reference/) | Every command and flag |
 | [Configuration](https://duplicateguid.github.io/repo-warden/docs/configuration/) | The config file, themes and styles |
 | [Plugin System](https://duplicateguid.github.io/repo-warden/docs/plugins/) | Runes, Cantrips and Aspects |
+| [Familiars](https://duplicateguid.github.io/repo-warden/docs/plugins/familiars/) | Live agent sessions and worktree states |
 | [API Reference](https://duplicateguid.github.io/repo-warden/docs/api-reference/) | REST endpoints |
 | [Architecture](https://duplicateguid.github.io/repo-warden/docs/architecture/) | System design and packages |
 | [Remote Access](https://duplicateguid.github.io/repo-warden/docs/remote-access/) | Reaching the dashboard over a hardened SSH tunnel |

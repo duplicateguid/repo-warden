@@ -68,6 +68,8 @@ Returns all tracked repositories with their current git status.
 | `uncommittedChanges` | int | Number of modified/added/deleted files |
 | `isWorktree` | bool | True if this entry is itself a linked worktree |
 | `worktrees` | array | Linked worktrees (only present when more than one worktree exists). See [Worktrees](#worktrees) |
+| `worktreeState` | string | The most urgent [worktree state](#familiars) in the repository. Omitted when no worktree has one. Only this list sends it |
+| `worktreeCount` | int | Linked worktrees, not counting the main checkout. Only this list sends it |
 | `mainRepoPath` | string | For a linked worktree, the main worktree's path |
 | `isGitHub` | bool | True when the remote is on GitHub |
 | `remoteUrl`, `remoteProtocol` | string | The `origin` URL and its protocol |
@@ -216,7 +218,9 @@ A `WorktreeInfo` object has this shape:
 | `status` | string | Working-tree status (same values as repo `status`) |
 | `uncommittedChanges` | int | Number of modified/added/deleted files |
 
-A worktree is considered **stale** (and cleaned up by [Prune Worktrees](#prune-worktrees)) when it is `prunable`, or when it is `merged` **and** clean — no uncommitted changes, conflicts, or lock. A dirty merged worktree is preserved, since work may have continued after the merge.
+A worktree is **stale**, and removed by [Prune Worktrees](#prune-worktrees), when it is landed or orphaned and nothing listed there keeps it. It is landed when its branch is merged into the default branch. It is orphaned when its directory is gone or its branch was deleted on the remote, **even if the branch was never merged**: this is how a squash-merged or rebase-merged branch ends up. The branch and its commits are kept. A worktree with uncommitted changes, untracked files, conflicts or a lock is never pruned.
+
+Removing a worktree, with either endpoint, **also deletes the files in it that git ignores**, such as build output or a local `.env`. Ignored files do not count as uncommitted changes.
 
 #### List Worktrees
 
@@ -232,6 +236,8 @@ Returns the worktrees linked to the repository. The first entry is always the ma
 { "worktrees": [ { "path": "…", "branch": "main", "isMain": true, "status": "clean" } ] }
 ```
 
+Each entry is a `WorktreeInfo` that may also carry `state`, `stateSince`, `session` and `pr`, as described under [Familiars](#familiars). A main worktree without a live session has no state.
+
 **Response** `404 Not Found` / `500 Internal Server Error` — Same error format as pull.
 
 #### Remove Worktree
@@ -240,7 +246,7 @@ Returns the worktrees linked to the repository. The first entry is always the ma
 DELETE /api/repos/:id/worktrees
 ```
 
-Removes a linked worktree via `git worktree remove`. The branch itself is not deleted.
+Removes a linked worktree via `git worktree remove`. The branch itself is not deleted. A worktree with a live agent session in it is never removed, whatever `force` is.
 
 **Request body:**
 
@@ -251,7 +257,7 @@ Removes a linked worktree via `git worktree remove`. The branch itself is not de
 | Field | Type | Description |
 |-------|------|-------------|
 | `path` | string | Absolute path of the worktree to remove, as returned by [List Worktrees](#list-worktrees). Relative paths and paths through a symlink are not matched |
-| `force` | bool | Remove even if the worktree is dirty or locked |
+| `force` | bool | Remove even if the worktree is dirty or locked. It does not override a live session |
 
 **Response** `200 OK` — Returns the refreshed `{ "worktrees": [...] }` list.
 
@@ -263,17 +269,136 @@ Removes a linked worktree via `git worktree remove`. The branch itself is not de
 
 **Response** `404 Not Found` — The path is not a worktree of this repository.
 
+**Response** `409 Conflict` — The worktree was not removed because of the agent sessions, with or without `force`. Either a live session's directory is the worktree or below it (compared as written and with symlinks resolved) or is unknown, or the live sessions are not all known: the session registry could not be read, or some of its files could not be read or understood. The message then names the registry directory.
+
+```json
+{ "error": "the worktree was not removed, because a live agent session is in it; end the session first" }
+```
+
 #### Prune Worktrees
 
 ```
 POST /api/repos/:id/worktrees/prune
 ```
 
-Removes **stale** worktrees: it deletes merged, clean worktrees (via `git worktree remove`) and prunes administrative entries whose working directories are gone (via `git worktree prune`). Dirty, locked, unmerged, or conflicted worktrees are left untouched.
+Removes the worktrees that are **landed** (branch merged into the default branch) or **orphaned** (directory gone, or branch deleted on the remote), with `git worktree remove` and never `--force`. The request has no body.
 
-**Response** `200 OK` — Returns the refreshed `{ "worktrees": [...] }` list.
+A worktree is left in place, and listed under `skipped`, when:
+
+- a live agent session's directory is the worktree or below it (compared as written and with symlinks resolved), or a live session's directory is unknown;
+- it is a Claude subagent worktree (`.claude/worktrees/agent-*` in the main worktree) and a session is live in any worktree of the repository, since a subagent has no session of its own;
+- it is locked. Arcanum's security fix job locks its worktree for as long as it works there;
+- it has uncommitted changes, untracked files or conflicts. Untracked files count whatever `status.showUntrackedFiles` is set to;
+- another worktree of the repository, another tracked repository or one of that repository's worktrees is inside it;
+- its directory exists but git no longer recognises it as a worktree, for example because its `.git` file was deleted. `git worktree prune` in the repository drops the entry and keeps the directory;
+- it is in any other state (`parked`, `at-risk`);
+- git refuses to remove it, for example because it changed after it was listed. The reason is then git's message.
+
+The sessions are read again before each removal. A worktree a session has moved into since the prune started is skipped, and if the sessions can no longer be read, every worktree not yet removed is skipped with that as the reason.
+
+The main worktree is never a candidate. A repository that is not tracked by Arcanum and sits in an ignored directory of a worktree is not detected, and is deleted with it.
+
+**Response** `200 OK`
+
+```json
+{
+  "worktrees": [],
+  "removed": ["/home/user/Git/my-project-landed"],
+  "skipped": [
+    { "path": "/home/user/Git/my-project-feature", "reason": "a live agent session is in it" }
+  ]
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `worktrees` | array | The refreshed worktree list, as `GET /api/repos/:id/worktrees` returns it |
+| `removed` | array | Paths of the removed worktrees; `[]` when there are none |
+| `skipped` | array | The linked worktrees left in place, each with `path` and `reason`; `[]` when there are none |
+
+**Response** `409 Conflict` — Nothing was removed, because the live sessions are not all known: the session registry could not be read, or some of its files could not be read or understood. The message names the registry directory, and the prune keeps refusing until those files are repaired or deleted.
 
 **Response** `404 Not Found` / `500 Internal Server Error` — Same error format as pull.
+
+---
+
+### Familiars
+
+A familiar is a live Claude Code session. Arcanum reads them from `~/.claude/sessions`, which is not a documented Claude Code interface, and places each one in the worktree that contains its directory.
+
+```
+GET /api/familiars
+```
+
+Returns every session and linked worktree across the tracked repositories.
+
+While the [`familiars` aspect is disabled](../plugins/familiars/#turning-familiars-off), `available` is false, `rows` and `unattached` are empty and every count is zero. Worktree lists and `worktreeState` then carry no sessions, and states come from git alone.
+
+**Response** `200 OK`
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `available` | bool | False when there is no session registry |
+| `rows` | array | Sessions in tracked repositories, and linked worktrees without one, most urgent first. A main checkout appears only while it has a session |
+| `unattached` | array | Sessions whose directory is in no tracked repository |
+| `counts` | object | Rows and unattached sessions per state, with every state as a key |
+
+Each row has `id`, `state`, `stateSince`, `origin` and, where they apply, `repoId`, `repoName`, `session`, `worktree` and `pr`. Sessions that share a worktree have one row each.
+
+A `session` has `id`, `name`, `cwd`, `status`, `statusSince`, `startedAt`, `origin`, `waitingFor` while it waits, and `hostSessionId` when the Claude desktop app runs it. `hostSessionId` is sent only when it matches `^local_[A-Za-z0-9-]{1,64}$`; `claude://code/continue?session=<hostSessionId>` opens it in the app.
+
+The states, most urgent first, are `needs-you` (a session is waiting), `active` (busy), `resting` (idle), `at-risk` (unpushed or uncommitted work older than [`worktree_stale_after_days`](../configuration/#worktree_stale_after_days)), `parked`, `landed` (merged) and `orphaned` (directory or remote branch gone).
+
+`pr` comes from the cached [pull request list](#pull-requests-across-repositories), so only your open pull requests appear. Git details are cached too: they are read again when the repositories are listed or refreshed, when a session starts or ends, and after a worktree is removed or pruned.
+
+**Response** `500 Internal Server Error` — The sessions could not be read and none are known.
+
+---
+
+### Resume a Session
+
+```
+POST /api/familiars/:sessionId/resume
+```
+
+Resumes a session that has ended, with `claude --resume <id>` in a window of the configured [terminal emulator](../configuration/#terminal_emulator). The request has no body and names no path: the directory is the one the session registry recorded for that id. A session that is still running is refused, because a second process would write to the same session.
+
+Only sessions that this daemon saw running and then end can be resumed; the 256 most recent are remembered until it restarts. The directory, the `claude` executable and the id are passed to the terminal emulator as separate arguments, never as a shell string. When the window cannot be opened, or `claude` is not found, nothing is run and the response carries the command to copy.
+
+**Path parameters:**
+
+| Parameter | Description |
+|-----------|-------------|
+| `sessionId` | Id of a session, as `GET /api/familiars` reported it. Must match `^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$` |
+
+**Response** `200 OK`
+
+```json
+{ "method": "terminal-emulator", "terminal": "ghostty" }
+```
+
+```json
+{ "method": "clipboard", "command": "cd -- '/home/user/Git/my-project' && claude --resume 0f9d3c1e-58a2-4c7b-9e11-6a2b7c3d4e5f" }
+```
+
+| `method` values | Description |
+|-----------------|-------------|
+| `terminal-emulator` | Resumed in a new window of the emulator named by `terminal` |
+| `clipboard` | Nothing was run; `command` is the command to paste into a terminal |
+
+**Response** `400 Bad Request` — The id is not in the accepted form.
+
+**Response** `404 Not Found` — No session with this id is known to have ended, or the `familiars` aspect is disabled.
+
+**Response** `409 Conflict` — The session is still running. `code` is then `session_live`, and `error` names its process id and directory:
+
+```json
+{ "error": "This session is already running: process 4242 in /home/user/Git/my-project", "code": "session_live" }
+```
+
+Without a `code`: a window was opened for this session in the last 30 seconds, and it has not yet shown as running; or the session belongs to the Claude desktop app, or its directory is unknown or gone. Also returned, in place of a `clipboard` response, when the directory has a character other than letters, digits, spaces and `/._-+=:,@%`: quoting differs between shells, so no command is offered for such a path.
+
+**Response** `503 Service Unavailable` — The sessions could not all be read, or there is no session registry, so this one may still be running.
 
 ---
 
@@ -446,7 +571,7 @@ Returns GitHub pull request information for the repo's current branch, or for a 
 POST /api/repos/:id/terminal
 ```
 
-Open a terminal window in the repository directory. Tries a new pane in a running Zellij session first; if there is no running session, or Zellij refuses the pane, it falls back to the configured terminal emulator. Zellij variables inherited by the server (for example when `arc` was started from inside a Zellij pane) are ignored, so a session that has since exited is never targeted.
+Opens a window of the configured [terminal emulator](../configuration/#terminal_emulator) in the repository directory, or in one of its worktrees. Zellij is not used.
 
 **Path parameters:**
 
@@ -454,19 +579,33 @@ Open a terminal window in the repository directory. Tries a new pane in a runnin
 |-----------|-------------|
 | `id` | Repository ID |
 
+**Request body** (optional):
+
+```json
+{ "path": "/home/user/Git/my-project-feature" }
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `path` | string | A worktree of this repository, as `GET /api/repos/:id/worktrees` lists it. Omit it, or send no body, to open the repository itself |
+
+`path` is only compared with the repository's own worktree list, and the terminal opens in the matching entry as git spells it. The comparison ignores a trailing slash and `.` or `..` elements; a relative path, a path through a symlink, a subdirectory of a worktree and any other directory match nothing.
+
 **Response** `200 OK`
 
 ```json
-{ "method": "zellij-pane", "session": "main" }
+{ "method": "terminal-emulator", "terminal": "ghostty" }
 ```
 
-`session` names the Zellij session used; the two terminal-emulator methods return `terminal` (the emulator) instead. `500` if the emulator is not found or fails to start.
+**Response** `400 Bad Request` — The body is not valid JSON.
 
-| `method` values | Description |
-|-----------------|-------------|
-| `zellij-pane` | Opened in a new Zellij pane |
-| `terminal-emulator-zellij` | Opened the configured terminal emulator running Zellij |
-| `terminal-emulator` | Opened the configured terminal emulator |
+**Response** `404 Not Found` — The repository is unknown, or `path` is not one of its worktrees.
+
+**Response** `409 Conflict` — The worktree's directory no longer exists.
+
+`terminal` is the emulator whose window was opened.
+
+**Response** `500 Internal Server Error` — The emulator was not found, or it failed to start.
 
 ---
 
@@ -1193,6 +1332,8 @@ POST   /api/notifications/test           # { "category" } → { "delivered", "de
 ```
 
 Categories are `refresh`, `security`, `command` and `system`.
+
+`session_waiting` is sent once each time an [agent session](#familiars) starts waiting for you, in the `system` category, with the session's id in `metadata.sessionId`. It is never held for a digest. `familiar_changed` is a silent signal that sessions or worktree states changed; it is pushed over the WebSocket and never stored.
 
 ---
 

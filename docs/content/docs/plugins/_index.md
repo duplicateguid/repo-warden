@@ -44,6 +44,7 @@ arc codex search golem
 | [Runes]({{< ref "runes" >}}) | CLI plugin system — manifests, installation, commands |
 | [Cantrips]({{< ref "cantrips" >}}) | Lightweight scripts and quick actions |
 | [Aspects]({{< ref "aspects" >}}) | Dashboard widgets, detail panes, and visual plugins |
+| [Familiars]({{< ref "familiars" >}}) | Live agent sessions, worktree states and the Summons |
 | [Codex]({{< ref "codex" >}}) | Plugin registry and management UI |
 | [API Reference]({{< ref "api" >}}) | REST endpoints for plugin management |
 | [Example: Golem]({{< ref "example-golem" >}}) | How Golem is integrated as a rune, cantrips, and a dashboard tab |

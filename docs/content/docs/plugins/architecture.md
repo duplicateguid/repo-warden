@@ -48,6 +48,8 @@ On startup, Arcanum scans the plugin directories for valid plugin subdirectories
     │   └── aspect.yaml
     ├── clusters/
     │   └── aspect.yaml
+    ├── familiars/
+    │   └── aspect.yaml
     └── pull-requests/
         └── aspect.yaml
 ```

@@ -9,25 +9,26 @@ weight = 360
 
 ## `arc completion <shell>`
 
-Generate shell completion scripts. This is a built-in Cobra feature.
+Prints a completion script for `bash`, `zsh`, `fish` or `powershell`. Every shell accepts `--no-descriptions` to leave out the descriptions.
 
-```bash
-arc completion bash    # Bash
-arc completion zsh     # Zsh
-arc completion fish    # Fish
-arc completion powershell  # PowerShell
+```console
+$ arc completion bash | head -1
+# bash completion V2 for arc                                  -*- shell-script -*-
 ```
 
-The `task install-arcanum` workflow generates and installs bash completion. For manual setup:
+The bash script needs the `bash-completion` package. `task install-arcanum` sets up bash completion for you. To do it by hand:
 
 ```bash
 # Bash
 arc completion bash > ~/.config/arcanum/arc.completion
 echo '[ -f ~/.config/arcanum/arc.completion ] && source ~/.config/arcanum/arc.completion' >> ~/.bashrc
 
-# Zsh
+# Zsh (needs compinit)
 arc completion zsh > "${fpath[1]}/_arc"
 
 # Fish
 arc completion fish > ~/.config/fish/completions/arc.fish
+
+# PowerShell (add to your profile to keep it)
+arc completion powershell | Out-String | Invoke-Expression
 ```

@@ -7,21 +7,24 @@ toc = false
 weight = 1
 +++
 
-Welcome to the Arcanum documentation. Choose a topic from the sidebar or the table below.
+Arcanum keeps every git repository you have cloned in view, from one command (`arc`) and a web dashboard that runs on your machine. New here? Start with [Getting Started](getting-started/).
 
-## Overview
-
-Arcanum is a single Go binary that bundles a CLI and an embedded React web dashboard. It shells out to your local `git` binary to discover repos, check their status, and perform operations like pull and branch fast-forward. It can optionally run as a systemd daemon for always-on dashboard access.
+## Use it
 
 | Section | Description |
 |---------|-------------|
-| [Getting Started](getting-started/) | Prerequisites, installation, and first scan |
-| [CLI Reference](cli-reference/) | Complete command reference with examples |
-| [API Reference](api-reference/) | REST API endpoints served by the dashboard server |
-| [Configuration](configuration/) | Config file schema and environment variables |
-| [Architecture](architecture/) | System design, packages, and data flow |
-| [Plugins](plugins/) | Runes, Cantrips, and Aspects |
-| [Remote Access](remote-access/) | Hardened SSH tunnel access for teammates |
-| [Releases](releases/) | Release process, assets, and auto-update |
-| [Contributing](contributing/) | Development setup, build system, and conventions |
+| [Getting Started](getting-started/) | Install `arc`, scan your repositories and open the dashboard |
+| [Dashboard](dashboard/) | Every view of the web dashboard and what you can do in it |
+| [CLI Reference](cli-reference/) | Every command and flag, with examples |
+| [Configuration](configuration/) | The config file and every setting in it |
+| [Plugins](plugins/) | Runes, Cantrips and Aspects |
+
+## Reference and project
+
+| Section | Description |
+|---------|-------------|
+| [API Reference](api-reference/) | REST endpoints served by the daemon |
+| [Releases](releases/) | Updating, release assets and publishing |
+| [Contributing](contributing/) | Development setup, build and conventions |
+| [Architecture](architecture/) | A short map of the code |
 | [ADRs](adrs/) | Architecture Decision Records |

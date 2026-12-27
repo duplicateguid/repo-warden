@@ -55,7 +55,7 @@ func TestHostMiddleware(t *testing.T) {
 		allowed            bool
 	}{
 		{"localhost", loopback, "localhost", true},
-		{"SSH tunnel port", loopback, "localhost:8443", true},
+		{"forwarded port", loopback, "localhost:8443", true},
 		{"IPv4 loopback", loopback, "127.0.0.1:8420", true},
 		{"IPv6 loopback", loopback, "[::1]:8420", true},
 		{"IPv6 loopback without port", loopback, "[::1]", true},
@@ -103,7 +103,7 @@ func TestOriginChecker(t *testing.T) {
 		{"no origin", "", host, "", true},
 		{"same origin", "", host, "https://localhost:8420", true},
 		{"same origin, default port", "", "arcanum", "https://Arcanum", true},
-		{"SSH tunnel", "", "localhost:8443", "https://localhost:8443", true},
+		{"port forward", "", "localhost:8443", "https://localhost:8443", true},
 		{"other port", "", host, "http://localhost:3000", false},
 		{"other site", "", host, "https://evil.test", false},
 		{"opaque origin", "", host, "null", false},

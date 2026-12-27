@@ -1,0 +1,93 @@
++++
+title = "Server and TLS"
+description = "Port, network address, HTTPS, updates, background polling and logs."
+icon = "dns"
+draft = false
+toc = true
+weight = 430
++++
+
+## Network
+
+| Key | Type | Default |
+|-----|------|---------|
+| `server_port` | integer | `8420` |
+| `listen_address` | string | `127.0.0.1` |
+| `allowed_origins` | list of origins | `[]` |
+
+### `server_port`
+
+The port of the dashboard and its API. `0` means the default. The `--port` / `-p` flag overrides it for one run:
+
+```bash
+arc daemon foreground -p 9090
+```
+
+Restart the daemon after changing it.
+
+### `listen_address`
+
+The address the daemon binds to. Keep the loopback default. The daemon warns at startup when the address is not loopback: anyone who can reach the port can read the auth token and open a terminal as you.
+
+The dashboard page contains the auth token and is served without authentication, so any local process or user that can reach the port can get it. Do not run Arcanum on a shared multi-user machine.
+
+### `allowed_origins`
+
+Extra browser origins, such as `https://dash.example.com`. A listed origin is trusted completely: it can read the auth token and open a terminal. Empty entries and `null` are ignored with a startup warning.
+
+The daemon also checks where each request is addressed and where it comes from:
+
+- **Host header**, on every request. Allowed: `localhost`, loopback IP addresses, `arcanum` (see below), the `listen_address` (any IP address when it is a wildcard such as `0.0.0.0`) and the hosts of `allowed_origins`. Ports are ignored. Anything else gets `421`.
+- **WebSocket origin**. Allowed: no `Origin` header, the same origin as the request, an entry in `allowed_origins`, or the development origin. Anything else gets `403`. "Same origin" includes the scheme, so a TLS-terminating proxy in front of a plain-HTTP daemon needs its `https://` origin listed.
+
+The bare host `arcanum` is accepted over HTTPS. Over plain HTTP it is accepted only when `/etc/hosts` contains `127.0.0.1 arcanum` and the daemon is not running under WSL; otherwise list the origin with its port, such as `http://arcanum:8420`. The hosts file is read at startup.
+
+The development origin is off unless the `ARCANUM_DEV_ORIGIN` environment variable is set when the daemon starts, for example to `http://localhost:5173`.
+
+## HTTPS
+
+### `tls`
+
+| Key | Type | Default |
+|-----|------|---------|
+| `tls.enabled` | boolean | unset: HTTPS, or HTTP under WSL |
+| `tls.cert_file` | path | empty: the generated certificate |
+| `tls.key_file` | path | empty: the generated key |
+
+`enabled: true` serves HTTPS and `enabled: false` serves HTTP on every platform. Arcanum generates its certificate in `~/.config/arcanum/tls/`; `cert_file` and `key_file` replace it with your own. See [`arc tls`](../../cli-reference/tls/) to trust the generated certificate.
+
+The generated certificate is for `localhost`, `127.0.0.1`, `::1` and `arcanum` (and, without mkcert, the machine's hostname). Its authority is valid for 10 years. The server certificate is renewed when it is within 30 days of expiry.
+
+Without [mkcert](https://github.com/FiloSottile/mkcert), only the system trust store gets the authority, so browsers may still warn; `arc tls trust` tries again. Under WSL with HTTPS on, the authority is also added to the Windows trust store.
+
+With HTTPS off, the auth token and everything you type in the terminal travel unencrypted.
+
+## Commands and the token
+
+The startup output and the log show only the first 8 characters of the auth token; the full token is in the served dashboard page.
+
+The dashboard's buttons run only `arc`, `git`, `gol`, `kubectl` and `helm` commands, at most 3 at a time for one repository and 10 in total. This is not a security boundary: the terminal is a full shell.
+
+## Updates
+
+### `auto_update`
+
+| Type | Default |
+|------|---------|
+| boolean | `true` |
+
+When on, the daemon checks for a newer release shortly after it starts and then every 24 hours, and replaces its own binary. Set it to `false`, or use the toggle in **Settings → Updates**, to stop that; [`arc update`](../../cli-reference/update/) still updates by hand. Releases ship a Linux/amd64 binary only, so on other platforms the installed binary is left in place.
+
+When an update is applied while the dashboard is open, it shows a notification and a refresh banner, then **What's New** after the reload.
+
+## Background polling
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `cluster_poll_interval` | integer (seconds) | `300` | How often the dashboard refreshes cluster health; `0` turns it off. In **Settings → General** while the cluster aspect is enabled |
+| `zellij_reap_interval_minutes` | integer | `5` | How often abandoned Zellij sessions are removed; `0` or negative turns this off |
+| `zellij_reap_min_age_minutes` | integer | `2` | How old an abandoned session must be before it is removed; `0` means the default |
+
+## Logs
+
+The daemon logs to `~/.local/state/arcanum/logs/arcanum.log` (under `XDG_STATE_HOME` if set). `arc daemon foreground` also prints to the terminal. The log is rotated when it passes 10 MB, keeping four gzipped archives; no `logrotate` setup is needed.

@@ -1,0 +1,38 @@
++++
+title = "Security Scanning"
+description = "Scan a repository for vulnerabilities and fix them."
+icon = "security"
+draft = false
+toc = true
+weight = 309
++++
+
+All paths begin `/api/repos/:id/security`.
+
+| Method and path | Does |
+|-----------------|------|
+| `GET …/security` | Last scan result; `404` if none |
+| `GET …/security/status` | `{ "status", "repoId" }`: `idle`, `building`, `scanning`, `complete` or `failed` |
+| `POST …/security/scan` | Starts a scan. Optional `{ "rebuild": false }` skips the build (default `true`) |
+| `POST …/security/fix` | Starts or resumes an AI fix |
+| `POST …/security/fix/cancel` | `{ "status": "cancelled" }` or `"no_active_fix"` |
+| `GET …/security/fix/status` | Server-sent events: `output`, `step`, `done` |
+| `GET …/security/fix/state` | The running or saved fix, or `{ "status": "idle" }` |
+| `DELETE …/security/fix-state` | Removes the saved state and its worktree |
+
+```json
+{ "repoId": "home-user-Git-my-project", "branch": "main", "scannedAt": "2026-04-05T12:00:00Z", "status": "complete",
+  "summary": { "critical": 0, "high": 1, "medium": 0, "low": 0, "negligible": 0, "total": 1 },
+  "vulnerabilities": [{ "package": "example", "installed": "1.0.0", "fixedIn": "1.0.1", "type": "go-module",
+    "cve": "CVE-2026-0001", "severity": "High" }] }
+```
+
+## Fix
+
+```json
+{ "cves": ["CVE-2026-0001"], "resume": false, "restart": false }
+```
+
+An empty `cves` fixes every finding of the last scan. `restart` discards the previous attempt; a failed attempt is otherwise resumed. Returns `{ "status": "started" }` or `"resumed"`.
+
+A fix works in the worktree `<repo>-security-fix` next to the repository, and leaves anything else already at that path untouched.

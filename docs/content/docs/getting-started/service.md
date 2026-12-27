@@ -1,0 +1,65 @@
++++
+title = "Service and Updates"
+description = "Control the background service, read its logs and keep Arcanum up to date."
+icon = "settings"
+draft = false
+toc = true
+weight = 140
++++
+
+## Manage the service
+
+```bash
+arc daemon start
+arc daemon stop
+arc daemon restart       # apply configuration changes
+arc daemon logs -f       # follow the log
+arc daemon logs -n 200   # show the last 200 lines (default 50)
+arc daemon remove        # stop and uninstall the service
+```
+
+The log is at `~/.local/state/arcanum/logs/arcanum.log`. It rotates at 10 MB, and four compressed archives are kept.
+
+## Environment variables
+
+The service does not inherit your shell. `arc daemon install` saves your shell's environment (`PATH`, `KUBECONFIG`, `DOCKER_HOST` and the rest) to `~/.config/arcanum/daemon.env`. After changing it, capture it again and restart:
+
+```bash
+arc daemon refresh-env
+arc daemon restart
+```
+
+## Updates
+
+Updating needs the [GitHub CLI](https://cli.github.com) (`gh`), signed in. Without `gh`, Arcanum does not update, and reports that it is already up to date.
+
+**Automatically.** The daemon checks for a new release shortly after it starts and then every 24 hours, installs it and restarts. To turn this off, set `auto_update: false` in `~/.config/arcanum/config.yaml`, or switch off **Auto-update** in the dashboard's Settings.
+
+**From the dashboard.** Select **Check for Updates** in Settings.
+
+**From a terminal.** Run the update, then restart the service so that it uses the new binary:
+
+```bash
+arc update
+arc daemon restart
+```
+
+**Going back to an earlier release.** Turn off automatic updates first, or the daemon will upgrade again. Then name the release, and restart the service:
+
+```bash
+arc update --version 1.7.1
+arc daemon restart
+```
+
+If the `arc` you are running is older than 1.9.1, follow [Install a release](../install/#install-a-release) instead, naming the release after `download`: its `--version` keeps reinstalling until interrupted.
+
+## Upgrading from a system-wide service
+
+Early versions installed a system service at `/etc/systemd/system/arcanum.service`. `arc daemon install` replaces it with the user service, keeping your log history. It needs root for this and does not prompt, so authenticate first:
+
+```bash
+sudo -v
+arc daemon install
+```
+
+If it cannot get root, it leaves the old service in place and prints the commands to run.

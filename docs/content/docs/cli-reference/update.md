@@ -1,38 +1,45 @@
 +++
 title = "arc update"
-description = "Update arcanum to the latest or a specific release."
+description = "Update arcanum to the latest release."
 icon = "system_update_alt"
 draft = false
 toc = true
 weight = 340
 +++
 
-## `arc update [--version X.Y.Z]`
+## `arc update`
 
-Force-update arcanum to the latest GitHub release, or install a specific release with `--version`.
+Installs the latest GitHub release if it is newer than the current one.
 
-```bash
-# Install the latest release
-arc update
-
-# Install a specific release
-arc update --version 0.69.1
+```console
+$ arc update
+✓ Already up to date (1.8.0)
 ```
 
-**How it works:** Arcanum checks GitHub Releases for `duplicateguid/repo-warden`, downloads the release's `arc` and `SHA256SUMS` assets, verifies the checksum, replaces the currently installed executable, and re-runs the command with the updated binary.
+When a new version is installed, `arc` prints `✓ Updated to <version>` and runs the same command again with the new binary.
 
-**Behavior:**
-- Without `--version`, installs the newest available release if one is newer than the current binary
-- With `--version`, force-installs that exact release (useful for pinning or rollback)
-- If Arcanum is already current, it prints `Already up to date`
-- Arcanum is best installed in a user-writable location (`task install-arcanum` installs to `~/bin`) so the daemon can self-update from the web UI without elevated privileges
-- The download is staged to a temporary directory and only swapped in after it succeeds, so a failed download (e.g. a network error or `gh` failure) leaves the existing binary untouched rather than removing it; the failure is surfaced with the underlying `gh` error rather than a bare exit code
-- If `arc` is installed in a protected location such as `/usr/local/bin`, the updater falls back to `sudo -n`, running `install` to write `arc.new` beside it, `mv` to move that into place, and `rm` to delete `arc.new` if either step fails; because the daemon runs without a terminal, this only succeeds with passwordless sudo for all three commands (a sudoers rule that allows only `install` is not enough), otherwise it reports that you should run `sudo arc update` from a terminal
+- The [GitHub CLI](https://cli.github.com) (`gh`) must be installed. Without it nothing is updated, although the command still reports `Already up to date`. Development builds (version `dev`) are never updated.
+- [Releases](../../releases/) are built for Linux/amd64 only; other platforms keep the installed binary.
+- The download's SHA-256 is checked against the release's `SHA256SUMS`. If that file is missing, does not list `arc` exactly once or does not match, nothing is installed.
+- A failed download leaves the current binary in place.
+- Install `arc` somewhere you can write (for example `~/bin`) so the dashboard can update it. Under `/usr`, the updater needs `sudo -n` for `install`, `mv` and `rm`; if that is not available, run `sudo arc update` from a terminal.
 
-**Requirements:** The `gh` CLI must be installed so Arcanum can query and download GitHub releases.
+## Installing a specific release
 
-**Release assets:** [Releases](../../releases/) publish `arc` for Linux/amd64 only. On any other platform the updater refuses to update and leaves the installed binary in place. Before installing, Arcanum checks the SHA-256 of the downloaded `arc` against the release's `SHA256SUMS`, and refuses to install if that file is missing, does not list `arc`, lists it more than once, or does not match. Builds that report the version `dev` skip updates.
+To roll back or pin a version, name it:
 
-| Flag | Description |
-|------|-------------|
-| `--version` | Install a specific version such as `0.69.1` |
+```bash
+arc update --version 1.7.1
+```
+
+This installs that release once, newer or older, and does not run the command again afterwards. A leading `v` is ignored. If it is already the installed version, `arc` says so and does nothing.
+
+> **Warning:** Before 1.9.1, `arc update --version` kept reinstalling until interrupted. If the `arc` you are running is that old, download the release yourself and replace the binary:
+
+```bash
+gh release download 1.7.1 --repo duplicateguid/repo-warden --pattern arc --pattern SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
+install -m 755 arc ~/bin/arc
+```
+
+With [`auto_update`](../../configuration/) on (the default), the service moves you to the latest release again at its next check, so turn it off to stay on an older one.

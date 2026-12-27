@@ -9,36 +9,36 @@ weight = 220
 
 ## `arc status`
 
-Show the status of all tracked repositories in a table.
+Shows every tracked repository in one table. It does not fetch, so **Behind** reflects the last fetch; run [`arc refresh`](../refresh/) first for current numbers.
 
-```bash
-arc status
+```console
+$ arc status
+  Arcanum — Git Repository Manager
+
+  5 repositories  ✓ 2 clean  ·  ● 1 uncommitted  ·  ↑ 1 ahead  ·  ↓ 1 behind
+
+╭─────────────────┬────────────────────┬─────────────────┬───┬───┬───╮
+│ NAME            │ BRANCH             │ STATUS          │ ↑ │ ↓ │ Δ │
+├─────────────────┼────────────────────┼─────────────────┼───┼───┼───┤
+│ atlas-api       │ feature/rate-limit │  ✓ Clean        │ · │ · │ · │
+│ billing-service │ main               │  ● Uncommitted  │ · │ · │ 2 │
+│ docs-site       │ main               │  ↓ Behind       │ · │ 1 │ · │
+│ mobile-app      │ main               │  ↑ Ahead        │ 1 │ · │ · │
+│ web-client      │ feature/login      │  ✓ Clean        │ · │ · │ · │
+╰─────────────────┴────────────────────┴─────────────────┴───┴───┴───╯
 ```
 
-**Output:** A lipgloss-styled table with columns:
+`↑` and `↓` count commits ahead of and behind the upstream branch; `Δ` counts changed files. A repository that cannot be read shows `error`. With nothing tracked, the command suggests running [`arc scan`](../scan/).
 
-| Column | Description |
-|--------|-------------|
-| **NAME** | Repository name (directory basename) |
-| **BRANCH** | Current checked-out branch |
-| **STATUS** | One of: `✓ Clean`, `● Uncommitted`, `↑ Ahead`, `↓ Behind`, `⇅ Diverged`, `✗ Conflict` |
-| **↑** | Commits ahead of upstream |
-| **↓** | Commits behind upstream |
-| **Δ** | Number of uncommitted file changes |
-
-A summary line above the table shows aggregate counts per status category.
-
-If no repos are tracked, it prints a hint to run `arc scan`.
-
-## Status Definitions
+## Statuses
 
 | Status | Meaning |
 |--------|---------|
-| **Clean** | Working tree matches HEAD and upstream — nothing to do |
-| **Uncommitted** | Working tree has modified, added, or deleted files not yet committed |
-| **Ahead** | Local branch has commits not yet pushed to upstream |
-| **Behind** | Upstream has commits not yet pulled into local branch |
-| **Diverged** | Local and upstream have diverged (both ahead and behind) |
-| **Conflict** | Merge conflicts detected (unmerged paths in `git status`) |
+| `✓ Clean` | Nothing to commit, push or pull |
+| `● Uncommitted` | Modified, added, deleted or untracked files |
+| `↑ Ahead` | Commits not yet pushed |
+| `↓ Behind` | Upstream commits not yet pulled |
+| `⇅ Diverged` | Both ahead and behind |
+| `✗ Conflict` | Unmerged paths |
 
-Status is determined by priority: Conflict > Uncommitted > Diverged > Ahead > Behind > Clean.
+When more than one applies, the first of Conflict, Uncommitted, Diverged, Ahead, Behind wins.

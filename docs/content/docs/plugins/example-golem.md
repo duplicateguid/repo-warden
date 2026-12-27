@@ -4,7 +4,7 @@ description: "How Golem is integrated as a Rune, Cantrips, and a dashboard tab."
 icon: "school"
 draft: false
 toc: true
-weight: 7
+weight: 8
 tags:
   - plugins
   - example
@@ -17,15 +17,56 @@ keywords:
   - build orchestrator
 ---
 
-{{% alert context="success" %}}
-**Implemented** — Golem ships as a bundled rune, a group of core cantrips, and a built-in **Golem** tab on the repo page.
-{{% /alert %}}
+[Golem](https://github.com/duplicateguid/golem) is a build orchestrator for container-based CI/CD pipelines. Arcanum supports it in three ways, which together show what plugins can do: the `arc golem` rune, a group of core cantrips, and a **Golem** tab on the repository page.
 
-This walkthrough uses [Golem](https://github.com/duplicateguid/golem) — a Go-based build orchestrator for container-based CI/CD pipelines. Golem is also Cobra-based, making it a natural fit as an Arcanum rune.
+## Using it
 
-## Rune — `arc golem`
+Install `gol` so that it is on your `PATH`, then start the daemon (`arc daemon start`, or `arc daemon foreground`). Everything else ships with Arcanum.
 
-### What Gets Exposed
+```bash
+cd ~/Git/arcanum
+arc golem build images
+arc golem deploy --cluster staging
+arc golem validate
+arc golem repo-version            # needs: gol plugin install semver
+
+arc cantrip run golem-build-images --repo ~/Git/arcanum
+```
+
+In the dashboard, press `Ctrl+K` on a golem repository's card and pick a **Golem** cantrip, or open the repository and use its **Golem** tab.
+
+## The Golem tab
+
+A repo with a `version.yaml` gets a **Golem** tab on its page. It is built into the app, not installed as an aspect. It streams each command's output below the buttons:
+
+| Group | Buttons |
+|-------|---------|
+| **Build** | Build All, Images, Charts, Projects |
+| **Deploy** | Deploy All, Images, Charts, with a cluster selector |
+| **Validate** | Validate All, Charts, Security |
+
+**Skip Validation** adds `--skip-validation` to build and deploy commands. The selected cluster is passed to deploy commands as `--cluster <name>`.
+
+## Golem stats and achievements
+
+The **Overview** tab of a golem repository shows **Golem stats** from the runs and security scans Golem has saved on this machine, for the last 7 days, 30 days or all time. With Golem's `stats` plugin it covers security findings, flaky and slow work, deploys and timing. Without the plugin, or with one that is too old, it shows run totals, recent runs and the slowest and failing steps.
+
+With the `achievements` [aspect](../aspects/) on (the default), the panel ends with the number of achievements earned and a **See all** link to the repository's **Achievements** tab. The **Achievements** dock destination shows the same for any golem repository. **Recent achievements** and the earned dates need `golem-stats` 1.4.0 or later. Without the plugin there are only the three achievements Arcanum works out itself. See the [achievements guide](../../dashboard/achievements/).
+
+## The Golem cantrips
+
+Arcanum's core cantrips already include a `Golem` group. All four have `scope: single`, `output: terminal` and `ecosystem: golem`:
+
+| Cantrip | Label in the palette | Runs |
+|---------|----------------------|------|
+| `golem-build` | Build with Golem | `gol build go` |
+| `golem-build-images` | Build container images | `gol build images` |
+| `golem-validate` | Validate repo | `gol validate` |
+| `golem-version` | Show version | `gol repo-version` |
+
+They are offered only for repositories with the `golem` ecosystem tag (a Taskfile containing `Required by golem`), and run in the repository's Terminal tab. See [Cantrips](../cantrips/) for overriding them.
+
+## The `arc golem` rune
 
 The bundled rune declares these subcommands. Everything else (`config`, `plugin`, `update` and so on) stays in the standalone `gol` CLI.
 
@@ -37,6 +78,8 @@ The bundled rune declares these subcommands. Everything else (`config`, `plugin`
 | `repo-version` | `gol repo-version` (needs `gol plugin install semver`) |
 
 ### Manifest
+
+Use it as a model for your own [rune](../runes/#writing-a-rune).
 
 ```yaml
 # ~/.config/arcanum/runes/golem/rune.yaml
@@ -70,99 +113,3 @@ source:
 ```
 
 The `golem` rune bundled with Arcanum does not build `gol` from source. `bin/golem` is a wrapper script that runs the `gol` on your `PATH`, or prints a not-found message, so install Golem first.
-
-### Usage
-
-The daemon installs the rune when it starts. After that:
-
-```bash
-# Use as first-class commands, from inside the repo
-cd ~/Git/arcanum
-arc golem build images
-arc golem build go arcanum
-arc golem deploy --cluster staging
-arc golem validate
-```
-
-## Cantrip — Quick Actions
-
-### Definitions
-
-Arcanum's core cantrips already include a `Golem` group. All four have `scope: single`, `output: terminal` and `ecosystem: golem`:
-
-| Cantrip | Label in the palette | Runs |
-|---------|----------------------|------|
-| `golem-build` | Build with Golem | `gol build go` |
-| `golem-build-images` | Build container images | `gol build images` |
-| `golem-validate` | Validate repo | `gol validate` |
-| `golem-version` | Show version | `gol repo-version` |
-
-See [Cantrips]({{< ref "cantrips" >}}) for overriding them in `config.yaml`.
-
-### Dashboard Experience
-
-On the card of a repo with the `golem` ecosystem tag (a Taskfile containing `Required by golem`), the cantrip palette lists the group:
-
-```
-┌──────────────────────────────────┐
-│  Golem                           │
-│    Build with Golem              │
-│    Build container images        │
-│    Validate repo                 │
-│    Show version                  │
-└──────────────────────────────────┘
-```
-
-Each runs in the repo's Terminal tab. On other repos the group is held back.
-
-## Golem Tab
-
-A repo with a `version.yaml` gets a **Golem** tab on its page. It is built into the app, not installed as an aspect. It streams each command's output below the buttons:
-
-| Group | Buttons |
-|-------|---------|
-| **Build** | Build All, Images, Charts, Projects |
-| **Deploy** | Deploy All, Images, Charts, with a cluster selector |
-| **Validate** | Validate All, Charts, Security |
-
-**Skip Validation** adds `--skip-validation` to build and deploy commands. The selected cluster is passed to deploy commands as `--cluster <name>`.
-
-The Overview tab of the same repo shows **Golem stats**, from the runs and security scans Golem has saved on this machine. Arcanum asks `gol stats --json` for them, and summarises the saved runs itself when Golem's `stats` plugin is missing or too old.
-
-With the plugin's answer the panel also shows:
-
-- **Security**: what the latest scans found, how that changed over scans, the oldest finding, the most vulnerable targets and packages, and how fresh and complete the scans are. Scans that keep only counts leave out what needs single findings.
-- **Reliability and time**: flaky work, time lost, recovery, stopped runs, the trend against the period before, deploys, runs by hour and weekday, and the time by step and by `gol` version.
-Without it the panel shows the run totals, the recent runs and the slowest and failing steps.
-
-Either way the panel ends with how many achievements are earned and a **See all** link to the repository's **Achievements** tab, opened on the same period. The count, the link, the tab and the **Achievements** destination are there while the `achievements` [aspect]({{< ref "aspects" >}}) is on, as it is by default.
-
-Below that line, **Recent achievements** shows up to three earned achievements, newest first, each with its badge, name, tier and how long ago it was earned (hover for the exact date and time). The dates come from the `stats` plugin, so they need `golem-stats` 1.4.0 or later; with an older plugin, or without one, or when nothing earned has a date, the block is not shown.
-
-### Achievements
-
-The **Achievements** destination is a trophy case for one repository, which you choose there along with the period (7 days, 30 days or all time). From the top:
-
-- A ring with the share earned, "N of M earned", and how many achievements hold gold, silver and bronze.
-- **Latest**: the three earned most recently. It is shown only when the `stats` plugin says when they were earned (`golem-stats` 1.4.0 or later).
-- **Almost there**: the three closest to their next step, unearned or with a higher tier to reach.
-- Filters for all, earned, in progress and locked, then a grid of badges grouped into runs, security and other. A badge not started is marked **Locked**.
-- The detail of the selected badge: what it is for, its tiers and which are reached, the progress to the next, and when it was earned. Select a badge with a click or the keyboard. It is kept in the address (`badge=<id>`), so a reload or a link shows it again. The panel is beside the badges, or below them in a narrow window.
-
-The repo page also has an **Achievements** tab, after **Security**, a more compact trophy case for that repository with the same choice of period: the earned badges, a row for each one in progress, and the ones not started behind a button. The detail opens when you select a badge and closes when you select it again. It too needs the `achievements` aspect.
-
-Without the plugin's answer both show the three achievements Arcanum works out itself, each with a star, without tiers, dates or groups, and say so.
-
-## End-to-End Workflow
-
-```bash
-# 1. Start the dashboard (this also installs the golem rune)
-arc daemon foreground
-
-# 2. From the dashboard:
-#    - Press Ctrl+K on the arcanum card → "Build container images"
-#    - Open the arcanum repo → Golem tab → Validate All
-
-# 3. From the CLI:
-arc cantrip run golem-build-images --repo ~/Git/arcanum
-```

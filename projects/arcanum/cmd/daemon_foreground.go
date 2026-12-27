@@ -246,7 +246,7 @@ func warnIfNetworkExposed(logWriter io.Writer, addr string, tlsEnabled bool) {
 	_, _ = fmt.Fprintf(logWriter, twoColumnRowFormat,
 		ui.Dim.Render("Network:"),
 		ui.Warning.Render(fmt.Sprintf(
-			"WARNING: listening on %s, not loopback — anyone who can reach this port can read the auth token and open a terminal as you.%s Set listen_address to 127.0.0.1 and use an SSH tunnel instead.", addr, cleartext)))
+			"WARNING: listening on %s, not loopback — anyone who can reach this port can read the auth token and open a terminal as you.%s Set listen_address to 127.0.0.1 instead.", addr, cleartext)))
 }
 
 func openDashboard(dashboardURL string, runningAsService bool) {

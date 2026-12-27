@@ -135,6 +135,11 @@ type ListResponse struct {
 	// Counts covers Rows and Unattached and has every state as a key, so
 	// Counts[StateNeedsYou] is the number of waiting sessions.
 	Counts map[WorktreeState]int `json:"counts"`
+	// SessionsCheckedAt is when the session registry was last read, and
+	// WorktreesReadAt when the least recently read repository's worktrees
+	// were. Each is absent when there was no such read.
+	SessionsCheckedAt *time.Time `json:"sessionsCheckedAt,omitempty"`
+	WorktreesReadAt   *time.Time `json:"worktreesReadAt,omitempty"`
 }
 
 // Worktree is one entry of the per-repo worktrees response.

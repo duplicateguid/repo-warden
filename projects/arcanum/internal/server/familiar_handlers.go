@@ -94,6 +94,9 @@ type familiarService struct {
 	// asked holds the unlisted repositories the poll has already requested.
 	asked map[string]bool
 
+	// refresh joins the calls of a manual refresh.
+	refresh refreshGate
+
 	// runMu guards the fields below. ctx is what StartFamiliarWatcher was
 	// given, and stopPolling is nil while the watcher is not running.
 	runMu       sync.Mutex
@@ -532,6 +535,7 @@ func (s *Server) handleListFamiliars(w http.ResponseWriter, _ *http.Request) {
 
 	resp := s.joinFamiliars(s.familiars.cache.Repos(paths), snap.Sessions)
 	resp.Available = snap.Available
+	s.stampReadTimes(paths, &resp)
 	s.attachPRs(paths, resp.Rows)
 	s.refreshStalePRs()
 	writeJSON(w, http.StatusOK, resp)

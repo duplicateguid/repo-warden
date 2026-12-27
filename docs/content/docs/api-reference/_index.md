@@ -342,6 +342,10 @@ While the [`familiars` aspect is disabled](../plugins/familiars/#turning-familia
 | `rows` | array | Sessions in tracked repositories, and linked worktrees without one, most urgent first. A main checkout appears only while it has a session |
 | `unattached` | array | Sessions whose directory is in no tracked repository |
 | `counts` | object | Rows and unattached sessions per state, with every state as a key |
+| `sessionsCheckedAt` | string | When the session registry was last read successfully, RFC 3339. Absent if it never was |
+| `worktreesReadAt` | string | The oldest worktree read among the tracked repositories, RFC 3339. Absent if none has been read |
+
+Both times are absent while the aspect is disabled.
 
 Each row has `id`, `state`, `stateSince`, `origin` and, where they apply, `repoId`, `repoName`, `session`, `worktree` and `pr`. Sessions that share a worktree have one row each.
 
@@ -349,9 +353,27 @@ A `session` has `id`, `name`, `cwd`, `status`, `statusSince`, `startedAt`, `orig
 
 The states, most urgent first, are `needs-you` (a session is waiting), `active` (busy), `resting` (idle), `at-risk` (unpushed or uncommitted work older than [`worktree_stale_after_days`](../configuration/#worktree_stale_after_days)), `parked`, `landed` (merged) and `orphaned` (directory or remote branch gone).
 
-`pr` comes from the cached [pull request list](#pull-requests-across-repositories), so only your open pull requests appear. Git details are cached too: they are read again when the repositories are listed or refreshed, when a session starts or ends, and after a worktree is removed or pruned.
+`pr` comes from the cached [pull request list](#pull-requests-across-repositories), so only your open pull requests appear. Git details are cached too: they are read again when the repositories are listed or refreshed, when a session starts or ends, after a worktree is removed or pruned, and on a [manual refresh](#refresh-familiars).
 
 **Response** `500 Internal Server Error` — The sessions could not be read and none are known.
+
+---
+
+### Refresh Familiars
+
+```
+POST /api/familiars/refresh
+```
+
+Lists the worktrees of every tracked repository again and re-reads the session registry, then publishes `familiar_changed`. It runs local git only and fetches nothing. The request has no body. A call made while a refresh is running waits for that one and gets its result instead of starting another.
+
+A repository whose worktrees cannot be listed is logged and keeps its last read, which `worktreesReadAt` shows.
+
+**Response** `204 No Content`
+
+**Response** `404 Not Found` — The `familiars` aspect is disabled.
+
+**Response** `500 Internal Server Error` — The session registry could not be read. The worktrees were still listed.
 
 ---
 

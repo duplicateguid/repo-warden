@@ -8,7 +8,7 @@ import { coordinator, firstAgent, LINEAGE_ROWS } from '../components/familiar/li
 import { ShellProvider } from '../shell/ShellContext';
 import { FIXTURE_FAMILIARS } from '../skins/fixtureFamiliars';
 import type { FamiliarsState } from './useFamiliars';
-import { FamiliarsView, WIDE_WORKSPACE_PX } from './FamiliarsView';
+import { FamiliarsView, WIDE_PAGE_PX } from './FamiliarsView';
 
 vi.mock('../shell/ShellContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../shell/ShellContext')>()),
@@ -87,9 +87,12 @@ describe('FamiliarsView with its details', () => {
   });
 
   it.each([
-    { width: WIDE_WORKSPACE_PX - 1, why: false, size: 'w-[340px]' },
-    { width: WIDE_WORKSPACE_PX, why: true, size: 'w-[380px]' },
-  ])('has a $size pane, and Why is $why, on a page $width wide', async ({ width, why, size }) => {
+    { on: 'an 1100px window', width: 958, why: false, size: 'w-[340px]' },
+    { on: 'an 1100px window at Extra Wide', width: 1032, why: false, size: 'w-[340px]' },
+    { on: 'a page just under the threshold', width: WIDE_PAGE_PX - 1, why: false, size: 'w-[340px]' },
+    { on: 'a page at the threshold', width: WIDE_PAGE_PX, why: true, size: 'w-[380px]' },
+    { on: 'a 1440px window', width: 1222, why: true, size: 'w-[380px]' },
+  ])('has a $size pane, and Why is $why, on $on', async ({ width, why, size }) => {
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width);
     await show();
     expect(headers().includes('Why')).toBe(why);

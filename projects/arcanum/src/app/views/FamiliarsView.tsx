@@ -18,8 +18,12 @@ const GROUP_BY_LABEL = 'Group by';
 const GROUP_LABELS: Record<FamiliarGroupBy, string> = { state: 'State', repo: 'Repository', origin: 'Origin', lineage: 'Lineage' };
 const NONE: ReadonlyArray<Familiar> = [];
 const NO_REPOS: ReadonlyArray<Pick<Repository, 'id' | 'name'>> = [];
-/** From this width the table has a "Why" column and the details pane is broader. */
-export const WIDE_WORKSPACE_PX = 1300;
+/**
+ * From this width of the page the table has a "Why" column and the details pane
+ * is broader. At the default workspace width the page is about 1220px wide in a
+ * 1440px window, which has both, and 960px in an 1100px one, which has neither.
+ */
+export const WIDE_PAGE_PX = 1200;
 
 function GroupByControl({ value, onChange }: Readonly<{ value: FamiliarGroupBy; onChange: (next: FamiliarGroupBy) => void }>) {
   return (
@@ -102,7 +106,7 @@ export function FamiliarsView({ familiars, repos = NO_REPOS }: Readonly<{
     writeRow: (row) => set({ row }),
   });
   const { selected } = selection;
-  const [measure, wide] = useIsWide(WIDE_WORKSPACE_PX);
+  const [measure, wide] = useIsWide(WIDE_PAGE_PX);
 
   useTopbar(
     useMemo(

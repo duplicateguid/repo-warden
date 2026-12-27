@@ -91,7 +91,7 @@ Some results may be unexpected:
 
 The main checkout has a state only while a session is in it. A session is placed in the deepest worktree that contains its directory.
 
-Git details are cached. They are read again when the repositories are listed or refreshed, when a session starts or ends, and after a worktree is removed or pruned.
+Git details are cached. They are read again when the repositories are listed or refreshed, when a session starts or ends, after a worktree is removed or pruned, and when you select the refresh button on the Familiars page.
 
 ## The Familiars page
 
@@ -107,6 +107,8 @@ The page is one table of every session and every linked worktree across the trac
 
 - The pills above the table filter by state, and the search box filters by name, repository, branch or path.
 - **Group by** arranges the rows by state (the default), repository or origin.
+- At the right of the filters, **Sessions checked** and **worktrees read** say how old the data is. Hover a time to see it exactly. Sessions are checked every [`familiar_poll_interval`]({{< relref "/docs/configuration" >}}#familiar_poll_interval) seconds, and the open page re-reads them every 10 seconds. The worktree time is that of the oldest read among the tracked repositories.
+- The refresh button beside them checks the sessions and lists the worktrees of every tracked repository again. It runs local git only and fetches nothing. A failure is reported in a notice.
 
 The same states appear in two other places. A repository page has a worktree table with these states and an extra **Ahead / behind** column. The worktree chip on a repository card shows the number of linked worktrees and the glyph of the most urgent state among them.
 

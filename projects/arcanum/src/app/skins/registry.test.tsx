@@ -55,6 +55,7 @@ const FIXTURES: SlotProps = {
   familiarList: {
     rows: FIXTURE_FAMILIARS.rows,
     unattached: FIXTURE_FAMILIARS.unattached,
+    allRows: [...FIXTURE_FAMILIARS.rows, ...FIXTURE_FAMILIARS.unattached],
     groupBy: 'state',
     totalCount: FIXTURE_FAMILIARS.rows.length,
     available: true,
@@ -63,6 +64,7 @@ const FIXTURES: SlotProps = {
     onRetry: () => {},
     actions: { onOpenTerminal: () => {}, onOpenSession: () => {}, onRemove: () => {}, onPrune: () => {} },
   },
+  familiarStateFilter: { rows: FIXTURE_FAMILIARS.rows, selected: null, onSelect: () => {} },
   clusterOverview: {
     cache: EMPTY_CACHE,
     onNavigate: () => {},
@@ -102,11 +104,12 @@ const FIXTURES: SlotProps = {
 };
 
 /** Text or tooltip each presenter must show from its fixture. */
-const EXPECTED: Record<SlotName, string> = {
+const EXPECTED: Record<SlotName, string | RegExp> = {
   repoCard: REPO.name,
   pullRequestList: REPO.name,
   deckSummary: 'Repositories',
   familiarList: 'Choose a default theme',
+  familiarStateFilter: /^Needs you/,
   clusterOverview: FIXTURE_CLUSTER.name,
   codexCatalog: REPO.name,
   golemStats: '1 of 1 earned',

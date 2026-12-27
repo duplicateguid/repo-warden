@@ -13,7 +13,7 @@ import type { RepoCardProps } from '../components/RepoCard';
 import type { Dock } from '../shell/Dock';
 import type { SecondaryRail } from '../shell/SecondaryRail';
 import type { CodexCatalogProps } from '../views/codexTypes';
-import type { FamiliarListProps } from '../views/useFamiliars';
+import type { FamiliarListProps, FamiliarStateFilterProps } from '../views/useFamiliars';
 import type { PullRequestListProps } from '../views/usePullRequests';
 import type { AchievementListProps } from '../views/useAchievements';
 import type { DeckSummaryProps } from './deckSummary';
@@ -27,6 +27,8 @@ export interface SlotProps {
   pullRequestList: Readonly<PullRequestListProps>;
   /** The table of the Familiars destination, below its filter bar. */
   familiarList: Readonly<FamiliarListProps>;
+  /** The state filter at the start of the Familiars filter bar. */
+  familiarStateFilter: Readonly<FamiliarStateFilterProps>;
   /** The Overview pane of the Clusters destination. */
   clusterOverview: Readonly<ClusterOverviewProps>;
   /** The listing of one Codex section. */

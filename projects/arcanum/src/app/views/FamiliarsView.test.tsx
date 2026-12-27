@@ -2,7 +2,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { FIXTURE_FAMILIARS } from '../skins/fixtureFamiliars';
-import type { FamiliarListProps, FamiliarsState } from './useFamiliars';
+import { FamiliarStateFilter } from '../skins/ledger/FamiliarStateFilter';
+import type { FamiliarListProps, FamiliarStateFilterProps, FamiliarsState } from './useFamiliars';
 import { FamiliarsView } from './FamiliarsView';
 
 const mocks = vi.hoisted(() => ({ search: '', topbar: vi.fn() }));
@@ -12,9 +13,11 @@ vi.mock('../shell/ShellContext', () => ({
   useTopbar: mocks.topbar,
 }));
 vi.mock('../skins/SkinSlot', () => ({
-  SkinSlot: ({ rows, unattached, groupBy, totalCount, available }: FamiliarListProps) => (
-    <output>{[rows.length, unattached.length, groupBy, totalCount, available].join(' ')}</output>
-  ),
+  SkinSlot: (props: (FamiliarListProps | FamiliarStateFilterProps) & { name: string }) => {
+    if (props.name === 'familiarStateFilter') return <FamiliarStateFilter {...(props as FamiliarStateFilterProps)} />;
+    const { rows, unattached, allRows, groupBy, totalCount, available } = props as FamiliarListProps;
+    return <output data-all-rows={allRows.length}>{[rows.length, unattached.length, groupBy, totalCount, available].join(' ')}</output>;
+  },
 }));
 
 const state: FamiliarsState = { data: FIXTURE_FAMILIARS, available: true, loading: false, error: '', reload: vi.fn() };
@@ -73,10 +76,19 @@ describe('FamiliarsView', () => {
     expect(screen.getByRole('button', { name: 'Refresh Familiars' })).toBeEnabled();
   });
 
-  it('changes the grouping', () => {
+  it.each([
+    { name: 'Repository', want: '7 1 repo 8 true' },
+    { name: 'Origin', want: '7 1 origin 8 true' },
+    { name: 'Lineage', want: '7 1 lineage 8 true' },
+  ])('groups by $name', ({ name, want }) => {
     renderView();
-    fireEvent.click(screen.getByRole('button', { name: 'Repository' }));
-    expect(slot()).toBe('7 1 repo 8 true');
+    fireEvent.click(screen.getByRole('button', { name }));
+    expect(slot()).toBe(want);
+  });
+
+  it('passes every row on, whatever the filters show', () => {
+    renderView('/familiars?state=needs-you');
+    expect(screen.getByRole('status')).toHaveAttribute('data-all-rows', '8');
   });
 
   it('filters by the topbar search', () => {

@@ -5,7 +5,7 @@
 import type { Familiar } from '../../api/client';
 import type { DataColumn } from '../../skins/primitives/DataTable';
 import type { FamiliarActions } from '../../views/useFamiliarActions';
-import { worktreeColumns } from './columns';
+import { worktreeColumns, type WorktreeColumnsSpec } from './columns';
 import { OpenSessionButton, RowActionButton, TERMINAL_ACTION, type RowActionLook } from './RowActionButton';
 import { familiarLocation, familiarName, familiarStateDetail } from './familiarRows';
 
@@ -41,10 +41,15 @@ export function FamiliarRowActions({ row, actions }: Readonly<{ row: Familiar; a
   );
 }
 
-export function familiarColumns(actions: FamiliarActions): DataColumn<Familiar>[] {
+/** What the grouping adds to the name cell; its `secondary` replaces the location. */
+export type NameParts = Partial<
+  Pick<WorktreeColumnsSpec<Familiar>['name'], 'secondary' | 'leading' | 'note' | 'after' | 'anchor' | 'wide'>
+>;
+
+export function familiarColumns(actions: FamiliarActions, parts: NameParts = {}): DataColumn<Familiar>[] {
   return worktreeColumns<Familiar>({
     state: (row) => row.state,
-    name: { header: 'Familiar', primary: familiarName, secondary: familiarLocation },
+    name: { header: 'Familiar', primary: familiarName, secondary: familiarLocation, ...parts },
     owner: { header: 'Repository', value: (row) => row.repoName },
     stateDetail: familiarStateDetail,
     since: (row) => row.stateSince,

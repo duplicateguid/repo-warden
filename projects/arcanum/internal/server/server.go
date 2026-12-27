@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"log"
 	"maps"
 	"net/http"
 	"os"
@@ -29,6 +28,7 @@ import (
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/copilotmodels"
 	"udit.ca/arcanum/internal/docserver"
+	"udit.ca/arcanum/internal/familiar"
 	"udit.ca/arcanum/internal/git"
 	gh "udit.ca/arcanum/internal/github"
 	"udit.ca/arcanum/internal/notification"
@@ -45,15 +45,13 @@ import (
 )
 
 const (
-	errRepoNotFound     = "repository not found"
-	errSaveFailed       = "failed to save config"
-	errNoScanRoots      = "no scan roots configured — add one in Settings or run 'arc scan <path>'"
-	errScanPathPrefix   = "scan path does not exist or is not a directory: "
-	errInvalidJSON      = "invalid JSON"
-	errGHNotFound       = "gh CLI not found"
-	errZellijNotFound   = "zellij not found"
-	errNoZellijSessions = "no active zellij sessions"
-	errReadRepoState    = "reading the repository state failed: "
+	errRepoNotFound   = "repository not found"
+	errSaveFailed     = "failed to save config"
+	errNoScanRoots    = "no scan roots configured — add one in Settings or run 'arc scan <path>'"
+	errScanPathPrefix = "scan path does not exist or is not a directory: "
+	errInvalidJSON    = "invalid JSON"
+	errGHNotFound     = "gh CLI not found"
+	errReadRepoState  = "reading the repository state failed: "
 )
 
 var (
@@ -75,7 +73,6 @@ type GitService interface {
 	SyncRepo(repoPath string) (*git.SyncResult, error)
 	ListWorktrees(repoPath string) ([]git.WorktreeInfo, error)
 	RemoveWorktree(repoPath, worktreePath string, force bool) error
-	PruneStaleWorktrees(repoPath string) error
 }
 
 // Scanner abstracts directory scanning for testability.
@@ -118,10 +115,6 @@ func (defaultGitService) ListWorktrees(repoPath string) ([]git.WorktreeInfo, err
 
 func (defaultGitService) RemoveWorktree(repoPath, worktreePath string, force bool) error {
 	return git.RemoveWorktree(repoPath, worktreePath, force)
-}
-
-func (defaultGitService) PruneStaleWorktrees(repoPath string) error {
-	return git.PruneStaleWorktrees(repoPath)
 }
 
 type defaultScanService struct{}
@@ -187,6 +180,9 @@ type Server struct {
 	// cfgSource reloads config.yaml when another process (the `arc` CLI) has
 	// rewritten it. Nil in tests, where the config lives only in memory.
 	cfgSource *configSource
+
+	// familiars holds the agent session watcher and the worktree cache.
+	familiars *familiarService
 
 	// PR cache
 	prCache      []prItem
@@ -297,6 +293,7 @@ func New(cfg *config.Config, logWriter io.Writer, version string, opts ...Server
 	// Wire event bus to security subsystems so they emit notifications.
 	s.securityScanner.SetEventBus(bus)
 	s.securityFixer.SetEventBus(bus)
+	s.initFamiliars(defaultSessionSource(s.logf), s.triggerPRRefresh)
 
 	for _, o := range opts {
 		o(s)
@@ -384,6 +381,11 @@ func NewWithDeps(cfg *config.Config, gitSvc GitService, scanSvc Scanner, saver C
 	// Wire event bus to security subsystems.
 	s.securityScanner.SetEventBus(bus)
 	s.securityFixer.SetEventBus(bus)
+	if to.sessionSource == nil {
+		// Never the developer's own registry.
+		to.sessionSource = noSessions{}
+	}
+	s.initFamiliars(to.sessionSource, nil)
 
 	s.setupRoutes()
 	return s
@@ -400,6 +402,8 @@ type testOptions struct {
 	version     string
 	authToken   string
 	terminals   *terminal.Manager
+
+	sessionSource familiar.Source
 }
 
 // WithPluginDirs overrides the rune and aspect directories (useful for test isolation).
@@ -442,6 +446,14 @@ func WithTestAuthToken(token string) TestOption {
 func WithTestTerminals(m *terminal.Manager) TestOption {
 	return func(o *testOptions) {
 		o.terminals = m
+	}
+}
+
+// WithTestSessionSource sets where test servers read agent sessions from. By
+// default they have none.
+func WithTestSessionSource(source familiar.Source) TestOption {
+	return func(o *testOptions) {
+		o.sessionSource = source
 	}
 }
 
@@ -632,8 +644,10 @@ func (s *Server) registerAPIRoutes(r chi.Router) {
 			r.Get("/repos/{id}/pr", s.handleRepoPR)
 			r.Post("/repos/{id}/sync", s.handleRepoSync)
 			r.Get("/repos/{id}/worktrees", s.handleListWorktrees)
-			r.Delete("/repos/{id}/worktrees", s.handleRemoveWorktree)
-			r.Post("/repos/{id}/worktrees/prune", s.handlePruneWorktrees)
+			r.Delete("/repos/{id}/worktrees", s.refreshingWorktrees(s.handleRemoveWorktree))
+			r.Post("/repos/{id}/worktrees/prune", s.refreshingWorktrees(s.handlePruneWorktrees))
+			r.Get(routeFamiliars, s.handleListFamiliars)
+			r.Post(routeFamiliars+"/{sessionId}/resume", s.handleResumeFamiliar)
 			r.Delete("/repos/{id}", s.handleDeleteRepo)
 			r.Post("/repos/{id}/docs", s.handleStartDocs)
 			r.Get("/docs", s.handleDocsStatus)
@@ -781,6 +795,7 @@ func (s *Server) ListenAndServe(addr string) error {
 
 // Close shuts down server resources (terminal sessions, etc.).
 func (s *Server) Close() {
+	s.stopFamiliarWatcher()
 	if s.terminals != nil {
 		s.terminals.CloseAll()
 	}
@@ -839,14 +854,14 @@ func (s *Server) handleListRepos(w http.ResponseWriter, r *http.Request) {
 		info.EcosystemPaths = eco.Paths
 		s.attachSecurityInfo(info)
 	}
-	writeJSON(w, http.StatusOK, repos)
+	writeJSON(w, http.StatusOK, s.summariseRepos(repoPaths, repos))
 }
 
 // repoInfoForList returns the git.RepoInfo for a repo path, synthesizing a
 // placeholder record when the repo is missing or cannot be inspected. It only
 // touches per-repo state, so it is safe to call concurrently across repos.
 func (s *Server) repoInfoForList(repoPath string) *git.RepoInfo {
-	info, err := s.git.GetRepoInfo(repoPath)
+	info, err := s.readRepoInfo(repoPath)
 	if err != nil {
 		status := git.StatusClean
 		if _, statErr := os.Stat(repoPath); os.IsNotExist(statErr) {
@@ -866,7 +881,7 @@ func (s *Server) repoInfoForList(repoPath string) *git.RepoInfo {
 // writeRepoInfo responds with the current state of a repo, or with an error when
 // it cannot be read.
 func (s *Server) writeRepoInfo(w http.ResponseWriter, repoPath string) {
-	info, err := s.git.GetRepoInfo(repoPath)
+	info, err := s.readRepoInfo(repoPath)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
@@ -1715,47 +1730,6 @@ func (s *Server) handlePostSync(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, map[string]string{"status": "accepted"})
 }
 
-// findActiveZellijSession returns the name of the first active Zellij session, or "".
-func findActiveZellijSession(zellijPath string, cmdEnv []string) string {
-	sessions, err := listZellijSessions(zellijPath, cmdEnv)
-	if err != nil {
-		return ""
-	}
-	for _, s := range sessions {
-		if !s.exited {
-			return s.name
-		}
-	}
-	return ""
-}
-
-// zellijPaneTimeout bounds the wait for zellij to confirm a new pane.
-const zellijPaneTimeout = 5 * time.Second
-
-// zellijPaneScript starts the user's shell in the directory given as $1.
-const zellijPaneScript = `cd -- "$1" && exec "${SHELL:-bash}"`
-
-// openZellijPane opens a shell at repoPath as a new pane in the first running
-// Zellij session and returns that session's name, or "" when there is no
-// running session or Zellij refused the pane. The path is passed to the shell as
-// an argument, never as part of the script, so nothing in it is expanded.
-func openZellijPane(zellijPath, repoPath string, cmdEnv []string) string {
-	session := findActiveZellijSession(zellijPath, cmdEnv)
-	if session == "" {
-		return ""
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), zellijPaneTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, zellijPath, "--session", session, "action", "new-pane",
-		"--", "bash", "-c", zellijPaneScript, "bash", repoPath)
-	cmd.Env = cmdEnv
-	if out, err := cmd.CombinedOutput(); err != nil {
-		log.Printf("terminal: zellij pane in session %q failed: %v: %s", session, err, strings.TrimSpace(string(out)))
-		return ""
-	}
-	return session
-}
-
 // zellijEnvPrefix marks the variables Zellij sets inside its own panes.
 const zellijEnvPrefix = "ZELLIJ"
 
@@ -1772,58 +1746,28 @@ func withoutZellijEnv(env []string) []string {
 	return kept
 }
 
+// handleRepoTerminal opens a terminal in a repository, or in the worktree of
+// it that the request names.
 func (s *Server) handleRepoTerminal(w http.ResponseWriter, r *http.Request) {
-	repoPath := s.findRepoByID(chi.URLParam(r, "id"))
-	if repoPath == "" {
+	repo := s.findRepoByID(chi.URLParam(r, "id"))
+	if repo == "" {
 		writeJSON(w, http.StatusNotFound, errorBody(errRepoNotFound))
 		return
 	}
-
-	expandedPath := buildExpandedPath()
-	cmdEnv := buildCmdEnv(expandedPath)
-
-	zellijPath, zellijErr := lookPathFn("zellij", expandedPath)
-
-	// Tier 1: Zellij pane in an active session. A pane that could not be
-	// opened falls through to a terminal window instead of reporting success.
-	if zellijErr == nil {
-		if session := openZellijPane(zellijPath, repoPath, cmdEnv); session != "" {
-			writeJSON(w, http.StatusOK, map[string]string{"method": "zellij-pane", "session": session})
-			return
-		}
+	// From here on repoPath is the directory to open: the repository, or a
+	// worktree out of its own list.
+	repoPath, status, msg := s.terminalDir(repo, r)
+	if msg != "" {
+		writeJSON(w, status, errorBody(msg))
+		return
 	}
 
-	// Tier 2 & 3: Terminal emulator (with or without Zellij).
-	var termEmu string
-	s.readConfig(func() { termEmu = s.cfg.TerminalEmulator })
-	if termEmu == "" {
-		termEmu = "ghostty"
-	}
-
-	termPath, err := lookPathFn(termEmu, expandedPath)
+	terminal, err := s.openTerminalWindow(repoPath)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errorBody(fmt.Sprintf("terminal emulator %q not found in PATH", termEmu)))
+		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-
-	var cmd *exec.Cmd
-	method := "terminal-emulator"
-	if zellijErr == nil {
-		// Tier 2: Terminal emulator launching Zellij.
-		cmd = exec.Command(termPath, "--working-directory="+repoPath, "-e", zellijPath)
-		method = "terminal-emulator-zellij"
-	} else {
-		// Tier 3: Terminal emulator standalone.
-		cmd = exec.Command(termPath, "--working-directory="+repoPath)
-	}
-	cmd.Env = cmdEnv
-	if err := cmd.Start(); err != nil {
-		writeJSON(w, http.StatusInternalServerError, errorBody("failed to open terminal: "+err.Error()))
-		return
-	}
-	go cmd.Wait()
-
-	writeJSON(w, http.StatusOK, map[string]string{"method": method, "terminal": termEmu})
+	writeJSON(w, http.StatusOK, familiar.TerminalResponse{Method: familiar.MethodTerminal, Terminal: terminal})
 }
 
 // buildExpandedPath returns a PATH that includes common user-local directories

@@ -33,7 +33,6 @@ type mockGit struct {
 	syncRepo         func(string) (*git.SyncResult, error)
 	listWorktrees    func(string) ([]git.WorktreeInfo, error)
 	removeWorktree   func(string, string, bool) error
-	pruneWorktrees   func(string) error
 }
 
 func (m *mockGit) GetRepoInfo(p string) (*git.RepoInfo, error) { return m.getRepoInfo(p) }
@@ -66,12 +65,6 @@ func (m *mockGit) ListWorktrees(p string) ([]git.WorktreeInfo, error) {
 func (m *mockGit) RemoveWorktree(p, wt string, force bool) error {
 	if m.removeWorktree != nil {
 		return m.removeWorktree(p, wt, force)
-	}
-	return nil
-}
-func (m *mockGit) PruneStaleWorktrees(p string) error {
-	if m.pruneWorktrees != nil {
-		return m.pruneWorktrees(p)
 	}
 	return nil
 }
@@ -2172,7 +2165,7 @@ func TestHandleRepoTerminal(t *testing.T) {
 		}
 		defer resp.Body.Close()
 
-		// Neither zellij nor terminal emulator found → 500 with terminal error
+		// Terminal emulator not found → 500 with terminal error
 		if resp.StatusCode != http.StatusInternalServerError {
 			t.Fatalf("want 500, got %d", resp.StatusCode)
 		}
@@ -2182,14 +2175,6 @@ func TestHandleRepoTerminal(t *testing.T) {
 			t.Fatalf("want 'not found in PATH' error, got %q", b[jsonKeyError])
 		}
 	})
-}
-
-func TestFindActiveZellijSession(t *testing.T) {
-	// With a nonexistent binary, should return empty.
-	result := findActiveZellijSession("/nonexistent/zellij", nil)
-	if result != "" {
-		t.Fatalf("want empty, got %q", result)
-	}
 }
 
 func TestHandleRepoPR_GitHub(t *testing.T) {
@@ -2266,46 +2251,12 @@ func TestHandleRepoPR_GitHub(t *testing.T) {
 }
 
 func TestHandleRepoTerminal_Paths(t *testing.T) {
-	repoPath := "/home/user/my-project"
+	repoPath := t.TempDir()
 	id := git.PathToID(repoPath)
-
-	t.Run("zellij_found_no_sessions_terminal_not_found", func(t *testing.T) {
-		saved := lookPathFn
-		lookPathFn = func(name, pathEnv string) (string, error) {
-			if name == "zellij" {
-				return "/nonexistent/fake-zellij", nil
-			}
-			return "", fmt.Errorf("%s not found", name)
-		}
-		t.Cleanup(func() { lookPathFn = saved })
-
-		cfg := &config.Config{Repos: []config.RepoEntry{{Path: repoPath}}}
-		ts := newTestServer(cfg, &mockGit{
-			getRepoInfo: func(string) (*git.RepoInfo, error) { return nil, nil },
-		}, &mockScanner{}, nil)
-		defer ts.Close()
-
-		resp, err := http.Post(ts.URL+"/api/repos/"+id+"/terminal", "application/json", nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer resp.Body.Close()
-
-		// fake zellij → no active sessions → fallback to ghostty → not found → 500
-		if resp.StatusCode != http.StatusInternalServerError {
-			t.Fatalf("want 500, got %d", resp.StatusCode)
-		}
-		var b map[string]string
-		decodeJSON(t, resp, &b)
-		if !strings.Contains(b[jsonKeyError], "not found in PATH") {
-			t.Fatalf("want 'not found in PATH' error, got %q", b[jsonKeyError])
-		}
-	})
 
 	t.Run("terminal_found_but_fails", func(t *testing.T) {
 		saved := lookPathFn
 		lookPathFn = func(name, pathEnv string) (string, error) {
-			// Return fake paths for both zellij and terminal emulator
 			return "/nonexistent/fake-" + name, nil
 		}
 		t.Cleanup(func() { lookPathFn = saved })
@@ -2322,13 +2273,13 @@ func TestHandleRepoTerminal_Paths(t *testing.T) {
 		}
 		defer resp.Body.Close()
 
-		// fake zellij → no sessions → fake ghostty → exec.Start fails → 500
+		// fake ghostty → exec.Start fails → 500
 		if resp.StatusCode != http.StatusInternalServerError {
 			t.Fatalf("want 500, got %d", resp.StatusCode)
 		}
 	})
 
-	t.Run("zellij_not_found_terminal_standalone", func(t *testing.T) {
+	t.Run("terminal_found", func(t *testing.T) {
 		// Create a real executable so exec.Start succeeds.
 		tmpDir := t.TempDir()
 		fakeTerm := filepath.Join(tmpDir, "ghostty")
@@ -2338,9 +2289,6 @@ func TestHandleRepoTerminal_Paths(t *testing.T) {
 
 		saved := lookPathFn
 		lookPathFn = func(name, pathEnv string) (string, error) {
-			if name == "zellij" {
-				return "", fmt.Errorf("zellij not found")
-			}
 			if name == "ghostty" {
 				return fakeTerm, nil
 			}
@@ -2367,51 +2315,6 @@ func TestHandleRepoTerminal_Paths(t *testing.T) {
 		decodeJSON(t, resp, &b)
 		if b["method"] != "terminal-emulator" {
 			t.Fatalf("want method=terminal-emulator, got %q", b["method"])
-		}
-		if b["terminal"] != "ghostty" {
-			t.Fatalf("want terminal=ghostty, got %q", b["terminal"])
-		}
-	})
-
-	t.Run("zellij_found_no_sessions_terminal_with_zellij", func(t *testing.T) {
-		// Create real executables so exec.Start succeeds.
-		tmpDir := t.TempDir()
-		fakeTerm := filepath.Join(tmpDir, "ghostty")
-		if err := os.WriteFile(fakeTerm, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-
-		saved := lookPathFn
-		lookPathFn = func(name, pathEnv string) (string, error) {
-			if name == "zellij" {
-				return "/nonexistent/fake-zellij", nil
-			}
-			if name == "ghostty" {
-				return fakeTerm, nil
-			}
-			return "", fmt.Errorf("%s not found", name)
-		}
-		t.Cleanup(func() { lookPathFn = saved })
-
-		cfg := &config.Config{Repos: []config.RepoEntry{{Path: repoPath}}}
-		ts := newTestServer(cfg, &mockGit{
-			getRepoInfo: func(string) (*git.RepoInfo, error) { return nil, nil },
-		}, &mockScanner{}, nil)
-		defer ts.Close()
-
-		resp, err := http.Post(ts.URL+"/api/repos/"+id+"/terminal", "application/json", nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer resp.Body.Close()
-
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("want 200, got %d", resp.StatusCode)
-		}
-		var b map[string]string
-		decodeJSON(t, resp, &b)
-		if b["method"] != "terminal-emulator-zellij" {
-			t.Fatalf("want method=terminal-emulator-zellij, got %q", b["method"])
 		}
 		if b["terminal"] != "ghostty" {
 			t.Fatalf("want terminal=ghostty, got %q", b["terminal"])

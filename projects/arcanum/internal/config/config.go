@@ -42,6 +42,8 @@ type Config struct {
 	ClusterPollInterval       int                      `yaml:"cluster_poll_interval" json:"cluster_poll_interval"`
 	ZellijReapIntervalMinutes int                      `yaml:"zellij_reap_interval_minutes" json:"zellij_reap_interval_minutes"`
 	ZellijReapMinAgeMinutes   int                      `yaml:"zellij_reap_min_age_minutes" json:"zellij_reap_min_age_minutes"`
+	WorktreeStaleAfterDays    int                      `yaml:"worktree_stale_after_days" json:"worktree_stale_after_days"`
+	FamiliarPollInterval      int                      `yaml:"familiar_poll_interval" json:"familiar_poll_interval"`
 	Theme                     string                   `yaml:"theme" json:"theme"`
 	NotificationPrefs         notification.Preferences `yaml:"notification_preferences,omitempty" json:"notification_preferences"`
 	AutoUpdate                *bool                    `yaml:"auto_update,omitempty" json:"auto_update,omitempty"`
@@ -523,6 +525,34 @@ const DefaultZellijReapIntervalMinutes = 5
 // must reach before it is reaped, guarding against racing a launching session.
 const DefaultZellijReapMinAgeMinutes = 2
 
+// DefaultWorktreeStaleAfterDays is how many days after its last commit a
+// worktree with unpushed or uncommitted work and no live session is at risk.
+const DefaultWorktreeStaleAfterDays = 7
+
+// WorktreeStaleAfter returns the configured at-risk age of a worktree, falling
+// back to the default when unset or not positive.
+func (c *Config) WorktreeStaleAfter() time.Duration {
+	days := c.WorktreeStaleAfterDays
+	if days <= 0 {
+		days = DefaultWorktreeStaleAfterDays
+	}
+	return time.Duration(days) * 24 * time.Hour
+}
+
+// DefaultFamiliarPollInterval is how often, in seconds, the live agent
+// sessions are read.
+const DefaultFamiliarPollInterval = 3
+
+// FamiliarPollEvery returns the configured session polling interval, falling
+// back to the default when unset or not positive.
+func (c *Config) FamiliarPollEvery() time.Duration {
+	seconds := c.FamiliarPollInterval
+	if seconds <= 0 {
+		seconds = DefaultFamiliarPollInterval
+	}
+	return time.Duration(seconds) * time.Second
+}
+
 // DefaultTheme is the default UI theme, the one the default skin ships with.
 const DefaultTheme = "arcanum"
 
@@ -642,6 +672,8 @@ func defaultConfig() *Config {
 		ClusterPollInterval:       DefaultClusterPollInterval,
 		ZellijReapIntervalMinutes: DefaultZellijReapIntervalMinutes,
 		ZellijReapMinAgeMinutes:   DefaultZellijReapMinAgeMinutes,
+		WorktreeStaleAfterDays:    DefaultWorktreeStaleAfterDays,
+		FamiliarPollInterval:      DefaultFamiliarPollInterval,
 		Theme:                     DefaultTheme,
 		NotificationPrefs:         notification.DefaultPreferences(),
 		PRCacheTTLMinutes:         DefaultPRCacheTTLMinutes,

@@ -1,0 +1,93 @@
+package server
+
+import (
+	"cmp"
+	"fmt"
+	"os"
+	"os/exec"
+	"slices"
+	"strings"
+	"time"
+)
+
+const (
+	defaultTerminalEmulator = "ghostty"
+
+	errTerminalNotFoundFmt = "terminal emulator %q not found in PATH"
+	errTerminalFailedFmt   = "failed to open terminal: %w"
+
+	cmdSystemdRun = "systemd-run"
+	// envInvocationID is set by systemd in every process of a service.
+	envInvocationID = "INVOCATION_ID"
+	// flagNoExpand stops systemd-run from rewriting "$$" and "${NAME}" in the
+	// arguments. systemd before 254 does not know it, and does not rewrite.
+	flagNoExpand = "--expand-environment=no"
+)
+
+// terminalStartGrace is how long a terminal emulator is watched for a failure
+// to start, such as having no display. One that is still running by then, or
+// that handed the window to a running instance and exited cleanly, has opened.
+var terminalStartGrace = 300 * time.Millisecond
+
+// openTerminalWindow opens a window of the configured terminal emulator in dir
+// and returns the emulator's name. The window runs argv, or the user's shell
+// without one. dir and argv reach the emulator as arguments of their own, never
+// as a shell string. dir must be absolute.
+func (s *Server) openTerminalWindow(dir string, argv ...string) (terminal string, err error) {
+	s.readConfig(func() { terminal = s.cfg.TerminalEmulator })
+	terminal = cmp.Or(terminal, defaultTerminalEmulator)
+
+	expandedPath := buildExpandedPath()
+	path, err := lookPathFn(terminal, expandedPath)
+	if err != nil {
+		return "", fmt.Errorf(errTerminalNotFoundFmt, terminal)
+	}
+	args := []string{"--working-directory=" + dir}
+	if len(argv) > 0 {
+		args = append(append(args, "-e"), argv...)
+	}
+	name, args := outsideService(path, args, expandedPath)
+	cmd := exec.Command(name, args...)
+	cmd.Dir = dir
+	cmd.Env = buildCmdEnv(expandedPath)
+	if err := startWindow(cmd); err != nil {
+		return "", fmt.Errorf(errTerminalFailedFmt, err)
+	}
+	return terminal, nil
+}
+
+// outsideService is the command line that starts path. A child of a systemd
+// service stays in the service's cgroup, so stopping or restarting the service
+// would kill the window and all that runs in it. There it is started in a scope
+// of its own, which keeps its directory, environment and exit status. Without
+// systemd-run it is started directly.
+func outsideService(path string, args []string, expandedPath string) (string, []string) {
+	if os.Getenv(envInvocationID) == "" {
+		return path, args
+	}
+	systemdRun, err := lookPathFn(cmdSystemdRun, expandedPath)
+	if err != nil {
+		return path, args
+	}
+	wrapped := []string{"--user", "--scope", "--collect", "--quiet"}
+	hasDollar := func(arg string) bool { return strings.Contains(arg, "$") }
+	if slices.ContainsFunc(append([]string{path}, args...), hasDollar) {
+		wrapped = append(wrapped, flagNoExpand)
+	}
+	return systemdRun, append(append(wrapped, "--", path), args...)
+}
+
+// startWindow starts cmd and reports a failure within terminalStartGrace.
+func startWindow(cmd *exec.Cmd) error {
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+	select {
+	case err := <-exited:
+		return err
+	case <-time.After(terminalStartGrace):
+		return nil
+	}
+}

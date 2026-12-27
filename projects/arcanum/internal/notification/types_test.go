@@ -82,6 +82,7 @@ func TestCategoryOf(t *testing.T) {
 		{EventCommandComplete, CategoryCommand},
 		{EventSystemUpdate, CategorySystem},
 		{DigestEventType(CategoryRefresh), CategoryRefresh},
+		{EventSessionWaiting, CategorySystem},
 		{EventType("nodot"), Category("nodot")},
 	}
 	for _, tt := range tests {
@@ -205,5 +206,21 @@ func TestAsSilent(t *testing.T) {
 func TestPRRefreshCompleteCategory(t *testing.T) {
 	if got := CategoryOf(EventPRRefreshComplete); got != CategoryRefresh {
 		t.Errorf("CategoryOf(%q) = %q, want %q", EventPRRefreshComplete, got, CategoryRefresh)
+	}
+}
+
+// A type without a category prefix is dropped as unknown unless CategoryOf
+// looks it up.
+func TestSessionWaitingIsDeliveredUnderSystem(t *testing.T) {
+	n := New(EventSessionWaiting, SeverityWarning, "A session is waiting")
+	prefs := DefaultPreferences()
+	if !prefs.ShouldPush(n) || !prefs.ShouldShowInInbox(n) {
+		t.Fatal("session_waiting is not delivered by default")
+	}
+	system := prefs.Categories[CategorySystem]
+	system.Enabled = false
+	prefs.Categories[CategorySystem] = system
+	if prefs.ShouldDeliver(n) {
+		t.Error("session_waiting ignores the system category being off")
 	}
 }

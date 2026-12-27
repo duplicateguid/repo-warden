@@ -1,0 +1,68 @@
++++
+title = "Overview"
+description = "The binary, its packages and the path of a request."
+icon = "schema"
+draft = false
+toc = true
+weight = 910
++++
+
+## The binary
+
+Arcanum is one Go binary, `arc`, with no external database. It holds:
+
+- the **CLI**, which works on your tracked repositories directly, without a running server;
+- the **server**, a REST and WebSocket API started by `arc daemon foreground`, or by the systemd user service that `arc daemon install` sets up;
+- the **dashboard**, a React app compiled to static files and embedded in the binary.
+
+Git work is done by running your installed `git`, so results match what you see in a terminal. State is kept in files: configuration and data under `~/.config/arcanum/`, logs under `~/.local/state/arcanum/logs/`.
+
+## Packages
+
+All paths are under `projects/arcanum/`.
+
+| Package | Responsibility |
+|---------|----------------|
+| `cmd/` | CLI commands (Cobra) |
+| `internal/server/` | HTTP and WebSocket handlers, security headers, the embedded dashboard |
+| `internal/auth/` | Per-start token, `Host` and `Origin` checks |
+| `internal/tls/` | Local certificate authority, certificates and trust |
+| `internal/config/` | `config.yaml` load and save |
+| `internal/daemon/`, `internal/health/`, `internal/hostsetup/` | systemd user service, health probe, checks for the bare `arcanum` URL |
+| `internal/git/`, `internal/github/` | Git operations and worktrees; pull requests through `gh` |
+| `internal/scanner/`, `internal/refresh/`, `internal/scheduler/` | Repository discovery, fetch and fast-forward, periodic sync |
+| `internal/notification/` | Event bus, digest, stored history and live push |
+| `internal/terminal/`, `internal/session/`, `internal/shellenv/` | Browser terminal (PTY), saved command output, shell environment |
+| `internal/plugin/`, `internal/codex/`, `internal/cantrip/` | Runes and aspects, the plugin registry, cantrips |
+| `internal/familiar/`, `internal/agentcli/`, `internal/copilotmodels/` | Agent sessions and worktree states, AI CLI command lines and models |
+| `internal/security/` | Vulnerability scans and fixes |
+| `internal/cluster/`, `internal/golemstats/`, `internal/docserver/` | Cluster view, golem run history, a repository's docs server |
+| `internal/repolabel/`, `internal/usage/` | Card labels, local usage records |
+| `internal/updater/`, `internal/ui/`, `internal/parallel/`, `internal/safepath/` | Self-update, CLI styling, bounded concurrency, path safety |
+| `src/` | React dashboard: views, shell, skins and themes |
+| `packages/` | Shared frontend packages `@loom/ui` and `@loom/utils` |
+
+## A dashboard request
+
+The browser loads the embedded page from the server, which puts a token, generated at each start, into it. Every request must pass a `Host` check, and calls to `/api` (except `/api/health` and `/api/version`) and `/ws/*` must carry the token. The router hands the call to a handler in `internal/server`, which reads the configuration and calls the package that does the work, usually `internal/git`, and returns JSON. Changes made in the background, such as a scheduled sync, are published on the notification bus and pushed over `/ws/notifications`, so open views refetch. The terminal is a separate WebSocket, `/ws/terminal`, bridged to a login shell in the repository.
+
+The CLI takes the shorter path: `arc status` loads the configuration, calls `internal/git` for each repository and prints a table.
+
+## Frontend
+
+The dashboard is React and TypeScript, styled with Tailwind CSS and built with Vite. A **theme** sets the colours and a **skin** sets the layout; views render slots that a skin fills. See [Adding a skin](../../contributing/adding-a-skin/).
+
+## Decisions
+
+| ADR | Decision |
+|-----|----------|
+| [001](../../adrs/001-single-binary-embedded-dashboard/) | Single binary with an embedded dashboard |
+| [002](../../adrs/002-git-cli-over-git-library/) | Git CLI rather than a Git library |
+| [005](../../adrs/005-loopback-binding-token-and-ssh-tunnel/) | Loopback binding and token |
+| [006](../../adrs/006-local-https-with-trusted-ca/) | Local HTTPS with a trusted CA |
+| [007](../../adrs/007-pty-terminal-and-command-allowlist/) | PTY terminal and command allowlist |
+| [008](../../adrs/008-separate-plugin-tiers/) | Separate plugin tiers |
+| [011](../../adrs/011-per-category-notifications-with-digest/) | Per-category notifications with a digest |
+| [017](../../adrs/017-app-skins/) | App skins |
+
+The [full list](../../adrs/) has the rest.

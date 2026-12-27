@@ -8,6 +8,13 @@ import (
 	"time"
 )
 
+// Commit is what a worktree list says about the commit at HEAD.
+type Commit struct {
+	Subject string `json:"subject"`
+	// At is the committer time in UTC.
+	At time.Time `json:"at"`
+}
+
 // WorktreeInfo describes a single git worktree linked to a repository.
 type WorktreeInfo struct {
 	Path               string     `json:"path"`
@@ -29,14 +36,16 @@ type WorktreeInfo struct {
 	Behind int `json:"behind"`
 	// LastCommitAt is the committer time of HEAD, zero when unknown.
 	LastCommitAt time.Time `json:"lastCommitAt,omitzero"`
+	// LastCommit is the commit at HEAD, zero when unknown.
+	LastCommit Commit `json:"lastCommit,omitzero"`
 	// RemoteGone reports that the upstream branch was deleted on the remote.
 	RemoteGone bool `json:"remoteGone"`
 	// Unpushed reports that HEAD has commits that are on no remote, which Ahead
 	// misses for a branch without an upstream. It is not part of the API.
 	Unpushed bool `json:"-"`
 	// HasUpstream reports that the branch has an upstream that Ahead and
-	// Behind were counted against. It is not part of the API.
-	HasUpstream bool `json:"-"`
+	// Behind were counted against.
+	HasUpstream bool `json:"hasUpstream,omitempty"`
 }
 
 const (
@@ -167,23 +176,26 @@ func enrichWorktreeStatus(wt *WorktreeInfo, defaultBranch string) {
 // whose directory exists.
 func enrichWorktreeHistory(wt *WorktreeInfo) {
 	wt.Ahead, wt.Behind, wt.HasUpstream = aheadBehind(wt.Path)
-	wt.LastCommitAt = lastCommitTime(wt.Path)
+	wt.LastCommit = lastCommit(wt.Path)
+	wt.LastCommitAt = wt.LastCommit.At
 	wt.RemoteGone = upstreamGone(wt.Path, wt.Branch)
 	wt.Unpushed = hasUnpushedCommits(wt.Path)
 }
 
-// lastCommitTime returns the committer time of HEAD in UTC, or the zero time
-// when there is none.
-func lastCommitTime(wtPath string) time.Time {
-	out, err := runner.Run(wtPath, "log", "-1", "--format=%ct", gitRefHead)
+// lastCommit returns the subject and committer time of HEAD, or the zero
+// Commit when there is none.
+func lastCommit(wtPath string) Commit {
+	// A NUL separates the two: a subject cannot hold one.
+	out, err := runner.Run(wtPath, "log", "-1", "--format=%ct%x00%s", gitRefHead)
 	if err != nil {
-		return time.Time{}
+		return Commit{}
 	}
-	seconds, err := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
+	stamp, subject, _ := strings.Cut(out, "\x00")
+	seconds, err := strconv.ParseInt(strings.TrimSpace(stamp), 10, 64)
 	if err != nil {
-		return time.Time{}
+		return Commit{}
 	}
-	return time.Unix(seconds, 0).UTC()
+	return Commit{Subject: subject, At: time.Unix(seconds, 0).UTC()}
 }
 
 // upstreamGone reports whether branch tracks an upstream whose ref no longer

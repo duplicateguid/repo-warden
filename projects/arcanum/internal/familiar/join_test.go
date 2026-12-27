@@ -94,9 +94,9 @@ func TestJoinMatchesFixture(t *testing.T) {
 	now := time.Date(2026, 1, 12, 12, 0, 0, 0, time.UTC)
 	got := Join(repos, sessions, now, testStaleAfter)
 	got.Available = true
-	// The PR is added by the caller.
+	// The PR and the clean-up decision are added by the caller.
 	for i := range want.Rows {
-		want.Rows[i].PR = nil
+		want.Rows[i].PR, want.Rows[i].Cleanup = nil, nil
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Join = %+v\nwant %+v", got, want)

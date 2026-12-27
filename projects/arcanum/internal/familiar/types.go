@@ -102,6 +102,20 @@ type PRRef struct {
 	// State is as GitHub reports it: OPEN, CLOSED or MERGED.
 	State   string `json:"state"`
 	IsDraft bool   `json:"isDraft"`
+	Title   string `json:"title,omitempty"`
+	// Checks sums up the checks of the head commit: pass, fail or pending.
+	Checks string `json:"checks,omitempty"`
+	// Review is GitHub's review decision: APPROVED, CHANGES_REQUESTED or
+	// REVIEW_REQUIRED.
+	Review string `json:"review,omitempty"`
+}
+
+// Cleanup is what a prune that does not include parked worktrees would do with
+// a linked worktree.
+type Cleanup struct {
+	WouldRemove bool `json:"wouldRemove"`
+	// KeptReason says why the worktree would be kept; empty when WouldRemove.
+	KeptReason string `json:"keptReason,omitempty"`
 }
 
 // Familiar is one row of GET /api/familiars: a live session (with its worktree
@@ -126,6 +140,9 @@ type Familiar struct {
 	// locked, holds nothing else and has no live session: a prune that asks
 	// for parked worktrees removes it.
 	NothingToLose bool `json:"nothingToLose,omitempty"`
+	// Cleanup is set on a row with a linked worktree, as Pruner.Preview
+	// decides it.
+	Cleanup *Cleanup `json:"cleanup,omitempty"`
 	// Parent is the id of the session that started this row's session or
 	// subagent worktree, when that session is listed. Otherwise ParentName is
 	// its desktop title or remembered name, when one is known. At most one of the two is set.

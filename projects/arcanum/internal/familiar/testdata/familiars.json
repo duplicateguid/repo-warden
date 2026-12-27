@@ -34,13 +34,25 @@
         "ahead": 4,
         "behind": 0,
         "lastCommitAt": "2026-01-10T09:00:00Z",
-        "remoteGone": false
+        "lastCommit": {
+          "subject": "feat: add the theme picker",
+          "at": "2026-01-10T09:00:00Z"
+        },
+        "remoteGone": false,
+        "hasUpstream": true
       },
       "pr": {
         "number": 12,
         "url": "https://github.com/example-org/lantern-service/pull/12",
         "state": "OPEN",
-        "isDraft": false
+        "isDraft": false,
+        "title": "Add a theme picker",
+        "checks": "pass",
+        "review": "REVIEW_REQUIRED"
+      },
+      "cleanup": {
+        "wouldRemove": false,
+        "keptReason": "a live agent session is in it"
       }
     },
     {
@@ -74,7 +86,12 @@
         "ahead": 0,
         "behind": 0,
         "lastCommitAt": "2026-01-10T09:00:00Z",
-        "remoteGone": false
+        "lastCommit": {
+          "subject": "feat: add the export route",
+          "at": "2026-01-10T09:00:00Z"
+        },
+        "remoteGone": false,
+        "hasUpstream": true
       }
     },
     {
@@ -108,13 +125,24 @@
         "ahead": 1,
         "behind": 2,
         "lastCommitAt": "2026-01-10T09:00:00Z",
-        "remoteGone": false
+        "lastCommit": {
+          "subject": "chore: sort the changelog entries",
+          "at": "2026-01-10T09:00:00Z"
+        },
+        "remoteGone": false,
+        "hasUpstream": true
       },
       "pr": {
         "number": 9,
         "url": "https://github.com/example-org/lantern-service/pull/9",
         "state": "OPEN",
-        "isDraft": true
+        "isDraft": true,
+        "title": "Tidy the changelog",
+        "checks": "pending"
+      },
+      "cleanup": {
+        "wouldRemove": false,
+        "keptReason": "a live agent session is in it"
       }
     },
     {
@@ -139,7 +167,16 @@
         "ahead": 3,
         "behind": 14,
         "lastCommitAt": "2026-01-01T10:00:00Z",
-        "remoteGone": false
+        "lastCommit": {
+          "subject": "wip: try an offline cache",
+          "at": "2026-01-01T10:00:00Z"
+        },
+        "remoteGone": false,
+        "hasUpstream": true
+      },
+      "cleanup": {
+        "wouldRemove": false,
+        "keptReason": "it has uncommitted changes"
       }
     },
     {
@@ -164,7 +201,16 @@
         "ahead": 2,
         "behind": 0,
         "lastCommitAt": "2026-01-10T09:00:00Z",
-        "remoteGone": false
+        "lastCommit": {
+          "subject": "fix: retry a dropped request",
+          "at": "2026-01-10T09:00:00Z"
+        },
+        "remoteGone": false,
+        "hasUpstream": true
+      },
+      "cleanup": {
+        "wouldRemove": false,
+        "keptReason": "it is parked, not landed or orphaned"
       }
     },
     {
@@ -189,13 +235,22 @@
         "ahead": 0,
         "behind": 0,
         "lastCommitAt": "2026-01-08T10:00:00Z",
-        "remoteGone": false
+        "lastCommit": {
+          "subject": "chore: bump the dependencies",
+          "at": "2026-01-08T10:00:00Z"
+        },
+        "remoteGone": false,
+        "hasUpstream": true
       },
       "pr": {
         "number": 7,
         "url": "https://github.com/example-org/paper-kite/pull/7",
         "state": "MERGED",
-        "isDraft": false
+        "isDraft": false,
+        "title": "Bump the dependencies"
+      },
+      "cleanup": {
+        "wouldRemove": true
       }
     },
     {
@@ -220,13 +275,21 @@
         "ahead": 0,
         "behind": 0,
         "lastCommitAt": "2026-01-03T10:00:00Z",
+        "lastCommit": {
+          "subject": "docs: move the base path",
+          "at": "2026-01-03T10:00:00Z"
+        },
         "remoteGone": true
       },
       "pr": {
         "number": 5,
         "url": "https://github.com/example-org/lantern-service/pull/5",
         "state": "CLOSED",
-        "isDraft": false
+        "isDraft": false,
+        "title": "Move the docs base path"
+      },
+      "cleanup": {
+        "wouldRemove": true
       }
     }
   ],

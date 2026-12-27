@@ -90,6 +90,28 @@ func TestAutoPruneAfterSync(t *testing.T) {
 	}
 }
 
+func TestAutoPruneAfterSyncLeavesParkedWorktrees(t *testing.T) {
+	repo, _ := prunableRepo(t)
+	pushed := filepath.Join(filepath.Dir(repo), "app-pushed")
+	for _, args := range [][]string{
+		{"-C", repo, "worktree", "add", "-q", "-b", "open", pushed},
+		{"-C", pushed, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "work"},
+		{"-C", pushed, "push", "-q", "-u", "origin", "open"},
+	} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	useRegistry(t, nil)
+	cfg := &config.Config{Repos: []config.RepoEntry{{Path: repo}}, WorktreeAutoPrune: true}
+
+	captureStdout(t, func() { autoPruneAfterSync(cfg, []string{repo}, nil, false) })
+
+	if !listed(repo, pushed) {
+		t.Error("a parked worktree was removed")
+	}
+}
+
 func TestListedWorktreesOfMissingRepo(t *testing.T) {
 	if got := listedWorktrees(filepath.Join(t.TempDir(), "gone")); len(got) != 0 {
 		t.Fatalf("got %v", got)

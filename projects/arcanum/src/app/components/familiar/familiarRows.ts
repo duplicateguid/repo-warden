@@ -2,7 +2,7 @@
  * How the Familiars rows are named, searched and grouped. Shared by the view and
  * by each skin's presenter.
  */
-import { WORKTREE_STATES, type Familiar, type Origin } from '../../api/client';
+import { WORKTREE_STATES, type Familiar, type Origin, type PRRef } from '../../api/client';
 import type { DataGroup } from '../../skins/primitives/DataTable';
 import { NO_VALUE, ORIGIN_LABELS, STATE_META } from './stateMeta';
 
@@ -37,12 +37,28 @@ export function familiarLocation({ session, worktree }: Familiar): string | unde
   return worktree?.path;
 }
 
-/** The line under the state: what is waited for, uncommitted work, or who made it. */
-export function familiarStateDetail({ session, worktree, origin }: Familiar): string {
-  if (session?.waitingFor) return `Waiting for ${session.waitingFor}`;
+const counted = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
+
+/** The line under the state of a parked worktree a prune can take on request. */
+export function nothingToLoseDetail(pr: PRRef | undefined): string {
+  return pr?.state === 'OPEN' ? 'Nothing to lose · PR open' : 'Nothing to lose';
+}
+
+/** Why a worktree without a session is unfinished, when git says so. */
+function unfinishedDetail({ state, worktree }: Familiar): string | undefined {
   const changes = worktree?.uncommittedChanges ?? 0;
-  if (!session && changes > 0) return `${changes} uncommitted ${changes === 1 ? 'change' : 'changes'}`;
-  return ORIGIN_LABELS[origin];
+  if (changes > 0) return counted(changes, 'uncommitted change');
+  const ahead = worktree?.ahead ?? 0;
+  if ((state === 'parked' || state === 'at-risk') && ahead > 0) return counted(ahead, 'unpushed commit');
+  return undefined;
+}
+
+/** The line under the state: what is waited for, what removal would lose, or who made it. */
+export function familiarStateDetail(row: Familiar): string {
+  const { session, origin, pr } = row;
+  if (session) return session.waitingFor ? `Waiting for ${session.waitingFor}` : ORIGIN_LABELS[origin];
+  if (row.nothingToLose) return nothingToLoseDetail(pr);
+  return unfinishedDetail(row) ?? ORIGIN_LABELS[origin];
 }
 
 /** Whether Prune would take the row: a landed or orphaned worktree without a live session. */

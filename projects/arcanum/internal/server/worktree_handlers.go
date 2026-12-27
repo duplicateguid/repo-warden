@@ -162,7 +162,8 @@ func (s *Server) terminalDir(repoPath string, r *http.Request) (dir string, stat
 }
 
 // handlePruneWorktrees removes the landed and orphaned worktrees of a
-// repository and reports what it removed and what it left, with the reason.
+// repository, with includeParked also its parked ones with nothing to lose,
+// and reports what it removed and what it left, with the reason.
 // See familiar.Pruner for what keeps a worktree.
 func (s *Server) handlePruneWorktrees(w http.ResponseWriter, r *http.Request) {
 	repoPath := s.findRepoByID(chi.URLParam(r, "id"))
@@ -171,7 +172,16 @@ func (s *Server) handlePruneWorktrees(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	removed, skipped, err := s.pruner().Prune(repoPath)
+	var options familiar.PruneOptions
+	// The body is optional: an empty one asks for no options.
+	if err := json.NewDecoder(r.Body).Decode(&options); err != nil && !errors.Is(err, io.EOF) {
+		writeJSON(w, http.StatusBadRequest, errorBody(errInvalidJSON))
+		return
+	}
+
+	pruner := s.pruner()
+	pruner.IncludeParked = options.IncludeParked
+	removed, skipped, err := pruner.Prune(repoPath)
 	var refused *familiar.PruneRefusedError
 	if errors.As(err, &refused) {
 		writeJSON(w, http.StatusConflict, errorBody(refused.Error()))

@@ -77,6 +77,8 @@ describe('worktree wording', () => {
     { wt: worktree({ session }), want: 'Draft the changelog · Clean' },
     { wt: worktree({ session: { ...session, status: 'waiting', waitingFor: 'a reply' }, status: 'uncommitted', uncommittedChanges: 4 }), want: 'Waiting for a reply · Uncommitted (4)' },
     { wt: worktree({ prunable: true, merged: true, locked: true, status: 'diverged' }), want: 'Missing · Merged · Locked · Diverged' },
+    { wt: worktree({ status: 'clean', nothingToLose: true }), want: 'Nothing to lose' },
+    { wt: worktree({ status: 'clean', nothingToLose: true, pr: { number: 4, url: 'https://example.invalid/4', state: 'OPEN', isDraft: false } }), want: 'Nothing to lose · PR open' },
   ])('details $want', ({ wt, want }) => {
     expect(worktreeStateDetail(wt)).toBe(want);
   });

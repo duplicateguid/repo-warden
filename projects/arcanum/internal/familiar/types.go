@@ -122,7 +122,7 @@ type Familiar struct {
 	PR       *PRRef            `json:"pr,omitempty"`
 	// Parent is the id of the session that started this row's session or
 	// subagent worktree, when that session is listed. Otherwise ParentName is
-	// its name, when one is known. At most one of the two is set.
+	// its desktop title or remembered name, when one is known. At most one of the two is set.
 	Parent     string `json:"parent,omitempty"`
 	ParentName string `json:"parentName,omitempty"`
 }

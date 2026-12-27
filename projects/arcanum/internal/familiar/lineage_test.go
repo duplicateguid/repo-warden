@@ -1,8 +1,11 @@
 package familiar
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -182,6 +185,88 @@ func TestLineageUnlistedParent(t *testing.T) {
 				t.Errorf("parent = %q, name = %q, want name %q", row.Parent, row.ParentName, tt.want)
 			}
 		})
+	}
+}
+
+func TestLineageParentTitle(t *testing.T) {
+	const title, remembered = "demo title", "remembered name"
+	record := func(title string) string {
+		return `{"cliSessionId":"` + linParent + `","title":` + title + `}`
+	}
+	tests := []struct {
+		name       string
+		parent     string
+		listed     bool
+		names      func(string) string
+		wantName   string
+		wantParent string
+	}{
+		{"ended parent named", record(`"` + title + `"`), false, nil, title, ""},
+		{"title over a remembered name", record(`"` + title + `"`), false, func(string) string { return remembered }, title, ""},
+		{"no title", `{"cliSessionId":"` + linParent + `"}`, false, nil, "", ""},
+		{"empty title", record(`""`), false, func(string) string { return remembered }, remembered, ""},
+		{"blank title", record(`"  "`), false, nil, "", ""},
+		{"reshaped title", record(`{"text":"x"}`), false, nil, "", ""},
+		{"live name wins", record(`"` + title + `"`), true, func(string) string { return remembered }, "", linParent},
+	}
+	for _, tt := range tests {
+		for _, via := range []string{"spawned", "subagent"} {
+			t.Run(tt.name+"/"+via, func(t *testing.T) {
+				dirs := linDirs(t)
+				linRecord(t, dirs, linHostPar, tt.parent)
+				child := linTreeRow(linTree)
+				if via == "spawned" {
+					linRecord(t, dirs, linHostChild, linChildRecord)
+					child = linSessionRow(linChild, "")
+				} else {
+					linMeta(t, dirs, linParent)
+				}
+				resp := ListResponse{Rows: []Familiar{child}}
+				if tt.listed {
+					resp.Unattached = []Familiar{linSessionRow(linParent, "")}
+				}
+				ReadLineage(dirs).Annotate(&resp, tt.names)
+				if row := resp.Rows[0]; row.Parent != tt.wantParent || row.ParentName != tt.wantName {
+					t.Errorf("parent = %q, name = %q, want %q and %q", row.Parent, row.ParentName, tt.wantParent, tt.wantName)
+				}
+			})
+		}
+	}
+}
+
+func TestLineageKeepsTitlesOfParentsOnly(t *testing.T) {
+	dirs := linDirs(t)
+	linRecord(t, dirs, linHostPar, linParentRecord)
+	before := ReadLineage(dirs)
+	linRecord(t, dirs, linHostChild, linChildRecord)
+	got := ReadLineage(dirs)
+	if len(before.titles) != 0 || len(got.titles) != 1 || got.titles[linParent] == "" {
+		t.Errorf("titles = %v then %v", before.titles, got.titles)
+	}
+	linRecord(t, dirs, linHostPar, strings.Replace(linParentRecord, "secret title", "renamed", 1))
+	if got.Equal(ReadLineage(dirs)) {
+		t.Error("a new title of a parent went unnoticed")
+	}
+	if held := fmt.Sprintf("%+v", got); strings.Contains(held, "prompt") {
+		t.Errorf("another field was kept: %s", held)
+	}
+}
+
+func TestDesktopRecordDecodesOnlyIDsAndTitle(t *testing.T) {
+	var names func(reflect.Type) []string
+	names = func(typ reflect.Type) (out []string) {
+		for i := range typ.NumField() {
+			field := typ.Field(i)
+			out = append(out, field.Tag.Get("json"))
+			if field.Type.Kind() == reflect.Struct {
+				out = append(out, names(field.Type)...)
+			}
+		}
+		return out
+	}
+	want := []string{"cliSessionId", "title", "priorCliSessionIds", "spawnedFrom", "sessionId"}
+	if got := names(reflect.TypeFor[desktopRecord]()); !slices.Equal(got, want) {
+		t.Errorf("decoded fields = %v, want %v", got, want)
 	}
 }
 

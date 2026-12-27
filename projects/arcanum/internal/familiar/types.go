@@ -120,6 +120,11 @@ type Familiar struct {
 	Session  *Session          `json:"session,omitempty"`
 	Worktree *git.WorktreeInfo `json:"worktree,omitempty"`
 	PR       *PRRef            `json:"pr,omitempty"`
+	// Parent is the id of the session that started this row's session or
+	// subagent worktree, when that session is listed. Otherwise ParentName is
+	// its name, when one is known. At most one of the two is set.
+	Parent     string `json:"parent,omitempty"`
+	ParentName string `json:"parentName,omitempty"`
 }
 
 // ListResponse is the body of GET /api/familiars. Slices are sent as [] rather

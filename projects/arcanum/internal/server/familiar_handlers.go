@@ -76,6 +76,11 @@ type familiarService struct {
 	disabled atomic.Bool
 	// superviseEvery is how often the manifest is checked for a change.
 	superviseEvery func() time.Duration
+	// lineage is who started whom, as last read; nil before the first read.
+	// lineageMu serialises the reads.
+	lineage     atomic.Pointer[familiar.Lineage]
+	lineageMu   sync.Mutex
+	lineageDirs familiar.LineageDirs
 	// registryDir is where the sessions are read from, "" when the source
 	// does not say.
 	registryDir string
@@ -130,13 +135,14 @@ func defaultSessionSource(logf func(format string, args ...any)) familiar.Source
 
 // initFamiliars sets up the familiars state. Nothing runs until
 // StartFamiliarWatcher.
-func (s *Server) initFamiliars(source familiar.Source, fetchPRs func()) {
+func (s *Server) initFamiliars(source familiar.Source, lineageDirs familiar.LineageDirs, fetchPRs func()) {
 	s.familiars = &familiarService{
-		cache:    familiar.NewCache(),
-		fetchPRs: fetchPRs,
-		dirty:    map[string]bool{},
-		asked:    map[string]bool{},
-		kick:     make(chan struct{}, 1),
+		cache:       familiar.NewCache(),
+		fetchPRs:    fetchPRs,
+		lineageDirs: lineageDirs,
+		dirty:       map[string]bool{},
+		asked:       map[string]bool{},
+		kick:        make(chan struct{}, 1),
 	}
 	if located, ok := source.(interface{ Dir() string }); ok {
 		s.familiars.registryDir = located.Dir()
@@ -240,6 +246,7 @@ func (s *Server) syncPollingLocked() {
 		f.stopPolling()
 		f.stopPolling = nil
 		f.watcher.Store(f.newWatcher())
+		f.lineage.Store(nil)
 	}
 }
 
@@ -443,7 +450,36 @@ func (s *Server) listRequestedWorktrees(ctx context.Context) {
 			}
 			return struct{}{}
 		})
+		if ctx.Err() == nil {
+			s.reloadLineage()
+		}
 	}
+}
+
+// reloadLineage reads again who started whom, on the worktree cadence rather
+// than the session poll's. It reads nothing while the aspect is disabled.
+func (s *Server) reloadLineage() {
+	if !s.familiarsEnabled() {
+		return
+	}
+	f := s.familiars
+	f.lineageMu.Lock()
+	defer f.lineageMu.Unlock()
+	lineage := familiar.ReadLineage(f.lineageDirs)
+	if previous := f.lineage.Swap(&lineage); previous != nil && !lineage.Equal(*previous) {
+		s.publishFamiliarChanged()
+	}
+}
+
+// currentLineage is what was last read, reading it first if nothing has been.
+func (s *Server) currentLineage() familiar.Lineage {
+	if s.familiars.lineage.Load() == nil {
+		s.reloadLineage()
+	}
+	if lineage := s.familiars.lineage.Load(); lineage != nil {
+		return *lineage
+	}
+	return familiar.Lineage{}
 }
 
 // refreshingWorktrees runs next, which changes a repository's worktrees, and
@@ -536,6 +572,7 @@ func (s *Server) handleListFamiliars(w http.ResponseWriter, _ *http.Request) {
 	resp := s.joinFamiliars(s.familiars.cache.Repos(paths), snap.Sessions)
 	resp.Available = snap.Available
 	s.stampReadTimes(paths, &resp)
+	s.currentLineage().Annotate(&resp, s.familiars.watcher.Load().NameOf)
 	s.attachPRs(paths, resp.Rows)
 	s.refreshStalePRs()
 	writeJSON(w, http.StatusOK, resp)

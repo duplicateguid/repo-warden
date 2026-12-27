@@ -293,7 +293,7 @@ func New(cfg *config.Config, logWriter io.Writer, version string, opts ...Server
 	// Wire event bus to security subsystems so they emit notifications.
 	s.securityScanner.SetEventBus(bus)
 	s.securityFixer.SetEventBus(bus)
-	s.initFamiliars(defaultSessionSource(s.logf), s.triggerPRRefresh)
+	s.initFamiliars(defaultSessionSource(s.logf), familiar.DefaultLineageDirs(), s.triggerPRRefresh)
 
 	for _, o := range opts {
 		o(s)
@@ -385,7 +385,7 @@ func NewWithDeps(cfg *config.Config, gitSvc GitService, scanSvc Scanner, saver C
 		// Never the developer's own registry.
 		to.sessionSource = noSessions{}
 	}
-	s.initFamiliars(to.sessionSource, nil)
+	s.initFamiliars(to.sessionSource, to.lineageDirs, nil)
 
 	s.setupRoutes()
 	return s
@@ -404,6 +404,7 @@ type testOptions struct {
 	terminals   *terminal.Manager
 
 	sessionSource familiar.Source
+	lineageDirs   familiar.LineageDirs
 }
 
 // WithPluginDirs overrides the rune and aspect directories (useful for test isolation).
@@ -454,6 +455,14 @@ func WithTestTerminals(m *terminal.Manager) TestOption {
 func WithTestSessionSource(source familiar.Source) TestOption {
 	return func(o *testOptions) {
 		o.sessionSource = source
+	}
+}
+
+// WithTestLineageDirs sets where test servers read session lineage from. By
+// default they read none.
+func WithTestLineageDirs(dirs familiar.LineageDirs) TestOption {
+	return func(o *testOptions) {
+		o.lineageDirs = dirs
 	}
 }
 

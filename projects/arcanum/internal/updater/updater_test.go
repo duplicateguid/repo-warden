@@ -190,6 +190,7 @@ func TestForceUpdate(t *testing.T) {
 func TestForceUpdateToVersion(t *testing.T) {
 	configureTestUpdater(t, time.Unix(1_700_000_000, 0))
 
+	wantTag := strings.TrimPrefix(testTargetVersion, "v")
 	var calls []commandCall
 	lookPath = func(file string) (string, error) {
 		return file, nil
@@ -199,8 +200,8 @@ func TestForceUpdateToVersion(t *testing.T) {
 		if len(args) > 0 && args[0] == ghReleaseCommand {
 			return fakeReleaseDownload(name, args...)
 		}
-		assertSpecificReleaseQuery(t, name, args, testTargetVersion)
-		return []byte(testTargetVersion), nil
+		assertSpecificReleaseQuery(t, name, args, wantTag)
+		return []byte(wantTag), nil
 	}
 	runCommandPassthrough = func(name string, args ...string) error {
 		calls = append(calls, commandCall{name: name, args: append([]string(nil), args...)})
@@ -208,8 +209,8 @@ func TestForceUpdateToVersion(t *testing.T) {
 	}
 
 	gotTag, err := ForceUpdateToVersion(testCurrentVersion, testTargetVersion)
-	if gotTag != testTargetVersion {
-		t.Fatalf("ForceUpdateToVersion() tag = %q, want %q", gotTag, testTargetVersion)
+	if gotTag != wantTag {
+		t.Fatalf("ForceUpdateToVersion() tag = %q, want %q", gotTag, wantTag)
 	}
 	if !errors.Is(err, ErrUpdateApplied) {
 		t.Fatalf("ForceUpdateToVersion() error = %v, want %v", err, ErrUpdateApplied)

@@ -95,26 +95,66 @@ The main checkout has a state only while a session is in it. A session is placed
 
 A parked worktree reads **Nothing to lose** when removing it loses no work: it is clean (no modified, staged, untracked or conflicted files), its branch has an upstream and is not ahead of it, no commit is missing from every remote, it is not locked, no other worktree or tracked repository is inside it, and no live session is in it. It is typically a branch with an open pull request, or paused work. It stays parked, and neither Prune nor the automatic clean-up removes it. [Clean up](#cleaning-up-every-repository) does when its box is ticked, as does a prune request that sets [`includeParked`]({{< relref "/docs/api-reference" >}}#prune-worktrees).
 
-The repository page shows the same words in place of the session and git details.
+The Familiars page says so in the **Why** column and in the row's details. The repository page shows the same words in place of the session and git details.
 
 Git details are cached. They are read again when the repositories are listed or refreshed, when a session starts or ends, after a worktree is removed or pruned, and when you select the refresh button on the Familiars page.
 
 ## The Familiars page
 
-The page is one table of every session and every linked worktree across the tracked repositories. Sessions that share a worktree have one row each. Unattached sessions form the last group, except when the rows are grouped by lineage.
+The page is one table of every session and every linked worktree across the tracked repositories, with the details of the selected row always shown beside it. Sessions that share a worktree have one row each. Unattached sessions form the last group, except when the rows are grouped by lineage.
+
+![The Familiars page in the Tarot skin: the table on the left and the details of the selected session on the right](../../../familiars/details-tarot.png)
 
 | Column | Content |
 |--------|---------|
-| Familiar | The session's name, or the worktree's branch, with the branch or path below |
+| Glyph | The [state](#worktree-states), named in its tooltip |
+| Familiar | The session's name, or the worktree's branch, with the branch or path below. Beside the name are the [marks](#marks-beside-the-name) |
 | Repository | The tracked repository |
-| State | The state, with what the session waits for, **Nothing to lose** for a [parked worktree](#parked-worktrees-with-nothing-to-lose) that is clean and pushed (and **PR open** when its pull request is known), the number of uncommitted changes or unpushed commits, or who made it |
+| Why | On a wide page only: what the session waits for or is doing, or why the worktree is in its state |
 | In state | Time since the session's status changed, or since the last commit without a session |
 | PR | The branch's pull request, from your cached list of open pull requests |
 
+- **Why** appears, and the details pane is broader, when the dashboard's panel is at least 1300 pixels wide. That is the panel, not the window: with the default workspace width, a window about 1530 pixels wide or more.
 - The filters above the table show one state at a time, with a count for each: small cards in the Tarot skin, pills in the Ledger skin. Selecting the chosen state again shows every state. The search box filters by name, repository, branch or path.
 - **Group by** arranges the rows by state (the default), repository, origin or [lineage](#lineage).
 - At the right of the filters, **Sessions checked** and **worktrees read** say how old the data is. Hover a time to see it exactly. Sessions are checked every [`familiar_poll_interval`]({{< relref "/docs/configuration" >}}#familiar_poll_interval) seconds, and the open page re-reads them every 10 seconds. The worktree time is that of the oldest read among the tracked repositories.
 - The refresh button beside them checks the sessions and lists the worktrees of every tracked repository again. It runs local git only and fetches nothing. A failure is reported in a notice.
+
+### Marks beside the name
+
+| Mark | Meaning |
+|------|---------|
+| Screen icon | A session of the Claude desktop app |
+| Prompt icon | A session in a terminal |
+| `↑4 ↓2` | Commits ahead of and behind the upstream; not shown when level with it |
+| Red `±3` | Uncommitted files, untracked ones included |
+
+The glyph of a row that **needs you** sends out a slow ring, and that of an **active** one fades slowly. No other state moves, and nothing moves when your system asks for reduced motion.
+
+### The selected row
+
+Exactly one row is always selected. When the page opens, and when the selected row goes away or is filtered out, it is the most urgent row: by state, then the longest in that state.
+
+| Input | What it does |
+|-------|--------------|
+| Click | Selects the row |
+| Up and Down arrows | Move the selection while a row has the keyboard focus. **Tab** reaches the selected row |
+| Double-click or **Enter** | Does what [**Open**](#opening-a-session) does, for a row with a session |
+
+A row you select is put in the address, so a [link](#links-to-the-page) can name it.
+
+The details pane shows these parts, leaving out what there is nothing to say of:
+
+| Part | Content |
+|------|---------|
+| Heading | Name, state and the time in it, repository |
+| Actions | **Open**, **Open terminal**, **Copy path** and **Remove**. One that cannot be used is greyed out, and its tooltip says why |
+| Session | Where it runs, what it is waiting for and since when, the session that started it, and when it started |
+| Worktree | Branch, path (cut from the start when it does not fit), commits against the upstream, uncommitted files and the last commit |
+| Pull request | Number, title, checks and review, where your cached pull request list has them |
+| Clean-up | Whether [Clean up](#cleaning-up-every-repository) would remove the worktree, or why it is kept |
+
+![The Familiars page in the Ledger skin, grouped by lineage](../../../familiars/details-ledger.png)
 
 ### Links to the page
 
@@ -136,17 +176,17 @@ A session can start another session, and a session's subagents can each work in 
 
 **Group by: Lineage** draws this as trees. Each row is indented under the row that started it, with a line connecting them, also when it is in another repository.
 
-- A parent shows the most urgent state among all the rows under it, such as **1 needs you**.
+- A parent shows, on the line under its name, the most urgent state among all the rows under it, such as **1 needs you**.
 - The button beside a parent's name collapses it. The row keeps that state and says how many rows are hidden.
 - With a state filter or a search, the rows above a matching row stay in place, faded.
 - Trees are under **Started by a session**. Rows whose parent is no longer listed are under **Started by** and its name, with the rows under them. Rows with no known parent and nothing under them are under **No known parent**.
 - While no row has a listed or named parent, the rows are one list without groups.
 
-Under the other groupings the line under a name says **started by** or **subagent of** with the parent's name. Selecting the name moves to the parent's row. It is plain text when that row is filtered out, or when the parent is no longer listed.
+Under the other groupings the line under a name says **started by** or **subagent of** with the parent's name. Selecting the name selects the parent's row. It is plain text when that row is filtered out, or when the parent is no longer listed. Collapsing a parent over the selected row selects the parent.
 
 Lineage between sessions is known only for sessions of the Claude desktop app. A parent that has ended is named by its title in that app. Without a title, it is named only if Arcanum saw it run since it started. Lineage is read from files that are **not a documented interface**, so a Claude release can stop it being recorded. Rows then show no parent.
 
-The same states appear in two other places. A repository page has a worktree table with these states and an extra **Ahead / behind** column. The worktree chip on a repository card shows the number of linked worktrees and the glyph of the most urgent state among them.
+The same states appear in two other places. A repository page has a worktree table with these states named in a **State** column and its actions in each row. The worktree chip on a repository card shows the number of linked worktrees and the glyph of the most urgent state among them.
 
 ## Summons
 
@@ -162,10 +202,13 @@ The daemon reads the registry every [`familiar_poll_interval`]({{< relref "/docs
 
 ## Actions
 
+On the Familiars page, the actions of a row are in its [details](#the-selected-row). On a repository page they are in the worktree table.
+
 | Action | Offered on | What it does |
 |--------|------------|--------------|
-| Terminal | A worktree in a tracked repository | Opens a window of the configured [terminal emulator]({{< relref "/docs/configuration" >}}#terminal_emulator) in it |
+| Open terminal | A worktree in a tracked repository | Opens a window of the configured [terminal emulator]({{< relref "/docs/configuration" >}}#terminal_emulator) in it |
 | Open | A row with a session | Opens the session, in one of the ways described [below](#opening-a-session) |
+| Copy path | A row with a worktree or a session directory | Copies the path to the clipboard |
 | Remove | A linked worktree without a session | Removes the worktree after you confirm, with force if it is locked or has uncommitted changes. The branch is kept. Arcanum refuses, with or without force, if a session is live in the worktree by then, or if the sessions cannot all be read |
 | Prune | A repository | Removes its landed and orphaned worktrees. Parked ones are [kept](#parked-worktrees-with-nothing-to-lose) |
 | [Clean up](#cleaning-up-every-repository) | The Familiars header | Removes the landed and orphaned worktrees of every repository |
@@ -186,7 +229,7 @@ If no terminal window can be opened, the command to resume is copied to the clip
 
 ### Cleaning up every repository
 
-**Clean up (N)**, beside the refresh button in the Familiars header, is shown in every grouping. N counts the landed and orphaned worktrees of all repositories, whatever the search and state filter show. With a [`repo` filter](#links-to-the-page) on, the button reads **Clean up <repository> (N)**, and N and the run cover that repository only. The button is hidden when N is 0, even if there are parked worktrees with [nothing to lose](#parked-worktrees-with-nothing-to-lose).
+**Clean up (N)**, beside the refresh button in the Familiars header, is shown in every grouping. N counts the landed and orphaned worktrees of all repositories that a prune would remove, whatever the search and state filter show. One that [something keeps](#what-prune-keeps), such as a lock, is not counted, and its details say why. With a [`repo` filter](#links-to-the-page) on, the button reads **Clean up <repository> (N)**, and N and the run cover that repository only. The button is hidden when N is 0, even if there are parked worktrees with [nothing to lose](#parked-worktrees-with-nothing-to-lose).
 
 It asks once, listing the count for each repository and warning that git-ignored files are deleted too. The box **Also remove N parked worktrees with nothing to lose (clean and fully pushed)** is unticked each time, and is offered only when there are such worktrees. Ticking it adds them, and their repositories, to the run.
 

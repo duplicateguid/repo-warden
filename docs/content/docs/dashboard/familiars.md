@@ -1,0 +1,61 @@
++++
+title = "Using Familiars"
+description = "Find the agent sessions that need you and tidy up finished worktrees."
+icon = "pets"
+draft = false
+toc = true
+weight = 154
++++
+
+Familiars shows every live agent session and linked worktree across your repositories in one table. Open it with its icon, or select the Summons count in the top bar to see only the sessions waiting for you. It is on by default and can be turned off with the `familiars` aspect.
+
+This page covers day-to-day use. For what each state means, which sessions are seen and how to configure the feature, see [Familiars](../../plugins/familiars/).
+
+![The Familiars view grouped by lineage, with the details of the selected row beside the table](../../../screenshots/familiars.jpg)
+
+## Narrow down the list
+
+| Control | What it does |
+|---------|--------------|
+| State chips | Show one state: Needs you, Active, Resting, At risk, Parked, Landed or Orphaned |
+| Search box | Matches the session name, directory, repository, branch or path |
+| Repository chip | Appears when you come from a repository. Select it to show every repository again |
+| **Group by** | Lineage (the default), State, Repository or Origin |
+| Refresh | Reads sessions and worktrees again. The times beside it say how old the data is |
+
+The address keeps the filters, grouping and selected row, so you can bookmark a view.
+
+**Lineage** shows which session started which, as trees under **Started by a session**. A row with a parent is indented under it, and the button beside a parent's name collapses its tree. With a state chip or a search, the rows above a match stay in place, faded. Rows with no known parent and nothing under them come under **No known parent**. See [Lineage](../../plugins/familiars/#lineage) for where this information comes from.
+
+## Act on one row
+
+The most urgent row is selected to start with. Click a row, or move with the arrow keys; `Enter` or a double-click opens it. The pane beside the table describes the selection: the session, the worktree, its pull request and whether clean-up would remove it.
+
+| Button | What it does |
+|--------|--------------|
+| **Open** | Opens the session: in the Claude desktop app if it runs there, otherwise in a terminal |
+| **Open terminal** | Opens a terminal in the worktree |
+| **Copy path** | Copies the directory |
+| **Remove** | Removes the worktree after you confirm. The branch is not deleted |
+
+A button that does not apply is disabled, and its tooltip says why. A worktree with a live session cannot be removed, and neither can a repository's main checkout. One with uncommitted changes, or one that is locked, is force-removed, and the confirmation says so.
+
+## Select and remove several
+
+`Ctrl`-click (`Cmd`-click) or `Space` marks a row, and `Shift`-click marks a range. `Esc` returns to one. Only rows whose worktree can be removed can be marked.
+
+The pane lists what you marked, with **Remove N**. When one of them needs force, **Force remove N** is offered too. You confirm once. Any that fail stay marked, so you can retry or force them.
+
+## Clean up
+
+{{< notice warning >}}
+Removing a worktree also deletes the files in it that git ignores, such as local settings and build output.
+{{< /notice >}}
+
+**Clean up (N)** appears beside the refresh button when there are landed or orphaned worktrees. With a repository filter it reads **Clean up name (N)** and acts on that repository only. It lists the repositories affected and asks you to confirm.
+
+The confirmation can also offer **Also remove N parked worktrees with nothing to lose (clean and fully pushed)**, unticked by default. Worktrees with a live session are always kept. When something is kept or fails, a report says why.
+
+Grouped by repository, each group with something to remove has its own **Prune** button.
+
+To remove landed and orphaned worktrees automatically, turn on **Remove stale worktrees automatically** in [General settings](../settings/#general).

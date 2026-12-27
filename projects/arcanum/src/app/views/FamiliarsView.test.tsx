@@ -67,6 +67,12 @@ describe('FamiliarsView', () => {
     expect(slot()).toBe('7 1 state 8 true');
   });
 
+  it('shows how old the data is beside the refresh button', () => {
+    renderView('/familiars', { ...state, data: { ...FIXTURE_FAMILIARS, sessionsCheckedAt: new Date().toISOString() } });
+    expect(screen.getByText(/Sessions checked/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Refresh Familiars' })).toBeEnabled();
+  });
+
   it('changes the grouping', () => {
     renderView();
     fireEvent.click(screen.getByRole('button', { name: 'Repository' }));

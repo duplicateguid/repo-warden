@@ -646,12 +646,15 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
     throw new ApiError(res.status, message, body.code);
   }
 
+  // A 204 has no body to parse; its callers expect nothing.
+  if (res.status === NO_CONTENT_STATUS) return undefined as T;
   return res.json();
 }
 
 const STATS_PATH = '/stats';
 const STATS_EVENTS_PATH = `${STATS_PATH}/events`;
 const SERVER_ERROR_STATUS = 500;
+const NO_CONTENT_STATUS = 204;
 
 function stripQuery(path: string): string {
   return path.split('?')[0];
@@ -933,6 +936,11 @@ export const api = {
   /** Every live session and linked worktree across the tracked repos. */
   listFamiliars(): Promise<FamiliarsResponse> {
     return request<FamiliarsResponse>('/familiars');
+  },
+
+  /** Re-read the session registry and every tracked repository's worktrees. */
+  refreshFamiliars(): Promise<void> {
+    return request<void>('/familiars/refresh', { method: 'POST' });
   },
 
   /** Resume a session that has ended; a live one is refused with SESSION_LIVE_CODE. */

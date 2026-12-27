@@ -113,6 +113,7 @@ function requestCases(): ApiCallCase[] {
     { name: 'openTerminal', call: () => api.openTerminal(repoId), expectedPath: `/repos/${encodedRepoId}/terminal`, expectedMethod: 'POST' },
     { name: 'openTerminal in a worktree', call: () => api.openTerminal(repoId, '/worktree'), expectedPath: `/repos/${encodedRepoId}/terminal`, expectedMethod: 'POST', expectedBody: { path: '/worktree' } },
     { name: 'listFamiliars', call: () => api.listFamiliars(), expectedPath: '/familiars' },
+    { name: 'refreshFamiliars', call: () => api.refreshFamiliars(), expectedPath: '/familiars/refresh', expectedMethod: 'POST' },
     { name: 'resumeSession', call: () => api.resumeSession('session/one'), expectedPath: '/familiars/session%2Fone/resume', expectedMethod: 'POST' },
     { name: 'getLastCommit', call: () => api.getLastCommit(repoId), expectedPath: `/repos/${encodedRepoId}/last-commit` },
     { name: 'amendRepo explicit', call: () => api.amendRepo(repoId, { push: false, message: 'fix' }), expectedPath: `/repos/${encodedRepoId}/amend`, expectedMethod: 'POST', expectedBody: { push: false, message: 'fix' } },
@@ -174,6 +175,14 @@ describe('ApiError', () => {
 });
 
 describe('request', () => {
+  it('does not parse the body of a 204', async () => {
+    const response = mockJsonResponse(undefined, { status: 204 });
+    stubFetch(response);
+
+    await expect(request('/done', { method: 'POST' })).resolves.toBeUndefined();
+    expect(response.json).not.toHaveBeenCalled();
+  });
+
   it('returns parsed JSON and sends content type without a token', async () => {
     stubFetch(mockJsonResponse({ answer: 42 }));
 

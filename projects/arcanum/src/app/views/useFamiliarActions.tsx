@@ -2,7 +2,8 @@ import { useMemo, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { useConfirmDialog } from '@loom/ui/confirm-dialog';
 import { api, ApiError, SESSION_LIVE_CODE, type Familiar, type ResumeResponse, type Session, type WorktreeInfo } from '../api/client';
-import { familiarName } from '../components/familiar/familiarRows';
+import { familiarName, familiarPath } from '../components/familiar/familiarRows';
+import { appSessionLink } from '../components/familiar/RowActionButton';
 import { PRUNE_IGNORED_FILES } from '../lib/familiar-constants';
 import { openedWindow } from '../lib/openedWindow';
 
@@ -12,6 +13,10 @@ export interface FamiliarActions {
   onOpenTerminal: (row: Familiar) => void;
   /** Open the row's terminal session, or say where it is running. */
   onOpenSession: (row: Familiar) => void;
+  /** What Open does for the row's session, wherever it runs. */
+  onOpen: (row: Familiar) => void;
+  /** Copy the row's directory to the clipboard. */
+  onCopyPath: (row: Familiar) => void;
   /** Remove the row's worktree, after confirmation. */
   onRemove: (row: Familiar) => void;
   /** Prune one repository's stale worktrees, after confirmation. */
@@ -72,6 +77,30 @@ export async function openSession({ session }: Readonly<{ session?: Pick<Session
   });
 }
 
+/** Follows a link a button cannot hold, such as the desktop app's own. */
+function followLink(href: string): void {
+  const link = document.createElement('a');
+  link.href = href;
+  link.click();
+}
+
+/** Opens the row's session: in the desktop app when it runs it, else as `openSession` does. */
+export function openFamiliar(row: Familiar): void {
+  const { session } = row;
+  if (!session) return;
+  if (session.hostSessionId) followLink(appSessionLink(session.hostSessionId));
+  else void openSession(row);
+}
+
+async function copyPath(row: Familiar): Promise<void> {
+  const path = familiarPath(row);
+  if (!path) return;
+  await attempt('Copy failed', async () => {
+    await navigator.clipboard.writeText(path);
+    toast.success('Path copied');
+  });
+}
+
 /** Whether removing the worktree needs `--force` (dirty, conflicted or locked). */
 function needsForce({ worktree }: Familiar): boolean {
   if (!worktree) return false;
@@ -111,13 +140,15 @@ async function prune(repoId: string, repoName: string, confirm: Confirm, reload:
   });
 }
 
-/** The row actions, and the confirmation dialog the view has to render. */
+/** A familiar's actions, and the confirmation dialog the view has to render. */
 export function useFamiliarActions(reload: () => void): { actions: FamiliarActions; dialog: ReactNode } {
   const [dialog, confirm] = useConfirmDialog();
   const actions = useMemo<FamiliarActions>(
     () => ({
       onOpenTerminal: (row) => void openTerminal(row),
       onOpenSession: (row) => void openSession(row),
+      onOpen: openFamiliar,
+      onCopyPath: (row) => void copyPath(row),
       onRemove: (row) => void remove(row, confirm, reload),
       onPrune: (repoId, repoName) => void prune(repoId, repoName, confirm, reload),
     }),

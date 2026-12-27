@@ -3,7 +3,7 @@
  * skin's presenter: one table on the shared worktree columns, grouped by state,
  * repository, origin or lineage. A skin only chooses what surrounds it.
  */
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import type { Familiar } from '../../api/client';
 import { accentAction } from '../../lib/controls';
 import { DataTable, GroupedDataTable, type DataGroup } from '../../skins/primitives/DataTable';
@@ -21,6 +21,7 @@ import {
 } from './familiarRows';
 import { buildLineage, familiarKeys, linkParents, subagentId, type TreeRow } from './lineage';
 import { LINEAGE_TEXT, ParentNote, TreeLead, TreeTrail } from './LineageCells';
+import { useRowSelection } from './useRowSelection';
 
 type Props = Readonly<FamiliarListProps>;
 
@@ -35,8 +36,6 @@ export const FAMILIAR_TEXT = {
   trees: 'Started by a session',
   noParent: 'No known parent',
 } as const;
-
-const TABLE_CLASS = '[&_table]:min-w-[56rem]';
 
 /** What to say instead of the table, or nothing when there are rows to show. */
 export function familiarStatus({ rows, unattached, totalCount, available, loading }: Props): string | undefined {
@@ -64,20 +63,6 @@ function PruneGroup({ group, actions }: Readonly<{ group: FamiliarGroup; actions
   );
 }
 
-/** Moves to the row with a key and marks it, for the links to a parent's row. */
-function useRowFocus() {
-  const container = useRef<HTMLDivElement>(null);
-  const [focused, setFocused] = useState<string>();
-  const show = useCallback((key: string) => {
-    setFocused(key);
-    const cells = container.current?.querySelectorAll<HTMLElement>('[data-familiar-row]') ?? [];
-    Array.from(cells)
-      .find((cell) => cell.dataset.familiarRow === key)
-      ?.focus();
-  }, []);
-  return { container, focused, show };
-}
-
 /** What every grouping reads about who started whom. */
 function useParents({ rows, unattached, allRows }: Props) {
   const { keys, links } = useMemo(() => ({ keys: familiarKeys(allRows), links: linkParents(allRows) }), [allRows]);
@@ -88,13 +73,15 @@ function useParents({ rows, unattached, allRows }: Props) {
 
 type Parents = ReturnType<typeof useParents>;
 
+type Show = (row: Familiar) => void;
+
 /** The line naming the row's parent, linked to its row when that row is shown. */
-function parentNote(row: Familiar, { links, matching, keyOf }: Parents, show: (key: string) => void): NameNote | undefined {
+function parentNote(row: Familiar, { links, matching }: Parents, show: Show): NameNote | undefined {
   const parent = links.get(row);
   const name = parent ? familiarName(parent) : row.parentName;
   if (!name) return undefined;
   const relation = row.session ? LINEAGE_TEXT.startedBy : LINEAGE_TEXT.subagentOf;
-  const onShow = parent && matching.has(parent) ? () => show(keyOf(parent)) : undefined;
+  const onShow = parent && matching.has(parent) ? () => show(parent) : undefined;
   return { text: `${relation} ${name}`, node: <ParentNote relation={relation} name={name} onShow={onShow} /> };
 }
 
@@ -105,44 +92,38 @@ function noteLocation(row: Familiar, { links }: Parents): string | undefined {
 }
 
 /** The name cell under a grouping without trees. */
-function noteParts(parents: Parents, show: (key: string) => void): NameParts {
+function noteParts(parents: Parents, show: Show): NameParts {
   return {
     secondary: (row) => noteLocation(row, parents),
     note: (row) => parentNote(row, parents, show),
-    anchor: parents.keyOf,
   };
 }
 
 interface ViewProps extends Props {
   parents: Parents;
-  focus: ReturnType<typeof useRowFocus>;
+  selection: ReturnType<typeof useRowSelection>;
 }
 
-function BucketTable({ rows, unattached, actions, parents, focus, groupBy }: ViewProps & { groupBy: BucketGroupBy }) {
+/** What every one of the tables is given. */
+function tableProps({ parents, selection }: ViewProps) {
+  return {
+    label: FAMILIAR_TEXT.table,
+    rowKey: parents.keyOf,
+    isSelected: selection.isSelected,
+    rowProps: selection.rowProps,
+  };
+}
+
+function BucketTable(view: ViewProps & { groupBy: BucketGroupBy }) {
+  const { rows, unattached, actions, parents, selection, wide, groupBy } = view;
   return (
     <GroupedDataTable
-      label={FAMILIAR_TEXT.table}
-      className={TABLE_CLASS}
-      columns={familiarColumns(actions, noteParts(parents, focus.show))}
+      {...tableProps(view)}
+      columns={familiarColumns(wide, noteParts(parents, selection.show))}
       groups={familiarGroups(rows, unattached, groupBy)}
-      rowKey={parents.keyOf}
-      isSelected={(row) => parents.keyOf(row) === focus.focused}
       groupAction={(group: FamiliarGroup) => <PruneGroup group={group} actions={actions} />}
     />
   );
-}
-
-/** The collapsed rows, by key, and a way to open or close one. */
-function useCollapsed() {
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set<string>());
-  const toggle = useCallback((key: string) => {
-    setCollapsed((current) => {
-      const next = new Set(current);
-      if (!next.delete(key)) next.add(key);
-      return next;
-    });
-  }, []);
-  return { collapsed, toggle };
 }
 
 /** A tree row's second line: what it is, and whether it left its parent's repository. */
@@ -153,10 +134,9 @@ function treeLocation(row: Familiar, node: TreeRow | undefined, parents: Parents
   return node.otherRepo ? `${what} · ${LINEAGE_TEXT.otherRepo}` : what;
 }
 
-function treeParts(nodes: ReadonlyMap<Familiar, TreeRow>, parents: Parents, show: (key: string) => void, toggle: (key: string) => void): NameParts {
+function treeParts(nodes: ReadonlyMap<Familiar, TreeRow>, parents: Parents, show: Show, toggle: Show): NameParts {
   return {
     ...noteParts(parents, show),
-    wide: true,
     secondary: (row) => treeLocation(row, nodes.get(row), parents),
     note: (row) => (nodes.has(row) ? undefined : parentNote(row, parents, show)),
     leading: (row) => {
@@ -168,7 +148,7 @@ function treeParts(nodes: ReadonlyMap<Familiar, TreeRow>, parents: Parents, show
             node={node}
             name={familiarName(row)}
             parentName={parent && familiarName(parent)}
-            onToggle={() => toggle(parents.keyOf(row))}
+            onToggle={() => toggle(row)}
           />
         )
       );
@@ -182,8 +162,8 @@ function treeParts(nodes: ReadonlyMap<Familiar, TreeRow>, parents: Parents, show
 
 const counted = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
-function LineageTable({ allRows, actions, parents, focus }: ViewProps) {
-  const { collapsed, toggle } = useCollapsed();
+function LineageTable(view: ViewProps) {
+  const { allRows, parents, selection, wide, collapsed, onToggleCollapsed } = view;
   const { trees, treeCount, ended, flat } = buildLineage(allRows, parents.matching, collapsed);
   const nodes = new Map(trees.map((node) => [node.row, node]));
   const named = new Set(ended.flatMap((parent) => parent.rows));
@@ -199,39 +179,34 @@ function LineageTable({ allRows, actions, parents, focus }: ViewProps) {
   ];
   return (
     <GroupedDataTable
-      label={FAMILIAR_TEXT.table}
-      className={TABLE_CLASS}
-      columns={familiarColumns(actions, treeParts(nodes, parents, focus.show, toggle))}
+      {...tableProps(view)}
+      columns={familiarColumns(wide, treeParts(nodes, parents, selection.show, onToggleCollapsed))}
       groups={groups.filter((group) => group.rows.length > 0)}
-      rowKey={parents.keyOf}
-      isSelected={(row) => parents.keyOf(row) === focus.focused}
       isDimmed={(row) => nodes.get(row)?.dimmed === true}
     />
   );
 }
 
 /** Lineage with no row under another or under a name: the rows in one list, without groups. */
-function FlatTable({ rows, unattached, actions, parents, focus }: ViewProps) {
+function FlatTable(view: ViewProps) {
+  const { rows, unattached, parents, selection, wide } = view;
   return (
     <DataTable
-      label={FAMILIAR_TEXT.table}
-      className={TABLE_CLASS}
-      columns={familiarColumns(actions, noteParts(parents, focus.show))}
+      {...tableProps(view)}
+      columns={familiarColumns(wide, noteParts(parents, selection.show))}
       rows={[...rows, ...unattached]}
-      rowKey={parents.keyOf}
-      isSelected={(row) => parents.keyOf(row) === focus.focused}
     />
   );
 }
 
 export function FamiliarTable(props: Props) {
   const parents = useParents(props);
-  const focus = useRowFocus();
-  const view = { ...props, parents, focus };
+  const selection = useRowSelection(props, parents.keyOf);
+  const view = { ...props, parents, selection };
   const { groupBy } = props;
   let table;
   if (groupBy !== 'lineage') table = <BucketTable {...view} groupBy={groupBy} />;
   else if (parents.links.size > 0 || props.allRows.some((row) => row.parentName)) table = <LineageTable {...view} />;
   else table = <FlatTable {...view} />;
-  return <div ref={focus.container}>{table}</div>;
+  return <div ref={selection.container}>{table}</div>;
 }

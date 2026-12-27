@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildLineage, familiarKeys, linkParents, subagentId } from './lineage';
+import { buildLineage, familiarKeys, isUnder, linkParents, subagentId, visibleInLineage } from './lineage';
 import {
   coordinator,
   familiar,
@@ -163,5 +163,30 @@ describe('buildLineage', () => {
     const { trees, treeCount } = buildLineage(LINEAGE_ROWS, new Set([secondChild, otherRepo, coordinator]), none);
     expect(treeCount).toBe(2);
     expect(ids(trees.map((node) => node.row))).toEqual(['root', 'coord', 'other', 'second', 'app:a2']);
+  });
+});
+
+describe('visibleInLineage', () => {
+  it.each([
+    { what: 'every row', matching: LINEAGE_ROWS, collapsed: [] as string[], want: ids(LINEAGE_ROWS) },
+    { what: 'the ancestors of a match', matching: [firstAgent], collapsed: [], want: ids([root, coordinator, firstAgent]) },
+    { what: 'nothing under a closed row', matching: LINEAGE_ROWS, collapsed: ['root'], want: ids([root, second, secondChild, loner, orphan]) },
+  ])('shows $what', ({ matching, collapsed, want }) => {
+    const keys = familiarKeys(LINEAGE_ROWS);
+    const closed = new Set(LINEAGE_ROWS.filter((row) => collapsed.includes(row.id)).map((row) => keys.get(row)!));
+    expect(ids(visibleInLineage(LINEAGE_ROWS, new Set(matching), closed)).sort()).toEqual([...want].sort());
+  });
+});
+
+describe('isUnder', () => {
+  const links = linkParents(LINEAGE_ROWS);
+
+  it.each([
+    { row: firstAgent, ancestor: root, want: true },
+    { row: coordinator, ancestor: coordinator, want: false },
+    { row: root, ancestor: firstAgent, want: false },
+    { row: loner, ancestor: root, want: false },
+  ])('is $want', ({ row, ancestor, want }) => {
+    expect(isUnder(links, row, ancestor)).toBe(want);
   });
 });

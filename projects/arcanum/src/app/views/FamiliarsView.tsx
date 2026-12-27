@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { WORKTREE_STATES, type Familiar, type WorktreeState } from '../api/client';
+import { FamiliarFreshness } from '../components/familiar/FamiliarFreshness';
 import { FAMILIAR_GROUPINGS, matchesFamiliar, type FamiliarGroupBy } from '../components/familiar/familiarRows';
 import { StateGlyph } from '../components/familiar/StateGlyph';
 import { STATE_META } from '../components/familiar/stateMeta';
@@ -129,6 +130,11 @@ export function FamiliarsView({ familiars }: Readonly<{ familiars: FamiliarsStat
       <div className="flex flex-wrap items-center gap-3 border-b border-[var(--arc-border)] px-4 py-2">
         <StatePills rows={[...tracked.searched, ...loose.searched]} selected={state} onSelect={setState} />
         <GroupByControl value={groupBy} onChange={setGroupBy} />
+        <FamiliarFreshness
+          sessionsCheckedAt={data?.sessionsCheckedAt}
+          worktreesReadAt={data?.worktreesReadAt}
+          onReload={reload}
+        />
       </div>
       <div className="flex-1 overflow-y-auto px-4 py-3">
         <SkinSlot

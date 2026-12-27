@@ -377,6 +377,11 @@ export interface GolemAchievement {
   tiers?: GolemTier[];
   /** The badge as SVG. Show it as an image from a data URI, never as markup. */
   icon?: string;
+  /**
+   * When the tier it now has was earned, in RFC 3339. Only golem-stats 1.4.0
+   * or later says; absent when not earned or unknown.
+   */
+  earnedAt?: string;
 }
 
 export type GolemTier = 'bronze' | 'silver' | 'gold';

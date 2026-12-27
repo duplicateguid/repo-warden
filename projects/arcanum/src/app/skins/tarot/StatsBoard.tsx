@@ -17,6 +17,7 @@ import {
   MUTED_NOTE,
   noRunsText,
   NOTHING_FAILED,
+  RecentAchievements,
   RunBars,
   SLOWEST_TITLE,
   Sparkline,
@@ -150,6 +151,7 @@ export function StatsBoard({ summary, golem, achievementsHref }: Readonly<StatsB
         <SectionPanel key={section.title} section={section} />
       ))}
       <AchievementsLine achievements={summary.achievements} href={achievementsHref} className={GROUP_HEADING} />
+      <RecentAchievements achievements={summary.achievements} shown={achievementsHref !== undefined} className={GROUP_HEADING} />
     </>
   );
 }

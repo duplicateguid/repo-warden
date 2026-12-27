@@ -2,6 +2,7 @@ package golemstats
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -102,6 +103,10 @@ type golAchievement struct {
 	Progress float64  `json:"progress"`
 	Now      string   `json:"now"`
 	Icon     string   `json:"icon"`
+	// Read as text, so that a time this cannot read costs only the date and
+	// not the whole answer. A later plugin may rename the key to the second.
+	EarnedAt     string `json:"earned_at"`
+	EarnedAtNext string `json:"earnedAt"`
 }
 
 // limitedBuffer keeps what is written to it up to limit, then fails.
@@ -232,5 +237,15 @@ func (a golAchievement) achievement() Achievement {
 		Tier:        a.Tier,
 		Tiers:       a.Tiers,
 		Icon:        a.Icon,
+		EarnedAt:    timestamp(cmp.Or(a.EarnedAt, a.EarnedAtNext)),
 	}
+}
+
+// timestamp is the RFC 3339 time in text, or nil when it holds none.
+func timestamp(text string) *time.Time {
+	at, err := time.Parse(time.RFC3339, text)
+	if err != nil {
+		return nil
+	}
+	return &at
 }

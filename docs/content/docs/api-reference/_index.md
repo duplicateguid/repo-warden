@@ -644,7 +644,7 @@ GET /api/repos/:id/golem-stats?days=30
 
 The golem stats saved on this machine for a repository. `days` is the window; `0` covers everything, and a missing or invalid value means 30.
 
-Arcanum runs `gol stats --json` in the repository, with a 10 second limit. When `gol` or its `stats` plugin is missing or too old, it summarises the runs in golem's `stats/` directory itself, and the response has no `golem` object and no `group`, `tier`, `tiers` or `icon` on the achievements.
+Arcanum runs `gol stats --json` in the repository, with a 10 second limit. When `gol` or its `stats` plugin is missing or too old, it summarises the runs in golem's `stats/` directory itself, and the response has no `golem` object and no `group`, `tier`, `tiers`, `icon` or `earnedAt` on the achievements.
 
 **Response** `200 OK`
 
@@ -661,7 +661,8 @@ Arcanum runs `gol stats --json` in the repository, with a 10 second limit. When 
     "achievements": [{
       "id": "ten-in-a-row", "title": "Ten in a row", "description": "ten passing runs without a failure",
       "earned": true, "progress": 0.2, "detail": "best 10",
-      "group": "runs", "tier": "bronze", "tiers": ["bronze", "silver", "gold"], "icon": "<svg ...>"
+      "group": "runs", "tier": "bronze", "tiers": ["bronze", "silver", "gold"], "icon": "<svg ...>",
+      "earnedAt": "2026-12-20T10:30:00Z"
     }]
   },
   "golem": { "runs": {}, "reliability": {}, "timing": {}, "security": {} }
@@ -669,6 +670,8 @@ Arcanum runs `gol stats --json` in the repository, with a 10 second limit. When 
 ```
 
 The sections of `golem` are those `gol stats --json` prints; the README of the [stats plugin](https://github.com/duplicateguid/golem-plugins/tree/main/projects/golem-stats#json) describes them.
+
+`earnedAt` is when an earned achievement got the tier it now has, in RFC 3339 and UTC, as the plugin said it (`golem-stats` 1.4.0 or later). It is omitted when the achievement is not earned or the time is unknown; Arcanum never works one out.
 
 `available` is `false` when golem has saved nothing for the repository.
 

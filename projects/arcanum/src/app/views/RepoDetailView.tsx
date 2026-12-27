@@ -8,6 +8,7 @@ import {
   setLastActiveTab,
 } from '../components/RepoDetailContent';
 import type { Repository } from '../components/RepoCard';
+import { TAB_PARAM } from '../lib/achievements';
 import { ACHIEVEMENTS_ASPECT, isAspectEnabled } from '../shell/destinations';
 import { useTopbar } from '../shell/ShellContext';
 import type { RepoWorkspace } from './useRepoWorkspace';
@@ -82,7 +83,7 @@ export function RepoDetailView({ ws }: Readonly<{ ws: RepoWorkspace }>) {
       setLastActiveTab(tab);
       setSearchParams(prev => {
         const next = new URLSearchParams(prev);
-        next.set('tab', tab);
+        next.set(TAB_PARAM, tab);
         return next;
       }, { replace: true });
     },
@@ -98,7 +99,7 @@ export function RepoDetailView({ ws }: Readonly<{ ws: RepoWorkspace }>) {
   }
 
   const achievementsEnabled = isAspectEnabled(ws.installedPlugins, ACHIEVEMENTS_ASPECT);
-  const activeTab = computeActiveTab(repo, searchParams.get('tab'), achievementsEnabled);
+  const activeTab = computeActiveTab(repo, searchParams.get(TAB_PARAM), achievementsEnabled);
   const terminalState = location.state as TerminalCommandState | null;
 
   return (

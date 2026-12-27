@@ -654,7 +654,9 @@ Achievements is three pieces that change apart: the hook `useAchievements`
 (`views/useAchievements.ts`) gets the achievements of a repository over a
 period, the view `AchievementsView` chooses the repository and the period and
 keeps both in the address (`?repo=<id>&days=<n>`; the repository tab,
-`RepoAchievementsTab`, has only the period, and both draw the count and its
+`RepoAchievementsTab`, has only the period, which it first takes from
+`days` in the address, where the **See all** link under **Golem stats** puts
+it; both draw the count and its
 states with `views/achievementParts.tsx`), and the skin slot
 `achievementList` draws the typed list it is handed. Only Ledger registers that
 slot, so every skin draws the same rows.

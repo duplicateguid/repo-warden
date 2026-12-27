@@ -66,7 +66,7 @@ describe('GolemStatsPanel', { timeout: LAZY_LOAD_TEST_MS }, () => {
       expect(within(panel).getByText(text)).toBeInTheDocument();
     }
     expect(within(panel).queryByText('Ten in a row')).not.toBeInTheDocument();
-    expect(within(panel).getByRole('link', { name: 'See all' })).toHaveAttribute('href', '/achievements?repo=repo-1&days=30');
+    expect(within(panel).getByRole('link', { name: 'See all' })).toHaveAttribute('href', '/repo/repo-1?tab=achievements&days=30');
     const bars = within(screen.getByRole('list', { name: 'Latest gol build pnpm runs' })).getAllByRole('listitem');
     expect(bars.map((bar) => bar.getAttribute('aria-label'))).toEqual(['28.2s, failed', '14.1s, passed']);
     expect(bars[0]).toHaveStyle({ height: '100%' });
@@ -82,6 +82,18 @@ describe('GolemStatsPanel', { timeout: LAZY_LOAD_TEST_MS }, () => {
     expect(screen.queryByRole('link', { name: 'See all' })).not.toBeInTheDocument();
   });
 
+  it('shows the latest earned achievements from the one load of the stats', async () => {
+    const earnedAt = '2026-12-20T10:00:00Z';
+    respond({ available: true, summary: summary({ achievements: [{ id: 'quick-fix', title: 'Quick fix', description: 'back', earned: true, progress: 1, earnedAt }] }) });
+    render(<GolemStatsPanel repoId={REPO_ID} showAchievements />);
+
+    const recent = await screen.findByRole('region', { name: 'Recent achievements' }, LAZY_LOAD_WAIT);
+    expect(within(recent).getByText('Quick fix')).toBeInTheDocument();
+    expect(within(recent).queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See all' })).toHaveAttribute('href', '/repo/repo-1?tab=achievements&days=30');
+    expect(apiMock.getGolemStats).toHaveBeenCalledTimes(1);
+  });
+
   it('asks again when the window changes', async () => {
     respond({ available: true, summary: summary() });
     render(<GolemStatsPanel repoId={REPO_ID} showAchievements />);
@@ -92,7 +104,7 @@ describe('GolemStatsPanel', { timeout: LAZY_LOAD_TEST_MS }, () => {
 
     await waitFor(() => expect(apiMock.getGolemStats).toHaveBeenLastCalledWith(REPO_ID, 0), LAZY_LOAD_WAIT);
     expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('link', { name: 'See all' })).toHaveAttribute('href', '/achievements?repo=repo-1&days=0');
+    expect(screen.getByRole('link', { name: 'See all' })).toHaveAttribute('href', '/repo/repo-1?tab=achievements&days=0');
     expect(await screen.findByText('No golem runs in the all time.', undefined, LAZY_LOAD_WAIT)).toBeInTheDocument();
   });
 

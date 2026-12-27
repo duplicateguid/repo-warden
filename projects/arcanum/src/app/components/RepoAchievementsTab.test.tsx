@@ -1,5 +1,7 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render as renderBare, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactElement } from 'react';
+import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GolemStatsResponse } from '../api/client';
 
@@ -14,6 +16,9 @@ import { GOLEM, GOLEM_ACHIEVEMENTS } from '../skins/golemFixture';
 import { RepoAchievementsTab } from './RepoAchievementsTab';
 
 const REPO_ID = 'repo-1';
+
+/** The tab reads its first window from the address. */
+const render = (ui: ReactElement, address = '/') => renderBare(<MemoryRouter initialEntries={[address]}>{ui}</MemoryRouter>);
 
 function respond(overrides: Partial<GolemStatsResponse> = {}) {
   const summary = { achievements: GOLEM_ACHIEVEMENTS } as GolemStatsResponse['summary'];
@@ -50,6 +55,17 @@ describe('RepoAchievementsTab', () => {
 
     expect(await screen.findByText(text)).toBeInTheDocument();
     expect(apiMock.getGolemStats).toHaveBeenLastCalledWith(REPO_ID, days);
+  });
+
+  it.each([
+    { address: '/?tab=achievements&days=7', days: 7 },
+    { address: '/?tab=achievements&days=0', days: 0 },
+    { address: '/?tab=achievements&days=soon', days: 30 },
+  ])('starts over the window of $address', async ({ address, days }) => {
+    respond();
+    render(<RepoAchievementsTab repoId={REPO_ID} />, address);
+    await screen.findByText(/2 of 3 earned/);
+    expect(apiMock.getGolemStats).toHaveBeenCalledWith(REPO_ID, days);
   });
 
   it('says when Arcanum worked them out itself', async () => {

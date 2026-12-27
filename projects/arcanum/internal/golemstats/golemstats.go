@@ -82,6 +82,9 @@ type Achievement struct {
 	Tier  string   `json:"tier,omitempty"`  // the tier reached
 	Tiers []string `json:"tiers,omitempty"`
 	Icon  string   `json:"icon,omitempty"` // the badge, as SVG
+	// EarnedAt is when the tier it now has was earned, as the stats plugin
+	// said; nil when it did not say. It is never worked out here.
+	EarnedAt *time.Time `json:"earnedAt,omitempty"`
 }
 
 // Summary is what the repo detail pane shows.

@@ -1,0 +1,162 @@
+package familiar
+
+// The one prune of a repository's worktrees, run by the API, by the scheduled
+// sync and by `arc sync`.
+
+import (
+	"cmp"
+	"fmt"
+	"io"
+	"path/filepath"
+	"time"
+
+	"udit.ca/arcanum/internal/git"
+)
+
+// Why no worktree may be taken to be free of a session. A prune that finds
+// this at its start removes nothing; one that finds it later leaves the
+// worktrees it has not yet removed.
+const (
+	PruneNothing         = "nothing was pruned, because "
+	PruneKeptBecause     = "it was left, because "
+	PruneSessionsUnknown = "the agent sessions could not be read, so no worktree can be taken to be free of one: "
+	PruneRegistrySkipped = "%d session registry file(s) in %s could not be read, so a live agent session may be missing from the list; repair or delete the unreadable files there and try again"
+	UnknownRegistryDir   = "the session registry directory"
+
+	// reportPrefix starts every line of ReportPrune.
+	reportPrefix = "worktree prune: "
+	// pruneSyncFailed is why a repository is not pruned after its sync.
+	pruneSyncFailed = "not pruned, because its sync failed"
+)
+
+// PruneRefusedError is a prune that removed nothing because the live sessions
+// are not all known.
+type PruneRefusedError struct {
+	Reason string
+}
+
+func (e *PruneRefusedError) Error() string {
+	return PruneNothing + e.Reason
+}
+
+// PruneRefusal says why a prune may not go ahead given what was read of the
+// sessions, or "" when it may. registryDir may be empty.
+func PruneRefusal(snap Snapshot, err error, registryDir string) string {
+	if err != nil {
+		return PruneSessionsUnknown + err.Error()
+	}
+	if snap.Skipped > 0 {
+		return fmt.Sprintf(PruneRegistrySkipped, snap.Skipped, cmp.Or(registryDir, UnknownRegistryDir))
+	}
+	return ""
+}
+
+// ProtectedDirs are the directories of the tracked repositories other than
+// repoPath and of their worktrees. A prune of repoPath must not delete one
+// along with a worktree it lies in, where git would take it for ignored files.
+func ProtectedDirs(paths []string, repoPath string, worktreesOf func(path string) []git.WorktreeInfo) []string {
+	var dirs []string
+	for _, path := range paths {
+		if path == repoPath {
+			continue
+		}
+		dirs = append(dirs, path)
+		for _, wt := range worktreesOf(path) {
+			dirs = append(dirs, wt.Path)
+		}
+	}
+	return dirs
+}
+
+// Pruner removes the landed and orphaned worktrees of a repository.
+type Pruner struct {
+	ListWorktrees func(repoPath string) ([]git.WorktreeInfo, error)
+	// RemoveWorktree removes without force.
+	RemoveWorktree func(repoPath, worktreePath string) error
+	// Sessions reads the live sessions.
+	Sessions    func() (Snapshot, error)
+	RegistryDir string
+	// Protected are the directories given to PlanPrune as PruneRequest.Protected.
+	Protected  func(repoPath string) []string
+	StaleAfter time.Duration
+}
+
+// Prune removes what PlanPrune allows and reports what it removed and what it
+// left, with the reason. Neither slice is nil when the error is.
+//
+// Nothing is removed unless every live session is known: the error is then a
+// *PruneRefusedError. The sessions are read again before each removal. Git
+// removes without --force, so it refuses a worktree that became dirty or locked
+// after it was listed. Files git ignores do not make a worktree dirty: they are
+// deleted with it.
+func (p Pruner) Prune(repoPath string) (removed []string, skipped []PruneSkip, err error) {
+	worktrees, err := p.ListWorktrees(repoPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	// The sessions are read after the listing, which takes the longer.
+	snap, err := p.Sessions()
+	if refusal := PruneRefusal(snap, err, p.RegistryDir); refusal != "" {
+		return nil, nil, &PruneRefusedError{Reason: refusal}
+	}
+
+	remove, skipped := PlanPrune(PruneRequest{
+		Worktrees:  worktrees,
+		Sessions:   snap.Sessions,
+		Protected:  p.Protected(repoPath),
+		Now:        time.Now(),
+		StaleAfter: p.StaleAfter,
+	})
+	removed = []string{}
+	for _, wt := range remove {
+		if reason := p.pruneOne(repoPath, wt, worktrees); reason != "" {
+			skipped = append(skipped, PruneSkip{Path: wt.Path, Reason: reason})
+			continue
+		}
+		removed = append(removed, wt.Path)
+	}
+	return removed, skipped, nil
+}
+
+// pruneOne removes one worktree a prune picked and returns "", or leaves it and
+// returns the reason. A removal can take long, so the sessions are read again
+// just before each one: a session that started since the prune began, or a
+// read that now fails, keeps the worktree.
+func (p Pruner) pruneOne(repoPath string, wt git.WorktreeInfo, worktrees []git.WorktreeInfo) string {
+	snap, err := p.Sessions()
+	if refusal := PruneRefusal(snap, err, p.RegistryDir); refusal != "" {
+		return PruneKeptBecause + refusal
+	}
+	if reason := SessionSkipReason(wt, worktrees, snap.Sessions); reason != "" {
+		return reason
+	}
+	if err := p.RemoveWorktree(repoPath, wt.Path); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+// ReportPrune prunes one repository and writes what was removed, what was kept
+// and why, or why nothing was done. A failure is only reported: the next run
+// tries again. It returns how many worktrees were removed.
+func (p Pruner) ReportPrune(w io.Writer, repoPath string) int {
+	name := filepath.Base(repoPath)
+	removed, skipped, err := p.Prune(repoPath)
+	if err != nil {
+		_, _ = fmt.Fprintf(w, "%s%s: %v\n", reportPrefix, name, err)
+		return 0
+	}
+	for _, path := range removed {
+		_, _ = fmt.Fprintf(w, "%s%s: removed %s\n", reportPrefix, name, path)
+	}
+	for _, skip := range skipped {
+		_, _ = fmt.Fprintf(w, "%s%s: kept %s: %s\n", reportPrefix, name, skip.Path, skip.Reason)
+	}
+	return len(removed)
+}
+
+// ReportSyncFailed writes that a repository was left alone because the sync
+// before its prune failed.
+func ReportSyncFailed(w io.Writer, repoPath string) {
+	_, _ = fmt.Fprintf(w, "%s%s: %s\n", reportPrefix, filepath.Base(repoPath), pruneSyncFailed)
+}

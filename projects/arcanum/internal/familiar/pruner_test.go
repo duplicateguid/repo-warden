@@ -1,0 +1,132 @@
+package familiar
+
+import (
+	"bytes"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"udit.ca/arcanum/internal/git"
+)
+
+const (
+	prunerRepo    = "/srv/p/app"
+	prunerLanded  = "/srv/p/app-landed"
+	prunerDirty   = "/srv/p/app-dirty"
+	prunerRefuses = "/srv/p/app-refuses"
+)
+
+var errPrunerBoom = errors.New("boom")
+
+// testPruner prunes a fixed list, recording what git is asked to remove. reads
+// are the answers to successive session reads; the last repeats.
+func testPruner(removals *[]string, reads ...func() (Snapshot, error)) Pruner {
+	call := 0
+	return Pruner{
+		ListWorktrees: func(string) ([]git.WorktreeInfo, error) {
+			return []git.WorktreeInfo{
+				{Path: prunerRepo, IsMain: true},
+				{Path: prunerLanded, Merged: true},
+				{Path: prunerDirty, Merged: true, UncommittedChanges: 1},
+				{Path: prunerRefuses, Merged: true},
+			}, nil
+		},
+		RemoveWorktree: func(_, path string) error {
+			*removals = append(*removals, path)
+			if path == prunerRefuses {
+				return errPrunerBoom
+			}
+			return nil
+		},
+		Sessions: func() (Snapshot, error) {
+			read := reads[min(call, len(reads)-1)]
+			call++
+			return read()
+		},
+		Protected:  func(string) []string { return nil },
+		StaleAfter: time.Hour,
+	}
+}
+
+func readOK() (Snapshot, error)      { return Snapshot{}, nil }
+func readFails() (Snapshot, error)   { return Snapshot{}, errPrunerBoom }
+func readSkipped() (Snapshot, error) { return Snapshot{Skipped: 1}, nil }
+func readBusy() (Snapshot, error) {
+	return Snapshot{Sessions: []Session{{Cwd: prunerLanded}}}, nil
+}
+
+func TestPrunerPrune(t *testing.T) {
+	tests := []struct {
+		name    string
+		reads   []func() (Snapshot, error)
+		removed []string
+		asked   []string
+		refused bool
+	}{
+		{name: "removes what the plan allows", reads: []func() (Snapshot, error){readOK},
+			removed: []string{prunerLanded}, asked: []string{prunerLanded, prunerRefuses}},
+		{name: "sessions unreadable", reads: []func() (Snapshot, error){readFails}, refused: true},
+		{name: "registry file skipped", reads: []func() (Snapshot, error){readSkipped}, refused: true},
+		{name: "read fails before a removal", reads: []func() (Snapshot, error){readOK, readFails},
+			removed: []string{}},
+		{name: "session appears before a removal", reads: []func() (Snapshot, error){readOK, readBusy, readOK},
+			removed: []string{}, asked: []string{prunerRefuses}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var asked []string
+			removed, skipped, err := testPruner(&asked, tt.reads...).Prune(prunerRepo)
+			var refused *PruneRefusedError
+			if errors.As(err, &refused) != tt.refused {
+				t.Fatalf("err = %v, want refused %v", err, tt.refused)
+			}
+			if tt.refused && !strings.HasPrefix(err.Error(), PruneNothing) {
+				t.Errorf("err = %q", err)
+			}
+			if !slices.Equal(removed, tt.removed) {
+				t.Errorf("removed = %v, want %v", removed, tt.removed)
+			}
+			if !slices.Equal(asked, tt.asked) {
+				t.Errorf("asked = %v, want %v", asked, tt.asked)
+			}
+			if !tt.refused && len(removed)+len(skipped) != 3 {
+				t.Errorf("skipped = %v", skipped)
+			}
+		})
+	}
+}
+
+func TestPrunerReportPrune(t *testing.T) {
+	var asked []string
+	var out bytes.Buffer
+	if got := testPruner(&asked, readOK).ReportPrune(&out, prunerRepo); got != 1 {
+		t.Errorf("removed count = %d", got)
+	}
+	for _, want := range []string{
+		"app: removed " + prunerLanded,
+		"app: kept " + prunerDirty + ": " + PruneSkipDirty,
+		"app: kept " + prunerRefuses + ": boom",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output %q lacks %q", out.String(), want)
+		}
+	}
+
+	out.Reset()
+	p := testPruner(&asked, readOK)
+	p.ListWorktrees = func(string) ([]git.WorktreeInfo, error) { return nil, errPrunerBoom }
+	if got := p.ReportPrune(&out, prunerRepo); got != 0 || !strings.Contains(out.String(), "app: boom") {
+		t.Errorf("count %d, output %q", got, out.String())
+	}
+}
+
+func TestProtectedDirs(t *testing.T) {
+	got := ProtectedDirs([]string{"/a", "/b"}, "/a", func(path string) []git.WorktreeInfo {
+		return []git.WorktreeInfo{{Path: path + "-tree"}}
+	})
+	if want := []string{"/b", "/b-tree"}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}

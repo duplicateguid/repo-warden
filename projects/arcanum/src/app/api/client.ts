@@ -264,6 +264,8 @@ export interface AppConfig {
   cantrips?: Record<string, Cantrip>;
   cluster_poll_interval: number;
   auto_update?: boolean;
+  /** Scheduled sync and `arc sync` remove landed and orphaned worktrees; off by default. */
+  worktree_auto_prune?: boolean;
   appearance?: AppearanceConfig;
   /** AI coding CLI driven for agent workflows such as "Fix CVEs". */
   agent_cli?: AgentCli;

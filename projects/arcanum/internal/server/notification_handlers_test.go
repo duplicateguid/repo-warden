@@ -698,3 +698,29 @@ func TestHandleTestNotification_ReportsSuppression(t *testing.T) {
 		t.Error("desktop = true, want false for a disabled category")
 	}
 }
+
+// TestServerCloseStopsNotificationPersistence covers the writer that used to
+// outlive Close: the store's bus subscription kept saving into the config
+// directory, which in tests is a TempDir about to be removed.
+func TestServerCloseStopsNotificationPersistence(t *testing.T) {
+	_, srv := newNotifTestServer(t)
+	publish := func(title string) {
+		notification.PublishIfBus(srv.EventBus(), notification.New(
+			notification.EventRefreshComplete, notification.SeverityInfo, title))
+	}
+
+	publish("before close")
+	srv.Close()
+	publish("after close")
+
+	if got := srv.EventBus().SubscriberCount(); got != 0 {
+		t.Errorf("subscribers after Close = %d, want 0", got)
+	}
+	items, _, err := srv.notifStore.List(notification.ListFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].Title != "before close" {
+		t.Errorf("persisted = %+v, want only the notification published before Close", items)
+	}
+}

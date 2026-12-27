@@ -172,6 +172,8 @@ type Server struct {
 	notifStore    *notification.Store
 	notifHub      *notification.Hub
 	notifDigester *notification.Digester
+	// notifUnsubscribe detaches the store and hub from eventBus on Close.
+	notifUnsubscribe []func()
 
 	// cfgMu serializes mutation and persistence of cfg so a background
 	// correction (such as the Copilot fix model auto-fix) cannot interleave
@@ -281,14 +283,7 @@ func New(cfg *config.Config, logWriter io.Writer, version string, opts ...Server
 	s.securityFixer.RecoverStaleFixes()
 
 	// Notification system: event bus → store (persistence) + hub (push)
-	bus := notification.NewEventBus()
-	s.eventBus = bus
-	s.notifStore.SubscribeToBus(bus)
-	s.notifHub = notification.NewHub()
-	s.notifHub.SubscribeToBusWithPreferences(bus, s.notificationPrefs)
-	go s.notifHub.Run(context.Background())
-	s.notifDigester = notification.NewDigester(bus, s.notificationPrefs)
-	s.notifDigester.Start()
+	bus := s.startNotifications()
 
 	// Wire event bus to security subsystems so they emit notifications.
 	s.securityScanner.SetEventBus(bus)
@@ -369,14 +364,7 @@ func NewWithDeps(cfg *config.Config, gitSvc GitService, scanSvc Scanner, saver C
 	}
 
 	// Notification system for tests
-	bus := notification.NewEventBus()
-	s.eventBus = bus
-	s.notifStore.SubscribeToBus(bus)
-	s.notifHub = notification.NewHub()
-	s.notifHub.SubscribeToBusWithPreferences(bus, s.notificationPrefs)
-	go s.notifHub.Run(context.Background())
-	s.notifDigester = notification.NewDigester(bus, s.notificationPrefs)
-	s.notifDigester.Start()
+	bus := s.startNotifications()
 
 	// Wire event bus to security subsystems.
 	s.securityScanner.SetEventBus(bus)
@@ -827,6 +815,28 @@ func (s *Server) Close() {
 	s.bgClosing = true
 	s.bgMu.Unlock()
 	s.bgWG.Wait()
+	// Last, so that events published by the work above are still persisted.
+	// Each call drains its subscriber and waits for the handler to return, so
+	// nothing writes into the notification store after Close.
+	for _, unsubscribe := range s.notifUnsubscribe {
+		unsubscribe()
+	}
+}
+
+// startNotifications wires the event bus to the store (persistence), the hub
+// (push) and the digester, and returns the bus.
+func (s *Server) startNotifications() *notification.EventBus {
+	bus := notification.NewEventBus()
+	s.eventBus = bus
+	s.notifHub = notification.NewHub()
+	s.notifUnsubscribe = []func(){
+		s.notifStore.SubscribeToBus(bus),
+		s.notifHub.SubscribeToBusWithPreferences(bus, s.notificationPrefs),
+	}
+	go s.notifHub.Run(context.Background())
+	s.notifDigester = notification.NewDigester(bus, s.notificationPrefs)
+	s.notifDigester.Start()
+	return bus
 }
 
 // startBG runs fn in a tracked background goroutine. It becomes a no-op once

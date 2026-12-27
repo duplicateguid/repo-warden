@@ -58,6 +58,8 @@ const (
 
 var (
 	ErrUpdateApplied = errors.New(updateAppliedMessage)
+	// ErrAlreadyInstalled reports that the requested version is the running one.
+	ErrAlreadyInstalled = errors.New("version already installed")
 
 	errElevatedPrivileges = errors.New("arcanum is installed in a protected location and updating it requires elevated privileges; run 'sudo arc update' from a terminal to update manually")
 
@@ -96,14 +98,21 @@ func ForceUpdate(currentVersion string) (string, error) {
 	return updateToLatest(currentVersion, true, false)
 }
 
+// ForceUpdateToVersion installs the release targetTag, which may be newer or
+// older than currentVersion. A leading "v" is ignored on both, because release
+// tags carry none. It returns the tag without the prefix, with ErrUpdateApplied
+// after installing or ErrAlreadyInstalled when there is nothing to do.
 func ForceUpdateToVersion(currentVersion, targetTag string) (string, error) {
 	if shouldSkipVersion(currentVersion) {
 		return "", nil
 	}
 
-	cleanTag := strings.TrimSpace(targetTag)
+	cleanTag := bareVersion(targetTag)
 	if cleanTag == "" {
 		return "", fmt.Errorf(tagRequiredMessage)
+	}
+	if cleanTag == bareVersion(currentVersion) {
+		return cleanTag, ErrAlreadyInstalled
 	}
 	if !ghAvailable() {
 		return "", nil
@@ -127,6 +136,12 @@ func FetchReleaseBody(tag string) (string, error) {
 	}
 
 	return ghReleaseField(releaseTagPath(cleanTag), jqBody)
+}
+
+// bareVersion returns version without surrounding space or a leading "v".
+func bareVersion(version string) string {
+	trimmed := strings.TrimSpace(version)
+	return strings.TrimPrefix(strings.TrimPrefix(trimmed, "v"), "V")
 }
 
 func isNewer(current, latest string) bool {
@@ -514,13 +529,10 @@ func needsSudo(dir string) bool {
 }
 
 func parseVersion(input string) (semanticVersion, bool) {
-	trimmed := strings.TrimSpace(input)
+	trimmed := bareVersion(input)
 	if trimmed == "" || trimmed == devVersion {
 		return semanticVersion{}, false
 	}
-
-	trimmed = strings.TrimPrefix(trimmed, "v")
-	trimmed = strings.TrimPrefix(trimmed, "V")
 
 	core, prerelease := splitBuildAndPrerelease(trimmed)
 	parts := strings.Split(core, ".")

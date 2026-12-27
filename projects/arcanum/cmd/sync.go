@@ -28,7 +28,10 @@ func syncCmd() *cobra.Command {
     fetched remote commit. Nothing is pushed when the branch already matches the remote.
 
 Uncommitted changes are stashed before the sync and restored afterwards.
-Skips repos with an active rebase or merge, and task branches with no upstream.`,
+Skips repos with an active rebase or merge, and task branches with no upstream.
+
+With worktree_auto_prune on, each synced repository then has its landed and
+orphaned worktrees removed, along with their git-ignored files.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, handled, err := loadReposOrBanner()
 			if err != nil || handled {
@@ -39,7 +42,8 @@ Skips repos with an active rebase or merge, and task branches with no upstream.`
 				fmt.Println(ui.Banner())
 				fmt.Println()
 				printBanner(ui.Dim.Render("Syncing all tracked repositories..."))
-				syncAllRepos(cfg.RepoPaths(), dryRun)
+				synced, failed := syncAllRepos(cfg.RepoPaths(), dryRun)
+				autoPruneAfterSync(cfg, synced, failed, dryRun)
 				return nil
 			}
 
@@ -53,7 +57,17 @@ Skips repos with an active rebase or merge, and task branches with no upstream.`
 				return fmt.Errorf(errRepoNotTracked, repoName)
 			}
 
-			return syncOneRepo(repoPath, repoName, dryRun)
+			ok, err := syncOneRepo(repoPath, repoName, dryRun)
+			if err != nil {
+				autoPruneAfterSync(cfg, nil, []string{repoPath}, dryRun)
+				return err
+			}
+			synced, failed := []string{repoPath}, []string(nil)
+			if !ok {
+				synced, failed = nil, synced
+			}
+			autoPruneAfterSync(cfg, synced, failed, dryRun)
+			return nil
 		},
 	}
 
@@ -62,16 +76,17 @@ Skips repos with an active rebase or merge, and task branches with no upstream.`
 	return cmd
 }
 
-func syncOneRepo(repoPath, name string, dryRun bool) error {
+// syncOneRepo syncs one repository. ok is false when the sync failed.
+func syncOneRepo(repoPath, name string, dryRun bool) (ok bool, err error) {
 	if dryRun {
-		return dryRunSync(repoPath, name)
+		return true, dryRunSync(repoPath, name)
 	}
 
 	fmt.Printf(inlineProgressFormat, ui.Dim.Render("⟳"), ui.Bold.Render(name))
 	result, err := git.SyncRepo(repoPath)
 	if err != nil {
 		fmt.Println(ui.Error.Render("✗ ERROR"))
-		return err
+		return false, err
 	}
 
 	switch result.Status {
@@ -84,7 +99,7 @@ func syncOneRepo(repoPath, name string, dryRun bool) error {
 	case git.SyncStatusFailed:
 		fmt.Println(ui.Error.Render("✗ " + result.Detail))
 	}
-	return nil
+	return result.Status != git.SyncStatusFailed, nil
 }
 
 func dryRunSync(repoPath, name string) error {
@@ -112,12 +127,15 @@ func dryRunSync(repoPath, name string) error {
 	return nil
 }
 
-func syncAllRepos(repos []string, dryRun bool) {
+// syncAllRepos syncs every repository and returns the paths of those synced and
+// of those that failed. Both are empty on a dry run.
+func syncAllRepos(repos []string, dryRun bool) (ok, notOK []string) {
 	synced, cleaned, skipped, failed := 0, 0, 0, 0
 	for _, repoPath := range repos {
 		info, err := git.GetRepoInfo(repoPath)
 		if err != nil {
 			skipped++
+			notOK = append(notOK, repoPath)
 			continue
 		}
 
@@ -131,7 +149,13 @@ func syncAllRepos(repos []string, dryRun bool) {
 		if err != nil {
 			fmt.Println(ui.Error.Render("✗ ERROR: " + err.Error()))
 			failed++
+			notOK = append(notOK, repoPath)
 			continue
+		}
+		if result.Status == git.SyncStatusFailed {
+			notOK = append(notOK, repoPath)
+		} else {
+			ok = append(ok, repoPath)
 		}
 
 		switch result.Status {
@@ -160,4 +184,5 @@ func syncAllRepos(repos []string, dryRun bool) {
 		fmt.Println(summary)
 		fmt.Println()
 	}
+	return ok, notOK
 }

@@ -22,6 +22,7 @@ type Scheduler struct {
 	interval      time.Duration
 	repos         func() []string
 	excluded      func(repoPath string) bool
+	afterSync     func(synced, failed []string)
 	runner        git.Runner
 	logWriter     io.Writer
 	lastRefreshed time.Time
@@ -129,6 +130,16 @@ func (s *Scheduler) SetExcludeFunc(excluded func(repoPath string) bool) {
 	s.excluded = excluded
 }
 
+// SetAfterSync sets a function each run of the schedule calls once its syncs
+// are done, with the repositories that were synced and those whose sync failed.
+// Excluded repositories are in neither. It runs before the refresh events are
+// published.
+func (s *Scheduler) SetAfterSync(afterSync func(synced, failed []string)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.afterSync = afterSync
+}
+
 // SetEventBus sets the event bus for publishing refresh notifications.
 func (s *Scheduler) SetEventBus(bus *notification.EventBus) {
 	s.mu.Lock()
@@ -163,6 +174,7 @@ func (s *Scheduler) doRefresh() {
 	s.mu.RLock()
 	repos := s.repos
 	excluded := s.excluded
+	afterSync := s.afterSync
 	s.mu.RUnlock()
 
 	if repos == nil {
@@ -185,12 +197,30 @@ func (s *Scheduler) doRefresh() {
 	bus := s.eventBus
 	s.mu.Unlock()
 
+	if afterSync != nil {
+		afterSync(splitSynced(summary, excluded))
+	}
 	s.emitRefreshEvents(bus, summary)
 
 	_, _ = fmt.Fprintf(s.logWriter, "%s Auto-sync complete: %d updated, %d up-to-date, %d skipped, %d errors\n",
 		time.Now().Format("2006/01/02 15:04:05"),
 		summary.TotalUpdated, summary.TotalUpToDate,
 		summary.TotalSkipped, summary.TotalErrors)
+}
+
+// splitSynced separates the repositories of a run into those synced and those
+// whose sync failed, leaving out the excluded ones.
+func splitSynced(summary *refresh.Summary, excluded func(string) bool) (synced, failed []string) {
+	for _, repo := range summary.Repos {
+		switch {
+		case excluded != nil && excluded(repo.Path):
+		case repo.Error != "":
+			failed = append(failed, repo.Path)
+		default:
+			synced = append(synced, repo.Path)
+		}
+	}
+	return synced, failed
 }
 
 // syncAllRepos runs git.SyncRepo on each repo and builds a refresh.Summary

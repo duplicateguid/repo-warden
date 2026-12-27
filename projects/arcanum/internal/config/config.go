@@ -58,6 +58,10 @@ type Config struct {
 	Copilot  CopilotConfig `yaml:"copilot,omitempty" json:"copilot"`
 	// RepoLabels holds the card label of each repository, keyed by repo path.
 	RepoLabels map[string]RepoLabel `yaml:"repo_labels,omitempty" json:"repo_labels,omitempty"`
+	// WorktreeAutoPrune makes the scheduled sync and `arc sync` remove landed
+	// and orphaned worktrees. Off by default: a removed worktree takes its
+	// git-ignored files with it.
+	WorktreeAutoPrune bool `yaml:"worktree_auto_prune" json:"worktree_auto_prune"`
 }
 
 // RepoLabel is the short line shown under a repository's name on a Tarot card.

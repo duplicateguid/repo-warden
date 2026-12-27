@@ -7,7 +7,7 @@ import {
   type FamiliarsLinkFields,
 } from './familiarsLink';
 
-const NONE: FamiliarsFilters = { state: null, repo: null, group: 'state', q: '', row: null };
+const NONE: FamiliarsFilters = { state: null, repo: null, group: 'lineage', q: '', row: null };
 const parse = (url: string) => parseFamiliarsParams(new URL(url, 'http://localhost').searchParams);
 
 describe('familiarsLink', () => {
@@ -15,8 +15,8 @@ describe('familiarsLink', () => {
     { fields: {}, want: '/familiars' },
     { fields: { state: 'needs-you' }, want: '/familiars?state=needs-you' },
     { fields: { repo: 'repo-kite' }, want: '/familiars?repo=repo-kite' },
-    { fields: { group: 'lineage' }, want: '/familiars?group=lineage' },
-    { fields: { group: 'state', q: '', row: null }, want: '/familiars' },
+    { fields: { group: 'state' }, want: '/familiars?group=state' },
+    { fields: { group: 'lineage', q: '', row: null }, want: '/familiars' },
     { fields: { q: 'paper kite & co' }, want: '/familiars?q=paper+kite+%26+co' },
   ])('builds $want', ({ fields, want }) => {
     expect(familiarsLink(fields)).toBe(want);
@@ -31,6 +31,10 @@ describe('familiarsLink', () => {
     { state: 'landed', repo: 'r', group: 'origin', q: 'x', row: 'y' },
   ])('round-trips $state $repo $group $q $row', (fields) => {
     expect(parse(familiarsLink(fields))).toEqual({ ...NONE, ...fields });
+  });
+
+  it.each(['state', 'repo', 'origin', 'lineage'] as const)('reads an explicit group=%s', (group) => {
+    expect(parse(`/familiars?group=${group}`).group).toBe(group);
   });
 
   it('ignores unknown values and parameters, in any order', () => {

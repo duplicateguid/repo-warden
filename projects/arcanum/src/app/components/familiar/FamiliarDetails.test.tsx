@@ -64,7 +64,10 @@ describe('FamiliarDetails', () => {
       'Started by': 'Plan the work',
       Started: '4 h ago',
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Plan the work' }));
+    const parent = screen.getByRole('button', { name: 'Plan the work' });
+    // A button takes the theme's base size unless it is given the pane's own.
+    expect(parent).toHaveClass('text-xs', 'font-normal');
+    fireEvent.click(parent);
     expect(onShow).toHaveBeenCalled();
   });
 

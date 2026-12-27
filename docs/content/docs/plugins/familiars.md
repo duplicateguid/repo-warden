@@ -116,7 +116,7 @@ The page is one table of every session and every linked worktree across the trac
 
 - **Why** appears, and the details pane is broader, when the page is at least 1200 pixels wide: with the default workspace width, a window about 1420 pixels wide or more. With the Compact workspace width the page never gets that wide.
 - The filters above the table show one state at a time, with a count for each: small cards in the Tarot skin, pills in the Ledger skin. Selecting the chosen state again shows every state. The search box filters by name, repository, branch or path.
-- **Group by** arranges the rows by state (the default), repository, origin or [lineage](#lineage).
+- **Group by** arranges the rows by [lineage](#lineage) (the default), state, repository or origin.
 - At the right of the filters, **Sessions checked** and **worktrees read** say how old the data is. Hover a time to see it exactly. Sessions are checked every [`familiar_poll_interval`]({{< relref "/docs/configuration" >}}#familiar_poll_interval) seconds, and the open page re-reads them every 10 seconds. The worktree time is that of the oldest read among the tracked repositories.
 - The refresh button beside them checks the sessions and lists the worktrees of every tracked repository again. It runs local git only and fetches nothing. A failure is reported in a notice.
 
@@ -164,7 +164,7 @@ The address of the page holds its filters, so that a view can be linked to and s
 |-----------|-------|--------|
 | `state` | A [worktree state](#worktree-states), such as `needs-you` | Shows that state only |
 | `repo` | A repository id | Shows that repository only. A chip beside the filters names it and removes the filter; an id that matches no repository shows the id and an empty table |
-| `group` | `state` (default), `repo`, `origin` or `lineage` | Sets **Group by** |
+| `group` | `lineage` (default), `state`, `repo` or `origin` | Sets **Group by** |
 | `q` | Search text | Fills the search box |
 | `row` | A row id, as in the [API]({{< relref "/docs/api-reference" >}}#familiars) | Names the selected row |
 

@@ -26,9 +26,15 @@ When a new version is installed, `arc` prints `✓ Updated to <version>` and run
 
 ## Installing a specific release
 
-> **Warning:** Do not use `arc update --version`. It re-runs itself with the same flag after installing, so it keeps reinstalling until you interrupt it.
+To roll back or pin a version, name it:
 
-To roll back or pin a version, download that release yourself and replace the binary:
+```bash
+arc update --version 1.7.1
+```
+
+This installs that release once, newer or older, and does not run the command again afterwards. A leading `v` is ignored. If it is already the installed version, `arc` says so and does nothing.
+
+> **Warning:** Before 1.9.1, `arc update --version` kept reinstalling until interrupted. If the `arc` you are running is that old, download the release yourself and replace the binary:
 
 ```bash
 gh release download 1.7.1 --repo duplicateguid/repo-warden --pattern arc --pattern SHA256SUMS

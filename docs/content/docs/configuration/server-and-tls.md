@@ -85,7 +85,7 @@ When an update is applied while the dashboard is open, it shows a notification a
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `cluster_poll_interval` | integer (seconds) | `300` | How often the dashboard refreshes cluster health; `0` turns it off. In **Settings → General** while the cluster aspect is enabled |
-| `zellij_reap_interval_minutes` | integer | `5` | How often abandoned Zellij sessions are removed; negative turns this off, `0` means the default |
+| `zellij_reap_interval_minutes` | integer | `5` | How often abandoned Zellij sessions are removed; `0` or negative turns this off |
 | `zellij_reap_min_age_minutes` | integer | `2` | How old an abandoned session must be before it is removed; `0` means the default |
 
 ## Logs

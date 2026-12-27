@@ -44,9 +44,7 @@ Problem pods, node resource use and warning events. Each problem pod has:
 | Describe | `kubectl describe pod` |
 | Delete Pod | `kubectl delete pod`. Shown only for pods in a crash loop |
 
-{{< notice warning >}}
-**Delete Pod** runs at once, without asking you to confirm.
-{{< /notice >}}
+**Delete Pod** asks you to confirm first.
 
 The output of these commands appears below the lists.
 

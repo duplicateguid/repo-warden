@@ -106,7 +106,7 @@ Arcanum scans `helm-charts/*/Chart.yaml` and `helm-charts/*/charts/*/Chart.yaml`
 
 - **View Logs**: `kubectl logs --tail=100`
 - **Describe**: `kubectl describe pod`
-- **Delete Pod**: `kubectl delete pod`, offered only for `CrashLoopBackOff` pods
+- **Delete Pod**: `kubectl delete pod` after you confirm, offered only for `CrashLoopBackOff` pods
 
 **Warning Events** shows the last 15 warning events. Those older than an hour are collapsed.
 

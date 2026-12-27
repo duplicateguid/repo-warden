@@ -44,11 +44,14 @@ arc update
 arc daemon restart
 ```
 
-**Going back to an earlier release.** Turn off automatic updates first, or the daemon will upgrade again. Then follow [Install a release](../install/#install-a-release), naming the release after `download`, and restart the service:
+**Going back to an earlier release.** Turn off automatic updates first, or the daemon will upgrade again. Then name the release, and restart the service:
 
 ```bash
-gh release download 1.7.1 --repo duplicateguid/repo-warden -p arc -p SHA256SUMS -D "$dir"
+arc update --version 1.7.1
+arc daemon restart
 ```
+
+If the `arc` you are running is older than 1.9.1, follow [Install a release](../install/#install-a-release) instead, naming the release after `download`: its `--version` keeps reinstalling until interrupted.
 
 ## Upgrading from a system-wide service
 

@@ -9,9 +9,9 @@ weight = 260
 
 ## `arc refresh [repo-name] [--dry-run]`
 
-Fetches all remotes (with `--prune`) and fast-forwards every local branch that is behind its upstream, including branches that are not checked out. Without a `repo-name` it covers every tracked repository.
+A normal run fetches all remotes (with `--prune`) and fast-forwards every local branch that is behind its upstream, including branches that are not checked out. Without a `repo-name` it covers every tracked repository.
 
-> **Warning:** `--dry-run` does not currently prevent changes. It prints a dry-run notice, then fetches and fast-forwards exactly as a normal refresh does.
+With `--dry-run` it does not fetch or move any branch. It reports which branches would be fast-forwarded (`would fast-forward (N behind)`), judging from the tracking refs as of the last fetch, so commits pushed since then are not shown.
 
 ```console
 $ arc refresh
@@ -30,7 +30,7 @@ $ arc refresh
 
 | Mark | Meaning |
 |------|---------|
-| `✓` | Fast-forwarded |
+| `✓` | Fast-forwarded (in a dry run, would be) |
 | `·` | Already up to date (a branch that is only ahead counts as this) |
 | `⚠` | Diverged: left alone |
 | `-` | No upstream branch: left alone |
@@ -39,6 +39,6 @@ $ arc refresh
 | Argument / Flag | Description |
 |-----------------|-------------|
 | `repo-name` | Refresh only this repository |
-| `--dry-run` | Prints a notice only; see the warning above |
+| `--dry-run` | Report from the last fetch without fetching or changing anything |
 
 The dashboard server's scheduled job does more than this: it runs [`arc sync`](../sync/) on every tracked repository, which can stash, rebase, push with `--force-with-lease` and delete merged branches.

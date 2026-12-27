@@ -27,6 +27,8 @@ arc cantrip run fleet-dirty             # a fleet cantrip, on every tracked repo
 arc cantrip run gc --repo ~/Git/my-repo # a single-repo cantrip needs --repo
 ```
 
+`--repo` takes a tracked repository's name or path, or another directory. `run` asks before running a cantrip marked `confirm`; `--yes` (`-y`) skips the question.
+
 A command is stopped after 60 seconds, unless it is detached.
 
 ## Adding your own
@@ -46,7 +48,7 @@ A chip beside the search box shows the **target**, which decides what the list h
 
 | Target | Lists | Runs through |
 |--------|-------|--------------|
-| **All repositories** | The `scope: all` (fleet) cantrips | The fleet terminal pane, as `arc cantrip run <name>` |
+| **All repositories** | The `scope: all` (fleet) cantrips | The fleet terminal pane, as `arc cantrip run <name>` (with `--yes` for one you have already confirmed) |
 | One repository | That repository's runnable cantrips, plus **Delete Repository** | The repository's terminal tab, or silently for `output: silent` |
 
 The palette starts on the repository whose card holds keyboard focus, else the card under the pointer, else the repository whose detail page is open. Otherwise it starts on **All repositories**. Press `Tab` or click the chip to pick a different target: type to filter repositories by name, `Enter` to choose, `Tab` or `Esc` to go back. The cantrip button on a repo card (⋮, or a wand on Tarot cards) opens the same palette already pointed at that repository, and the **Fleet** button on the Repositories page still lists the fleet cantrips.

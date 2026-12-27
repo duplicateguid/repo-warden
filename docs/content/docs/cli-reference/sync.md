@@ -64,7 +64,7 @@ A branch counts as merged when it was pushed before and its remote branch no lon
 
 ## Dry run
 
-`--dry-run` does not fetch and does not predict the outcome per branch. It reports `would skip` for a rebase in progress or a missing upstream, and `would rebase onto origin/<default> & push` for every other repository, even one on the default branch (which a real sync only fast-forwards). Repositories with uncommitted changes are marked `(will auto-stash)`.
+`--dry-run` does not fetch, so it cannot predict what a fetch would change. It reports `would fast-forward <default>` for a repository on the default branch and `would rebase onto origin/<default> & push` for one on a task branch. It reports `would skip` for a rebase in progress or a task branch with no upstream. Repositories with uncommitted changes are marked `(will auto-stash)`.
 
 ```console
 $ arc sync --all --dry-run
@@ -73,7 +73,7 @@ $ arc sync --all --dry-run
   Syncing all tracked repositories...
 
   ⟳ atlas-api ✓ would rebase onto origin/main & push
-  ⟳ billing-service ✓ would rebase onto origin/main & push (will auto-stash)
+  ⟳ billing-service ✓ would fast-forward main (will auto-stash)
 ```
 
 ## Worktree clean-up (prune)

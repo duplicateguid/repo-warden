@@ -15,7 +15,7 @@ Manages and runs [cantrips](../../plugins/cantrips/): short shell commands, eith
 |------------|-------|-------------|
 | `list` | | List built-in and user cantrips |
 | `info <name>` | | Show a cantrip's definition |
-| `run <name>` | `--repo <path>` | Run a cantrip |
+| `run <name>` | `--repo <name\|path>`, `--yes` (`-y`) | Run a cantrip |
 | `add <name>` | see below | Add a cantrip to the config |
 | `remove <name>` | | Remove a user cantrip |
 
@@ -29,16 +29,18 @@ Manages and runs [cantrips](../../plugins/cantrips/): short shell commands, eith
 | `--group` | | Group label in the dashboard |
 | `--output` | `silent` | `silent` or `terminal` |
 | `--condition` | | Command that must exit 0 for the cantrip to apply |
-| `--confirm` | off | Ask before running in the dashboard |
+| `--confirm` | off | Ask before running, in the dashboard and on the command line |
 | `--repos` | | Glob on repository names |
 
 Names cannot contain spaces. Adding a cantrip with a built-in's name overrides it. Built-in names cannot be removed, including overridden ones.
 
 ## Running
 
-`--repo` takes a directory **path**, not a repository name. It is required for `single` cantrips; an `all` cantrip without it runs on every tracked repository. Repositories that fail `--condition` or `--repos` are silently left out, and each run is limited to 60 seconds. `arc` exits zero even when the command fails.
+`--repo` takes a tracked repository's name or path, or the path of any other directory; anything else is an error. It is required for `single` cantrips; an `all` cantrip without it runs on every tracked repository. Repositories that fail `--condition` or `--repos` are silently left out, and each run is limited to 60 seconds. `arc` exits zero even when the command fails.
 
-> **Warning:** The command line does not ask for confirmation, even for cantrips marked to confirm. Built-ins such as `hard-reset` and `nuke-all` discard work immediately.
+A cantrip marked `confirm` (such as `hard-reset` and `nuke-all`) lists the target repositories and asks `Continue? [y/N]`. Any answer but `y` or `yes` cancels, as does a closed stdin, and the command exits non-zero. Pass `--yes` (`-y`) to skip the prompt in scripts.
+
+> **Warning:** Built-ins such as `hard-reset` and `nuke-all` discard work.
 
 ## Example
 

@@ -267,8 +267,28 @@ a:hover {
     font-size: 14.5px;
     font-weight: 500;
 }
+/* Lotus gives a hovered item a taller margin, which pushes the items below it
+   down. Keep the resting box and nudge the item to the right instead. */
+.page-wrapper .sidebar-wrapper .sidebar-menu li a {
+    transition: transform 0.15s ease-out, color 0.15s ease-out;
+}
 .page-wrapper .sidebar-wrapper .sidebar-menu li a:hover {
     color: var(--ds-accent);
+    margin: 1px 0;
+    border-radius: 6px;
+    transform: translateX(3px);
+}
+.page-wrapper .sidebar-wrapper .sidebar-menu .sidebar-submenu li a:hover {
+    margin: 0 0 0 -1px;
+    border-radius: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+    .page-wrapper .sidebar-wrapper .sidebar-menu li a {
+        transition: none;
+    }
+    .page-wrapper .sidebar-wrapper .sidebar-menu li a:hover {
+        transform: none;
+    }
 }
 .page-wrapper .sidebar-wrapper .sidebar-menu li a i {
     min-width: 30px;

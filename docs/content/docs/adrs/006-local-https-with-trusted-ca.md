@@ -48,4 +48,4 @@ Chosen option: **HTTPS by default with a local CA**, because traffic that carrie
 - A CA key sits in the user's config directory, and whoever can read it can issue certificates that this machine trusts.
 - Without mkcert, browsers that keep their own trust store can still warn.
 - If a certificate cannot be generated, the daemon logs the failure and serves HTTP.
-- A laptop using an SSH tunnel does not trust the remote machine's CA, so its browser warns.
+- A browser on another machine that reaches the daemon through a port forward does not trust this machine's CA, so it warns.

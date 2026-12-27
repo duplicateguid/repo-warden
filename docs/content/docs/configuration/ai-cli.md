@@ -1,0 +1,37 @@
++++
+title = "AI CLI"
+description = "Which AI coding CLI Arcanum runs, and with which model."
+icon = "smart_toy"
+draft = false
+toc = true
+weight = 490
++++
+
+Arcanum runs an AI coding CLI for the **Security → Fix CVEs** workflow and for Tarot card label suggestions. The CLI must be installed and signed in for the user the daemon runs as. Change these in **Settings → General**.
+
+| Key | Default | Allowed values |
+|-----|---------|----------------|
+| `agent_cli` | `claude` | `claude`, `copilot` |
+| `claude.model` | `default` | `default`, `opus`, `sonnet`, `haiku`, or a full model ID |
+| `copilot.model` | `claude-opus-5` | a model ID available to your Copilot account |
+
+An unsupported `agent_cli` falls back to `claude`. A model ID may contain letters, digits, `.`, `_` and `-`, and must start with a letter or digit; anything else is replaced by the default.
+
+## `claude.model`
+
+Passed to `claude --model`. `default` passes no flag, so the CLI uses the model you configured in it.
+
+## `copilot.model`
+
+Used when `agent_cli` is `copilot`, and passed to `copilot --model`. The Settings list comes from the installed CLI, so it shows the models your account has. If the CLI cannot be reached, a short built-in list is shown with a notice.
+
+If the configured model is no longer offered by the CLI, Arcanum replaces it with the newest model of the same family, or another available one, saves the change and tells you in Settings.
+
+## What Fix CVEs runs
+
+| `agent_cli` | Command |
+|-------------|---------|
+| `claude` | `claude -p "<prompt>" [--model <claude.model>] --dangerously-skip-permissions` |
+| `copilot` | `copilot -p "<prompt>" --model <copilot.model> --allow-all` |
+
+**Both run unattended with every tool pre-approved.** The work happens in a dedicated git worktree, `<repo>-security-fix`, next to the repository. If something else is already at that path, Fix CVEs stops and leaves it alone.

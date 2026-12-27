@@ -4,10 +4,8 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import {
-  bulkRemoveDescription,
   getLastActiveTab,
   OverviewTab,
-  removeWorktreesInBulk,
   RepoDetailContent,
   resolveDefaultTab,
   resolveAvailableTab,
@@ -666,48 +664,5 @@ describe('RepoDetailContent bulk worktree removal', () => {
     await waitFor(() => expect(confirmMock).toHaveBeenCalled());
     expect(apiMock.removeWorktree).not.toHaveBeenCalled();
     expect(screen.getByText('1 selected')).toBeInTheDocument();
-  });
-});
-
-describe('bulkRemoveDescription', () => {
-  const clean = makeWorktree({ path: '/repos/clean', branch: 'feature/clean' });
-  const dirty = makeWorktree({ path: '/repos/dirty', branch: 'feature/dirty', uncommittedChanges: 1 });
-  const locked = makeWorktree({ path: '/repos/locked', branch: 'feature/locked', locked: true });
-
-  it.each([
-    { name: 'plain, all clean', targets: [clean], force: false, expected: 'Remove 1 worktree? Branches are not deleted.' },
-    { name: 'plain, some need force', targets: [clean, dirty], force: false, expected: 'Remove 2 worktrees? 1 with uncommitted changes or a lock will be skipped — use Force remove for those. Branches are not deleted.' },
-    { name: 'force, all clean', targets: [clean], force: true, expected: 'Force-remove 1 worktree? Branches are not deleted.' },
-    { name: 'force, one at risk', targets: [clean, dirty], force: true, expected: 'Force-remove 2 worktrees? 1 of them has uncommitted changes or is locked — that work will be permanently discarded. Branches are not deleted.' },
-    { name: 'force, several at risk', targets: [dirty, locked], force: true, expected: 'Force-remove 2 worktrees? 2 of them have uncommitted changes or are locked — that work will be permanently discarded. Branches are not deleted.' },
-  ])('$name', ({ targets, force, expected }) => {
-    expect(bulkRemoveDescription(targets, force)).toBe(expected);
-  });
-});
-
-describe('removeWorktreesInBulk', () => {
-  it('continues past a failure and reports the last good worktree list', async () => {
-    const a = makeWorktree({ path: '/repos/a', branch: 'a' });
-    const b = makeWorktree({ path: '/repos/b', branch: 'b' });
-    const c = makeWorktree({ path: '/repos/c', branch: 'c' });
-    apiMock.removeWorktree
-      .mockResolvedValueOnce({ worktrees: [b, c] })
-      .mockRejectedValueOnce(new Error('locked'))
-      .mockResolvedValueOnce({ worktrees: [b] });
-
-    const result = await removeWorktreesInBulk('r1', [a, b, c], false);
-
-    expect(result).toEqual({
-      removed: 2,
-      failures: [{ path: '/repos/b', label: 'b', message: 'locked' }],
-      worktrees: [b],
-    });
-  });
-
-  it('reports no worktree list when every removal fails', async () => {
-    apiMock.removeWorktree.mockRejectedValue(new Error('nope'));
-    const result = await removeWorktreesInBulk('r1', [makeWorktree({ path: '/repos/a', branch: 'a' })], true);
-    expect(result.removed).toBe(0);
-    expect(result.worktrees).toBeNull();
   });
 });

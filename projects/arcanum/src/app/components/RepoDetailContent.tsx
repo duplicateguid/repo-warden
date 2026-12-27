@@ -8,6 +8,7 @@ import type { Repository, WorktreeInfo } from './RepoCard';
 import { api, type PruneResponse } from '../api/client';
 import { isPrunableWorktree, isSelectableWorktree, WORKTREES_LABEL, WorktreesTable, worktreeLabel, type WorktreeRow } from './familiar/WorktreesTable';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
+import { bulkRemoveConfirmation, removeWorktreesInBulk, reportBulkRemoval, worktreeNeedsForce } from './familiar/bulkRemoval';
 import { openSession, openTerminal } from '../views/useFamiliarActions';
 import { FAMILIAR_LIVE_EVENTS, PRUNE_IGNORED_FILES } from '../lib/familiar-constants';
 import { Checkbox } from './Checkbox';
@@ -192,59 +193,8 @@ export function OverviewTab({ repo, achievementsEnabled = false }: Readonly<{ re
   );
 }
 
-/** Whether removing the worktree needs `--force` (dirty, conflicted or locked). */
-function worktreeNeedsForce(wt: WorktreeInfo): boolean {
-  return wt.uncommittedChanges > 0 || wt.locked || wt.status === 'conflict';
-}
-
-/** Outcome of a bulk worktree removal. */
-export type BulkWorktreeRemoval = {
-  removed: number;
-  failures: { path: string; label: string; message: string }[];
-  /** The repo's worktree list after the last successful removal, if any. */
-  worktrees: WorktreeRow[] | null;
-};
-
-/**
- * Removes worktrees one at a time: `git worktree remove` rewrites shared
- * metadata in the main repo, so parallel removals would race each other. A
- * failure never stops the rest, so one stubborn worktree cannot block a batch.
- */
-export async function removeWorktreesInBulk(
-  repoId: string,
-  targets: WorktreeInfo[],
-  force: boolean,
-): Promise<BulkWorktreeRemoval> {
-  const result: BulkWorktreeRemoval = { removed: 0, failures: [], worktrees: null };
-  for (const wt of targets) {
-    try {
-      const { worktrees } = await api.removeWorktree(repoId, wt.path, force);
-      result.worktrees = worktrees;
-      result.removed++;
-    } catch (e) {
-      result.failures.push({ path: wt.path, label: worktreeLabel(wt), message: (e as Error).message });
-    }
-  }
-  return result;
-}
-
-/** Confirmation copy for a bulk removal, spelling out what force will discard. */
-export function bulkRemoveDescription(targets: WorktreeInfo[], force: boolean): string {
-  const count = `${targets.length} ${targets.length === 1 ? 'worktree' : 'worktrees'}`;
-  const risky = targets.filter(worktreeNeedsForce).length;
-  if (force) {
-    const loss = risky > 0
-      ? ` ${risky} of them ${risky === 1 ? 'has' : 'have'} uncommitted changes or ${risky === 1 ? 'is' : 'are'} locked — that work will be permanently discarded.`
-      : '';
-    return `Force-remove ${count}?${loss} Branches are not deleted.`;
-  }
-  const skip = risky > 0
-    ? ` ${risky} with uncommitted changes or a lock will be skipped — use Force remove for those.`
-    : '';
-  return `Remove ${count}?${skip} Branches are not deleted.`;
-}
-
 const WORKTREE_REFRESH_MS = 300;
+
 const PRUNE_HINT = 'Remove the landed and orphaned worktrees; any with a live session is kept';
 
 /** The selection less the worktrees that may not be selected; the same set when there are none. */
@@ -411,12 +361,7 @@ function WorktreesSection({ repoId, initial }: Readonly<{ repoId: string; initia
   const removeSelected = async (force: boolean) => {
     const targets = selected;
     if (targets.length === 0) return;
-    const confirmed = await confirm({
-      title: force ? 'Force Remove Worktrees' : 'Remove Worktrees',
-      description: bulkRemoveDescription(targets, force),
-      confirmLabel: force ? 'Force remove' : 'Remove',
-      variant: 'destructive',
-    });
+    const confirmed = await confirm(bulkRemoveConfirmation(targets, force));
     if (!confirmed) return;
     setBulkRemoving(true);
     try {
@@ -424,12 +369,7 @@ function WorktreesSection({ repoId, initial }: Readonly<{ repoId: string; initia
       if (result.worktrees) setWorktrees(result.worktrees);
       // Keep only the failures selected so they can be retried (or forced).
       setSelectedPaths(new Set(result.failures.map((f) => f.path)));
-      if (result.removed > 0) {
-        toast.success(`Removed ${result.removed} ${result.removed === 1 ? 'worktree' : 'worktrees'}`);
-      }
-      if (result.failures.length > 0) {
-        toast.error(`Failed to remove ${result.failures.length}: ${result.failures.map((f) => `${f.label} (${f.message})`).join('; ')}`);
-      }
+      reportBulkRemoval(result.removed, result.failures);
     } finally {
       setBulkRemoving(false);
     }

@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { useConfirmDialog } from '@loom/ui/confirm-dialog';
 import { api, ApiError, SESSION_LIVE_CODE, type Familiar, type ResumeResponse, type Session, type WorktreeInfo } from '../api/client';
+import { bulkRemoveConfirmation, removeWorktreesInBulk, reportBulkRemoval, worktreeNeedsForce, type BulkRemovalFailure } from '../components/familiar/bulkRemoval';
 import { familiarName, familiarPath } from '../components/familiar/familiarRows';
 import { appSessionLink } from '../components/familiar/RowActionButton';
 import { PRUNE_IGNORED_FILES } from '../lib/familiar-constants';
@@ -19,6 +20,11 @@ export interface FamiliarActions {
   onCopyPath: (row: Familiar) => void;
   /** Remove the row's worktree, after confirmation. */
   onRemove: (row: Familiar) => void;
+  /**
+   * Remove several rows' worktrees after one confirmation. Gives the ids of the
+   * rows whose removal failed, or nothing when it was not confirmed.
+   */
+  onRemoveMany: (rows: ReadonlyArray<Familiar>, force: boolean) => Promise<ReadonlySet<string> | undefined>;
   /** Prune one repository's stale worktrees, after confirmation. */
   onPrune: (repoId: string, repoName: string) => void;
 }
@@ -101,16 +107,10 @@ async function copyPath(row: Familiar): Promise<void> {
   });
 }
 
-/** Whether removing the worktree needs `--force` (dirty, conflicted or locked). */
-function needsForce({ worktree }: Familiar): boolean {
-  if (!worktree) return false;
-  return worktree.uncommittedChanges > 0 || worktree.locked || worktree.status === 'conflict';
-}
-
 async function remove(row: Familiar, confirm: Confirm, reload: () => void): Promise<void> {
   const { repoId, worktree } = row;
   if (!repoId || !worktree) return;
-  const force = needsForce(row);
+  const force = worktreeNeedsForce(worktree);
   const warning = force ? ' It has uncommitted changes or is locked and will be force-removed.' : '';
   const confirmed = await confirm({
     title: 'Remove Worktree',
@@ -124,6 +124,38 @@ async function remove(row: Familiar, confirm: Confirm, reload: () => void): Prom
     toast.success(`Removed worktree ${familiarName(row)}`);
     reload();
   });
+}
+
+type Removable = Familiar & { repoId: string; worktree: NonNullable<Familiar['worktree']> };
+
+const hasWorktree = (row: Familiar): row is Removable => Boolean(row.repoId && row.worktree);
+
+/** One repository at a time, with the bulk helper. */
+async function removeByRepo(rows: ReadonlyArray<Removable>, force: boolean) {
+  const byRepo = new Map<string, Removable[]>();
+  for (const row of rows) byRepo.set(row.repoId, [...(byRepo.get(row.repoId) ?? []), row]);
+
+  let removed = 0;
+  const failures: BulkRemovalFailure[] = [];
+  const failed = new Set<string>();
+  for (const [repoId, group] of byRepo) {
+    const result = await removeWorktreesInBulk(repoId, group.map((row) => row.worktree), force);
+    removed += result.removed;
+    failures.push(...result.failures);
+    const paths = new Set(result.failures.map((failure) => failure.path));
+    for (const row of group) if (paths.has(row.worktree.path)) failed.add(row.id);
+  }
+  return { removed, failures, failed };
+}
+
+async function removeMany(rows: ReadonlyArray<Familiar>, force: boolean, confirm: Confirm, reload: () => void) {
+  const targets = rows.filter(hasWorktree);
+  if (targets.length === 0) return undefined;
+  if (!(await confirm(bulkRemoveConfirmation(targets.map((row) => row.worktree), force)))) return undefined;
+  const { removed, failures, failed } = await removeByRepo(targets, force);
+  reportBulkRemoval(removed, failures);
+  reload();
+  return failed;
 }
 
 async function prune(repoId: string, repoName: string, confirm: Confirm, reload: () => void): Promise<void> {
@@ -150,6 +182,7 @@ export function useFamiliarActions(reload: () => void): { actions: FamiliarActio
       onOpen: openFamiliar,
       onCopyPath: (row) => void copyPath(row),
       onRemove: (row) => void remove(row, confirm, reload),
+      onRemoveMany: (rows, force) => removeMany(rows, force, confirm, reload),
       onPrune: (repoId, repoName) => void prune(repoId, repoName, confirm, reload),
     }),
     [confirm, reload],

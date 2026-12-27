@@ -28,6 +28,8 @@ export interface DataTableProps<Row> {
   /** More attributes for a row, such as what makes it focusable and clickable. */
   rowProps?: (row: Row) => HTMLAttributes<HTMLTableRowElement> & { [data: `data-${string}`]: string | undefined };
   className?: string;
+  /** A short line under the column headings, saying how the table is used. */
+  hint?: string;
 }
 
 function plainText(content: ReactNode): string | undefined {
@@ -52,7 +54,7 @@ type RowProps<Row> = Pick<DataTableProps<Row>, 'columns' | 'rowKey' | 'isSelecte
   rows: ReadonlyArray<Row>;
 };
 
-function DataHead<Row>({ columns }: Readonly<{ columns: ReadonlyArray<DataColumn<Row>> }>) {
+function DataHead<Row>({ columns, hint }: Readonly<{ columns: ReadonlyArray<DataColumn<Row>>; hint?: string }>) {
   return (
     <thead>
       <tr>
@@ -62,6 +64,13 @@ function DataHead<Row>({ columns }: Readonly<{ columns: ReadonlyArray<DataColumn
           </th>
         ))}
       </tr>
+      {hint && (
+        <tr>
+          <td colSpan={columns.length} className="arc-table-hint whitespace-normal px-2 pt-1 text-[11px] text-[var(--arc-text-muted)]">
+            {hint}
+          </td>
+        </tr>
+      )}
     </thead>
   );
 }
@@ -97,12 +106,13 @@ export function DataTable<Row>({
   isDimmed,
   rowProps,
   className,
+  hint,
 }: Readonly<DataTableProps<Row>>) {
   if (rows.length === 0 && empty !== undefined) return <div className="arc-table-empty">{empty}</div>;
   return (
     <div className={cn('arc-table-wrap', className)}>
       <table className="arc-table" aria-label={label}>
-        <DataHead columns={columns} />
+        <DataHead columns={columns} hint={hint} />
         <tbody>
           <DataRows columns={columns} rows={rows} rowKey={rowKey} isSelected={isSelected} isDimmed={isDimmed} rowProps={rowProps} />
         </tbody>
@@ -170,13 +180,14 @@ export function GroupedDataTable<Row, Group extends DataGroup<Row> = DataGroup<R
   rowProps,
   className,
   groupAction,
+  hint,
 }: Readonly<GroupedDataTableProps<Row, Group>>) {
   const span = columns.length;
   if (groups.length === 0 && empty !== undefined) return <div className="arc-table-empty">{empty}</div>;
   return (
     <div className={cn('arc-table-wrap', className)}>
       <table className="arc-table" aria-label={label}>
-        <DataHead columns={columns} />
+        <DataHead columns={columns} hint={hint} />
         {groups.map((group) => (
           <tbody key={group.name} aria-label={group.name}>
             <SpanRow

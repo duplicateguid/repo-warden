@@ -7,6 +7,7 @@ import { Monitor, SquareTerminal } from 'lucide-react';
 import type { Familiar } from '../../api/client';
 import type { DataColumn } from '../../skins/primitives/DataTable';
 import { glyphColumn, inStateColumn, nameColumn, ownerColumn, prColumn, type SharedColumnsSpec, type WorktreeColumnsSpec } from './columns';
+import { removeBlocker } from './FamiliarDetails';
 import { familiarLocation, familiarName, familiarReason, isDesktopSession } from './familiarRows';
 
 export const SESSION_KIND = { desktop: 'Desktop app session', terminal: 'Terminal session' } as const;
@@ -78,12 +79,26 @@ function spec(wide: boolean, parts: NameParts): SharedColumnsSpec<Familiar> {
   };
 }
 
+export const UNSELECTABLE_PREFIX = 'Cannot be selected with others';
+
+/** The name column, whose tooltip also says why a row takes no mark. */
+function markableNameColumn(shared: SharedColumnsSpec<Familiar>): DataColumn<Familiar> {
+  const name = nameColumn(shared);
+  return {
+    ...name,
+    title: (row) => {
+      const blocker = removeBlocker(row);
+      return [name.title?.(row), blocker && `${UNSELECTABLE_PREFIX}: ${blocker}`].filter(Boolean).join('\n');
+    },
+  };
+}
+
 /** Glyph, Familiar, Repository, Why (on a wide page), In state and PR. */
 export function familiarColumns(wide: boolean, parts: NameParts = {}): DataColumn<Familiar>[] {
   const shared = spec(wide, parts);
   return [
     glyphColumn(shared),
-    nameColumn(shared),
+    markableNameColumn(shared),
     ownerColumn(shared),
     ...(wide ? [WHY_COLUMN] : []),
     inStateColumn(shared),

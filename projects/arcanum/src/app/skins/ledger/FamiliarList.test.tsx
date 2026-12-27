@@ -1,27 +1,10 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { UNATTACHED_HINT } from '../../components/familiar/familiarRows';
-import type { FamiliarListProps } from '../../views/useFamiliars';
-import { FIXTURE_FAMILIARS } from '../fixtureFamiliars';
+import { listProps } from '../../components/familiar/listPropsFixture';
 import { FamiliarList } from './FamiliarList';
 
-const { rows, unattached } = FIXTURE_FAMILIARS;
-
-function props(over: Partial<FamiliarListProps> = {}): FamiliarListProps {
-  return {
-    rows,
-    unattached,
-    allRows: [...rows, ...unattached],
-    groupBy: 'state',
-    totalCount: rows.length + unattached.length,
-    available: true,
-    loading: false,
-    error: '',
-    onRetry: vi.fn(),
-    actions: { onOpenTerminal: vi.fn(), onOpenSession: vi.fn(), onRemove: vi.fn(), onPrune: vi.fn() },
-    ...over,
-  };
-}
+const props = listProps;
 
 const empty = { rows: [], unattached: [], totalCount: 0 };
 

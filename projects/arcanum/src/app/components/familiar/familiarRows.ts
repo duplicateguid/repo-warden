@@ -2,7 +2,7 @@
  * How the Familiars rows are named, searched and grouped. Shared by the view and
  * by each skin's presenter.
  */
-import { WORKTREE_STATES, type Familiar, type Origin, type PRRef } from '../../api/client';
+import { WORKTREE_STATES, type Familiar, type Origin, type PRRef, type Session, type SessionStatus } from '../../api/client';
 import type { DataGroup } from '../../skins/primitives/DataTable';
 import { NO_VALUE, ORIGIN_LABELS, STATE_META } from './stateMeta';
 
@@ -39,31 +39,68 @@ export function familiarLocation({ session, worktree }: Familiar): string | unde
 
 const counted = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
-/** The line under the state of a parked worktree a prune can take on request. */
+/** What is said of a parked worktree a prune can take on request. */
 export function nothingToLoseDetail(pr: PRRef | undefined): string {
   return pr?.state === 'OPEN' ? 'Nothing to lose · PR open' : 'Nothing to lose';
 }
 
-/** Why a worktree without a session is unfinished, when git says so. */
-function unfinishedDetail({ state, worktree }: Familiar): string | undefined {
-  const changes = worktree?.uncommittedChanges ?? 0;
-  if (changes > 0) return counted(changes, 'uncommitted change');
-  const ahead = worktree?.ahead ?? 0;
-  if ((state === 'parked' || state === 'at-risk') && ahead > 0) return counted(ahead, 'unpushed commit');
-  return undefined;
+const SESSION_REASONS: Record<SessionStatus, string> = {
+  waiting: 'Waiting for you',
+  busy: 'The session is working',
+  idle: 'The session is idle',
+};
+
+/** Why a worktree without a session is in its state, from what git says of it. */
+function worktreeReason({ state, worktree, nothingToLose, pr }: Familiar): string {
+  if (!worktree) return NO_VALUE;
+  const { prunable, uncommittedChanges, status, ahead, hasUpstream } = worktree;
+  if (prunable) return 'Its directory is gone or no longer a worktree';
+  if (uncommittedChanges > 0) return counted(uncommittedChanges, 'uncommitted change');
+  if (status === 'conflict') return 'It has conflicts';
+  if (state === 'landed') return 'Already in the default branch';
+  if (state === 'orphaned') return 'Its remote branch was deleted';
+  if (nothingToLose) return nothingToLoseDetail(pr);
+  if (ahead > 0) return counted(ahead, 'unpushed commit');
+  return hasUpstream ? 'Not merged yet' : 'Its branch has no upstream';
 }
 
-/** The line under the state: what is waited for, what removal would lose, or who made it. */
-export function familiarStateDetail(row: Familiar): string {
-  const { session, origin, pr } = row;
-  if (session) return session.waitingFor ? `Waiting for ${session.waitingFor}` : ORIGIN_LABELS[origin];
-  if (row.nothingToLose) return nothingToLoseDetail(pr);
-  return unfinishedDetail(row) ?? ORIGIN_LABELS[origin];
+/** The reason sentence: what is waited for, or why the worktree is in its state. */
+export function familiarReason(row: Familiar): string {
+  const { session } = row;
+  if (!session) return worktreeReason(row);
+  return session.waitingFor ? `Waiting for ${session.waitingFor}` : SESSION_REASONS[session.status];
 }
 
-/** Whether Prune would take the row: a landed or orphaned worktree without a live session. */
-export function isPrunable({ state, session, worktree }: Familiar): boolean {
-  return Boolean(worktree) && !session && (state === 'landed' || state === 'orphaned');
+/** The directory the row is about: the worktree's, or else the session's. */
+export function familiarPath({ session, worktree }: Familiar): string | undefined {
+  return worktree?.path ?? session?.cwd;
+}
+
+/** Whether the desktop app runs the session, rather than a terminal. */
+export function isDesktopSession({ origin, hostSessionId }: Pick<Session, 'origin' | 'hostSessionId'>): boolean {
+  return Boolean(hostSessionId) || origin === 'claude-desktop';
+}
+
+/**
+ * Whether Clean up takes the row's worktree without parked ones, as the server
+ * answers it: the decision of the prune itself, so what keeps a worktree (a
+ * lock, another worktree inside it) is not counted.
+ */
+export function isPrunable({ session, cleanup }: Familiar): boolean {
+  return !session && cleanup?.wouldRemove === true;
+}
+
+/** When the row entered its state; a row without a time counts as the newest. */
+function enteredAt({ stateSince }: Familiar): number {
+  const at = Date.parse(stateSince ?? '');
+  return Number.isNaN(at) ? Number.MAX_SAFE_INTEGER : at;
+}
+
+const byUrgency = (a: Familiar, b: Familiar) => STATE_META[a.state].order - STATE_META[b.state].order || enteredAt(a) - enteredAt(b);
+
+/** The most urgent row: by state, then the longest in it. */
+export function mostUrgentRow(rows: ReadonlyArray<Familiar>): Familiar | undefined {
+  return rows.reduce<Familiar | undefined>((best, row) => (best && byUrgency(best, row) <= 0 ? best : row), undefined);
 }
 
 /** Whether a row matches the topbar search. */

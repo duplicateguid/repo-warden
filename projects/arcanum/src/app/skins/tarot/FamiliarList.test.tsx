@@ -2,29 +2,16 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { FAMILIAR_TEXT } from '../../components/familiar/FamiliarTable';
 import { UNATTACHED_GROUP, UNATTACHED_HINT } from '../../components/familiar/familiarRows';
+import { listProps } from '../../components/familiar/listPropsFixture';
 import type { FamiliarListProps } from '../../views/useFamiliars';
 import { FIXTURE_FAMILIARS } from '../fixtureFamiliars';
 import { OpenSurfaces } from '../primitives/Surface';
 import { renderUnderSkin } from '../primitives/skinFixture';
 import { FamiliarList } from './FamiliarList';
 
-const { rows, unattached } = FIXTURE_FAMILIARS;
+const { rows } = FIXTURE_FAMILIARS;
 
-function props(over: Partial<FamiliarListProps> = {}): FamiliarListProps {
-  return {
-    rows,
-    unattached,
-    allRows: [...rows, ...unattached],
-    groupBy: 'state',
-    totalCount: rows.length + unattached.length,
-    available: true,
-    loading: false,
-    error: '',
-    onRetry: vi.fn(),
-    actions: { onOpenTerminal: vi.fn(), onOpenSession: vi.fn(), onRemove: vi.fn(), onPrune: vi.fn() },
-    ...over,
-  };
-}
+const props = listProps;
 
 /** As the shell draws a destination: on the open page. */
 const show = (over: Partial<FamiliarListProps> = {}) =>
@@ -51,23 +38,17 @@ describe('Tarot FamiliarList', () => {
     expect(heading).toHaveAttribute('title', UNATTACHED_HINT);
   });
 
-  it('names each state beside its glyph and offers the row actions', () => {
-    const all = props();
+  it('tells each state by its glyph, and marks the selected row', () => {
+    const all = props({ selectedId: rows[0].id });
     renderUnderSkin('tarot', <FamiliarList {...all} />);
     const row = screen.getByRole('row', { name: /Choose a default theme/ });
-    expect(within(row).getByRole('img', { name: 'Needs you' })).toBeInTheDocument();
-    expect(within(row).getByText('Needs you')).toBeInTheDocument();
+    const glyph = within(row).getByRole('img', { name: 'Needs you' });
+    expect(glyph.closest('.arc-state-motion')).toHaveAttribute('data-state', 'needs-you');
+    expect(row).toHaveAttribute('aria-selected', 'true');
+    expect(within(row).queryByRole('button')).toBeNull();
 
-    expect(within(row).getByRole('link', { name: 'Open: Choose a default theme' })).toHaveAttribute('title', 'Open in the Claude app');
-    fireEvent.click(screen.getByRole('button', { name: `Open: ${rows[1].session!.name}` }));
-    expect(all.actions.onOpenSession).toHaveBeenCalledWith(rows[1]);
-    fireEvent.click(within(row).getByRole('button', { name: 'Open terminal: Choose a default theme' }));
-    expect(all.actions.onOpenTerminal).toHaveBeenCalledWith(rows[0]);
-    fireEvent.click(screen.getByRole('button', { name: 'Remove: fix/retries' }));
-    expect(all.actions.onRemove).toHaveBeenCalledWith(rows[4]);
-
-    const loose = screen.getByRole('row', { name: /Sketch a logo/ });
-    expect(within(loose).getAllByRole('button').map((button) => button.textContent)).toEqual(['Open']);
+    fireEvent.click(screen.getByRole('row', { name: /Sketch a logo/ }));
+    expect(all.onSelect).toHaveBeenCalledWith(FIXTURE_FAMILIARS.unattached[0]);
   });
 
   it.each([

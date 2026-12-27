@@ -265,3 +265,18 @@ export function buildLineage(
   );
   return { trees: walk.out, treeCount: roots.length, ended, flat };
 }
+
+/** The rows lineage shows for these filters: the matching ones and their ancestors, less what is collapsed. */
+export function visibleInLineage(
+  all: ReadonlyArray<Familiar>,
+  matching: ReadonlySet<Familiar>,
+  collapsed: ReadonlySet<string>,
+): Familiar[] {
+  const { trees, ended, flat } = buildLineage(all, matching, collapsed);
+  return [...new Set([...trees.map((node) => node.row), ...ended.flatMap((parent) => parent.rows), ...flat])];
+}
+
+/** Whether `ancestor` is above `row`. */
+export function isUnder(links: ReadonlyMap<Familiar, Familiar>, row: Familiar, ancestor: Familiar): boolean {
+  return row !== ancestor && reaches(links, row, ancestor);
+}

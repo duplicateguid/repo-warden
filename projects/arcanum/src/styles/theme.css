@@ -379,6 +379,16 @@
   animation: arc-skeleton-pulse 1.6s var(--arc-ease-out) infinite;
 }
 
+/* The Familiars state glyphs; each skin says which states use them. */
+@keyframes arc-state-fade {
+  50% { opacity: 0.35; }
+}
+
+@keyframes arc-state-ring {
+  from { opacity: 0.9; transform: scale(0.8); }
+  70%, to { opacity: 0; transform: scale(2); }
+}
+
 @keyframes arc-skeleton-pulse {
   0%, 100% { opacity: 0.55; }
   50% { opacity: 1; }

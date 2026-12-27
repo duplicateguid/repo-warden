@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { HTMLAttributes, ReactNode } from 'react';
 import { cn } from '@loom/utils';
 
 export interface DataColumn<Row> {
@@ -25,6 +25,8 @@ export interface DataTableProps<Row> {
   isSelected?: (row: Row) => boolean;
   /** A row shown for context only, which the skin draws faded. */
   isDimmed?: (row: Row) => boolean;
+  /** More attributes for a row, such as what makes it focusable and clickable. */
+  rowProps?: (row: Row) => HTMLAttributes<HTMLTableRowElement> & { [data: `data-${string}`]: string | undefined };
   className?: string;
 }
 
@@ -46,7 +48,9 @@ function DataCell<Row>({ column, row }: Readonly<{ column: DataColumn<Row>; row:
   );
 }
 
-type RowProps<Row> = Pick<DataTableProps<Row>, 'columns' | 'rowKey' | 'isSelected' | 'isDimmed'> & { rows: ReadonlyArray<Row> };
+type RowProps<Row> = Pick<DataTableProps<Row>, 'columns' | 'rowKey' | 'isSelected' | 'isDimmed' | 'rowProps'> & {
+  rows: ReadonlyArray<Row>;
+};
 
 function DataHead<Row>({ columns }: Readonly<{ columns: ReadonlyArray<DataColumn<Row>> }>) {
   return (
@@ -62,11 +66,12 @@ function DataHead<Row>({ columns }: Readonly<{ columns: ReadonlyArray<DataColumn
   );
 }
 
-function DataRows<Row>({ columns, rows, rowKey, isSelected, isDimmed }: Readonly<RowProps<Row>>) {
+function DataRows<Row>({ columns, rows, rowKey, isSelected, isDimmed, rowProps }: Readonly<RowProps<Row>>) {
   return (
     <>
       {rows.map((row) => (
         <tr
+          {...rowProps?.(row)}
           key={rowKey(row)}
           className="arc-table-row"
           data-selected={isSelected?.(row) || undefined}
@@ -90,6 +95,7 @@ export function DataTable<Row>({
   empty,
   isSelected,
   isDimmed,
+  rowProps,
   className,
 }: Readonly<DataTableProps<Row>>) {
   if (rows.length === 0 && empty !== undefined) return <div className="arc-table-empty">{empty}</div>;
@@ -98,7 +104,7 @@ export function DataTable<Row>({
       <table className="arc-table" aria-label={label}>
         <DataHead columns={columns} />
         <tbody>
-          <DataRows columns={columns} rows={rows} rowKey={rowKey} isSelected={isSelected} isDimmed={isDimmed} />
+          <DataRows columns={columns} rows={rows} rowKey={rowKey} isSelected={isSelected} isDimmed={isDimmed} rowProps={rowProps} />
         </tbody>
       </table>
     </div>
@@ -161,6 +167,7 @@ export function GroupedDataTable<Row, Group extends DataGroup<Row> = DataGroup<R
   empty,
   isSelected,
   isDimmed,
+  rowProps,
   className,
   groupAction,
 }: Readonly<GroupedDataTableProps<Row, Group>>) {
@@ -185,7 +192,14 @@ export function GroupedDataTable<Row, Group extends DataGroup<Row> = DataGroup<R
                 {empty}
               </SpanRow>
             )}
-            <DataRows columns={columns} rows={group.rows} rowKey={rowKey} isSelected={isSelected} isDimmed={isDimmed} />
+            <DataRows
+              columns={columns}
+              rows={group.rows}
+              rowKey={rowKey}
+              isSelected={isSelected}
+              isDimmed={isDimmed}
+              rowProps={rowProps}
+            />
           </tbody>
         ))}
       </table>

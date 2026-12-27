@@ -1,59 +1,92 @@
 /**
  * The Familiars table's columns, built on the shared worktree columns, so every
- * skin's presenter reads the same cells.
+ * skin's presenter reads the same cells. The state is told by the glyph alone;
+ * its words and the row's actions are in the details pane.
  */
+import { Monitor, SquareTerminal } from 'lucide-react';
 import type { Familiar } from '../../api/client';
 import type { DataColumn } from '../../skins/primitives/DataTable';
-import type { FamiliarActions } from '../../views/useFamiliarActions';
-import { worktreeColumns, type WorktreeColumnsSpec } from './columns';
-import { OpenSessionButton, RowActionButton, TERMINAL_ACTION, type RowActionLook } from './RowActionButton';
-import { familiarLocation, familiarName, familiarStateDetail } from './familiarRows';
+import { glyphColumn, inStateColumn, nameColumn, ownerColumn, prColumn, type SharedColumnsSpec, type WorktreeColumnsSpec } from './columns';
+import { familiarLocation, familiarName, familiarReason, isDesktopSession } from './familiarRows';
 
-interface RowAction extends RowActionLook {
-  shown: (row: Familiar) => boolean;
-  run: (actions: FamiliarActions, row: Familiar) => void;
+export const SESSION_KIND = { desktop: 'Desktop app session', terminal: 'Terminal session' } as const;
+
+/** Whether the row's session is the desktop app's or a terminal's; nothing without one. */
+function SessionMark({ session }: Readonly<Pick<Familiar, 'session'>>) {
+  if (!session) return null;
+  const desktop = isDesktopSession(session);
+  const Icon = desktop ? Monitor : SquareTerminal;
+  const label = desktop ? SESSION_KIND.desktop : SESSION_KIND.terminal;
+  return (
+    <span role="img" aria-label={label} title={label} className="flex shrink-0 self-center text-[var(--arc-text-muted)]">
+      <Icon aria-hidden="true" className="h-3 w-3" />
+    </span>
+  );
 }
 
-const ROW_ACTIONS: ReadonlyArray<RowAction> = [
-  {
-    ...TERMINAL_ACTION,
-    shown: (row) => Boolean(row.repoId && row.worktree),
-    run: (actions, row) => actions.onOpenTerminal(row),
-  },
-  {
-    // Never a worktree with a live session, and never the main checkout.
-    label: 'Remove',
-    accent: 'red',
-    shown: (row) => Boolean(row.repoId && row.worktree && !row.worktree.isMain && !row.session),
-    run: (actions, row) => actions.onRemove(row),
-  },
-];
-
-export function FamiliarRowActions({ row, actions }: Readonly<{ row: Familiar; actions: FamiliarActions }>) {
-  const { session } = row;
+/** A red `±N` for uncommitted files. */
+function Uncommitted({ count }: Readonly<{ count: number }>) {
+  if (count <= 0) return null;
+  const words = `${count} uncommitted ${count === 1 ? 'file' : 'files'}`;
   return (
-    <>
-      {ROW_ACTIONS.filter((action) => action.shown(row)).map(({ shown: _shown, run, ...look }) => (
-        <RowActionButton key={look.label} {...look} target={familiarName(row)} onClick={() => run(actions, row)} />
-      ))}
-      {session && <OpenSessionButton session={session} target={familiarName(row)} onOpen={() => actions.onOpenSession(row)} />}
-    </>
+    <span role="img" aria-label={words} title={words} className="arc-wt-dirty shrink-0 whitespace-nowrap text-[11.5px] font-semibold tabular-nums">
+      ±{count}
+    </span>
   );
 }
 
 /** What the grouping adds to the name cell; its `secondary` replaces the location. */
-export type NameParts = Partial<
-  Pick<WorktreeColumnsSpec<Familiar>['name'], 'secondary' | 'leading' | 'note' | 'after' | 'anchor' | 'wide'>
->;
+export type NameParts = Partial<Pick<WorktreeColumnsSpec<Familiar>['name'], 'secondary' | 'leading' | 'note' | 'after'>>;
 
-export function familiarColumns(actions: FamiliarActions, parts: NameParts = {}): DataColumn<Familiar>[] {
-  return worktreeColumns<Familiar>({
+/*
+ * A wide page has "Why" and a broader pane, which in a 1440px window leaves the
+ * table little room. So "Why" and Repository are capped by the width of the
+ * scrolling page (`cqw`), and Familiar asks for a little less.
+ */
+const WHY_WIDTH = 'w-[min(16rem,19cqw)]';
+const OWNER_CAP = { wide: 'max-w-[clamp(6rem,calc(100cqw-1070px),12rem)]', narrow: 'max-w-[7rem]' } as const;
+const NAME_MIN = { wide: 'min-w-[11rem]', narrow: 'min-w-[12rem]' } as const;
+
+/** The reason sentence, in the room a wide page has for it: two lines, as every row is that tall. */
+const WHY_COLUMN: DataColumn<Familiar> = {
+  id: 'why',
+  header: 'Why',
+  title: familiarReason,
+  cell: (row) => <span className={`line-clamp-2 whitespace-normal ${WHY_WIDTH}`}>{familiarReason(row)}</span>,
+};
+
+function spec(wide: boolean, parts: NameParts): SharedColumnsSpec<Familiar> {
+  const size = wide ? 'wide' : 'narrow';
+  return {
+    animate: true,
     state: (row) => row.state,
-    name: { header: 'Familiar', primary: familiarName, secondary: familiarLocation, ...parts },
-    owner: { header: 'Repository', value: (row) => row.repoName },
-    stateDetail: familiarStateDetail,
+    name: {
+      header: 'Familiar',
+      primary: familiarName,
+      secondary: familiarLocation,
+      aheadBehind: (row) => row.worktree,
+      marks: (row) => ({
+        before: <SessionMark session={row.session} />,
+        after: <Uncommitted count={row.worktree?.uncommittedChanges ?? 0} />,
+      }),
+      minWidth: NAME_MIN[size],
+      ...parts,
+    },
+    owner: { header: 'Repository', value: (row) => row.repoName, maxWidth: OWNER_CAP[size] },
     since: (row) => row.stateSince,
     pr: (row) => row.pr,
-    actions: (row) => <FamiliarRowActions row={row} actions={actions} />,
-  });
+  };
+}
+
+/** Glyph, Familiar, Repository, Why (on a wide page), In state and PR. */
+export function familiarColumns(wide: boolean, parts: NameParts = {}): DataColumn<Familiar>[] {
+  const shared = spec(wide, parts);
+  return [
+    glyphColumn(shared),
+    nameColumn(shared),
+    ownerColumn(shared),
+    ...(wide ? [WHY_COLUMN] : []),
+    inStateColumn(shared),
+    prColumn(shared),
+  ];
 }

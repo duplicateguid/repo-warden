@@ -656,10 +656,13 @@ period, the view `AchievementsView` chooses the repository and the period and
 keeps both in the address (`?repo=<id>&days=<n>`; the repository tab,
 `RepoAchievementsTab`, has only the period, which it first takes from
 `days` in the address, where the **See all** link under **Golem stats** puts
-it; both draw the count and its
-states with `views/achievementParts.tsx`), and the skin slot
-`achievementList` draws the typed list it is handed. Only Ledger registers that
-slot, so every skin draws the same rows.
+it; both draw the period and its
+states with `views/achievementParts.tsx`, which also keeps the selected badge
+in the address as `badge=<id>`), and the skin slot
+`achievementList` draws the typed list it is handed, as the trophy case
+(`skins/ledger/TrophyCase.tsx`, compact on the repository tab). Only Ledger
+registers that slot, so every skin draws the same trophy case. What it counts,
+filters and sorts is in `lib/trophyCase.ts`, apart from the drawing.
 **Settings** (`/settings`) is a full-page destination reached via the navigation's gear
 (after the destination divider) as a `NavLink`. **Codex** is its own
 top-level dock destination rendering `CodexView` (Runes / Aspects / Cantrips); it

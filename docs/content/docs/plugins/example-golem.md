@@ -135,11 +135,23 @@ With the plugin's answer the panel also shows:
 - **Reliability and time**: flaky work, time lost, recovery, stopped runs, the trend against the period before, deploys, runs by hour and weekday, and the time by step and by `gol` version.
 Without it the panel shows the run totals, the recent runs and the slowest and failing steps.
 
-Either way the panel ends with how many achievements are earned and a **See all** link to the repository's **Achievements** tab, opened on the same period. The count, the link, the tab and the **Achievements** destination are there while the `achievements` [aspect]({{< ref "aspects" >}}) is on, as it is by default. The destination lists every achievement as a row with its badge, what it takes, the tier it reached and the progress to the next, grouped into runs, security and other. Without the plugin's answer it lists the three achievements Arcanum works out itself, each with a star. You can change the repository and the period there (7 days, 30 days or all time).
+Either way the panel ends with how many achievements are earned and a **See all** link to the repository's **Achievements** tab, opened on the same period. The count, the link, the tab and the **Achievements** destination are there while the `achievements` [aspect]({{< ref "aspects" >}}) is on, as it is by default.
 
 Below that line, **Recent achievements** shows up to three earned achievements, newest first, each with its badge, name, tier and how long ago it was earned (hover for the exact date and time). The dates come from the `stats` plugin, so they need `golem-stats` 1.4.0 or later; with an older plugin, or without one, or when nothing earned has a date, the block is not shown.
 
-The repo page also has an **Achievements** tab, after **Security**, with the same list for that repository and the same choice of period. It too needs the `achievements` aspect.
+### Achievements
+
+The **Achievements** destination is a trophy case for one repository, which you choose there along with the period (7 days, 30 days or all time). From the top:
+
+- A ring with the share earned, "N of M earned", and how many achievements hold gold, silver and bronze.
+- **Latest**: the three earned most recently. It is shown only when the `stats` plugin says when they were earned (`golem-stats` 1.4.0 or later).
+- **Almost there**: the three closest to their next step, unearned or with a higher tier to reach.
+- Filters for all, earned, in progress and locked, then a grid of badges grouped into runs, security and other. A badge not started is marked **Locked**.
+- The detail of the selected badge: what it is for, its tiers and which are reached, the progress to the next, and when it was earned. Select a badge with a click or the keyboard. It is kept in the address (`badge=<id>`), so a reload or a link shows it again. The panel is beside the badges, or below them in a narrow window.
+
+The repo page also has an **Achievements** tab, after **Security**, a more compact trophy case for that repository with the same choice of period: the earned badges, a row for each one in progress, and the ones not started behind a button. The detail opens when you select a badge and closes when you select it again. It too needs the `achievements` aspect.
+
+Without the plugin's answer both show the three achievements Arcanum works out itself, each with a star, without tiers, dates or groups, and say so.
 
 ## End-to-End Workflow
 

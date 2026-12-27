@@ -288,7 +288,7 @@ Put them in `src/app/skins/<id>/` and list them in the skin's `slots` as lazy im
 | `clusterOverview` | The Overview pane of Clusters |
 | `codexCatalog` | The listing of one Codex section |
 | `golemStats` | The golem summary of one repository |
-| `achievementList` | The list of achievements, on the Achievements destination and a repository's Achievements tab |
+| `achievementList` | The trophy case of achievements, on the Achievements destination and a repository's Achievements tab |
 | `dock` | The navigation in the panel header |
 | `secondaryRail` | The sub-section rail |
 

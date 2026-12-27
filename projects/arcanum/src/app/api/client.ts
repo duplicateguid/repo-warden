@@ -110,6 +110,10 @@ export interface FamiliarsResponse {
    * therefore the number of waiting sessions (the Summons count).
    */
   counts: Record<WorktreeState, number>;
+  /** When the session registry was last read (RFC 3339); absent if never. */
+  sessionsCheckedAt?: string;
+  /** The oldest worktree read among the tracked repositories; absent if none. */
+  worktreesReadAt?: string;
 }
 
 /** Body of POST /repos/{id}/terminal; without a path the main checkout opens. */

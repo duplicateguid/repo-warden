@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -54,6 +55,9 @@ type Watcher struct {
 	// longer, oldest first, at most maxEnded of them.
 	ended []endedSession
 
+	// checked is when the source was last read without an error.
+	checked atomic.Pointer[time.Time]
+
 	// last and primed are only used by Poll.
 	last   []byte
 	primed bool
@@ -92,7 +96,8 @@ func NewWatcher(source Source, opts WatcherOptions) *Watcher {
 // Run polls until ctx is done.
 func (w *Watcher) Run(ctx context.Context) {
 	for ctx.Err() == nil {
-		w.Poll()
+		// A failed read changes nothing; the next poll tries again.
+		_ = w.Poll()
 		timer := time.NewTimer(w.opts.Interval())
 		select {
 		case <-ctx.Done():
@@ -106,7 +111,7 @@ func (w *Watcher) Run(ctx context.Context) {
 // read did not find. On an error the sessions are those of the last successful
 // poll, which may be none.
 func (w *Watcher) Sessions() (Snapshot, error) {
-	snap, err := w.source.Sessions()
+	snap, err := w.read()
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 	fresh := snap.Sessions
@@ -120,16 +125,36 @@ func (w *Watcher) Sessions() (Snapshot, error) {
 	return snap, err
 }
 
+// read reads the source, noting when that succeeded.
+func (w *Watcher) read() (Snapshot, error) {
+	snap, err := w.source.Sessions()
+	if err == nil {
+		now := w.opts.Now()
+		w.checked.Store(&now)
+	}
+	return snap, err
+}
+
+// CheckedAt returns when the source was last read without an error, and false
+// when it never was.
+func (w *Watcher) CheckedAt() (time.Time, bool) {
+	at := w.checked.Load()
+	if at == nil {
+		return time.Time{}, false
+	}
+	return *at, true
+}
+
 // Poll reads the source once and calls back for what changed since the last
 // successful poll. The first one only records what it finds. A failed read
-// changes nothing: the sessions are unknown, not ended.
-func (w *Watcher) Poll() {
+// changes nothing: the sessions are unknown, not ended. Its error is returned.
+func (w *Watcher) Poll() error {
 	w.poll.Lock()
 	defer w.poll.Unlock()
 
-	snap, err := w.source.Sessions()
+	snap, err := w.read()
 	if err != nil {
-		return
+		return err
 	}
 	previous, sessions := w.settle(snap.Sessions)
 
@@ -142,12 +167,13 @@ func (w *Watcher) Poll() {
 	primed := w.primed
 	w.last, w.primed = fingerprint, true
 	if !primed {
-		return
+		return nil
 	}
 	w.notify(previous, sessions, resp)
 	if changed && w.opts.Changed != nil {
 		w.opts.Changed()
 	}
+	return nil
 }
 
 // settle replaces the held sessions with fresh, keeping for one more poll those

@@ -39,11 +39,6 @@ arc daemon install    # run the dashboard in the background and open it
 - **Follow your agent sessions**: Familiars shows your live Claude Code sessions and the worktrees they are in, which are waiting for you, and which work is at risk or ready to prune.
 - **Extend it**: Runes add `arc` commands, Cantrips are scripts run from the Ctrl+K palette, and Aspects add dashboard views.
 
-<p align="center">
-  <img src="docs/static/screenshots/cantrip-palette.jpg" alt="The Ctrl+K cantrip palette" width="425" />
-  <img src="docs/static/screenshots/settings-appearance.jpg" alt="Appearance settings with a live preview of a repository card" width="425" />
-</p>
-
 ## Documentation
 
 The full documentation is at **[duplicateguid.github.io/repo-warden](https://duplicateguid.github.io/repo-warden/)**.

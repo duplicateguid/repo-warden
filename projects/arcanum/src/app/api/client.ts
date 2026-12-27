@@ -96,6 +96,13 @@ export interface Familiar {
   session?: Session;
   worktree?: WorktreeDetail;
   pr?: PRRef;
+  /**
+   * The id of the session that started this row's session or subagent
+   * worktree, when that session is listed (`session.id` of another row).
+   */
+  parent?: string;
+  /** The starting session's name, when it is not listed and its name is known. */
+  parentName?: string;
 }
 
 export interface FamiliarsResponse {

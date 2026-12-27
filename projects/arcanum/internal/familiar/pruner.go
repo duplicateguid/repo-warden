@@ -68,7 +68,8 @@ func ProtectedDirs(paths []string, repoPath string, worktreesOf func(path string
 	return dirs
 }
 
-// Pruner removes the landed and orphaned worktrees of a repository.
+// Pruner removes the landed and orphaned worktrees of a repository, and on
+// request the parked ones with nothing to lose.
 type Pruner struct {
 	ListWorktrees func(repoPath string) ([]git.WorktreeInfo, error)
 	// RemoveWorktree removes without force.
@@ -79,6 +80,9 @@ type Pruner struct {
 	// Protected are the directories given to PlanPrune as PruneRequest.Protected.
 	Protected  func(repoPath string) []string
 	StaleAfter time.Duration
+	// IncludeParked is PruneRequest.IncludeParked. The scheduled clean-up and
+	// arc sync leave it false.
+	IncludeParked bool
 }
 
 // Prune removes what PlanPrune allows and reports what it removed and what it
@@ -101,11 +105,12 @@ func (p Pruner) Prune(repoPath string) (removed []string, skipped []PruneSkip, e
 	}
 
 	remove, skipped := PlanPrune(PruneRequest{
-		Worktrees:  worktrees,
-		Sessions:   snap.Sessions,
-		Protected:  p.Protected(repoPath),
-		Now:        time.Now(),
-		StaleAfter: p.StaleAfter,
+		Worktrees:     worktrees,
+		Sessions:      snap.Sessions,
+		Protected:     p.Protected(repoPath),
+		Now:           time.Now(),
+		StaleAfter:    p.StaleAfter,
+		IncludeParked: p.IncludeParked,
 	})
 	removed = []string{}
 	for _, wt := range remove {

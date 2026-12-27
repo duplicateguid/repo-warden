@@ -669,6 +669,7 @@ func (s *Server) worktreeViews(repoPath string, worktrees []git.WorktreeInfo) []
 		}
 		views[i].State, views[i].StateSince = row.State, row.StateSince
 		views[i].Session, views[i].PR = row.Session, row.PR
+		views[i].NothingToLose = row.NothingToLose
 	}
 	return views
 }

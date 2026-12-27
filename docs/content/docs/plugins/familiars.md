@@ -91,6 +91,12 @@ Some results may be unexpected:
 
 The main checkout has a state only while a session is in it. A session is placed in the deepest worktree that contains its directory.
 
+### Parked worktrees with nothing to lose
+
+A parked worktree reads **Nothing to lose** when removing it loses no work: it is clean (no modified, staged, untracked or conflicted files), its branch has an upstream and is not ahead of it, no commit is missing from every remote, it is not locked, no other worktree or tracked repository is inside it, and no live session is in it. It is typically a branch with an open pull request, or paused work. It stays parked, and neither Prune nor the automatic clean-up removes it. A prune request that sets [`includeParked`]({{< relref "/docs/api-reference" >}}#prune-worktrees) does.
+
+The repository page shows the same words in place of the session and git details.
+
 Git details are cached. They are read again when the repositories are listed or refreshed, when a session starts or ends, after a worktree is removed or pruned, and when you select the refresh button on the Familiars page.
 
 ## The Familiars page
@@ -101,7 +107,7 @@ The page is one table of every session and every linked worktree across the trac
 |--------|---------|
 | Familiar | The session's name, or the worktree's branch, with the branch or path below |
 | Repository | The tracked repository |
-| State | The state, with what the session waits for, the number of uncommitted changes, or who made it |
+| State | The state, with what the session waits for, **Nothing to lose** for a [parked worktree](#parked-worktrees-with-nothing-to-lose) that is clean and pushed (and **PR open** when its pull request is known), the number of uncommitted changes or unpushed commits, or who made it |
 | In state | Time since the session's status changed, or since the last commit without a session |
 | PR | The branch's pull request, from your cached list of open pull requests |
 
@@ -147,7 +153,7 @@ The daemon reads the registry every [`familiar_poll_interval`]({{< relref "/docs
 | Terminal | A worktree in a tracked repository | Opens a window of the configured [terminal emulator]({{< relref "/docs/configuration" >}}#terminal_emulator) in it |
 | Open | A row with a session | Opens the session, in one of the ways described [below](#opening-a-session) |
 | Remove | A linked worktree without a session | Removes the worktree after you confirm, with force if it is locked or has uncommitted changes. The branch is kept. Arcanum refuses, with or without force, if a session is live in the worktree by then, or if the sessions cannot all be read |
-| Prune | A repository | Removes its landed and orphaned worktrees |
+| Prune | A repository | Removes its landed and orphaned worktrees. Parked ones are [kept](#parked-worktrees-with-nothing-to-lose) |
 
 ### Opening a session
 
@@ -175,7 +181,7 @@ To prune after every scheduled sync and `arc sync`, turn on [`worktree_auto_prun
 
 ### What prune keeps
 
-Prune removes only landed and orphaned worktrees, never with force, and never the main checkout. It reports how many it removed and how many it skipped. It keeps a worktree when:
+Prune removes only landed and orphaned worktrees (and, when the request asks, parked ones with [nothing to lose](#parked-worktrees-with-nothing-to-lose)), never with force, and never the main checkout. It reports how many it removed and how many it skipped. It keeps a worktree when:
 
 - a live session is in it, or any live session has an unknown directory;
 - it is a Claude subagent worktree (`agent-*` directly under the main checkout's `.claude/worktrees`) and a session is live in any worktree of the repository, the main checkout included;

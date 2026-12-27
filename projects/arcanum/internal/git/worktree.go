@@ -34,6 +34,9 @@ type WorktreeInfo struct {
 	// Unpushed reports that HEAD has commits that are on no remote, which Ahead
 	// misses for a branch without an upstream. It is not part of the API.
 	Unpushed bool `json:"-"`
+	// HasUpstream reports that the branch has an upstream that Ahead and
+	// Behind were counted against. It is not part of the API.
+	HasUpstream bool `json:"-"`
 }
 
 const (
@@ -163,7 +166,7 @@ func enrichWorktreeStatus(wt *WorktreeInfo, defaultBranch string) {
 // enrichWorktreeHistory fills in the commit and upstream details of a worktree
 // whose directory exists.
 func enrichWorktreeHistory(wt *WorktreeInfo) {
-	wt.Ahead, wt.Behind = parseAheadBehind(wt.Path)
+	wt.Ahead, wt.Behind, wt.HasUpstream = aheadBehind(wt.Path)
 	wt.LastCommitAt = lastCommitTime(wt.Path)
 	wt.RemoteGone = upstreamGone(wt.Path, wt.Branch)
 	wt.Unpushed = hasUnpushedCommits(wt.Path)

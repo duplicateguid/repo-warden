@@ -37,7 +37,15 @@ SOFTWARE.
 The [IM Fell English](https://fonts.google.com/specimen/IM+Fell+English) typeface by Igino Marini
 is bundled through the [`@fontsource/im-fell-english`](https://fontsource.org/fonts/im-fell-english)
 npm package, under the [SIL Open Font License 1.1](https://openfontlicense.org/). The license text
-ships in that package's `LICENSE` file.
+ships in that package's `LICENSE` file. The documentation site serves its own copy of the font from
+`docs/static/fonts/`, with the license text beside it.
+
+## Inter
+
+The [Inter](https://github.com/rsms/inter) typeface by The Inter Project Authors is bundled through
+the [`@fontsource-variable/inter`](https://fontsource.org/fonts/inter) npm package, and copied to
+`docs/static/fonts/` for the documentation site, under the
+[SIL Open Font License 1.1](https://openfontlicense.org/). The license text ships beside the copy.
 
 ## Lotus Docs
 

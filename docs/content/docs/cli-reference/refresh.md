@@ -7,34 +7,38 @@ toc = true
 weight = 260
 +++
 
-## `arc refresh [repo-name]`
+## `arc refresh [repo-name] [--dry-run]`
 
-Fetch all remotes and fast-forward every eligible local branch. The dashboard server's scheduled background job does more than this: it runs [`arc sync`](../sync/) on every tracked repository, which can stash, rebase, push with `--force-with-lease` and delete merged branches.
+Fetches all remotes (with `--prune`) and fast-forwards every local branch that is behind its upstream, including branches that are not checked out. Without a `repo-name` it covers every tracked repository.
 
-```bash
-# Refresh all tracked repos
-arc refresh
+> **Warning:** `--dry-run` does not currently prevent changes. It prints a dry-run notice, then fetches and fast-forwards exactly as a normal refresh does.
 
-# Refresh a single repo
-arc refresh my-project
+```console
+$ arc refresh
+  Arcanum — Git Repository Manager
 
-# Preview what would be updated
-arc refresh --dry-run
+  ⟳ atlas-api
+    · feature/rate-limit   already up to date
+    ✓ main                 fast-forwarded (1 behind)
+
+  ⟳ billing-service
+    · main                 already up to date
+
+  ⟳ docs-site
+    ✓ main                 fast-forwarded (1 behind)
 ```
 
-**How it works:** For each repo, runs `git fetch --all --prune`, then iterates every local branch. Branches that are behind their upstream and have no local divergence are fast-forwarded. Diverged branches are safely skipped.
+| Mark | Meaning |
+|------|---------|
+| `✓` | Fast-forwarded |
+| `·` | Already up to date (a branch that is only ahead counts as this) |
+| `⚠` | Diverged: left alone |
+| `-` | No upstream branch: left alone |
+| `✗` | The update, or the fetch, failed |
 
-| Argument / Flag | Required | Description |
-|-----------------|----------|-------------|
-| `repo-name` | No | Name or path of a single repo to refresh (default: all) |
-| `--dry-run` | No | Show what would be updated without making changes |
+| Argument / Flag | Description |
+|-----------------|-------------|
+| `repo-name` | Refresh only this repository |
+| `--dry-run` | Prints a notice only; see the warning above |
 
-**Branch update rules:**
-
-| Condition | Action |
-|-----------|--------|
-| No upstream tracking branch | Skip (shown as `-`) |
-| Diverged (ahead and behind) | Skip with warning (`⚠`) |
-| Already up to date | Skip (shown as `·`) |
-| Behind upstream (current branch) | `git pull --ff-only` |
-| Behind upstream (other branch) | `git branch -f <name> <upstream>` |
+The dashboard server's scheduled job does more than this: it runs [`arc sync`](../sync/) on every tracked repository, which can stash, rebase, push with `--force-with-lease` and delete merged branches.

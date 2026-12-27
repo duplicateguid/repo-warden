@@ -4,7 +4,7 @@ description: "Plugin registry and management UI."
 icon: "menu_book"
 draft: false
 toc: true
-weight: 5
+weight: 7
 tags: ["plugins", "registry", "dashboard", "codex", "management"]
 keywords: ["codex", "plugin registry", "rune install", "aspect", "cantrip"]
 ---

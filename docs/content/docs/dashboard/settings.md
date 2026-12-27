@@ -43,6 +43,8 @@ A **Live Preview** at the top shows a sample card, buttons and code and terminal
 | Style | The card style, card labels and **Show version** |
 | Background Animation | A master switch, the glyph set, the layers and the arrival effects |
 
+Turn the background animation off if it uses too much CPU on your machine. It pauses while the tab is hidden, and does not run when your system asks for reduced motion.
+
 The card style is **Tarot** (tall framed cards with a sigil, the default) or **Ledger** (wide cards on flat panels). It works with any theme. See [Card styles and labels](../repositories/#card-styles-and-labels).
 
 Inter and IM Fell English come with the dashboard. Other fonts must be installed on your computer.
@@ -88,4 +90,8 @@ See [Notifications configuration](../../configuration/) for the keys.
 
 ### The notification bell
 
-The bell in the top bar counts unread notifications. It opens a list with each notification's severity; some lead to the related page. **Clear** deletes them all.
+The bell in the top bar counts unread notifications. It rings, and the count turns red, only while one of them is an error or a warning.
+
+Selecting the bell opens one list of every category, newest first, with each notification's severity. Back-to-back repeats of the same event on one repository are shown once. Select a row that leads somewhere to open it. **Clear all** deletes them. Arcanum keeps the newest 500 for up to 30 days, in `~/.config/arcanum/notifications.json`.
+
+A pop-up message with a destination has an **Open** button, and clicking a desktop notification brings the dashboard to the front and opens the same place. No pop-up messages appear while the list is open.

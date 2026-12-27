@@ -33,9 +33,9 @@ With Familiars turned off, you get plain counts and worktrees cannot be managed 
 
 ![The Terminal tab: a shell running in the repository's directory](../../../screenshots/repo-terminal.jpg)
 
-A shell in the repository's directory, in the dashboard. It shows **Connected** or **Disconnected**, makes web addresses clickable and keeps 10,000 lines of scrollback. It uses your theme and the terminal font from [Appearance](../settings/#appearance).
+A shell in the repository's directory, in the dashboard. It runs `$SHELL -l` (or `/bin/bash` when `SHELL` is unset) with the daemon's environment. It is not available in a native Windows build; use WSL. It shows **Connected** or **Disconnected**, makes web addresses clickable and keeps 10,000 lines of scrollback; there is no search. It uses your theme and the terminal font from [Appearance](../settings/#appearance).
 
-The shell lasts as long as the tab is shown: moving to another tab or page ends it, and coming back starts a new one. After a shell exits, press `Enter` to reconnect. [Cantrips](../cantrip-palette/) that need a terminal run here.
+The shell lasts as long as the tab is shown: moving to another tab or page ends it, and coming back starts a new one. A session you have not typed in for 30 minutes is closed, even if a command is still printing, and stopping the daemon ends every shell. After a shell exits, press `Enter` to reconnect. [Cantrips](../cantrip-palette/) that need a terminal run here.
 
 For a long-running session, use **Open in terminal** on the card, which opens your own terminal emulator.
 
@@ -53,9 +53,9 @@ Tick **Skip Validation** to add `--skip-validation` to build and deploy commands
 
 ## Security
 
-Scans the repository with grype.
+Scans the repository for vulnerabilities with `gol validate security`, which uses grype.
 
-1. Select **Run Security Scan**. For a golem repository, **Rebuild SBOMs** (on by default) builds first so that the scan reads current dependencies. Progress and the elapsed time are shown, and you can cancel.
+1. Select **Run Security Scan**. For a golem repository, **Rebuild SBOMs** (on by default) builds first so that the scan reads current dependencies; a repository that has no SBOMs yet is built either way. Other repositories are not built. Progress and the elapsed time are shown, and you can cancel.
 2. Read the results. Severity chips filter the list, and each row has the package, installed and fixed versions, type, CVE (linked to NVD) and severity. **Rescan** runs again.
 3. To have the AI CLI fix findings, select them and choose **Fix N CVEs**. It creates a worktree, analyses the CVEs, applies fixes, commits and pushes, verifies them and opens a pull request. You can cancel, resume or restart it, and **View PR** opens the result.
 

@@ -56,6 +56,18 @@ The development origin is off unless the `ARCANUM_DEV_ORIGIN` environment variab
 
 `enabled: true` serves HTTPS and `enabled: false` serves HTTP on every platform. Arcanum generates its certificate in `~/.config/arcanum/tls/`; `cert_file` and `key_file` replace it with your own. See [`arc tls`](../../cli-reference/tls/) to trust the generated certificate.
 
+The generated certificate is for `localhost`, `127.0.0.1`, `::1` and `arcanum` (and, without mkcert, the machine's hostname). Its authority is valid for 10 years. The server certificate is renewed when it is within 30 days of expiry.
+
+Without [mkcert](https://github.com/FiloSottile/mkcert), only the system trust store gets the authority, so browsers may still warn; `arc tls trust` tries again. Under WSL with HTTPS on, the authority is also added to the Windows trust store.
+
+With HTTPS off, the auth token and everything you type in the terminal travel unencrypted.
+
+## Commands and the token
+
+The startup output and the log show only the first 8 characters of the auth token; the full token is in the served dashboard page.
+
+The dashboard's buttons run only `arc`, `git`, `gol`, `kubectl` and `helm` commands, at most 3 at a time for one repository and 10 in total. This is not a security boundary: the terminal is a full shell.
+
 ## Updates
 
 ### `auto_update`

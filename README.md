@@ -14,31 +14,33 @@
 
 Arcanum keeps every git repository you have cloned in view: which are clean, behind or carrying uncommitted work, what their pull requests and security findings look like, and one place to sync them all. It is a single Go binary with the dashboard embedded, and it needs no database.
 
-- **CLI** (`arc`): scan a directory for repositories, see their status in one table, and pull, refresh or sync all of them at once.
-- **Dashboard**: an app-wide Tarot or Ledger style with a choice of colour themes; repository cards, pull requests, clusters, security findings and usage stats, served locally by a background service.
-- **Familiars**: see your live Claude Code sessions and the worktrees they are in, which are waiting for you, and which work is at risk or ready to prune.
-- **Plugins**: extend it with Runes (CLI commands), Cantrips (scripts run from the Ctrl+K palette) and Aspects (dashboard views).
-
 <p align="center">
-  <img src="docs/assets/screenshots/repositories.jpg" alt="The Repositories view with Tarot cards: pinned repositories on top, a frozen card and cards that are ahead, behind and uncommitted" width="860" />
-</p>
-
-<p align="center">
-  <img src="docs/assets/screenshots/cantrip-palette.jpg" alt="The Ctrl+K cantrip palette listing fleet-wide cantrips" width="425" />
-  <img src="docs/assets/screenshots/appearance.jpg" alt="Appearance settings with a live preview of a repository card" width="425" />
+  <img src="docs/static/screenshots/repositories.jpg" alt="The Repositories view: pinned repositories first, then cards that are ahead, behind, uncommitted and frozen" width="860" />
 </p>
 
 ## Install
 
-Download `arc` from the [latest release](https://github.com/duplicateguid/repo-warden/releases/latest) (Linux x64), put it on your `PATH`, then:
+Download `arc` from the [latest release](https://github.com/duplicateguid/repo-warden/releases/latest) (Linux x64), make it executable and put it on your `PATH`, then:
 
 ```bash
 arc scan ~/Git        # discover repositories
 arc status            # see everything
-arc daemon install    # run the dashboard in the background
+arc daemon install    # run the dashboard in the background and open it
 ```
 
-`arc update` installs later releases. To build from source, see [Getting Started](https://duplicateguid.github.io/repo-warden/docs/getting-started/).
+[Getting Started](https://duplicateguid.github.io/repo-warden/docs/getting-started/) walks through each step, and [Contributing](https://duplicateguid.github.io/repo-warden/docs/contributing/setup/) covers building from source.
+
+## What you can do
+
+- **See and sync from the terminal**: `arc status` shows every repository in one table; `arc pull`, `arc refresh` and `arc sync` update them one at a time or all at once. `arc update` installs later releases.
+- **Work from the dashboard**: repository cards, a page per repository with a terminal and security scans, pull requests, clusters, plugins and usage stats. It comes in a Tarot or a Ledger style with a choice of colour themes.
+- **Follow your agent sessions**: Familiars shows your live Claude Code sessions and the worktrees they are in, which are waiting for you, and which work is at risk or ready to prune.
+- **Extend it**: Runes add `arc` commands, Cantrips are scripts run from the Ctrl+K palette, and Aspects add dashboard views.
+
+<p align="center">
+  <img src="docs/static/screenshots/cantrip-palette.jpg" alt="The Ctrl+K cantrip palette" width="425" />
+  <img src="docs/static/screenshots/settings-appearance.jpg" alt="Appearance settings with a live preview of a repository card" width="425" />
+</p>
 
 ## Documentation
 
@@ -46,16 +48,15 @@ The full documentation is at **[duplicateguid.github.io/repo-warden](https://dup
 
 | Section | What it covers |
 |---|---|
-| [Getting Started](https://duplicateguid.github.io/repo-warden/docs/getting-started/) | Prerequisites, install, first scan |
+| [Getting Started](https://duplicateguid.github.io/repo-warden/docs/getting-started/) | Install, first run, opening the dashboard |
+| [Dashboard](https://duplicateguid.github.io/repo-warden/docs/dashboard/) | Every view and what you can do in it |
 | [CLI Reference](https://duplicateguid.github.io/repo-warden/docs/cli-reference/) | Every command and flag |
 | [Configuration](https://duplicateguid.github.io/repo-warden/docs/configuration/) | The config file, themes and styles |
-| [Plugin System](https://duplicateguid.github.io/repo-warden/docs/plugins/) | Runes, Cantrips and Aspects |
-| [Familiars](https://duplicateguid.github.io/repo-warden/docs/plugins/familiars/) | Live agent sessions and worktree states |
+| [Plugins](https://duplicateguid.github.io/repo-warden/docs/plugins/) | Runes, Cantrips, Aspects and Familiars |
 | [API Reference](https://duplicateguid.github.io/repo-warden/docs/api-reference/) | REST endpoints |
-| [Architecture](https://duplicateguid.github.io/repo-warden/docs/architecture/) | System design and packages |
-| [Remote Access](https://duplicateguid.github.io/repo-warden/docs/remote-access/) | Reaching the dashboard over a hardened SSH tunnel |
-| [Releases](https://duplicateguid.github.io/repo-warden/docs/releases/) | How releases are cut and consumed |
+| [Releases](https://duplicateguid.github.io/repo-warden/docs/releases/) | Updating and publishing |
 | [Contributing](https://duplicateguid.github.io/repo-warden/docs/contributing/) | Development setup and workflow |
+| [Architecture](https://duplicateguid.github.io/repo-warden/docs/architecture/) | A short map of the code |
 | [Architecture Decision Records](https://duplicateguid.github.io/repo-warden/docs/adrs/) | Why it is built the way it is |
 
 ## Licence

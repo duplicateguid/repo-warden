@@ -21,7 +21,7 @@ Its icon appears when the `achievements` aspect is on (it is by default; see the
 | 7d, 30d, All | Pick the period. 30 days is the default |
 | Show | All, Earned, In progress or Locked |
 
-The address keeps the repository, period and selected badge.
+The address keeps the repository, period and selected badge, so you can link to a view: `?repo=<id>&days=<n>`.
 
 ## Read the case
 

@@ -6,22 +6,20 @@ toc = false
 +++
 
 <p align="center">
-  <img src="/arcanum-logo.png" alt="Arcanum" width="280" />
+  <img src="arcanum-logo.png" alt="Arcanum" width="280" />
 </p>
 
-**Arcanum** is a developer tool for discovering, monitoring, and managing all your cloned git repositories from a single CLI (`arc`) and web dashboard.
+**Arcanum** keeps every git repository you have cloned in view, from one command (`arc`) and a web dashboard that runs on your machine: which repositories are clean, behind or carrying uncommitted work, and one place to sync them all.
 
-## Why Arcanum?
+## Where to go
 
-If you work across many projects, you know the pain: scattered repos in various states, forgotten branches, unpushed commits. Arcanum gives you one command to see everything and one dashboard to manage it all.
-
-## Quick Links
-
-- [Getting Started](docs/getting-started/) — Install `arc` and scan your first repos
-- [CLI Reference](docs/cli-reference/) — All commands and flags
-- [API Reference](docs/api-reference/) — REST endpoints for the web dashboard
-- [Configuration](docs/configuration/) — Customize paths, ports, and behavior
-- [Architecture](docs/architecture/) — How Arcanum works under the hood
-- [Plugins](docs/plugins/) — Runes, Cantrips, and Aspects
-- [Remote Access](docs/remote-access/) — SSH tunnel access for teammates
-- [Contributing](docs/contributing/) — Development setup and workflow
+- [Getting Started](docs/getting-started/): install `arc` and scan your first repositories
+- [Dashboard](docs/dashboard/): every view and what you can do in it
+- [CLI Reference](docs/cli-reference/): all commands and flags
+- [Configuration](docs/configuration/): paths, ports and behaviour
+- [Plugins](docs/plugins/): Runes, Cantrips and Aspects
+- [API Reference](docs/api-reference/): REST endpoints of the daemon
+- [Releases](docs/releases/): updating and publishing
+- [Contributing](docs/contributing/): development setup and workflow
+- [Architecture](docs/architecture/): a short map of the code
+- [ADRs](docs/adrs/): why it is built the way it is

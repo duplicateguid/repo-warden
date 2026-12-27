@@ -70,6 +70,8 @@ sudo sysctl --system
 
 The second change lets any program on the machine, not only Arcanum, listen on ports 80 to 1023. Arcanum uses port 443 with HTTPS and port 80 without it.
 
+The daemon's `listen_address` must also cover loopback (the default, or a wildcard such as `0.0.0.0`).
+
 Then run `arc daemon restart`. If the port is taken by another program, Arcanum logs a warning and stays on port 8420.
 
 In a clone of the repository, `task host-setup` makes both changes, and `task host-setup-check` reports what is missing.

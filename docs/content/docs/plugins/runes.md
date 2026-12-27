@@ -71,6 +71,19 @@ For a github.com shorthand or URL, the install first looks for a release asset n
 
 A rune containing a symlink that leads outside its directory, or that dangles, is rejected. `install --force` and updates keep the old copy if they fail, and an interrupted operation is recovered by the next install, update or remove of that rune. Credentials in a source URL are not stored, so updating from a private HTTPS repository needs a git credential helper.
 
+### Updating
+
+`arc rune update` (and `arc aspect update`) depends on where the plugin came from:
+
+| Installed from | An update |
+|----------------|-----------|
+| A git repository | Clones the recorded ref again |
+| A release asset | Fetches the newest release |
+| A local path | Copies the directory again, only if its version is newer |
+| No recorded source | Is skipped |
+
+An update runs `hooks.update`, or `hooks.install` when there is none. It keeps the plugin enabled or disabled as it was, and restores the old copy if it fails.
+
 ## Which repository a rune acts on
 
 Arcanum has no `--repo` flag for runes. Arguments are passed to the rune binary unchanged and it runs in your current directory, so `cd` into the repository first:
@@ -127,6 +140,17 @@ source:
 ```
 
 The manifest needs `apiVersion`, `name`, `version`, `shortDescription`, `command` and at least one entry in `examples`, and `command` must be an executable inside the rune directory. `name` starts with a letter or digit, followed by letters, digits, `.`, `_` or `-`, and cannot contain `..`. A rune whose manifest cannot be loaded is skipped with a warning. A rune that sets `minArcanumVersion` is refused by older releases; development builds do not enforce it. A pre-release of Arcanum does not satisfy the release version of the same number, and build metadata is ignored.
+
+To run a different executable on some platforms, add `platforms`. When the list is present, a platform that is not in it is not supported; an entry without `command` uses the top-level one.
+
+```yaml
+platforms:
+    - os: linux
+      arch: amd64
+    - os: darwin
+      arch: arm64
+      command: ./bin/git-stats-darwin
+```
 
 ### How the commands are registered
 

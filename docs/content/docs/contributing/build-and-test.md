@@ -5,6 +5,7 @@ icon = "science"
 draft = false
 toc = true
 weight = 520
+tags = ["contributing", "build", "golem"]
 +++
 
 ## Stages

@@ -5,6 +5,7 @@ icon = "security"
 draft = false
 toc = true
 weight = 309
+tags = ["api", "security", "ai"]
 +++
 
 All paths begin `/api/repos/:id/security`.

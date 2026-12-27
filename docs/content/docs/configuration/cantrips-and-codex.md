@@ -5,6 +5,7 @@ icon = "auto_fix_high"
 draft = false
 toc = true
 weight = 470
+tags = ["configuration", "cantrips", "codex", "plugins"]
 +++
 
 ## `cantrips`

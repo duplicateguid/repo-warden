@@ -5,6 +5,7 @@ icon = "emoji_events"
 draft = false
 toc = true
 weight = 158
+tags = ["dashboard", "achievements", "golem", "security"]
 +++
 
 Achievements lists the golem achievements of one repository: each badge, what it takes, the tier reached and how far away the next one is.

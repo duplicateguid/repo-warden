@@ -5,6 +5,7 @@ icon = "notifications"
 draft = false
 toc = true
 weight = 313
+tags = ["api", "notifications"]
 +++
 
 | Method and path | Does |

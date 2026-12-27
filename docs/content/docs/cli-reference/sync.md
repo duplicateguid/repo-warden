@@ -5,26 +5,14 @@ icon = "sync"
 draft = false
 toc = true
 weight = 270
+tags = ["cli", "git", "sync", "worktrees"]
 +++
 
 ## `arc sync [repo-name] [--all] [--dry-run]`
 
 Picks the right update for the branch each repository is on. Unlike [`arc pull`](../pull/), it can rebase, force push (with a lease) and delete merged branches.
 
-```console
-$ arc sync --all
-  Arcanum — Git Repository Manager
-
-  Syncing all tracked repositories...
-
-  ⟳ atlas-api ✓ rebased onto origin/main
-  ⟳ billing-service ✓ fast-forwarded main
-  ⟳ docs-site ✓ fast-forwarded main
-  ⟳ mobile-app ✓ fast-forwarded main
-  ⟳ web-client ♻ merged branch feature/login removed, now on main
-
-  4 synced, 1 cleaned, 0 skipped, 0 failed
-```
+{{< cli "sync-all" >}}
 
 ```bash
 arc sync atlas-api       # one repository
@@ -66,26 +54,13 @@ A branch counts as merged when it was pushed before and its remote branch no lon
 
 `--dry-run` does not fetch, so it cannot predict what a fetch would change. It reports `would fast-forward <default>` for a repository on the default branch and `would rebase onto origin/<default> & push` for one on a task branch. It reports `would skip` for a rebase in progress or a task branch with no upstream. Repositories with uncommitted changes are marked `(will auto-stash)`.
 
-```console
-$ arc sync --all --dry-run
-  Arcanum — Git Repository Manager
-
-  Syncing all tracked repositories...
-
-  ⟳ atlas-api ✓ would rebase onto origin/main & push
-  ⟳ billing-service ✓ would fast-forward main (will auto-stash)
-```
+{{< cli "sync-dry-run" >}}
 
 ## Worktree clean-up (prune)
 
 With [`worktree_auto_prune`](../../configuration/worktrees-and-familiars/) on (off by default), each successfully synced repository then has its landed and orphaned worktrees removed, by the same rules as the [prune](../../plugins/familiars/#what-prune-keeps) on the dashboard.
 
-```console
-$ arc sync atlas-api
-  ⟳ atlas-api ✓ rebased onto origin/main
-worktree prune: atlas-api: removed /home/dev/trees/done
-worktree prune: atlas-api: kept /home/dev/trees/wip: it has uncommitted changes
-```
+{{< cli "sync-one" >}}
 
 > **Warning:** A removed worktree takes its git-ignored files (build output, a local `.env`) with it.
 

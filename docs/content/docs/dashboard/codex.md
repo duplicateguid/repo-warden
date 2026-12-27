@@ -5,6 +5,7 @@ icon = "menu_book"
 draft = false
 toc = true
 weight = 156
+tags = ["dashboard", "codex", "plugins", "runes", "aspects", "cantrips"]
 +++
 
 The Codex is where you manage Arcanum's three kinds of plugin. Open it with its icon. See [Codex](../../plugins/codex/) for how the plugin system works.

@@ -5,6 +5,7 @@ icon = "settings"
 draft = false
 toc = true
 weight = 350
+tags = ["cli", "daemon", "service"]
 +++
 
 ## `arc daemon <subcommand>`
@@ -24,20 +25,7 @@ Runs the dashboard server, either in the foreground or as a systemd **user** ser
 
 Serves the dashboard and the [REST API](../../api-reference/) until you press `Ctrl+C`. The service runs this command; run it yourself to debug.
 
-```console
-$ arc daemon foreground -p 18457
-  Arcanum — Git Repository Manager
-
-  TLS: disabled by config (tls.enabled: false) — serving plain HTTP
-  Bare URL: could not bind :80 (listen tcp 127.0.0.1:80: bind: address already in use) — using the configured port
-  Dashboard → http://127.0.0.1:18457
-  Auth token: 0e1dc21d…
-  Press Ctrl+C to stop
-
-  Auto-refresh: disabled (set refresh_interval > 0 to enable)
-  Auto-update: disabled
-  Zellij reaper: every 5m0s (min age 2m0s)
-```
+{{< cli "daemon-foreground" >}}
 
 | Flag | Default | Description |
 |------|---------|-------------|
@@ -74,31 +62,19 @@ Stops, disables and deletes the user service. Your configuration and logs stay.
 
 ## `arc daemon start`, `stop`, `restart`
 
-```console
-$ arc daemon restart
-✓ Service restarted.
-```
+{{< cli "daemon-restart" >}}
 
 The same as `systemctl --user start|stop|restart arcanum`. No `sudo` is needed.
 
 ## `arc daemon refresh-env`
 
-```console
-$ arc daemon refresh-env
-✓ Environment captured to /home/dev/.config/arcanum/daemon.env
-  › run 'arc daemon restart' for changes to take effect
-```
+{{< cli "daemon-refresh-env" >}}
 
 ## `arc daemon logs`
 
 Shows the end of `~/.local/state/arcanum/logs/arcanum.log` (under `$XDG_STATE_HOME` if set). The server rotates the file at 10 MB.
 
-```console
-$ arc daemon logs -n 3
-  Auto-refresh: disabled (set refresh_interval > 0 to enable)
-  Auto-update: disabled
-  Zellij reaper: every 5m0s (min age 2m0s)
-```
+{{< cli "daemon-logs" >}}
 
 | Flag | Default | Description |
 |------|---------|-------------|

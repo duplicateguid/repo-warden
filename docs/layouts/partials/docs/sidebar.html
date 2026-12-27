@@ -10,6 +10,8 @@
         <ul class="sidebar-menu">
             {{ $currentPage := . -}}
             {{ $section := $currentPage.Section -}}
+            {{/* A tag page is outside the docs section; show the docs menu on it too. */}}
+            {{ if in (slice "taxonomy" "term") $currentPage.Kind }}{{ $section = $.Scratch.Get "pathName" }}{{ end -}}
             {{ range (where .Site.Sections.ByWeight "Section" "in" $section) }}
             {{ $child_pages := union .Sections .Pages }}
             {{ range $child_pages.ByWeight }}
@@ -25,7 +27,13 @@
                 </a>
                 <div class="sidebar-submenu {{ if $active }}d-block{{ end }}">
                     <ul>
-                        {{ partial "inline/sidebar-pages.html" (dict "pages" .Pages "currentPage" $currentPage) }}
+                        {{ $pages := .Pages }}
+                        {{ if eq .Layout "adr-list" }}
+                        {{/* Decision records newest first, after any page that is not a record. */}}
+                        {{ $records := sort (sort (where .Pages "Params.status" "ne" nil) "Weight" "desc") "Date" "desc" }}
+                        {{ $pages = (where .Pages "Params.status" "eq" nil) | append $records }}
+                        {{ end }}
+                        {{ partial "inline/sidebar-pages.html" (dict "pages" $pages "currentPage" $currentPage) }}
                     </ul>
                 </div>
             </li>

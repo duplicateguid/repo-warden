@@ -5,22 +5,14 @@ icon = "merge"
 draft = false
 toc = true
 weight = 250
+tags = ["cli", "pull-requests"]
 +++
 
 ## `arc pr [repo-name] [--all]`
 
 Shows the open pull request for the current branch of each tracked repository. Merged and closed pull requests are not shown. It needs the [GitHub CLI](https://cli.github.com), installed and authenticated (`gh auth login`).
 
-```console
-$ arc pr --all
-  Arcanum — Git Repository Manager
-
-  atlas-api · #42 · ● Open · ✓ Approved · CI ✓ · feat: add rate limiting
-  billing-service · #7 · ● Open · ⏳ Review Required · CI ⏳ · fix: round invoice totals
-  docs-site · No PR
-  mobile-app · not a GitHub repo
-  web-client · No PR
-```
+{{< cli "pr" >}}
 
 ```bash
 arc pr              # only repositories with an open PR

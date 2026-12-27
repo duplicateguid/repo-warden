@@ -15,11 +15,22 @@ disable = false
 path = "github.com/gohugoio/hugo-mod-bootstrap-scss/v5"
 disable = false
 
+# Tag pages (/tags/ and /tags/<tag>/) use the docs layouts, so they keep the
+# sidebar and the theme.
+[[cascade]]
+type = "docs"
+[cascade.target]
+kind = "{taxonomy,term}"
+
+[taxonomies]
+tag = "tags"
+
 [params]
-google_fonts = [["Inter", "300, 400, 600, 700"], ["Fira Code", "500, 700"]]
-sans_serif_font = "Inter"
-secondary_font = "Inter"
-mono_font = "Fira Code"
+# Fonts are bundled in static/fonts and declared in assets/css/custom.css, which
+# also holds the colours. No google_fonts: the site makes no font CDN request.
+sans_serif_font = "'Inter Variable', system-ui, sans-serif"
+secondary_font = "'Inter Variable', system-ui, sans-serif"
+mono_font = "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace"
 
 [params.footer]
 copyright = "© :YEAR: Arcanum — Built with [**Lotus Docs**](https://github.com/colinwilson/lotusdocs)"
@@ -40,7 +51,7 @@ toc = true
 tocMobile = true
 scrollSpy = true
 descriptions = true
-titleIcon = true
+titleIcon = false
 navDesc = true
 navDescTrunc = 30
 listDescTrunc = 100

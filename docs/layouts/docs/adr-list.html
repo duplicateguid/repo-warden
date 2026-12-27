@@ -15,7 +15,9 @@
 {{/* Separate top-level vs superseded pages */}}
 {{ $topLevel := slice }}
 {{ $supersededPages := dict }}
-{{ range .Pages }}
+{{/* Newest first; records of the same day keep their number order, highest first.
+     A page without a status (the architecture overview) is not a record. */}}
+{{ range sort (sort (where .Pages "Params.status" "ne" nil) "Weight" "desc") "Date" "desc" }}
   {{ if .Params.superseded_by }}
     {{/* Group superseded pages by their superseded_by target */}}
     {{ $target := .Params.superseded_by }}
@@ -52,9 +54,9 @@
           </div>
           <div class="adr-meta">
             {{ with .Params.deciders }}<span class="adr-deciders"><i class="material-icons adr-meta-icon">group</i> {{ . }}</span>{{ end }}
-            {{ with .Params.tags }}
+            {{ with .GetTerms "tags" }}
             <span class="adr-tags">
-              {{ range . }}<span class="adr-tag">{{ . }}</span>{{ end }}
+              {{ range . }}<a class="adr-tag" href="{{ .RelPermalink }}" rel="tag">{{ .LinkTitle | lower }}</a>{{ end }}
             </span>
             {{ end }}
           </div>

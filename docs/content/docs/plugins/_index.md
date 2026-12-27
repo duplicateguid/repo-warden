@@ -5,6 +5,7 @@ icon = "extension"
 draft = false
 toc = true
 weight = 270
+tags = ["plugins", "runes", "cantrips", "aspects"]
 +++
 
 Plugins add commands, shortcuts and dashboard views to Arcanum. There are three kinds, and the Codex lists what is available.

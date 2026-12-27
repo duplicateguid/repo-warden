@@ -5,6 +5,7 @@ icon = "info"
 draft = false
 toc = true
 weight = 314
+tags = ["api", "update", "daemon"]
 +++
 
 ## Health and Version

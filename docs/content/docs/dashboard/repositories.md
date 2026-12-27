@@ -5,6 +5,7 @@ icon = "folder"
 draft = false
 toc = true
 weight = 151
+tags = ["dashboard", "repositories", "sync", "repo-cards"]
 +++
 
 Repositories is the home view. It shows one card for each tracked repository, with its git state and the actions you can take on it. Open it with the Arcanum logo, the Repositories icon or `Esc`.

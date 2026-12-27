@@ -5,6 +5,7 @@ icon = "merge"
 draft = false
 toc = true
 weight = 450
+tags = ["configuration", "pull-requests"]
 +++
 
 Change these in **Settings → Pull Requests**.

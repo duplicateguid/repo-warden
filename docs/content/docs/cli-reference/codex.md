@@ -5,6 +5,7 @@ icon = "menu_book"
 draft = false
 toc = true
 weight = 320
+tags = ["cli", "plugins", "codex"]
 +++
 
 ## `arc codex`
@@ -19,14 +20,4 @@ Browses the [plugin registry](../../plugins/codex/). It only reads; install a pl
 
 The registry is built into `arc` unless [`codex.source`](../../configuration/cantrips-and-codex/) points at another one. A source of `embedded` means the plugin ships with Arcanum.
 
-```console
-$ arc codex search kube
-TYPE    NAME      DESCRIPTION                                                          SOURCE
-aspect  clusters  Kubernetes cluster health, deploy tracking, and resource monitoring  embedded
-$ arc codex info golem
-Name:        golem
-Description: Build, deploy, and validate repos with Golem
-Author:      <author>
-Source:      embedded
-Tags:        build, deploy, validate, golem
-```
+{{< cli "codex" >}}

@@ -5,6 +5,7 @@ icon = "trophy"
 draft = false
 toc = true
 weight = 312
+tags = ["api", "stats", "achievements", "golem"]
 +++
 
 ## Golem Stats

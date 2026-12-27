@@ -5,6 +5,7 @@ icon = "bar_chart"
 draft = false
 toc = true
 weight = 157
+tags = ["dashboard", "stats"]
 +++
 
 Stats shows what you have done in Arcanum: which features and cantrips you use, and what has failed. Open it with its icon. The data is recorded on this machine only.

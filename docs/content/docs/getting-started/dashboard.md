@@ -5,6 +5,7 @@ icon = "dashboard"
 draft = false
 toc = true
 weight = 130
+tags = ["getting-started", "dashboard", "daemon", "tls"]
 +++
 
 ![The Repositories view of the dashboard, showing a card for each tracked repository](../../../screenshots/repositories.jpg)

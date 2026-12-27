@@ -5,6 +5,7 @@ icon = "pets"
 draft = false
 toc = true
 weight = 154
+tags = ["dashboard", "familiars", "sessions", "worktrees", "ai"]
 +++
 
 Familiars shows every live agent session and linked worktree across your repositories in one table. Open it with its icon, or select the Summons count in the top bar to see only the sessions waiting for you. It is on by default and can be turned off with the `familiars` aspect.

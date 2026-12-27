@@ -5,6 +5,7 @@ icon = "merge"
 draft = false
 toc = true
 weight = 153
+tags = ["dashboard", "pull-requests"]
 +++
 
 Pull Requests lists, in one place, the open GitHub pull requests that you wrote, that are assigned to you, or that ask for your review. Open it with its icon in the top bar. It uses the [GitHub CLI](https://cli.github.com/), which must be signed in.

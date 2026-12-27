@@ -53,11 +53,11 @@ The full documentation is at **[duplicateguid.github.io/repo-warden](https://dup
 | [CLI Reference](https://duplicateguid.github.io/repo-warden/docs/cli-reference/) | Every command and flag |
 | [Configuration](https://duplicateguid.github.io/repo-warden/docs/configuration/) | The config file, themes and styles |
 | [Plugins](https://duplicateguid.github.io/repo-warden/docs/plugins/) | Runes, Cantrips, Aspects and Familiars |
+| [AI Integrations](https://duplicateguid.github.io/repo-warden/docs/ai-integrations/) | Familiars, Fix CVEs and card label suggestions |
 | [API Reference](https://duplicateguid.github.io/repo-warden/docs/api-reference/) | REST endpoints |
+| [Architecture Decision Records](https://duplicateguid.github.io/repo-warden/docs/adrs/) | Why it is built the way it is, with a short map of the code |
 | [Releases](https://duplicateguid.github.io/repo-warden/docs/releases/) | Updating and publishing |
 | [Contributing](https://duplicateguid.github.io/repo-warden/docs/contributing/) | Development setup and workflow |
-| [Architecture](https://duplicateguid.github.io/repo-warden/docs/architecture/) | A short map of the code |
-| [Architecture Decision Records](https://duplicateguid.github.io/repo-warden/docs/adrs/) | Why it is built the way it is |
 
 ## Licence
 

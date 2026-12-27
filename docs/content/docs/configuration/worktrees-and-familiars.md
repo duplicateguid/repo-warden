@@ -5,6 +5,7 @@ icon = "account_tree"
 draft = false
 toc = true
 weight = 460
+tags = ["configuration", "worktrees", "familiars", "sessions"]
 +++
 
 These settings drive [Familiars](../../plugins/familiars/), the view of your agent sessions and their worktrees.

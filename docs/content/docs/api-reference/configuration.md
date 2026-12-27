@@ -5,6 +5,7 @@ icon = "settings"
 draft = false
 toc = true
 weight = 307
+tags = ["api", "configuration", "ai"]
 +++
 
 ## Get

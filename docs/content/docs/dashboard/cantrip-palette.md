@@ -5,6 +5,7 @@ icon = "bolt"
 draft = false
 toc = true
 weight = 159
+tags = ["dashboard", "cantrips", "keyboard"]
 +++
 
 The cantrip palette runs [cantrips](../../plugins/cantrips/), your named commands. Press `Ctrl+K` (`Cmd+K` on macOS) from anywhere, or select the cantrip button on a card (three dots on Ledger cards, a wand on Tarot cards).

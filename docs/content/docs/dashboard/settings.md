@@ -5,6 +5,7 @@ icon = "settings"
 draft = false
 toc = true
 weight = 160
+tags = ["dashboard", "settings", "appearance", "notifications"]
 +++
 
 Settings changes how Arcanum behaves and looks. Open it with its icon. A rail lists the sections, and changes are saved as you make them. Most settings are written to the [configuration file](../../configuration/).

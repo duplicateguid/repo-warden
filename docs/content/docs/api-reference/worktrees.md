@@ -5,6 +5,7 @@ icon = "account_tree"
 draft = false
 toc = true
 weight = 304
+tags = ["api", "worktrees"]
 +++
 
 ## List Worktrees

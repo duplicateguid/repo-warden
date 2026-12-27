@@ -3,6 +3,7 @@
 #
 #   demo-data.sh build <scratch-dir> <arc>    create the demo home
 #   demo-data.sh serve <scratch-dir> [port]   run the dashboard on it (default 18420)
+#   demo-data.sh run <scratch-dir> <cmd...>   run a command in the demo home
 #
 # <arc> is a locally built arc binary with the frontend embedded. Everything is
 # written below <scratch-dir>, which must be new or made by this script.
@@ -34,7 +35,7 @@ readonly STATS_FIXTURE="$SCRIPT_DIR/../../projects/arcanum/internal/golemstats/t
 
 die() { echo "demo-data: $*" >&2; exit 1; }
 
-usage() { sed -n '4,5s/^# *//p' "${BASH_SOURCE[0]}" >&2; exit 2; }
+usage() { sed -n '4,6s/^# *//p' "${BASH_SOURCE[0]}" >&2; exit 2; }
 
 # sandbox <scratch-dir> <command...> runs a command that sees only demo data.
 sandbox() {
@@ -558,10 +559,18 @@ serve() {
   sandbox "$root" /bin/bash "$DEMO_HOME/.demo/serve.sh" "$port"
 }
 
+run() {
+  local root=$1
+  shift
+  [ -e "$root/$MARKER" ] || die "$root has no demo data; run build first"
+  sandbox "$root" "$@"
+}
+
 [ $# -ge 2 ] || usage
 command -v bwrap >/dev/null || die "bwrap (bubblewrap) is required"
 case "$1" in
   build) [ $# -eq 3 ] || usage; build "$(realpath -m "$2")" "$(realpath "$3")" ;;
   serve) serve "$(realpath -m "$2")" "${3:-$DEFAULT_PORT}" ;;
+  run) [ $# -ge 3 ] || usage; root=$(realpath -m "$2"); shift 2; run "$root" "$@" ;;
   *) usage ;;
 esac

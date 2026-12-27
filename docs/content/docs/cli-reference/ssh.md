@@ -5,30 +5,16 @@ icon = "key"
 draft = false
 toc = true
 weight = 280
+tags = ["cli", "git", "ssh"]
 +++
 
 ## `arc ssh [repo-name] [--all] [--dry-run]`
 
 Rewrites an HTTPS `origin` URL to the `git@host:path` form.
 
-```console
-$ arc ssh --all --dry-run
-  Arcanum — Git Repository Manager
+{{< cli "ssh-dry-run" >}}
 
-  Previewing HTTPS → SSH conversion for all repos...
-
-  • atlas-api
-    from: https://github.com/example-org/atlas-api.git
-      to: git@github.com:example-org/atlas-api.git
-  • docs-site already SSH
-
-  1 would switch, 1 skipped, 0 failed
-```
-
-```console
-$ arc ssh atlas-api
-  ⟳ atlas-api ✓ → git@github.com:example-org/atlas-api.git
-```
+{{< cli "ssh" >}}
 
 | Argument / Flag | Description |
 |-----------------|-------------|

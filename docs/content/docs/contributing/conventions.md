@@ -5,6 +5,7 @@ icon = "rule"
 draft = false
 toc = true
 weight = 550
+tags = ["contributing"]
 +++
 
 ## Go
@@ -51,6 +52,16 @@ Tests enforce these across every theme:
   That list is the set we have hit, not the set that exists; add to it when you find a sixth. It was assembled by applying the rule above twice from different vantage points, and the second application found a gap the first could not see — nothing in the rule's own logic surfaces its limits, so treat the categories as evidence rather than as a specification.
 
   When such a test is orphaned, delete it rather than repointing it at some other element that happens to use the same values. A green test guarding a pair nobody chose to guard is the assertion's subject invented to justify its survival.
+
+## Documentation
+
+Command output on the [CLI Reference](../../cli-reference/) pages is recorded from a real run, in colour, and included with the `cli` shortcode (`{{</* cli "status" */>}}`). After changing what a command prints, record it again with a locally built `arc`:
+
+```bash
+docs/scripts/cli-output.sh /tmp/arc-cli-demo artifacts/projects/arcanum/arc
+```
+
+The script runs every command in a sandbox on made-up repositories and rewrites `docs/assets/cli/`. To add an example, add a `record` line at the end of the script. It needs Linux with `bwrap`, `git`, `python3` and `script`.
 
 ## Commits
 

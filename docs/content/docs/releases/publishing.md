@@ -5,6 +5,7 @@ icon = "publish"
 draft = false
 toc = true
 weight = 493
+tags = ["release", "golem", "ci"]
 +++
 
 The [`ci` workflow](https://github.com/duplicateguid/repo-warden/blob/main/.github/workflows/ci.yaml), which calls [golem's shared CI](https://github.com/duplicateguid/golem), publishes releases.

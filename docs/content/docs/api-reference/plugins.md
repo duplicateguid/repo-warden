@@ -5,6 +5,7 @@ icon = "extension"
 draft = false
 toc = true
 weight = 310
+tags = ["api", "plugins", "runes", "aspects", "cantrips", "codex"]
 +++
 
 For request and response examples, see the [plugin API](../../plugins/api/).

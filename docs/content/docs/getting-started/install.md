@@ -5,6 +5,7 @@ icon = "download"
 draft = false
 toc = true
 weight = 110
+tags = ["getting-started", "install", "release"]
 +++
 
 `arc` is a single binary with the web dashboard built in.

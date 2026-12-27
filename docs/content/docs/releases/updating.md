@@ -5,6 +5,7 @@ icon = "system_update"
 draft = false
 toc = true
 weight = 491
+tags = ["release", "update"]
 +++
 
 ```bash

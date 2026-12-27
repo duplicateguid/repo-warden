@@ -5,6 +5,7 @@ icon = "article"
 draft = false
 toc = true
 weight = 152
+tags = ["dashboard", "repositories", "terminal", "security", "worktrees", "golem"]
 +++
 
 The repository page collects everything about one repository. Select a card in [Repositories](../repositories/) to open it. Return with the back arrow, the browser's Back button or `Esc`.

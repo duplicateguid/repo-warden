@@ -5,6 +5,7 @@ icon = "inventory_2"
 draft = false
 toc = true
 weight = 492
+tags = ["release", "install"]
 +++
 
 | Asset | Description |

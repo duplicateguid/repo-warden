@@ -5,6 +5,7 @@ import App, { RouteFallback, SPLIT_VIEW_LOADERS, useIdlePrefetch, useOnToggle } 
 
 const apiMock = vi.hoisted(() => ({ getConfig: vi.fn() }));
 const clustersAspect = { name: 'clusters', type: 'aspect' as const, shortDescription: 'Kubernetes clusters' };
+const achievementsAspect = { name: 'achievements', type: 'aspect' as const, shortDescription: 'Golem achievements' };
 const familiarsAspect = { name: 'familiars', type: 'aspect' as const, shortDescription: 'Agent sessions' };
 const useFamiliarsMock = vi.hoisted(() => vi.fn(() => ({ available: false })));
 const fetchRepos = vi.hoisted(() => vi.fn());
@@ -59,7 +60,7 @@ describe('App code-split routes', () => {
   beforeEach(() => {
     apiMock.getConfig.mockReset();
     apiMock.getConfig.mockResolvedValue({});
-    workspaceState.installedPlugins = [clustersAspect, familiarsAspect];
+    workspaceState.installedPlugins = [clustersAspect, achievementsAspect, familiarsAspect];
     useFamiliarsMock.mockClear();
     fetchRepos.mockClear();
   });
@@ -87,12 +88,15 @@ describe('App code-split routes', () => {
     expect(await screen.findByText(text)).toBeInTheDocument();
   });
 
-  it('does not route /clusters while the optional clusters aspect is disabled', async () => {
+  it.each([
+    { aspect: 'clusters', path: '/clusters', view: 'clusters-view' },
+    { aspect: 'achievements', path: '/achievements', view: 'achievements-view' },
+  ])('does not route $path while the $aspect aspect is disabled', async ({ path, view }) => {
     workspaceState.installedPlugins = [];
-    renderAt('/clusters');
+    renderAt(path);
 
     expect(await screen.findByText('repositories-view')).toBeInTheDocument();
-    expect(screen.queryByText('clusters-view')).not.toBeInTheDocument();
+    expect(screen.queryByText(view)).not.toBeInTheDocument();
   });
 
   it('sends a /familiars link to Repositories while the Familiars aspect is disabled', async () => {

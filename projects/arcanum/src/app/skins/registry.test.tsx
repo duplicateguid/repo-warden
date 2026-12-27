@@ -94,6 +94,7 @@ const FIXTURES: SlotProps = {
       failsMost: [],
       achievements: [{ id: 'fixture', title: REPO.name, description: '', earned: true, progress: 1 }],
     },
+    achievementsHref: '/achievements',
   },
   achievementList: { achievements: [{ id: 'fixture', title: REPO.name, description: '', earned: true, progress: 1 }] },
   dock: { destinationContext: { installedPlugins: [] } },

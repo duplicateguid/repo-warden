@@ -18,7 +18,7 @@ Aspects are implemented with a **manifest-driven discovery** model. Each aspect 
 | Aspect | Type | State |
 |--------|------|-------|
 | `pull-requests` | `full-page` | Core and locked: always enabled |
-| `achievements` | `full-page` | Core and locked: always enabled. Its destination shows in the dock once a tracked repository is built with golem |
+| `achievements` | `full-page` | Enabled by default, and can be turned off. Its destination shows in the dock once a tracked repository is built with golem. A golem repository's page also has an **Achievements** tab. Turned off, the destination, its route, the tab and the achievements count under **Golem stats** are all gone |
 | [`familiars`]({{< ref "familiars" >}}) | `full-page` | Core: enabled by default and can be [disabled]({{< ref "familiars" >}}#turning-familiars-off). Its dock icon is hidden on a machine without a Claude Code session registry |
 | [`clusters`]({{< ref "cluster-aspect" >}}) | `dashboard-widget` | Optional: disabled until you enable it |
 
@@ -170,8 +170,8 @@ Bundled aspects are seeded to disk on server startup and cannot be removed via t
 
 | Kind | Registered in | Behaviour |
 |------|---------------|-----------|
-| **Core** | `coreAspectNames` (and `lockedAspectNames` to forbid disabling) | Essential. Enabled by default; locked ones cannot be disabled. Today: `pull-requests`, `familiars` and `achievements`. |
-| **Optional** | `bundledAspectNames` only, with `enabled: false` in the manifest | Ships disabled and hidden until the user enables it in the Codex. Today: `clusters`. |
+| **Core** | `coreAspectNames` (and `lockedAspectNames` to forbid disabling) | Essential. Enabled by default; locked ones cannot be disabled. Today: `pull-requests` and `familiars`. |
+| **Optional** | `bundledAspectNames` only | Can be enabled and disabled in the Codex. Ships enabled, or disabled and hidden with `enabled: false` in the manifest. Today: `achievements` (ships enabled) and `clusters` (ships disabled). |
 
 An `enabled` value the user set explicitly survives upgrades; a manifest with no `enabled` key takes the embedded default.
 

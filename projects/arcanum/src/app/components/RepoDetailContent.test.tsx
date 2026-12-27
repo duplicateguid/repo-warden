@@ -57,6 +57,9 @@ vi.mock('./XTerminal', () => ({
   ),
 }));
 vi.mock('./GolemStatsPanel', () => ({ GolemStatsPanel: () => <div data-testid="golem-stats" /> }));
+vi.mock('./RepoAchievementsTab', () => ({
+  RepoAchievementsTab: ({ repoId }: { repoId: string }) => <div data-testid="achievements-tab">{repoId}</div>,
+}));
 vi.mock('./GolemOpsTab', () => ({ GolemOpsTab: () => <div data-testid="golem-tab" /> }));
 vi.mock('./security/SecurityTab', () => ({
   SecurityTab: () => {
@@ -116,7 +119,7 @@ function makeWorktree(overrides: Partial<WorktreeInfo> = {}): WorktreeInfo {
   };
 }
 
-function renderRepoDetail(repo: Repository, initialTab = 'overview') {
+function renderRepoDetail(repo: Repository, initialTab = 'overview', achievementsEnabled = false) {
   function Harness() {
     const [activeTab, setActiveTab] = useState(initialTab);
     return (
@@ -126,6 +129,7 @@ function renderRepoDetail(repo: Repository, initialTab = 'overview') {
         onTabChange={setActiveTab}
         initialCommand="pnpm test"
         commandKey={7}
+        achievementsEnabled={achievementsEnabled}
       />
     );
   }
@@ -442,6 +446,38 @@ describe('RepoDetailContent tabs and persisted default tab', () => {
 
     expect(await screen.findByRole('tab', { name: 'Security' })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Golem' })).not.toBeInTheDocument();
+  });
+
+  it('has an Achievements tab after Security on a golem repository', async () => {
+    const user = userEvent.setup();
+    renderRepoDetail(makeRepo({ hasGolem: true }), 'overview', true);
+
+    const tabs = await screen.findAllByRole('tab');
+    expect(tabs.at(-1)).toHaveAccessibleName('Achievements');
+    expect(screen.queryByTestId('achievements-tab')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: 'Achievements' }));
+    expect(screen.getByTestId('achievements-tab')).toHaveTextContent('r1');
+  });
+
+  it.each([
+    { name: 'the aspect is off', hasGolem: true, enabled: false },
+    { name: 'the repository is not built with golem', hasGolem: false, enabled: true },
+  ])('has no Achievements tab when $name', async ({ hasGolem, enabled }) => {
+    renderRepoDetail(makeRepo({ hasGolem }), 'overview', enabled);
+
+    expect(await screen.findByRole('tab', { name: 'Security' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Achievements' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [true, true, 'achievements'],
+    [true, false, 'overview'],
+    [false, true, 'overview'],
+  ])('resolves a remembered achievements tab (hasGolem=%s, enabled=%s) to %s', (hasGolem, enabled, expected) => {
+    setLastActiveTab('achievements');
+    expect(resolveDefaultTab(makeRepo({ hasGolem }), enabled)).toBe(expected);
+    setLastActiveTab('overview');
   });
 
   it('stores and resolves the last active tab with plugin fallbacks', () => {

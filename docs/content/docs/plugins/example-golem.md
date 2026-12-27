@@ -135,7 +135,9 @@ With the plugin's answer the panel also shows:
 - **Reliability and time**: flaky work, time lost, recovery, stopped runs, the trend against the period before, deploys, runs by hour and weekday, and the time by step and by `gol` version.
 Without it the panel shows the run totals, the recent runs and the slowest and failing steps.
 
-Either way the panel ends with how many achievements are earned and a **See all** link to the **Achievements** destination, opened on the same repository and period. That destination lists every achievement as a row with its badge, what it takes, the tier it reached and the progress to the next, grouped into runs, security and other. Without the plugin's answer it lists the three achievements Arcanum works out itself, each with a star. You can change the repository and the period there (7 days, 30 days or all time).
+Either way the panel ends with how many achievements are earned and a **See all** link to the **Achievements** destination, opened on the same repository and period. The count, the link and the destination are there while the `achievements` [aspect]({{< ref "aspects" >}}) is on, as it is by default. That destination lists every achievement as a row with its badge, what it takes, the tier it reached and the progress to the next, grouped into runs, security and other. Without the plugin's answer it lists the three achievements Arcanum works out itself, each with a star. You can change the repository and the period there (7 days, 30 days or all time).
+
+The repo page also has an **Achievements** tab, after **Security**, with the same list for that repository and the same choice of period. It too needs the `achievements` aspect.
 
 ## End-to-End Workflow
 

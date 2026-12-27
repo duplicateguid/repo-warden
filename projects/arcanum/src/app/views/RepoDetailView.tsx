@@ -8,6 +8,7 @@ import {
   setLastActiveTab,
 } from '../components/RepoDetailContent';
 import type { Repository } from '../components/RepoCard';
+import { ACHIEVEMENTS_ASPECT, isAspectEnabled } from '../shell/destinations';
 import { useTopbar } from '../shell/ShellContext';
 import type { RepoWorkspace } from './useRepoWorkspace';
 
@@ -21,8 +22,10 @@ interface TerminalCommandState {
  * Resolves the tab to show for a repo from the `?tab=` query param, falling back
  * to the last-used tab. An unknown or unavailable tab collapses to overview.
  */
-function computeActiveTab(repo: Repository, paramTab: string | null): string {
-  return paramTab ? resolveAvailableTab(paramTab, repo) : resolveDefaultTab(repo);
+function computeActiveTab(repo: Repository, paramTab: string | null, achievementsEnabled: boolean): string {
+  return paramTab
+    ? resolveAvailableTab(paramTab, repo, achievementsEnabled)
+    : resolveDefaultTab(repo, achievementsEnabled);
 }
 
 function NotFoundPanel({ onBack }: Readonly<{ onBack: () => void }>) {
@@ -94,7 +97,8 @@ export function RepoDetailView({ ws }: Readonly<{ ws: RepoWorkspace }>) {
     );
   }
 
-  const activeTab = computeActiveTab(repo, searchParams.get('tab'));
+  const achievementsEnabled = isAspectEnabled(ws.installedPlugins, ACHIEVEMENTS_ASPECT);
+  const activeTab = computeActiveTab(repo, searchParams.get('tab'), achievementsEnabled);
   const terminalState = location.state as TerminalCommandState | null;
 
   return (
@@ -116,6 +120,7 @@ export function RepoDetailView({ ws }: Readonly<{ ws: RepoWorkspace }>) {
         onTabChange={handleTabChange}
         initialCommand={terminalState?.command}
         commandKey={terminalState?.key}
+        achievementsEnabled={achievementsEnabled}
       />
     </div>
   );

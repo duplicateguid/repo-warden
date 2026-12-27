@@ -7,7 +7,7 @@ longDescription: >
   tracked repository: its badge, what it takes, the tier it reached and how far
   the next one is. The list comes from golem's stats plugin and is grouped into
   runs and security; without the plugin it holds the achievements Arcanum works
-  out itself.
+  out itself. Turn it off to hide the achievements everywhere in the dashboard.
 author: udit
 type: full-page
 entrypoint: inline

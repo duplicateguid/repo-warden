@@ -63,8 +63,10 @@ function makeRepo(overrides: Partial<Repository> = {}): Repository {
   };
 }
 
-function makeWs(repos: Repository[]): RepoWorkspace {
-  return { repositories: repos, prDisplayFields: undefined } as unknown as RepoWorkspace;
+const ACHIEVEMENTS_PLUGIN = { name: 'achievements', type: 'aspect', shortDescription: 'Golem achievements' };
+
+function makeWs(repos: Repository[], installedPlugins: unknown[] = []): RepoWorkspace {
+  return { repositories: repos, prDisplayFields: undefined, installedPlugins } as unknown as RepoWorkspace;
 }
 
 function TitleProbe() {
@@ -77,7 +79,7 @@ function LocationProbe() {
   return <span data-testid="location">{location.pathname}</span>;
 }
 
-function renderView(repos: Repository[], initialEntry: string) {
+function renderView(repos: Repository[], initialEntry: string, installedPlugins: unknown[] = []) {
   return render(
     <ShellProvider>
       <MemoryRouter initialEntries={[initialEntry]}>
@@ -85,7 +87,7 @@ function renderView(repos: Repository[], initialEntry: string) {
         <LocationProbe />
         <Routes>
           <Route path="/" element={<div data-testid="home">home</div>} />
-          <Route path="/repo/:repoId" element={<RepoDetailView ws={makeWs(repos)} />} />
+          <Route path="/repo/:repoId" element={<RepoDetailView ws={makeWs(repos, installedPlugins)} />} />
         </Routes>
       </MemoryRouter>
     </ShellProvider>,
@@ -121,6 +123,14 @@ describe('RepoDetailView', () => {
   it('keeps a gated tab when the repo has it', () => {
     renderView([makeRepo({ hasGolem: true })], '/repo/r1?tab=golem');
     expect(screen.getByTestId('detail-content')).toHaveAttribute('data-active-tab', 'golem');
+  });
+
+  it.each([
+    { name: 'on', plugins: [ACHIEVEMENTS_PLUGIN], expected: 'achievements' },
+    { name: 'off', plugins: [], expected: 'overview' },
+  ])('resolves ?tab=achievements to $expected with the aspect $name', ({ plugins, expected }) => {
+    renderView([makeRepo({ hasGolem: true })], '/repo/r1?tab=achievements', plugins);
+    expect(screen.getByTestId('detail-content')).toHaveAttribute('data-active-tab', expected);
   });
 
   it('falls back to overview for an unknown ?tab=', () => {

@@ -138,14 +138,16 @@ export function earnedText(achievements: ReadonlyArray<GolemAchievement>): strin
 
 /**
  * What a stats board keeps of the achievements: how many are earned, and the
- * way to the Achievements destination when the board is given one.
+ * way to the Achievements destination. Nothing without a `href`, which a board
+ * gets only while the aspect is on.
  */
 export function AchievementsLine({ achievements, href, className }: Readonly<{ achievements: ReadonlyArray<GolemAchievement>; href?: string; className: string }>) {
+  if (!href) return null;
   return (
     <p className="flex items-baseline gap-2 text-xs text-[var(--arc-text-secondary)]">
       <span className={className}>{ACHIEVEMENTS_TITLE}</span>
       <span>{earnedText(achievements)}</span>
-      {href && <Link to={href} className="text-[var(--arc-accent-cyan)] hover:underline">{ALL_ACHIEVEMENTS}</Link>}
+      <Link to={href} className="text-[var(--arc-accent-cyan)] hover:underline">{ALL_ACHIEVEMENTS}</Link>
     </p>
   );
 }

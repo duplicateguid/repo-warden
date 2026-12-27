@@ -1,35 +1,61 @@
 package codex
 
 import (
-	"slices"
+	"path/filepath"
 	"testing"
 )
 
-func TestAchievementsAspectIsCore(t *testing.T) {
-	checks := map[string]func(string) bool{
-		"bundled": IsBundledAspect,
-		"core":    IsCoreAspect,
-		"locked":  IsLockedAspect,
+func TestAchievementsAspectCanBeTurnedOff(t *testing.T) {
+	checks := []struct {
+		kind string
+		is   func(string) bool
+		want bool
+	}{
+		{"bundled", IsBundledAspect, true},
+		{"core", IsCoreAspect, false},
+		{"locked", IsLockedAspect, false},
 	}
-	for kind, is := range checks {
-		t.Run(kind, func(t *testing.T) {
-			if !is(achievementsAspectName) {
-				t.Errorf("%s is not %s", achievementsAspectName, kind)
+	for _, tt := range checks {
+		t.Run(tt.kind, func(t *testing.T) {
+			if got := tt.is(achievementsAspectName); got != tt.want {
+				t.Errorf("%s %s = %v, want %v", achievementsAspectName, tt.kind, got, tt.want)
 			}
 		})
 	}
-	if !slices.Contains(CoreAspectNames(), achievementsAspectName) {
-		t.Errorf("CoreAspectNames() = %v, want %s in it", CoreAspectNames(), achievementsAspectName)
+}
+
+// The aspect ships enabled, and the user turning it off survives a re-seed.
+func TestAchievementsAspectEnabledState(t *testing.T) {
+	dir := t.TempDir()
+	manifest := filepath.Join(dir, achievementsAspectName, aspectManifestFileName)
+	seed := func() {
+		t.Helper()
+		if err := EnsureCoreAspects(dir); err != nil {
+			t.Fatalf("EnsureCoreAspects() error: %v", err)
+		}
+	}
+
+	seed()
+	if enabled := readExistingEnabled(manifest); enabled != nil && !*enabled {
+		t.Fatal("the aspect must ship enabled")
+	}
+
+	if err := patchEnabledField(manifest, false); err != nil {
+		t.Fatal(err)
+	}
+	seed()
+	if enabled := readExistingEnabled(manifest); enabled == nil || *enabled {
+		t.Errorf("enabled after re-seeding = %v, want an explicit false", enabled)
 	}
 }
 
-func TestRegisterCoreAspect(t *testing.T) {
+func TestRegisterBundledAspect(t *testing.T) {
 	const name = "test-aspect"
-	bundled, core, locked := bundledAspectNames, coreAspectNames, lockedAspectNames
-	t.Cleanup(func() { bundledAspectNames, coreAspectNames, lockedAspectNames = bundled, core, locked })
+	bundled := bundledAspectNames
+	t.Cleanup(func() { bundledAspectNames = bundled })
 
-	registerCoreAspect(name)
-	if !IsBundledAspect(name) || !IsCoreAspect(name) || !IsLockedAspect(name) {
-		t.Errorf("%s is not bundled, core and locked", name)
+	registerBundledAspect(name)
+	if !IsBundledAspect(name) || IsCoreAspect(name) || IsLockedAspect(name) {
+		t.Errorf("%s is not just bundled", name)
 	}
 }

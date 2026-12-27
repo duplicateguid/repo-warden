@@ -40,7 +40,7 @@ const SUMMARY: GolemStatsSummary = {
 };
 
 const renderBoard = (overrides: Partial<GolemStatsSummary> = {}) =>
-  renderUnderSkin('tarot', <StatsBoard summary={{ ...SUMMARY, ...overrides }} />);
+  renderUnderSkin('tarot', <MemoryRouter><StatsBoard summary={{ ...SUMMARY, ...overrides }} achievementsHref={HREF} /></MemoryRouter>);
 
 const card = (name: string) => screen.getByRole('heading', { name }).closest('.arc-entity') as HTMLElement;
 
@@ -70,15 +70,15 @@ describe('Tarot golem stats board', () => {
   });
 
   it('keeps one line of the achievements, linking to all of them', () => {
-    renderUnderSkin('tarot', <MemoryRouter><StatsBoard summary={SUMMARY} achievementsHref={HREF} /></MemoryRouter>);
+    renderBoard();
     expect(screen.getByText('1 of 3 earned')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'See all' })).toHaveAttribute('href', HREF);
     expect(screen.queryByText(OPEN_TITLE)).not.toBeInTheDocument();
   });
 
-  it('gives the count without a link when it is told no destination', () => {
-    renderBoard();
-    expect(screen.getByText('1 of 3 earned')).toBeInTheDocument();
+  it('leaves the achievements out when it is told no destination', () => {
+    renderUnderSkin('tarot', <StatsBoard summary={SUMMARY} />);
+    expect(screen.queryByText('1 of 3 earned')).not.toBeInTheDocument();
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 

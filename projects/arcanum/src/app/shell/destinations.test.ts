@@ -15,6 +15,7 @@ function ctx(plugins: InstalledPlugin[] = []): DestinationContext {
 /** The optional clusters aspect, as it appears once enabled in the Codex. */
 const clustersAspect: InstalledPlugin = { name: 'clusters', type: 'aspect', shortDescription: 'Kubernetes clusters' };
 
+const achievementsAspect: InstalledPlugin = { name: 'achievements', type: 'aspect', shortDescription: 'Golem achievements' };
 const familiarsAspect: InstalledPlugin = { name: 'familiars', type: 'aspect', shortDescription: 'Agent sessions' };
 
 const defaultDestinationIds = ['repositories', 'pull-requests', 'codex', 'stats'];
@@ -63,14 +64,20 @@ describe('the Achievements destination', () => {
     { name: 'stays out of the dock when none is', golemInUse: false, shown: false },
     { name: 'stays out of the dock while that is unknown', golemInUse: undefined, shown: false },
   ])('$name', ({ golemInUse, shown }) => {
-    const ids = dockDestinations({ ...ctx(), golemInUse }).map(d => d.id);
+    const ids = dockDestinations({ ...ctx([achievementsAspect]), golemInUse }).map(d => d.id);
     expect(ids.includes('achievements')).toBe(shown);
   });
 
   it('comes last and is found by its path', () => {
-    expect(dockDestinations({ ...ctx(), golemInUse: true }).at(-1)).toMatchObject({ id: 'achievements', path: 'achievements' });
-    // The route is always there, so a link resolves even while the dock hides the tile.
-    expect(resolveActiveDestination('/achievements', ctx()).id).toBe('achievements');
+    expect(dockDestinations({ ...ctx([achievementsAspect]), golemInUse: true }).at(-1)).toMatchObject({ id: 'achievements', path: 'achievements' });
+    // With the aspect on the route is there, so a link resolves even while the dock hides the tile.
+    expect(resolveActiveDestination('/achievements', ctx([achievementsAspect])).id).toBe('achievements');
+  });
+
+  it('is gone from the dock and the routes while its aspect is off', () => {
+    const off = { ...ctx(), golemInUse: true };
+    expect(dockDestinations(off).map(d => d.id)).not.toContain('achievements');
+    expect(resolveActiveDestination('/achievements', off).id).toBe('repositories');
   });
 });
 

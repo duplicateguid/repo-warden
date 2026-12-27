@@ -21,14 +21,14 @@ const (
 
 // bundledAspectNames lists every aspect embedded in the binary and seeded to
 // the aspects directory on startup. Bundled aspects cannot be removed (they
-// would simply be re-seeded), but only the core ones are essential.
+// would simply be re-seeded), but the ones that are not locked can be disabled.
 var bundledAspectNames = []string{"clusters", pullRequestsAspectName, FamiliarsAspectName}
 
 // coreAspectNames lists the bundled aspects that provide essential
 // functionality and ship enabled. A core aspect can be disabled unless it is
-// also locked. The rest of the bundled aspects are optional: they ship disabled
-// (their embedded manifest sets enabled: false) and stay hidden until the user
-// turns them on in the Codex.
+// also locked. The rest of the bundled aspects are optional: the user can turn
+// them on and off in the Codex. Each ships enabled unless its embedded manifest
+// sets enabled: false.
 var coreAspectNames = []string{pullRequestsAspectName, FamiliarsAspectName}
 
 // aspectManifestFileName is the manifest file name for an aspect on disk.

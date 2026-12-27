@@ -644,13 +644,18 @@ The current destinations are **Repositories** (`/`, the dashboard),
 **Codex** (`/codex`, the plugin manager), **Stats** (`/stats`, feature
 usage, errors and cantrip runs recorded on this machine) and **Achievements**
 (`/achievements`, the golem achievements of one repository). Achievements is in
-the dock once a tracked repository is built with golem; its route exists either
-way (`routedWhenHidden`), so a link to it always resolves.
+the dock once a tracked repository is built with golem. Its route exists whether
+or not the dock shows it (`isRouted`), so a link to it resolves. Both need the
+`achievements` aspect: turned off, there is no tile and no route. A golem
+repository's page lists the same achievements in its **Achievements** tab, under
+the same condition.
 
 Achievements is three pieces that change apart: the hook `useAchievements`
 (`views/useAchievements.ts`) gets the achievements of a repository over a
 period, the view `AchievementsView` chooses the repository and the period and
-keeps both in the address (`?repo=<id>&days=<n>`), and the skin slot
+keeps both in the address (`?repo=<id>&days=<n>`; the repository tab,
+`RepoAchievementsTab`, has only the period, and both draw the count and its
+states with `views/achievementParts.tsx`), and the skin slot
 `achievementList` draws the typed list it is handed. Only Ledger registers that
 slot, so every skin draws the same rows.
 **Settings** (`/settings`) is a full-page destination reached via the navigation's gear
@@ -695,7 +700,7 @@ Appearance, Pull Requests, Updates, Notifications),
 **Codex** (Runes, Aspects, Cantrips — the standalone `/codex` destination),
 **Clusters** (Overview, Deploys,
 Health, Output), and the **repo detail** view (Overview, Terminal,
-Golem when present, Security) all use this pattern; Clusters and the
+Golem when present, Security, Achievements when present) all use this pattern; Clusters and the
 repo detail view drive it as a *controlled* `Tabs` (the repo detail tab is bound
 to the `?tab=` query param).
 
@@ -749,7 +754,7 @@ Components are imported individually: `import { Button } from "@loom/ui/button"`
 |-----------|-------------|
 | `App.tsx` | Router + shell host: wires `ShellProvider`, the `AppShell`, destination routes (including Settings at `/settings` and the full-page repo detail at `/repo/:repoId`), and cross-cutting overlays (Amend, Fleet, release notes) |
 | `RepoCard.tsx` | Repository card with status badge, git metrics, action buttons (pull, refresh, terminal, pin) |
-| `RepoDetailContent.tsx` | Presentational repo detail with a vertical `SecondaryRail` of sub-sections (Overview, Terminal, Golem when present, Security; the Overview also shows the saved golem run stats for golem repos); rendered full-page by the `/repo/:repoId` route via `views/RepoDetailView.tsx`. Active tab is driven by the `?tab=` query param with module-level last-tab memory across repo switches |
+| `RepoDetailContent.tsx` | Presentational repo detail with a vertical `SecondaryRail` of sub-sections (Overview, Terminal, Golem when present, Security, Achievements when the repo has golem and the `achievements` aspect is on; the Overview also shows the saved golem run stats for golem repos); rendered full-page by the `/repo/:repoId` route via `views/RepoDetailView.tsx`. Active tab is driven by the `?tab=` query param with module-level last-tab memory across repo switches |
 | `SessionOutputPane.tsx` | Reusable output renderer with ANSI conversion, collapsible long output, loading skeleton, and clear button |
 | `SettingsContent.tsx` | Tabbed settings UI (General, Repositories, Appearance, PR Display, Notifications) with auto-save via API; rendered full-page by the `/settings` route via `views/SettingsView.tsx` |
 | `BackgroundAnimation.tsx` | Canvas-based "Arcane Network" animation with 9 toggleable layers (glyphs, connections, dust motes, orbs, 5 arrival effects) and 3 colour palette presets |

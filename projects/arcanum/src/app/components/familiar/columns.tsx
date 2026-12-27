@@ -20,6 +20,11 @@ export interface AheadBehind {
   behind: number;
 }
 
+export interface NameNote {
+  text: string;
+  node: ReactNode;
+}
+
 export interface WorktreeColumnsSpec<Row> {
   /** Undefined for a row without a state, such as an idle main checkout. */
   state: (row: Row) => WorktreeState | undefined;
@@ -32,6 +37,17 @@ export interface WorktreeColumnsSpec<Row> {
     aheadBehind?: (row: Row) => AheadBehind | undefined;
     /** A control before the two lines, such as a selection checkbox. */
     leading?: (row: Row) => ReactNode;
+    /** Follows the second line, after a dot; `text` is its wording for the tooltip. */
+    note?: (row: Row) => NameNote | undefined;
+    /** Follows the two lines, which then take only the width of their text. */
+    after?: (row: Row) => ReactNode;
+    /** A key to find and focus the row's name cell by, in `data-familiar-row`. */
+    anchor?: (row: Row) => string | undefined;
+    /**
+     * A wider minimum, for a name column that also holds `leading` and `after`;
+     * in a narrow window the state column shrinks to make the room.
+     */
+    wide?: boolean;
   };
   /** The one-line column after the name: repository, or who made the worktree. */
   owner: { header: string; value: (row: Row) => string | undefined };
@@ -59,6 +75,16 @@ const WIDTHS = {
 } as const;
 
 const widthsFor = ({ compact }: { compact?: boolean }) => (compact ? WIDTHS.compact : WIDTHS.roomy);
+
+/** Beside a wide name column, the state column gives up room until the window has it. */
+const NARROWED_STATE = 'max-w-[11rem] min-w-[8rem] xl:max-w-[16rem]';
+
+const stateWidthFor = (spec: { compact?: boolean; name: { wide?: boolean } }) =>
+  spec.name.wide ? NARROWED_STATE : widthsFor(spec).state;
+
+const WIDE_NAME = 'min-w-[17rem]';
+
+const SECOND_LINE = 'leading-4 text-[11.5px] font-normal text-[var(--arc-text-muted)]';
 
 /** Truncates a line at its start, keeping the end of a path or branch in view. */
 const KEEP_END = 'text-left [direction:rtl]';
@@ -92,19 +118,41 @@ interface TwoLinesProps {
   /** Follows the main line, which truncates before this gives up any width. */
   trailing?: ReactNode;
   keepSecondaryEnd?: boolean;
+  note?: ReactNode;
+  after?: ReactNode;
+  anchor?: string;
 }
 
-function TwoLines({ primary, secondary, leading, trailing, keepSecondaryEnd }: Readonly<TwoLinesProps>) {
+type SecondLineProps = Readonly<Pick<TwoLinesProps, 'note'> & { text: string | undefined; keepEnd?: boolean }>;
+
+/** The second line; its text truncates before the note after it does. */
+function SecondLine({ text, note, keepEnd }: SecondLineProps) {
+  if (!note) return <Line text={text} keepEnd={keepEnd} className={SECOND_LINE} />;
   return (
-    <span className="arc-wt-lines flex min-w-0 items-center gap-2">
+    <span className={`flex min-w-0 items-baseline gap-1 ${SECOND_LINE}`}>
+      {text && (
+        <>
+          <Line text={text} keepEnd={keepEnd} className="min-w-0 shrink-[2]" />
+          <span aria-hidden="true">·</span>
+        </>
+      )}
+      <span className="min-w-0 truncate">{note}</span>
+    </span>
+  );
+}
+
+function TwoLines({ primary, secondary, leading, trailing, keepSecondaryEnd, note, after, anchor }: Readonly<TwoLinesProps>) {
+  return (
+    <span className="arc-wt-lines flex min-w-0 items-center gap-2" data-familiar-row={anchor} tabIndex={anchor ? -1 : undefined}>
       {leading}
-      <span className="block min-w-0 flex-1">
+      <span className={`block min-w-0 ${after ? 'flex-[0_1_auto]' : 'flex-1'}`}>
         <span className="flex items-baseline gap-1.5">
           <Line text={primary} className="min-w-0 leading-5 font-semibold" />
           {trailing}
         </span>
-        <Line text={secondary} keepEnd={keepSecondaryEnd} className="leading-4 text-[11.5px] font-normal text-[var(--arc-text-muted)]" />
+        <SecondLine text={secondary} note={note} keepEnd={keepSecondaryEnd} />
       </span>
+      {after}
     </span>
   );
 }
@@ -131,15 +179,18 @@ function nameColumn<Row>(spec: WorktreeColumnsSpec<Row>): DataColumn<Row> {
   return {
     id: 'name',
     // The growing cell has no minimum width of its own, so its heading sets the column's.
-    header: <span className={`block ${widthsFor(spec).name}`}>{name.header}</span>,
+    header: <span className={`block ${name.wide ? WIDE_NAME : widthsFor(spec).name}`}>{name.header}</span>,
     grow: true,
-    title: (row) => fullText(name.primary(row), name.secondary?.(row)),
+    title: (row) => fullText(name.primary(row), name.secondary?.(row), name.note?.(row)?.text),
     cell: (row) => (
       <TwoLines
         primary={name.primary(row)}
         secondary={name.secondary?.(row)}
         leading={name.leading?.(row)}
         trailing={<Counts value={name.aheadBehind?.(row)} />}
+        note={name.note?.(row)?.node}
+        after={name.after?.(row)}
+        anchor={name.anchor?.(row)}
         keepSecondaryEnd
       />
     ),
@@ -166,7 +217,7 @@ function stateColumn<Row>(spec: WorktreeColumnsSpec<Row>): DataColumn<Row> {
     header: 'State',
     title: (row) => fullText(label(row), stateDetail(row)),
     cell: (row) => (
-      <span className={`block ${widthsFor(spec).state}`}>
+      <span className={`block ${stateWidthFor(spec)}`}>
         <TwoLines primary={label(row)} secondary={stateDetail(row)} />
       </span>
     ),

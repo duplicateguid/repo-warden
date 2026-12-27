@@ -353,6 +353,17 @@ html.dark :is([data-skin='tarot'] .arc-surface) .arc-surface-title {
     font-size: 0.75rem;
     color: var(--arc-text-muted);
   }
+
+  /* A row shown only as the ancestor of a match. */
+  [data-skin='tarot'] .arc-table-row[data-dimmed] > .arc-table-cell {
+    opacity: 0.55;
+  }
+
+  /* Lineage connector lines reach over the cell's padding, to meet the rows above and below. */
+  [data-skin='tarot'] .arc-tree-guide > * {
+    top: calc(-1 * var(--arc-density-row-pad));
+    bottom: calc(-1 * var(--arc-density-row-pad));
+  }
 }
 
 /* ── The card finish ─────────────────────────────────────────────────────── */
@@ -559,6 +570,23 @@ html:not(.dark) :is([data-skin='tarot'] .arc-arch) {
 
 html.dark :is([data-skin='tarot'] .arc-paper-card[data-pinned] .arc-arch) {
   border-color: var(--arc-gilt);
+}
+
+/*
+ * The state filter's cards (Familiars). The arched window is night sky on the
+ * parchment, so the quieter state colours are the theme's own inside it, as the
+ * accents already are in any arch.
+ */
+[data-skin='tarot'] .arc-state-window {
+  --arc-text-secondary: var(--arc-raw-text-secondary);
+  --arc-text-muted: var(--arc-raw-text-muted);
+  border: 1px solid color-mix(in srgb, var(--arc-raw-accent-gold) 65%, black);
+  border-radius: 15px 15px 2px 2px;
+}
+
+/* Lining figures from the UI font: the card font's old-style 1 reads as the letter I. */
+[data-skin='tarot'] .arc-state-count {
+  font-family: var(--arc-ui-font);
 }
 
 /*

@@ -69,14 +69,14 @@ describe('FamiliarsView', () => {
     expect(pills().map((p) => p.textContent)).toEqual([
       'All 8', 'Needs you 1', 'Active 2', 'Resting 1', 'At risk 1', 'Parked 1', 'Landed 1', 'Orphaned 1',
     ]);
-    expect(slot()).toBe('7 1 state 8 true');
+    expect(slot()).toBe('7 1 lineage 8 true');
     expect(mocks.topbar).toHaveBeenLastCalledWith(expect.objectContaining({ subtitle: '4 agent sessions' }));
   });
 
   it.each([
-    { url: '/familiars?state=needs-you', pressed: 'Needs you 1', want: '1 0 state 8 true' },
-    { url: '/familiars?state=active', pressed: 'Active 2', want: '1 1 state 8 true' },
-    { url: '/familiars?state=bogus', pressed: 'All 8', want: '7 1 state 8 true' },
+    { url: '/familiars?state=needs-you', pressed: 'Needs you 1', want: '1 0 lineage 8 true' },
+    { url: '/familiars?state=active', pressed: 'Active 2', want: '1 1 lineage 8 true' },
+    { url: '/familiars?state=bogus', pressed: 'All 8', want: '7 1 lineage 8 true' },
   ])('preselects from $url', ({ url, pressed, want }) => {
     renderView(url);
     expect(screen.getByRole('button', { name: pressed })).toHaveAttribute('aria-pressed', 'true');
@@ -91,7 +91,7 @@ describe('FamiliarsView', () => {
     expect(screen.getByTestId('search')).toHaveTextContent('');
     fireEvent.click(screen.getByRole('button', { name: 'Landed 1' }));
     fireEvent.click(screen.getByRole('button', { name: 'All 8' }));
-    expect(slot()).toBe('7 1 state 8 true');
+    expect(slot()).toBe('7 1 lineage 8 true');
   });
 
   it('shows how old the data is beside the refresh button', () => {
@@ -109,7 +109,7 @@ describe('FamiliarsView', () => {
   it.each([
     { name: 'Repository', want: '7 1 repo 8 true' },
     { name: 'Origin', want: '7 1 origin 8 true' },
-    { name: 'Lineage', want: '7 1 lineage 8 true' },
+    { name: 'State', want: '7 1 state 8 true' },
   ])('groups by $name', ({ name, want }) => {
     renderView();
     fireEvent.click(screen.getByRole('button', { name }));
@@ -124,17 +124,17 @@ describe('FamiliarsView', () => {
   it('writes the topbar search to the URL and clears it again', () => {
     renderView();
     fireEvent.change(searchBox(), { target: { value: 'paper-kite' } });
-    expect(slot()).toBe('3 0 state 8 true');
+    expect(slot()).toBe('3 0 lineage 8 true');
     expect(url()).toBe('?q=paper-kite');
     fireEvent.change(searchBox(), { target: { value: '' } });
     expect(url()).toBe('');
-    expect(slot()).toBe('7 1 state 8 true');
+    expect(slot()).toBe('7 1 lineage 8 true');
   });
 
   it('seeds the search box from q and follows it while open', () => {
     renderView('/familiars?q=paper-kite', state, '/familiars?q=lantern');
     expect(searchBox()).toHaveValue('paper-kite');
-    expect(slot()).toBe('3 0 state 8 true');
+    expect(slot()).toBe('3 0 lineage 8 true');
     fireEvent.click(screen.getByRole('button', { name: 'follow' }));
     expect(searchBox()).toHaveValue('lantern');
     expect(url()).toBe('?q=lantern');
@@ -142,8 +142,9 @@ describe('FamiliarsView', () => {
 
   it.each([
     { from: '/familiars?group=repo', want: '7 1 repo 8 true' },
+    { from: '/familiars?group=state', want: '7 1 state 8 true' },
     { from: '/familiars?group=lineage&state=needs-you', want: '1 0 lineage 8 true' },
-    { from: '/familiars?group=colour', want: '7 1 state 8 true' },
+    { from: '/familiars?group=colour', want: '7 1 lineage 8 true' },
   ])('groups as $from says', ({ from, want }) => {
     renderView(from);
     expect(slot()).toBe(want);
@@ -154,6 +155,8 @@ describe('FamiliarsView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Origin' }));
     expect(url()).toBe('?row=some-row&group=origin');
     fireEvent.click(screen.getByRole('button', { name: 'State' }));
+    expect(url()).toBe('?row=some-row&group=state');
+    fireEvent.click(screen.getByRole('button', { name: 'Lineage' }));
     expect(url()).toBe('?row=some-row');
   });
 
@@ -168,17 +171,17 @@ describe('FamiliarsView', () => {
 
   it('shows one repository, named on a chip that removes the filter', () => {
     renderView('/familiars?repo=repo-kite');
-    expect(slot()).toBe('3 0 state 8 true');
+    expect(slot()).toBe('3 0 lineage 8 true');
     expect(pills()[0]).toHaveTextContent('All 3');
     fireEvent.click(screen.getByRole('button', { name: 'Remove repository filter: paper-kite' }));
     expect(url()).toBe('');
-    expect(slot()).toBe('7 1 state 8 true');
+    expect(slot()).toBe('7 1 lineage 8 true');
   });
 
   it('shows the raw id and no rows for an unknown repository', () => {
     renderView('/familiars?repo=nowhere');
     expect(screen.getByRole('button', { name: 'Remove repository filter: nowhere' })).toBeInTheDocument();
-    expect(slot()).toBe('0 0 state 8 true');
+    expect(slot()).toBe('0 0 lineage 8 true');
     expect(screen.queryByRole('button', { name: /^Clean up/ })).not.toBeInTheDocument();
   });
 
@@ -192,8 +195,8 @@ describe('FamiliarsView', () => {
   });
 
   it.each([
-    { data: null, want: '0 0 state 0 true' },
-    { data: { ...FIXTURE_FAMILIARS, available: false, rows: [], unattached: [] }, want: '0 0 state 0 false' },
+    { data: null, want: '0 0 lineage 0 true' },
+    { data: { ...FIXTURE_FAMILIARS, available: false, rows: [], unattached: [] }, want: '0 0 lineage 0 false' },
   ])('passes $want to the presenter', ({ data, want }) => {
     renderView('/familiars?state=parked', { ...state, data });
     expect(slot()).toBe(want);

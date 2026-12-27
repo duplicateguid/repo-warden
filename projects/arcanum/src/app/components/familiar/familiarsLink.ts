@@ -28,7 +28,7 @@ export interface FamiliarsFilters {
   row: string | null;
 }
 
-const DEFAULT_GROUP: FamiliarGroupBy = 'state';
+const DEFAULT_GROUP: FamiliarGroupBy = 'lineage';
 const FIELDS = ['state', 'repo', 'group', 'q', 'row'] as const;
 
 const oneOf = <T extends string>(values: ReadonlyArray<T>, value: string | null): T | null =>

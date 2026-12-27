@@ -1,9 +1,9 @@
 import { Link } from 'react-router';
-import { familiarsLink } from '../components/familiar/familiarsLink';
+import { COUNTED_GROUP, familiarsLink } from '../components/familiar/familiarsLink';
 import { StateGlyph } from '../components/familiar/StateGlyph';
 
 /** Familiars with the "needs you" pill pressed. */
-export const SUMMONS_PATH = familiarsLink({ state: 'needs-you' });
+export const SUMMONS_PATH = familiarsLink({ state: 'needs-you', group: COUNTED_GROUP });
 
 /** `Summons: 2 agent sessions waiting for you`. */
 export function summonsLabel(count: number): string {

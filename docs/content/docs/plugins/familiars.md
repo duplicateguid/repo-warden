@@ -146,11 +146,11 @@ The worktrees of each repository are removed one at a time and branches are kept
 
 A session can start another session, and a session's subagents can each work in a worktree of their own. Where Claude records it, Familiars shows which row started which.
 
-**Group by: Lineage** draws this as trees. Each row is indented under the row that started it, with a line connecting them, also when it is in another repository.
+**Group by: Lineage** draws this as trees. Each row is indented under the row that started it, with a line connecting them, also when it is in another repository. Its second line then says **parent in** and that repository's name.
 
 - A parent shows, on the line under its name, the most urgent state among all the rows under it, such as **1 needs you**.
 - The button beside a parent's name collapses it. The row keeps that state and says how many rows are hidden.
-- With a state filter or a search, the rows above a matching row stay in place, faded.
+- With a state or repository filter or a search, the rows above a matching row stay in place, faded, also when they are in another repository. A heading counts them apart, as in **1 tree, 2 rows + 1 faded**, so the rows of all headings add up to the count on the state filter. Rows in a collapsed tree are counted too.
 - Trees are under **Started by a session**. Rows whose parent is no longer listed are under **Started by** and its name, with the rows under them. Rows with no known parent and nothing under them are under **No known parent**.
 - While no row has a listed or named parent, the rows are one list without groups.
 
@@ -271,15 +271,15 @@ The **Overview** tab of a repository summarises its worktrees. They are managed 
 | Part | Content |
 |------|---------|
 | **Worktrees · N** | The number of linked worktrees |
-| State chips | One for each state present, with its count. It opens Familiars on this repository and that state. The counts are those of the Familiars rows, so two sessions in one worktree count twice, and a session in the main checkout counts too |
-| Line below | The number of live sessions, and how many worktrees [Clean up](#cleaning-up-every-repository) would remove. The latter opens Familiars on this repository |
+| State chips | One for each state present, with its count. It opens Familiars on this repository and that state, grouped by state. The counts are those of the Familiars rows, so two sessions in one worktree count twice, and a session in the main checkout counts too |
+| Line below | The number of live sessions, and how many worktrees [Clean up](#cleaning-up-every-repository) would remove. The latter opens Familiars on this repository, grouped by state, so that landed and orphaned worktrees are together |
 | **Open in Familiars** | Opens Familiars on this repository |
 
 With Familiars [turned off](#turning-familiars-off), the page only counts the linked worktrees that have uncommitted changes, are merged, have a remote branch that is gone, or none of these, and links to the Familiars entry in the Codex. On a machine without a session registry it shows the same counts. A repository with no worktrees has no summary.
 
 ## Summons
 
-While any session is waiting, the header shows how many, on every page. Selecting the count opens Familiars filtered to **Needs you**. The count is hidden at zero.
+While any session is waiting, the header shows how many, on every page. Selecting the count opens Familiars filtered to **Needs you** and grouped by state. The count is hidden at zero.
 
 A `session_waiting` notification is also sent each time a session starts waiting. It is titled with the session's name, carries what the session is waiting for, and opens Familiars.
 

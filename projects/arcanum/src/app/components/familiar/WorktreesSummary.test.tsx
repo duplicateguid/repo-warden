@@ -116,13 +116,13 @@ describe('WorktreesSummary with Familiars on', () => {
     expect(screen.getByText('Worktrees · 7')).toBeInTheDocument();
     const chips = within(screen.getByRole('group', { name: SUMMARY_TEXT.states })).getAllByRole('link');
     expect(chips.map((chip) => [chip.getAttribute('aria-label'), chip.getAttribute('href')])).toEqual([
-      ['Needs you: 1', '/familiars?state=needs-you&repo=r1'],
-      ['Active: 2', '/familiars?state=active&repo=r1'],
-      ['Resting: 1', '/familiars?state=resting&repo=r1'],
-      ['At risk: 1', '/familiars?state=at-risk&repo=r1'],
-      ['Parked: 1', '/familiars?state=parked&repo=r1'],
-      ['Landed: 2', '/familiars?state=landed&repo=r1'],
-      ['Orphaned: 1', '/familiars?state=orphaned&repo=r1'],
+      ['Needs you: 1', '/familiars?state=needs-you&repo=r1&group=state'],
+      ['Active: 2', '/familiars?state=active&repo=r1&group=state'],
+      ['Resting: 1', '/familiars?state=resting&repo=r1&group=state'],
+      ['At risk: 1', '/familiars?state=at-risk&repo=r1&group=state'],
+      ['Parked: 1', '/familiars?state=parked&repo=r1&group=state'],
+      ['Landed: 2', '/familiars?state=landed&repo=r1&group=state'],
+      ['Orphaned: 1', '/familiars?state=orphaned&repo=r1&group=state'],
     ]);
     expect(screen.getByRole('link', { name: SUMMARY_TEXT.open })).toHaveAttribute('href', '/familiars?repo=r1');
     expect(mocks.listWorktrees).not.toHaveBeenCalled();
@@ -133,7 +133,7 @@ describe('WorktreesSummary with Familiars on', () => {
 
     expect(screen.getByText(/5 live sessions/)).toBeInTheDocument();
     // Not the one a session is in, nor another repository's.
-    expect(screen.getByRole('link', { name: '2 worktrees can be cleaned up' })).toHaveAttribute('href', '/familiars?repo=r1');
+    expect(screen.getByRole('link', { name: '2 worktrees can be cleaned up' })).toHaveAttribute('href', '/familiars?repo=r1&group=state');
   });
 
   it.each([

@@ -25,9 +25,13 @@ describe('familiarColumns', () => {
 
   it.each([
     { wide: false, max: 'max-w-[7rem]' },
-    { wide: true, max: 'max-w-[12rem]' },
+    { wide: true, max: 'max-w-[clamp(6rem,calc(100cqw-1070px),12rem)]' },
   ])('caps the repository at $max when wide is $wide', ({ wide, max }) => {
     expect(cells(waiting, wide)[2].firstElementChild).toHaveClass('truncate', max);
+  });
+
+  it('gives the reason two lines, as wide as the page allows', () => {
+    expect(cells(waiting, true)[3].firstElementChild).toHaveClass('line-clamp-2', 'whitespace-normal', 'w-[min(16rem,19cqw)]');
   });
 
   it.each([

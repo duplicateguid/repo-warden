@@ -38,15 +38,25 @@ function Uncommitted({ count }: Readonly<{ count: number }>) {
 /** What the grouping adds to the name cell; its `secondary` replaces the location. */
 export type NameParts = Partial<Pick<WorktreeColumnsSpec<Familiar>['name'], 'secondary' | 'leading' | 'note' | 'after'>>;
 
-/** The reason sentence, in the room a wide page has for it. */
+/*
+ * A wide page has "Why" and a broader pane, which in a 1440px window leaves the
+ * table little room. So "Why" and Repository are capped by the width of the
+ * scrolling page (`cqw`), and Familiar asks for a little less.
+ */
+const WHY_WIDTH = 'w-[min(16rem,19cqw)]';
+const OWNER_CAP = { wide: 'max-w-[clamp(6rem,calc(100cqw-1070px),12rem)]', narrow: 'max-w-[7rem]' } as const;
+const NAME_MIN = { wide: 'min-w-[11rem]', narrow: 'min-w-[12rem]' } as const;
+
+/** The reason sentence, in the room a wide page has for it: two lines, as every row is that tall. */
 const WHY_COLUMN: DataColumn<Familiar> = {
   id: 'why',
   header: 'Why',
   title: familiarReason,
-  cell: (row) => <span className="block max-w-[16rem] truncate">{familiarReason(row)}</span>,
+  cell: (row) => <span className={`line-clamp-2 whitespace-normal ${WHY_WIDTH}`}>{familiarReason(row)}</span>,
 };
 
 function spec(wide: boolean, parts: NameParts): SharedColumnsSpec<Familiar> {
+  const size = wide ? 'wide' : 'narrow';
   return {
     animate: true,
     state: (row) => row.state,
@@ -59,11 +69,10 @@ function spec(wide: boolean, parts: NameParts): SharedColumnsSpec<Familiar> {
         before: <SessionMark session={row.session} />,
         after: <Uncommitted count={row.worktree?.uncommittedChanges ?? 0} />,
       }),
-      minWidth: 'min-w-[12rem]',
+      minWidth: NAME_MIN[size],
       ...parts,
     },
-    // Narrower without "Why", so that a long name never pushes the table sideways beside the pane.
-    owner: { header: 'Repository', value: (row) => row.repoName, maxWidth: wide ? 'max-w-[12rem]' : 'max-w-[7rem]' },
+    owner: { header: 'Repository', value: (row) => row.repoName, maxWidth: OWNER_CAP[size] },
     since: (row) => row.stateSince,
     pr: (row) => row.pr,
   };

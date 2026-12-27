@@ -114,7 +114,7 @@ The page is one table of every session and every linked worktree across the trac
 | In state | Time since the session's status changed, or since the last commit without a session |
 | PR | The branch's pull request, from your cached list of open pull requests |
 
-- **Why** appears, and the details pane is broader, when the dashboard's panel is at least 1300 pixels wide. That is the panel, not the window: with the default workspace width, a window about 1530 pixels wide or more.
+- **Why** appears, and the details pane is broader, when the page is at least 1200 pixels wide: with the default workspace width, a window about 1420 pixels wide or more. With the Compact workspace width the page never gets that wide.
 - The filters above the table show one state at a time, with a count for each: small cards in the Tarot skin, pills in the Ledger skin. Selecting the chosen state again shows every state. The search box filters by name, repository, branch or path.
 - **Group by** arranges the rows by state (the default), repository, origin or [lineage](#lineage).
 - At the right of the filters, **Sessions checked** and **worktrees read** say how old the data is. Hover a time to see it exactly. Sessions are checked every [`familiar_poll_interval`]({{< relref "/docs/configuration" >}}#familiar_poll_interval) seconds, and the open page re-reads them every 10 seconds. The worktree time is that of the oldest read among the tracked repositories.

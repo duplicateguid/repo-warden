@@ -1,0 +1,79 @@
++++
+title = "Repositories and Sync"
+description = "Tracked repositories, automatic sync, and running things in them."
+icon = "sync"
+draft = false
+toc = true
+weight = 420
++++
+
+## Tracked repositories
+
+| Key | Type | Default |
+|-----|------|---------|
+| `repos` | list | `[]` |
+| `scan_roots` | list of paths | `[]` |
+| `pinned_repos` | list of repository IDs | `[]` |
+| `auto_sync_excluded_repos` | list of repository IDs | `[]` |
+
+### `repos`
+
+The git repositories Arcanum tracks. Each entry is a plain path to a working tree, or a mapping:
+
+| Field | Description |
+|-------|-------------|
+| `path` | Root of the working tree |
+| `ecosystems` | Detected ecosystem tags; optional |
+| `ecosystem_paths` | Map of ecosystem tag to the directories, relative to the repository, where it was found; optional |
+
+`arc scan <path>` adds repositories. Remove one in **Settings → Repositories** or by deleting its entry.
+
+### `scan_roots`
+
+Directories you have scanned. They are stored for reference and are not re-scanned on startup. Run `arc scan`, or add the directory in **Settings → Repositories**, to scan again.
+
+### `pinned_repos`
+
+Repositories pinned to the top of the dashboard, set with the pin toggle on a repository card. A repository ID is derived from its absolute path, for example `home-user-Git-my-project`.
+
+### `auto_sync_excluded_repos`
+
+Frozen repositories. The scheduled sync and **Sync all** skip them and report them with the detail `excluded from auto-sync`. Syncing one of them on its own still works. Set it with the snowflake toggle on a repository card.
+
+## Automatic sync
+
+### `refresh_interval`
+
+| Type | Default |
+|------|---------|
+| integer (minutes) | `30` |
+
+How often the daemon syncs every tracked repository; `0` turns it off. It is on by default.
+
+Each run does what [`arc sync --all`](../../cli-reference/sync/) does, which is more than a fetch: it stashes uncommitted changes, fast-forwards the default branch, rebases a checked-out task branch onto it and pushes with `--force-with-lease`, and removes a checked-out branch whose remote was deleted after merging. To keep a repository out of it, freeze it.
+
+A change takes effect when the daemon restarts.
+
+To have each run also remove finished worktrees, see [`worktree_auto_prune`](../worktrees-and-familiars/#worktree_auto_prune).
+
+## Terminal and command output
+
+### `terminal_emulator`
+
+| Type | Default |
+|------|---------|
+| string | empty, which means `ghostty` |
+
+The command that opens when you ask the dashboard for a terminal window: on a repository, in a worktree, or to resume an agent session. Set it in **Settings → General**.
+
+The emulator must accept `--working-directory=<directory>`, and `-e <command> <arguments>` for resuming a session. Arcanum always opens a new window and does not use Zellij for it.
+
+When Arcanum runs as a systemd service, the window is started with `systemd-run --user --scope`, so restarting or updating Arcanum leaves it open. Without `systemd-run`, the windows close with the service.
+
+### `max_session_size_mb`
+
+| Type | Default |
+|------|---------|
+| number (MB) | `2.0` |
+
+The size limit of each repository's command history. Output of commands run from the dashboard is saved under `~/.config/arcanum/sessions/` and restored when you reopen the repository. Over the limit, older entries lose their output lines first and are then removed; the five most recent are always kept. `0` turns history off. The value applies without a restart.

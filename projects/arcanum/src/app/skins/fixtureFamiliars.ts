@@ -8,7 +8,7 @@ export const FIXTURE_FAMILIARS: FamiliarsResponse = {
   available: true,
   rows: [
     {
-      id: '00000000-0000-4000-8000-000000000001',
+      id: 'repo-lantern:/srv/demo/lantern-service/.claude/worktrees/theme-picker',
       state: 'needs-you',
       stateSince: '2026-01-12T11:57:00Z',
       origin: 'claude-desktop',
@@ -50,7 +50,7 @@ export const FIXTURE_FAMILIARS: FamiliarsResponse = {
       },
     },
     {
-      id: '00000000-0000-4000-8000-000000000002',
+      id: 'repo-kite:/srv/demo/paper-kite',
       state: 'active',
       stateSince: '2026-01-12T11:19:00Z',
       origin: 'claude-cli',
@@ -84,7 +84,7 @@ export const FIXTURE_FAMILIARS: FamiliarsResponse = {
       },
     },
     {
-      id: '00000000-0000-4000-8000-000000000003',
+      id: 'repo-lantern:/srv/demo/lantern-service/.claude/worktrees/tidy-changelog',
       state: 'resting',
       stateSince: '2026-01-12T07:00:00Z',
       origin: 'claude-desktop',

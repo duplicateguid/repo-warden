@@ -361,6 +361,8 @@ Both times are absent while the aspect is disabled.
 
 Each row has `id`, `state`, `stateSince`, `origin` and, where they apply, `repoId`, `repoName`, `session`, `worktree`, `pr`, `nothingToLose`, `parent` and `parentName`. Sessions that share a worktree have one row each.
 
+`id` is the same from one read and one daemon start to the next. A row with a worktree is `<repoId>:<worktree path>`, so it keeps its id when a session starts or ends there; of several sessions in one worktree, the first to start has that id and each other one has `#<session id>` after it. A session in no tracked repository has its session id. The Familiars page takes an id as its [`row` parameter](../plugins/familiars/#links-to-the-page).
+
 `parent` is the session id (the `session.id` of another row, in `rows` or `unattached`) of the session that started this one. It comes from the Claude desktop app's session records (`~/.config/Claude/claude-code-sessions`, for desktop-app sessions started by another one) or, for a `.claude/worktrees/agent-<id>` worktree, from the location of the subagent's record under `~/.claude/projects`. Neither is a documented Claude Code interface, so a record that is missing, unreadable or of another shape gives no parent. Only session and agent ids and the session's title are read from them; no prompts, transcripts or settings are sent.
 
 A parent that is not listed is not given as `parent`. `parentName` carries its name instead: its title in the desktop app or, without one, the name Arcanum saw when that session ran since Arcanum started. Both are omitted otherwise. The records are read on the same occasions as the git details below, including a manual refresh, not on the session poll.

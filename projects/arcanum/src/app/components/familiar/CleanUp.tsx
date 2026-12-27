@@ -133,10 +133,15 @@ function CleanUpReport({ result, onClose }: Readonly<{ result: CleanUpResult; on
 }
 
 /**
- * "Clean up (N)": removes the landed and orphaned worktrees of every
- * repository, after one confirmation. Hidden while there are none.
+ * "Clean up (N)": removes the landed and orphaned worktrees of the given rows'
+ * repositories, after one confirmation. `repoName` says in the label that the
+ * rows are one repository's. Hidden while there are none.
  */
-export function CleanUp({ rows, onDone }: Readonly<{ rows: ReadonlyArray<Familiar>; onDone: () => void }>) {
+export function CleanUp({ rows, repoName, onDone }: Readonly<{
+  rows: ReadonlyArray<Familiar>;
+  repoName?: string;
+  onDone: () => void;
+}>) {
   // The repositories as they were when the confirmation was opened.
   const [asked, setAsked] = useState<CleanUpTarget[] | null>(null);
   const [running, setRunning] = useState(false);
@@ -158,7 +163,7 @@ export function CleanUp({ rows, onDone }: Readonly<{ rows: ReadonlyArray<Familia
     <>
       {count > 0 && (
         <button type="button" disabled={running} onClick={() => setAsked(targets)} className={`${toolbarToggle(false)} !h-7 !px-2.5 !text-xs`}>
-          {LABEL} ({count})
+          {repoName === undefined ? LABEL : `${LABEL} ${repoName}`} ({count})
         </button>
       )}
       {asked && <ConfirmCleanUp targets={asked} onCancel={() => setAsked(null)} onConfirm={(parked) => void run(asked, parked)} />}

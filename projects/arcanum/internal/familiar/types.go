@@ -107,7 +107,9 @@ type PRRef struct {
 // Familiar is one row of GET /api/familiars: a live session (with its worktree
 // when it is in a tracked repo), or a linked worktree with no live session.
 type Familiar struct {
-	// ID is the session id, or "<repoId>:<worktree path>" without a session.
+	// ID is stable across reads and restarts: "<repoId>:<worktree path>" for a
+	// row with a worktree, else the session id. Sessions sharing a worktree
+	// after the first to start add "#<session id>".
 	ID    string        `json:"id"`
 	State WorktreeState `json:"state"`
 	// StateSince is the session's StatusSince, or the last commit time without

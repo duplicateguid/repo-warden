@@ -45,6 +45,8 @@ func Join(repos []Repo, sessions []Session, now time.Time, staleAfter time.Durat
 		resp.Rows = append(resp.Rows, attachedRow(repos[ref.repo], ref.worktree, s))
 	}
 
+	identifyByWorktree(resp.Rows)
+
 	tracked := worktreePaths(repos)
 	for i, repo := range repos {
 		for j := range repo.Worktrees {
@@ -145,6 +147,36 @@ func attachedRow(repo Repo, j int, s Session) Familiar {
 	return row
 }
 
+// worktreeID is the id of a worktree's row.
+func worktreeID(repoID, path string) string {
+	return repoID + ":" + path
+}
+
+// identifyByWorktree gives the rows of sessions in worktrees their ids, so that
+// a worktree's row keeps its id when a session starts or ends there. The session
+// that started first (then by session id) takes the worktree's id; each other
+// session in the same worktree adds "#<session id>" to it.
+func identifyByWorktree(rows []Familiar) {
+	order := make([]int, len(rows))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int {
+		x, y := rows[a].Session, rows[b].Session
+		return cmp.Or(x.StartedAt.Compare(y.StartedAt), cmp.Compare(x.ID, y.ID))
+	})
+	taken := map[string]bool{}
+	for _, i := range order {
+		id := worktreeID(rows[i].RepoID, rows[i].Worktree.Path)
+		if taken[id] {
+			rows[i].ID = id + "#" + rows[i].Session.ID
+			continue
+		}
+		taken[id] = true
+		rows[i].ID = id
+	}
+}
+
 // idleRow is the row of the worktree at index j of repo when no session is in
 // it. Main and bare worktrees have none.
 func idleRow(repo Repo, j int, now time.Time, staleAfter time.Duration) (Familiar, bool) {
@@ -154,7 +186,7 @@ func idleRow(repo Repo, j int, now time.Time, staleAfter time.Duration) (Familia
 		return Familiar{}, false
 	}
 	return Familiar{
-		ID:         repo.ID + ":" + wt.Path,
+		ID:         worktreeID(repo.ID, wt.Path),
 		State:      state,
 		StateSince: wt.LastCommitAt,
 		Origin:     worktreeOrigin(repo.Worktrees, wt.Path),

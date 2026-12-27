@@ -124,7 +124,7 @@ func TestJoinSeveralSessionsAndEmpty(t *testing.T) {
 		}
 		return out
 	}
-	if want := []string{"a", "b"}; !reflect.DeepEqual(ids(got.Rows), want) {
+	if want := []string{"r:/srv/r-wt", "r:/srv/r-wt#b"}; !reflect.DeepEqual(ids(got.Rows), want) {
 		t.Errorf("rows = %v, want %v", ids(got.Rows), want)
 	}
 	if want := []string{"c", "d"}; !reflect.DeepEqual(ids(got.Unattached), want) {
@@ -159,6 +159,43 @@ func TestJoinListsASharedWorktreeOnce(t *testing.T) {
 			rows := Join(repos, tt.sessions, time.Now(), time.Hour).Rows
 			if len(rows) != 1 || rows[0].State != tt.want || rows[0].RepoID != repos[0].ID {
 				t.Errorf("rows = %+v", rows)
+			}
+		})
+	}
+}
+
+func TestJoinRowIDsAreStable(t *testing.T) {
+	const wtID = "r:/srv/r-wt"
+	repos := []Repo{{ID: "r", Name: "n", Worktrees: []git.WorktreeInfo{
+		{Path: "/srv/r", IsMain: true},
+		{Path: "/srv/r-wt"},
+	}}}
+	older := Session{ID: "z", Cwd: "/srv/r-wt", Status: StatusIdle, StartedAt: testNow.Add(-time.Hour)}
+	newer := Session{ID: "a", Cwd: "/srv/r-wt", Status: StatusWaiting, StartedAt: testNow}
+	loose := Session{ID: "u", Cwd: "/elsewhere", Status: StatusIdle}
+	tests := []struct {
+		name     string
+		sessions []Session
+		want     map[string]string // row id -> session id
+	}{
+		{"no session", nil, map[string]string{wtID: ""}},
+		{"one session keeps the worktree's id", []Session{older}, map[string]string{wtID: "z"}},
+		{"the first to start keeps it", []Session{newer, older}, map[string]string{wtID: "z", wtID + "#a": "a"}},
+		{"the input order does not matter", []Session{older, newer}, map[string]string{wtID: "z", wtID + "#a": "a"}},
+		{"a session outside every worktree", []Session{loose}, map[string]string{wtID: "", "u": "u"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resp := Join(repos, tt.sessions, testNow, testStaleAfter)
+			got := map[string]string{}
+			for _, row := range append(resp.Rows, resp.Unattached...) {
+				got[row.ID] = ""
+				if row.Session != nil {
+					got[row.ID] = row.Session.ID
+				}
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("ids = %v, want %v", got, tt.want)
 			}
 		})
 	}

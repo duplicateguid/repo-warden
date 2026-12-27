@@ -3,10 +3,11 @@ import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import type { Familiar } from '../../api/client';
 import type { FamiliarListProps } from '../../views/useFamiliars';
-import { FamiliarTable } from './FamiliarTable';
+import { FAMILIAR_TEXT, FamiliarTable } from './FamiliarTable';
+import { LINEAGE_TEXT } from './LineageCells';
 import { familiarKeys } from './lineage';
 import { listProps } from './listPropsFixture';
-import { coordinator, familiar, firstAgent, LINEAGE_ROWS, loner, orphan, root, second } from './lineageFixture';
+import { coordinator, familiar, firstAgent, LINEAGE_ROWS, loner, orphan, otherRepo, root, second } from './lineageFixture';
 
 const props = (over: Partial<FamiliarListProps> = {}) =>
   listProps({ rows: LINEAGE_ROWS, unattached: [], allRows: LINEAGE_ROWS, groupBy: 'lineage', totalCount: LINEAGE_ROWS.length, ...over });
@@ -48,10 +49,10 @@ describe('FamiliarTable grouped by lineage', () => {
     expect(guides.slice(0, 4)).toEqual([[], ['elbow'], ['blank', 'tee'], ['blank', 'elbow']]);
     expect(rowOf('block/one')).toHaveTextContent('Subagent worktree · agent-a11111');
     expect(rowOf('block/one')).toHaveTextContent('Under Coordinate.');
-    expect(rowOf('Check export')).toHaveTextContent('· in another repository');
+    expect(rowOf('Check export')).toHaveTextContent('· parent in app');
     expect(rowOf('Plan the work')).toHaveTextContent('1 needs you');
     expect(rowOf('Release notes')).toHaveTextContent('1 at risk');
-    expect(rowOf('Alone')).not.toHaveTextContent('in another repository');
+    expect(rowOf('Alone')).not.toHaveTextContent('parent in');
   });
 
   it('names an unlisted parent on a row outside the trees', () => {
@@ -68,7 +69,7 @@ describe('FamiliarTable grouped by lineage', () => {
     fireEvent.click(collapse);
     expect(names()).toHaveLength(5);
     expect(rowOf('Plan the work')).toHaveTextContent('1 needs you3 hidden');
-    expect(screen.getByRole('rowheader', { name: 'Started by a session (2 trees, 3 rows)' })).toBeInTheDocument();
+    expect(screen.getByRole('rowheader', { name: 'Started by a session (2 trees, 6 rows)' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Expand Plan the work' }));
     expect(names()).toHaveLength(8);
@@ -77,10 +78,27 @@ describe('FamiliarTable grouped by lineage', () => {
   it('dims the ancestors kept for a match', () => {
     render(<Table {...props({ rows: [firstAgent] })} />);
     expect(groupNames()).toEqual(['Started by a session']);
-    expect(screen.getByRole('rowheader', { name: 'Started by a session (1 tree, 3 rows)' })).toBeInTheDocument();
+    const heading = screen.getByRole('rowheader', { name: 'Started by a session (1 tree, 1 row + 2 faded)' });
+    expect(heading).toHaveAttribute('title', FAMILIAR_TEXT.faded);
+    expect(rowOf('Coordinate')).toHaveTextContent(LINEAGE_TEXT.faded);
+    expect(rowOf('block/one')).not.toHaveTextContent(LINEAGE_TEXT.faded);
     expect(rowOf('Plan the work')).toHaveAttribute('data-dimmed', 'true');
     expect(rowOf('Coordinate')).toHaveAttribute('data-dimmed', 'true');
     expect(rowOf('block/one')).not.toHaveAttribute('data-dimmed');
+  });
+
+  it("keeps another repository's parents over a match, and names their repository", () => {
+    render(<Table {...props({ rows: [otherRepo] })} />);
+    expect(screen.getByRole('rowheader', { name: 'Started by a session (1 tree, 1 row + 2 faded)' })).toBeInTheDocument();
+    expect(rowOf('Coordinate')).toHaveAttribute('data-dimmed', 'true');
+    expect(rowOf('Check export')).toHaveTextContent('· parent in app');
+  });
+
+  it('says so when the parent is in no repository', () => {
+    const loose = { ...root, repoId: undefined, repoName: undefined };
+    const rows = [loose, coordinator];
+    render(<Table {...props({ rows, allRows: rows })} />);
+    expect(rowOf('Coordinate')).toHaveTextContent('· parent in no repository');
   });
 
   it('groups under an unlisted parent while no row has a listed one', () => {

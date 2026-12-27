@@ -27,18 +27,20 @@ export interface TreeRow {
   /** Whether rows are shown under it, so it can be collapsed. */
   collapsible: boolean;
   collapsed: boolean;
-  /** Rows the collapse took away. */
+  /** Matching rows the collapse took away. */
   hidden: number;
   /** Set on every row that started another, whatever the filters show. */
   attention?: Attention;
-  /** Set when the row is in a repository other than its parent's. */
-  otherRepo: boolean;
+  /** Set when the row's parent is in another repository, or in none: its name, empty for none. */
+  parentRepo?: string;
 }
 
 /** The rows of one parent that is not listed, and what is under them. */
 export interface EndedParent {
   name: string;
   rows: ReadonlyArray<Familiar>;
+  /** How many of its rows match, those a collapse hides included. */
+  matches: number;
 }
 
 export interface Lineage {
@@ -46,6 +48,8 @@ export interface Lineage {
   trees: ReadonlyArray<TreeRow>;
   /** The trees whose root names no parent. */
   treeCount: number;
+  /** How many rows of those trees match, those a collapse hides included. */
+  treeMatches: number;
   /** One per name of an unlisted parent, the most urgent first. */
   ended: ReadonlyArray<EndedParent>;
   /** Matching rows with no parent, named or listed, and no child, in the order given. */
@@ -193,8 +197,17 @@ interface Walk {
 const shownChildren = (walk: Walk, row: Familiar) =>
   (walk.forest.children.get(row) ?? []).filter((child) => walk.shown.has(child));
 
-const shownBelow = (walk: Walk, row: Familiar): number =>
-  shownChildren(walk, row).reduce((total, child) => total + 1 + shownBelow(walk, child), 0);
+/** The matching rows under a row, whether or not a collapse hides them. */
+const matchesBelow = ({ forest, matching }: Walk, row: Familiar): number =>
+  descendants(forest, row).filter((each) => matching.has(each)).length;
+
+const matchesFrom = (walk: Walk, row: Familiar): number => matchesBelow(walk, row) + (walk.matching.has(row) ? 1 : 0);
+
+/** The name of the parent's repository when a row left it; an unattached row is in none, so left none. */
+function leftRepo(row: Familiar, parent: Familiar | undefined): string | undefined {
+  if (!parent || !row.repoId || parent.repoId === row.repoId) return undefined;
+  return (parent.repoId && parent.repoName) || '';
+}
 
 /**
  * Adds a row and what is under it. `trail` says, for each level above, whether
@@ -203,7 +216,6 @@ const shownBelow = (walk: Walk, row: Familiar): number =>
 function walkRow(walk: Walk, row: Familiar, trail: ReadonlyArray<boolean>): void {
   const children = shownChildren(walk, row);
   const collapsed = children.length > 0 && walk.collapsed.has(walk.forest.keys.get(row) ?? '');
-  const parent = walk.forest.links.get(row);
   walk.out.push({
     row,
     guides: trail.map((more, level): Guide => {
@@ -213,10 +225,9 @@ function walkRow(walk: Walk, row: Familiar, trail: ReadonlyArray<boolean>): void
     dimmed: !walk.matching.has(row),
     collapsible: children.length > 0,
     collapsed,
-    hidden: collapsed ? shownBelow(walk, row) : 0,
+    hidden: collapsed ? matchesBelow(walk, row) : 0,
     attention: attentionOf(descendants(walk.forest, row)),
-    // An unattached session is in no repository, so not in another one.
-    otherRepo: Boolean(parent && row.repoId) && parent?.repoId !== row.repoId,
+    parentRepo: leftRepo(row, walk.forest.links.get(row)),
   });
   if (collapsed) return;
   children.forEach((child, at) => walkRow(walk, child, [...trail, at < children.length - 1]));
@@ -230,20 +241,21 @@ function endedParents(walk: Walk, all: ReadonlyArray<Familiar>): EndedParent[] {
   const { links, children, rank } = walk.forest;
   const shows = (row: Familiar) => (children.has(row) ? walk.shown : walk.matching).has(row);
   const named = all.filter((row) => row.parentName && !links.has(row) && shows(row)).sort((a, b) => rank(a) - rank(b));
-  const groups = new Map<string, Familiar[]>();
+  const groups = new Map<string, { rows: Familiar[]; matches: number }>();
   for (const row of named) {
     const name = row.parentName ?? '';
-    const rows = groups.get(name) ?? [];
-    groups.set(name, rows);
+    const group = groups.get(name) ?? { rows: [], matches: 0 };
+    groups.set(name, group);
+    group.matches += matchesFrom(walk, row);
     if (!children.has(row)) {
-      rows.push(row);
+      group.rows.push(row);
       continue;
     }
     const from = walk.out.length;
     walkRow(walk, row, []);
-    rows.push(...walk.out.slice(from).map((node) => node.row));
+    group.rows.push(...walk.out.slice(from).map((node) => node.row));
   }
-  return Array.from(groups, ([name, rows]) => ({ name, rows }));
+  return Array.from(groups, ([name, group]) => ({ name, ...group }));
 }
 
 /**
@@ -259,11 +271,12 @@ export function buildLineage(
   const walk: Walk = { forest, shown: shownRows(forest, matching), matching, collapsed, out: [] };
   const roots = forest.roots.filter((root) => !root.parentName && walk.shown.has(root));
   for (const root of roots) walkRow(walk, root, []);
+  const treeMatches = roots.reduce((total, root) => total + matchesFrom(walk, root), 0);
   const ended = endedParents(walk, all);
   const flat = all.filter(
     (row) => matching.has(row) && !row.parentName && !forest.links.has(row) && !forest.children.has(row),
   );
-  return { trees: walk.out, treeCount: roots.length, ended, flat };
+  return { trees: walk.out, treeCount: roots.length, treeMatches, ended, flat };
 }
 
 /** The rows lineage shows for these filters: the matching ones and their ancestors, less what is collapsed. */

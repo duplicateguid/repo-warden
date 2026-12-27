@@ -89,7 +89,7 @@ describe('buildLineage', () => {
       { state: 'at-risk', count: 1 },
       undefined,
     ]);
-    expect(trees.map((node) => node.otherRepo)).toEqual([false, false, true, false, false, false]);
+    expect(trees.map((node) => node.parentRepo)).toEqual([undefined, undefined, 'app', undefined, undefined, undefined]);
     expect(trees.every((node) => !node.dimmed)).toBe(true);
     expect(ids(flat)).toEqual(ids([loner]));
   });
@@ -113,7 +113,7 @@ describe('buildLineage', () => {
     const lead = familiar({ id: 'lead', state: 'resting', session: 'Lead', parentName: 'Old plan' });
     const leaf = familiar({ id: 'leaf', state: 'active', session: 'Leaf', parent: 'lead' });
     const rows = [lead, leaf, orphan];
-    expect(buildLineage(rows, new Set([leaf]), none).ended).toEqual([{ name: 'Old plan', rows: [lead, leaf] }]);
+    expect(buildLineage(rows, new Set([leaf]), none).ended).toEqual([{ name: 'Old plan', rows: [lead, leaf], matches: 1 }]);
     expect(buildLineage(rows, new Set<typeof lead>(), none).ended).toEqual([]);
   });
 
@@ -126,23 +126,28 @@ describe('buildLineage', () => {
     expect(trees.map((node) => node.guides)).toEqual([[], ['tee'], ['pass', 'elbow'], ['elbow']]);
   });
 
-  it('does not put an unattached child in another repository', () => {
+  it("names the parent's repository only on a row that left it", () => {
     const loose = { ...familiar({ id: 'u', state: 'active', session: 'U', parent: 'root' }), repoId: undefined };
     const rows = [root, loose];
-    expect(buildLineage(rows, new Set(rows), none).trees.map((node) => node.otherRepo)).toEqual([false, false]);
+    expect(buildLineage(rows, new Set(rows), none).trees.map((node) => node.parentRepo)).toEqual([undefined, undefined]);
+    const kept = familiar({ id: 'kept', state: 'active', session: 'K', parent: 'u' });
+    const under = buildLineage([loose, kept], new Set([kept]), none).trees;
+    expect(under.map((node) => node.parentRepo)).toEqual([undefined, '']);
   });
 
   it('hides what a collapsed row has under it and counts it, keeping its attention', () => {
     const closed = new Set([familiarKeys(LINEAGE_ROWS).get(root)!]);
-    const { trees } = buildLineage(LINEAGE_ROWS, all, closed);
+    const { trees, treeMatches } = buildLineage(LINEAGE_ROWS, all, closed);
+    expect(treeMatches).toBe(6);
     expect(ids(trees.map((node) => node.row))).toEqual(['root', 'second', 'app:a2']);
     expect(trees[0]).toMatchObject({ collapsed: true, collapsible: true, hidden: 3, attention: { state: 'needs-you', count: 1 } });
     expect(trees[1]).toMatchObject({ collapsed: false, hidden: 0 });
   });
 
   it('keeps the ancestors of a match, dimmed, and only the matching rows outside the trees', () => {
-    const { trees, treeCount, flat } = buildLineage(LINEAGE_ROWS, new Set([firstAgent, orphan]), none);
+    const { trees, treeCount, treeMatches, flat } = buildLineage(LINEAGE_ROWS, new Set([firstAgent, orphan]), none);
     expect(treeCount).toBe(1);
+    expect(treeMatches).toBe(1);
     expect(ids(trees.map((node) => node.row))).toEqual(['root', 'coord', 'app:a1']);
     expect(trees.map((node) => node.dimmed)).toEqual([true, true, false]);
     // A sibling that is filtered out leaves no line to it.
@@ -150,6 +155,29 @@ describe('buildLineage', () => {
     // The pill speaks of every row below, shown or not.
     expect(trees[0].attention).toEqual({ state: 'needs-you', count: 1 });
     expect(ids(flat)).toEqual([]);
+  });
+
+  it('counts each matching row once, whichever rows match and are collapsed', () => {
+    const lead = familiar({ id: 'lead', state: 'resting', session: 'Lead', parentName: 'Old plan' });
+    const leaf = familiar({ id: 'leaf', state: 'landed', repo: 'dots', parent: 'lead' });
+    const rows = [...LINEAGE_ROWS, lead, leaf];
+    const everyKey = new Set(familiarKeys(rows).values());
+    for (let mask = 0; mask < 2 ** rows.length; mask++) {
+      const matching = new Set(rows.filter((_, at) => mask & (1 << at)));
+      const totals = [none, everyKey].map((collapsed) => {
+        const { treeMatches, ended, flat } = buildLineage(rows, matching, collapsed);
+        return treeMatches + ended.reduce((total, group) => total + group.matches, 0) + flat.length;
+      });
+      expect(totals).toEqual([matching.size, matching.size]);
+    }
+  });
+
+  it('counts only the matching rows a collapse hides', () => {
+    const closed = new Set([familiarKeys(LINEAGE_ROWS).get(root)!]);
+    const { trees, treeMatches } = buildLineage(LINEAGE_ROWS, new Set([firstAgent]), closed);
+    expect(trees).toHaveLength(1);
+    expect(trees[0]).toMatchObject({ row: root, hidden: 1 });
+    expect(treeMatches).toBe(1);
   });
 
   it('shows a matching parent with no matching child as a root that cannot collapse', () => {

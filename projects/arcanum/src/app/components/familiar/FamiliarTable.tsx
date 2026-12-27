@@ -36,6 +36,7 @@ export const FAMILIAR_TEXT = {
   selectHint: 'Ctrl/Cmd-click or Space selects several rows, Shift-click a range; Escape returns to one.',
   trees: 'Started by a session',
   noParent: 'No known parent',
+  faded: 'Faded rows do not match the filters. They show what started the rows under them.',
 } as const;
 
 /** What to say instead of the table, or nothing when there are rows to show. */
@@ -128,12 +129,13 @@ function BucketTable(view: ViewProps & { groupBy: BucketGroupBy }) {
   );
 }
 
-/** A tree row's second line: what it is, and whether it left its parent's repository. */
+/** A tree row's second line: what it is, and its parent's repository when that is another one. */
 function treeLocation(row: Familiar, node: TreeRow | undefined, parents: Parents): string | undefined {
   if (!node) return noteLocation(row, parents);
   const agent = row.session ? undefined : subagentId(row);
   const what = agent ? `${LINEAGE_TEXT.subagentWorktree} · ${agent}` : familiarLocation(row);
-  return node.otherRepo ? `${what} · ${LINEAGE_TEXT.otherRepo}` : what;
+  if (node.parentRepo === undefined) return what;
+  return `${what} · ${LINEAGE_TEXT.parentIn} ${node.parentRepo || LINEAGE_TEXT.noRepo}`;
 }
 
 function treeParts(nodes: ReadonlyMap<Familiar, TreeRow>, parents: Parents, show: Show, toggle: Show): NameParts {
@@ -164,19 +166,24 @@ function treeParts(nodes: ReadonlyMap<Familiar, TreeRow>, parents: Parents, show
 
 const counted = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
+/** A lineage group, which counts its matching rows and, apart from them, the faded ones over them. */
+function lineageGroup(name: string, rows: ReadonlyArray<Familiar>, matches: string, matching: ReadonlySet<Familiar>): DataGroup<Familiar> {
+  const faded = rows.filter((row) => !matching.has(row)).length;
+  if (faded === 0) return { name, rows, countLabel: matches };
+  return { name, rows, countLabel: `${matches} + ${faded} faded`, title: FAMILIAR_TEXT.faded };
+}
+
 function LineageTable(view: ViewProps) {
   const { allRows, parents, selection, wide, collapsed, onToggleCollapsed } = view;
-  const { trees, treeCount, ended, flat } = buildLineage(allRows, parents.matching, collapsed);
+  const { trees, treeCount, treeMatches, ended, flat } = buildLineage(allRows, parents.matching, collapsed);
   const nodes = new Map(trees.map((node) => [node.row, node]));
   const named = new Set(ended.flatMap((parent) => parent.rows));
   const started = trees.map((node) => node.row).filter((row) => !named.has(row));
   const groups: DataGroup<Familiar>[] = [
-    {
-      name: FAMILIAR_TEXT.trees,
-      countLabel: `${counted(treeCount, 'tree')}, ${counted(started.length, 'row')}`,
-      rows: started,
-    },
-    ...ended.map(({ name, rows }) => ({ name: `${LINEAGE_TEXT.startedByGroup} ${name}`, rows: [...rows] })),
+    lineageGroup(FAMILIAR_TEXT.trees, started, `${counted(treeCount, 'tree')}, ${counted(treeMatches, 'row')}`, parents.matching),
+    ...ended.map(({ name, rows, matches }) =>
+      lineageGroup(`${LINEAGE_TEXT.startedByGroup} ${name}`, rows, `${matches}`, parents.matching),
+    ),
     { name: FAMILIAR_TEXT.noParent, rows: flat },
   ];
   return (

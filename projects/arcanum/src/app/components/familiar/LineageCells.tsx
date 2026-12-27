@@ -16,7 +16,9 @@ export const LINEAGE_TEXT = {
   startedBy: 'started by',
   subagentOf: 'subagent of',
   subagentWorktree: 'Subagent worktree',
-  otherRepo: 'in another repository',
+  parentIn: 'parent in',
+  noRepo: 'no repository',
+  faded: 'Does not match the filters.',
   under: 'Under',
   startedByGroup: 'Started by',
   attention: 'The most urgent state of the rows under this one',
@@ -69,6 +71,7 @@ export function TreeLead({ node, name, parentName, onToggle }: Readonly<TreeLead
         <TreeGuide key={level} kind={kind} />
       ))}
       {node.collapsible && <CollapseButton node={node} name={name} onToggle={onToggle} />}
+      {node.dimmed && <span className="sr-only">{LINEAGE_TEXT.faded}</span>}
       {parentName && (
         <span className="sr-only">
           {LINEAGE_TEXT.under} {parentName}.

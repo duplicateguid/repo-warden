@@ -1,24 +1,35 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
+import { describe, expect, it } from 'vitest';
 import type { Familiar } from '../../api/client';
 import type { FamiliarListProps } from '../../views/useFamiliars';
 import { FamiliarTable } from './FamiliarTable';
+import { familiarKeys } from './lineage';
+import { listProps } from './listPropsFixture';
 import { coordinator, familiar, firstAgent, LINEAGE_ROWS, loner, orphan, root, second } from './lineageFixture';
 
-function props(over: Partial<FamiliarListProps> = {}): FamiliarListProps {
-  return {
-    rows: LINEAGE_ROWS,
-    unattached: [],
-    allRows: LINEAGE_ROWS,
-    groupBy: 'lineage',
-    totalCount: LINEAGE_ROWS.length,
-    available: true,
-    loading: false,
-    error: '',
-    onRetry: vi.fn(),
-    actions: { onOpenTerminal: vi.fn(), onOpenSession: vi.fn(), onRemove: vi.fn(), onPrune: vi.fn() },
-    ...over,
-  };
+const props = (over: Partial<FamiliarListProps> = {}) =>
+  listProps({ rows: LINEAGE_ROWS, unattached: [], allRows: LINEAGE_ROWS, groupBy: 'lineage', totalCount: LINEAGE_ROWS.length, ...over });
+
+/** The table with the view's part played: it keeps what is selected and collapsed. */
+function Table(initial: Readonly<FamiliarListProps>) {
+  const [selectedId, setSelected] = useState(initial.selectedId);
+  const [collapsed, setCollapsed] = useState(initial.collapsed);
+  const keys = familiarKeys(initial.allRows);
+  return (
+    <FamiliarTable
+      {...initial}
+      selectedId={selectedId}
+      onSelect={(row) => setSelected(row.id)}
+      collapsed={collapsed}
+      onToggleCollapsed={(row) => {
+        const next = new Set(collapsed);
+        const key = keys.get(row)!;
+        if (!next.delete(key)) next.add(key);
+        setCollapsed(next);
+      }}
+    />
+  );
 }
 
 /** The data rows' name cells, in order. */
@@ -28,7 +39,7 @@ const groupNames = () => screen.getAllByRole('rowgroup').slice(1).map((group) =>
 
 describe('FamiliarTable grouped by lineage', () => {
   it('nests each row under its parent and lists the rest in a second group', () => {
-    render(<FamiliarTable {...props()} />);
+    render(<Table {...props()} />);
     expect(groupNames()).toEqual(['Started by a session', 'Started by An ended session', 'No known parent']);
     expect(screen.getByRole('rowheader', { name: 'Started by a session (2 trees, 6 rows)' })).toBeInTheDocument();
     expect(screen.getByRole('rowheader', { name: 'No known parent (1)' })).toBeInTheDocument();
@@ -44,14 +55,14 @@ describe('FamiliarTable grouped by lineage', () => {
   });
 
   it('names an unlisted parent on a row outside the trees', () => {
-    render(<FamiliarTable {...props()} />);
+    render(<Table {...props()} />);
     expect(screen.getByRole('rowheader', { name: 'Started by An ended session (1)' })).toBeInTheDocument();
     expect(rowOf('block/three')).toHaveTextContent('agent-a33333·subagent of An ended session');
     expect(within(rowOf('block/three')).queryByRole('link')).toBeNull();
   });
 
   it('collapses and expands a parent, keeping the pill and counting what it hid', () => {
-    render(<FamiliarTable {...props()} />);
+    render(<Table {...props()} />);
     const collapse = screen.getByRole('button', { name: 'Collapse Plan the work' });
     expect(collapse).toHaveAttribute('aria-expanded', 'true');
     fireEvent.click(collapse);
@@ -64,7 +75,7 @@ describe('FamiliarTable grouped by lineage', () => {
   });
 
   it('dims the ancestors kept for a match', () => {
-    render(<FamiliarTable {...props({ rows: [firstAgent] })} />);
+    render(<Table {...props({ rows: [firstAgent] })} />);
     expect(groupNames()).toEqual(['Started by a session']);
     expect(screen.getByRole('rowheader', { name: 'Started by a session (1 tree, 3 rows)' })).toBeInTheDocument();
     expect(rowOf('Plan the work')).toHaveAttribute('data-dimmed', 'true');
@@ -74,13 +85,13 @@ describe('FamiliarTable grouped by lineage', () => {
 
   it('groups under an unlisted parent while no row has a listed one', () => {
     const rows = [loner, orphan];
-    render(<FamiliarTable {...props({ rows, allRows: rows })} />);
+    render(<Table {...props({ rows, allRows: rows })} />);
     expect(groupNames()).toEqual(['Started by An ended session', 'No known parent']);
   });
 
   it('keeps the table to one flat list while no row has a parent', () => {
     const lonely = [loner, second];
-    render(<FamiliarTable {...props({ rows: lonely, allRows: lonely })} />);
+    render(<Table {...props({ rows: lonely, allRows: lonely })} />);
     expect(screen.queryAllByRole('rowheader')).toEqual([]);
     expect(names()).toHaveLength(2);
     expect(screen.queryByRole('button', { name: /^Collapse/ })).toBeNull();
@@ -89,13 +100,13 @@ describe('FamiliarTable grouped by lineage', () => {
   it('says how many need you', () => {
     const waiting = ['w1', 'w2'].map((id) => familiar({ id, state: 'needs-you', session: id, parent: 'root' }));
     const rows = [...waiting, root];
-    render(<FamiliarTable {...props({ rows, allRows: rows })} />);
+    render(<Table {...props({ rows, allRows: rows })} />);
     expect(rowOf('Plan the work')).toHaveTextContent('2 need you');
   });
 });
 
 describe('lineage under another grouping', () => {
-  const byState = (rows: ReadonlyArray<Familiar> = LINEAGE_ROWS) => <FamiliarTable {...props({ groupBy: 'state', rows })} />;
+  const byState = (rows: ReadonlyArray<Familiar> = LINEAGE_ROWS) => <Table {...props({ groupBy: 'state', rows })} />;
 
   it("names the parent under the row, linked to the parent's row", () => {
     render(byState());
@@ -109,7 +120,7 @@ describe('lineage under another grouping', () => {
 
     fireEvent.click(within(rowOf('block/one')).getByRole('link', { name: 'Coordinate' }));
     expect((document.activeElement as HTMLElement).dataset.familiarRow).toBe(`${coordinator.id}|${coordinator.worktree!.path}`);
-    expect(document.activeElement!.closest('tr')).toHaveAttribute('data-selected', 'true');
+    expect(document.activeElement).toHaveAttribute('aria-selected', 'true');
   });
 
   it('gives no link to a parent the filters hide', () => {

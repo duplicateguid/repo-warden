@@ -102,6 +102,56 @@
     bottom: -0.375rem;
   }
 
+  /* Familiars: a row is selected by click or key, and marked apart from a hovered one. */
+  [data-skin='ledger'] .arc-table-row[data-familiar-row] {
+    cursor: pointer;
+    user-select: none;
+  }
+
+  [data-skin='ledger'] .arc-table-row[data-familiar-row]:focus-visible {
+    outline: 2px solid var(--arc-accent-purple);
+    outline-offset: -2px;
+  }
+
+  [data-skin='ledger'] .arc-table-row[data-familiar-row][data-selected] > .arc-table-cell:first-child {
+    box-shadow: inset 3px 0 0 var(--arc-accent-purple);
+  }
+
+  /* Red on the theme's text, so that the small figures stay readable. */
+  [data-skin='ledger'] .arc-wt-dirty {
+    color: color-mix(in oklab, var(--arc-accent-red) 65%, var(--arc-text-primary));
+  }
+
+  /* A state under way moves: the busy one fades, the waiting one sends out a ring. */
+  [data-skin='ledger'] .arc-state-motion[data-state='active'] {
+    animation: arc-state-fade 2.6s ease-in-out infinite;
+  }
+
+  [data-skin='ledger'] .arc-state-motion[data-state='needs-you']::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border: 1.5px solid currentColor;
+    border-radius: 50%;
+    opacity: 0;
+    pointer-events: none;
+    animation: arc-state-ring 2.2s ease-out infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-skin='ledger'] .arc-state-motion[data-state='active'],
+    [data-skin='ledger'] .arc-state-motion[data-state='needs-you']::after {
+      animation: none;
+    }
+  }
+
+  /* The familiar's details: a raised panel beside the open table. */
+  [data-skin='ledger'] .arc-surface.arc-familiar-pane {
+    background-color: var(--arc-bg-surface);
+    padding: 0.875rem;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+  }
+
   [data-skin='ledger'] :is(.arc-entity, .arc-slip)[data-tone='danger'] {
     border-color: var(--arc-accent-red);
   }

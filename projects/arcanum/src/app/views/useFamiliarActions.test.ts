@@ -122,3 +122,54 @@ describe('rows without what an action needs', () => {
     expect(Object.values(mocks.api).flatMap((f) => f.mock.calls)).toEqual([]);
   });
 });
+
+describe('open', () => {
+  const clicked: string[] = [];
+  beforeEach(() => {
+    clicked.length = 0;
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push(this.href);
+    });
+    mocks.api.resumeSession.mockResolvedValue({ method: 'terminal-emulator', terminal: 'ghostty' });
+  });
+
+  it('follows the desktop app link for a session it runs', async () => {
+    await run((a) => a.onOpen(waiting));
+    expect(clicked).toEqual([`claude://code/continue?session=${waiting.session!.hostSessionId}`]);
+    expect(mocks.api.resumeSession).not.toHaveBeenCalled();
+  });
+
+  it('asks the server for a terminal session', async () => {
+    await run((a) => a.onOpen(onMain));
+    expect(mocks.api.resumeSession).toHaveBeenCalledWith(onMain.session!.id);
+    expect(clicked).toEqual([]);
+  });
+
+  it('does nothing without a session', async () => {
+    await run((a) => a.onOpen(parked));
+    expect(mocks.api.resumeSession).not.toHaveBeenCalled();
+    expect(clicked).toEqual([]);
+  });
+});
+
+describe('copy path', () => {
+  it.each([
+    { row: parked, path: parked.worktree!.path },
+    { row: FIXTURE_FAMILIARS.unattached[0], path: '/srv/demo/scratch' },
+  ])('copies $path', async ({ row, path }) => {
+    await run((a) => a.onCopyPath(row));
+    expect(mocks.writeText).toHaveBeenCalledWith(path);
+    expect(mocks.toast.success).toHaveBeenCalledWith('Path copied');
+  });
+
+  it('copies nothing for a row without a directory', async () => {
+    await run((a) => a.onCopyPath({ id: 'x', state: 'parked', origin: 'user' }));
+    expect(mocks.writeText).not.toHaveBeenCalled();
+  });
+
+  it('says why a copy failed', async () => {
+    mocks.writeText.mockRejectedValue(new Error('not allowed'));
+    await run((a) => a.onCopyPath(parked));
+    expect(mocks.toast.error).toHaveBeenCalledWith('Copy failed: not allowed');
+  });
+});

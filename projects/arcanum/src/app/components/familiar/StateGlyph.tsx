@@ -41,3 +41,15 @@ export function StateGlyph({ state, className }: Readonly<{ state: WorktreeState
     </svg>
   );
 }
+
+/**
+ * The glyph in a box the skin can move: a ring around the one that waits for
+ * the user, a fade on the busy one. Other states stand still.
+ */
+export function LiveStateGlyph({ state, className }: Readonly<{ state: WorktreeState; className?: string }>) {
+  return (
+    <span className={cn('arc-state-motion relative w-max', className)} data-state={state} style={{ color: `var(${STATE_META[state].colorVar})` }}>
+      <StateGlyph state={state} className="block" />
+    </span>
+  );
+}

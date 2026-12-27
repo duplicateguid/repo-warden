@@ -15,8 +15,6 @@
     {{ $darkModeInit := resources.Get "docs/js/darkmode-init.js" | js.Build | minify -}}
     <script>{{$darkModeInit.Content|safeJS}}</script>
     {{ end -}}
-    <!-- Google Fonts -->
-    {{- partial "google-fonts" . }}
     <!-- Custom CSS -->
     {{- $options := dict "enableSourceMap" true }}
     {{- if hugo.IsProduction}}
@@ -29,7 +27,7 @@
     {{- end -}}
     <link rel="stylesheet" href="{{ $style.RelPermalink }}" {{ if hugo.IsProduction
         }}integrity="{{ $style.Data.Integrity }}" {{ end -}} />
-    <!-- Tokyo Night Custom CSS -->
+    <!-- Theme colours, fonts and look -->
     {{- $customCSS := resources.Get "css/custom.css" }}
     {{- if $customCSS }}
     {{- if hugo.IsProduction }}

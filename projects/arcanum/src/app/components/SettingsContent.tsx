@@ -638,6 +638,8 @@ function clampPRCacheTTLInput(value: string): number {
   return Math.max(5, Math.min(1440, Number(value) || 120));
 }
 
+const AUTO_PRUNE_LABEL = 'Remove stale worktrees automatically';
+
 export function SettingsContent({ animationEnabled, onAnimationToggle, animationLayers, onLayersChange, onConfigChanged, clustersEnabled = false, searchQuery = '' }: SettingsContentProps) {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [loading, setLoading] = useState(false);
@@ -888,6 +890,22 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
                   </div>
                 </div>
                 <p className="text-xs text-[var(--arc-text-muted)]">How often to automatically fetch and fast-forward tracked repositories</p>
+              </Surface>
+
+              {/* Automatic worktree clean-up, run by the sync above */}
+              <Surface as="div" {...searchable()} className={`${BLOCK_PANEL_CLASS} flex items-center justify-between gap-4`}>
+                <div>
+                  <Label className="text-sm text-[var(--arc-text-primary)]">{AUTO_PRUNE_LABEL}</Label>
+                  <p className="text-xs text-[var(--arc-text-muted)]">
+                    After each auto-refresh and <code>arc sync</code>, remove landed and orphaned worktrees.
+                    A removed worktree takes its git-ignored files (build output, a local <code>.env</code>) with it.
+                  </p>
+                </div>
+                <Switch
+                  aria-label={AUTO_PRUNE_LABEL}
+                  checked={config?.worktree_auto_prune === true}
+                  onCheckedChange={(checked) => { void saveConfig({ worktree_auto_prune: checked }); }}
+                />
               </Surface>
 
               {/* Cluster Poll Interval — only while the optional clusters aspect is on */}

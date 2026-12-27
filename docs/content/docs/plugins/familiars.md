@@ -155,6 +155,8 @@ Removing a worktree, by hand or by prune, **also deletes its git-ignored files**
 
 The repository page can also remove several selected worktrees at once. A worktree with a live session cannot be selected, and Arcanum refuses to remove one that a session has since moved into.
 
+To prune after every scheduled sync and `arc sync`, turn on [`worktree_auto_prune`]({{< relref "/docs/configuration" >}}#worktree_auto_prune).
+
 ### What prune keeps
 
 Prune removes only landed and orphaned worktrees, never with force, and never the main checkout. It reports how many it removed and how many it skipped. It keeps a worktree when:

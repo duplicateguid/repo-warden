@@ -81,7 +81,7 @@ func TestSyncHelpersCoverage(t *testing.T) {
 	installGitStub(t, runner)
 
 	out := captureStdout(t, func() {
-		if err := syncOneRepo(repo, "sync-repo", false); err != nil {
+		if ok, err := syncOneRepo(repo, "sync-repo", false); err != nil || !ok {
 			t.Fatalf("syncOneRepo() error: %v", err)
 		}
 	})

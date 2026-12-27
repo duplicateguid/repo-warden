@@ -89,6 +89,8 @@ zellij_reap_min_age_minutes: 2
 # Days after its last commit before a worktree with unpushed or uncommitted
 # work and no live agent session counts as at risk.
 worktree_stale_after_days: 7
+# Let the scheduled sync and `arc sync` remove landed and orphaned worktrees.
+worktree_auto_prune: false
 
 # Seconds between reads of the live agent sessions.
 familiar_poll_interval: 3
@@ -297,6 +299,14 @@ refresh_interval: 15
 # Disable auto-refresh
 refresh_interval: 0
 ```
+
+### `worktree_auto_prune`
+
+| Field | Type | Default |
+|-------|------|---------|
+| `worktree_auto_prune` | `bool` | `false` |
+
+When on, the scheduled auto-sync (see `refresh_interval`; with `0` there is none) and [`arc sync`]({{< relref "/docs/cli-reference/sync" >}}) remove each successfully synced repository's landed and orphaned worktrees afterwards, by the same rules as the [prune]({{< relref "/docs/plugins/familiars" >}}#what-prune-keeps) on the dashboard. Parked worktrees are never removed. **A removed worktree takes its git-ignored files (build output, a local `.env`) with it.** It is also the **Remove stale worktrees automatically** toggle in Settings.
 
 ### `worktree_stale_after_days`
 

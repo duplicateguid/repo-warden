@@ -82,7 +82,7 @@ theme: arcanum
 # Cluster health polling interval in seconds (0 = off).
 cluster_poll_interval: 300
 
-# Zellij session reaper. A negative value disables it.
+# Zellij session reaper. 0 or a negative value disables it.
 zellij_reap_interval_minutes: 5
 zellij_reap_min_age_minutes: 2
 
@@ -269,7 +269,7 @@ The dashboard saves the theme chosen in **Settings → Appearance** here; each b
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `cluster_poll_interval` | `int` | `300` | Seconds between cluster health polls; `0` turns polling off |
-| `zellij_reap_interval_minutes` | `int` | `5` | How often abandoned Zellij sessions are swept; negative disables |
+| `zellij_reap_interval_minutes` | `int` | `5` | How often abandoned Zellij sessions are swept; `0` or negative disables |
 | `zellij_reap_min_age_minutes` | `int` | `2` | Minimum age before an orphaned session is reaped |
 | `pr_cache_ttl_minutes` | `int` | `120` | How long the cross-repo PR list is cached |
 | `pr_expanded_view` | `bool` | `false` | Show expanded PR rows |

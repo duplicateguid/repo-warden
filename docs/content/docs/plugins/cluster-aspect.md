@@ -204,7 +204,7 @@ Each pod entry shows its name, namespace, status reason, restart count and image
 **Quick actions:**
 - **View Logs** — one-shot `kubectl logs --tail=100`
 - **Describe** — `kubectl describe pod`
-- **Delete Pod** — `kubectl delete pod` (only for CrashLoop pods, forces reschedule)
+- **Delete Pod** — `kubectl delete pod` after you confirm (only for CrashLoop pods, forces reschedule)
 
 Command output appears in an **Output** section below the warning events.
 

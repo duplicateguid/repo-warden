@@ -16,7 +16,7 @@ keywords:
   - codex
 ---
 
-These endpoints sit under `/api/` with the rest of Arcanum's REST API and use the same [authentication]({{< relref "/docs/api-reference" >}}#authentication).
+Use these endpoints to manage plugins from a script while the daemon runs. They sit under `/api/` with the rest of Arcanum's REST API and use the same [authentication](../../api-reference/). From a terminal, the [`arc rune`](../runes/), [`arc aspect`](../aspects/) and [`arc cantrip`](../cantrips/) commands do the same work without the daemon.
 
 ## Rune Endpoints
 
@@ -144,7 +144,7 @@ GET /api/aspects/{name}
 POST /api/aspects/install
 ```
 
-**Body:** Same shape as rune install. See the [install limitation]({{< ref "aspects" >}}#current-status).
+**Body:** Same shape as rune install. See the [install limitation](../aspects/#installing-your-own-aspect).
 
 ### Remove, Enable, Disable, Update
 
@@ -174,7 +174,7 @@ POST   /api/cantrips/add      # add a user cantrip
 DELETE /api/cantrips/{name}   # remove a user cantrip (403 for core)
 ```
 
-`add` takes `name` and `run` (required), plus `description`, `scope`, `group`, `output`, `condition`, `reason`, `confirm` and `repos`. User cantrips are stored in `config.yaml`. `add` answers `400` when `run` or `condition` puts a repository placeholder somewhere [quoting cannot protect it]({{< ref "cantrips" >}}#template-variables).
+`add` takes `name` and `run` (required), plus `description`, `scope`, `group`, `output`, `condition`, `reason`, `confirm` and `repos`. User cantrips are stored in `config.yaml`. `add` answers `201`, or `409` when a user cantrip of that name exists. `add` answers `400` when `run` or `condition` puts a repository placeholder somewhere [quoting cannot protect it](../cantrips/#template-variables).
 
 ### Run Cantrip
 

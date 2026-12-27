@@ -48,7 +48,6 @@ lastMod = false
 editPage = true
 repoURL = "https://github.com/duplicateguid/repo-warden"
 repoBranch = "main"
-logoLinkURL = "/"
 
 [params.flexsearch]
 enabled = true

@@ -10,6 +10,7 @@ import { DataTable } from '../../skins/primitives/DataTable';
 import { Surface } from '../../skins/primitives/Surface';
 import { Checkbox } from '../Checkbox';
 import { worktreeColumns } from './columns';
+import { nothingToLoseDetail } from './familiarRows';
 import { OpenSessionButton, RowActionButton, TERMINAL_ACTION, type RowActionLook } from './RowActionButton';
 import { ORIGIN_LABELS, STATE_META } from './stateMeta';
 
@@ -71,8 +72,12 @@ function statusLine({ status, uncommittedChanges }: WorktreeRow): string | undef
   return `${STATUS_LABELS[status]}${count}`;
 }
 
-/** The line under the state: the session, then what git says of the worktree. */
+/**
+ * The line under the state: the session, then what git says of the worktree, or
+ * that a parked one has nothing to lose.
+ */
 export function worktreeStateDetail(wt: WorktreeRow): string | undefined {
+  if (wt.nothingToLose) return nothingToLoseDetail(wt.pr);
   const parts = [sessionLine(wt.session), wt.prunable && 'Missing', wt.merged && 'Merged', wt.locked && 'Locked', statusLine(wt)];
   return parts.filter(Boolean).join(DETAIL_SEPARATOR) || undefined;
 }

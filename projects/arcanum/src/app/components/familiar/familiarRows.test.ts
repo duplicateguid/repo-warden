@@ -12,7 +12,7 @@ describe('row wording', () => {
   it.each([
     { row: waiting, name: 'Choose a default theme', location: 'feat/theme-picker', detail: 'Waiting for permission to run a command' },
     { row: atRisk, name: 'spike/offline-cache', location: atRisk.worktree!.path, detail: '3 uncommitted changes' },
-    { row: detached, name: 'lantern-retries', location: '/srv/demo/lantern-retries', detail: 'You' },
+    { row: detached, name: 'lantern-retries', location: '/srv/demo/lantern-retries', detail: '2 unpushed commits' },
     { row: unattached[0], name: 'Sketch a logo', location: '/srv/demo/scratch', detail: 'Claude desktop' },
     { row: { ...unattached[0], session: { ...unattached[0].session!, name: '' } }, name: 'scratch', location: '/srv/demo/scratch', detail: 'Claude desktop' },
     { row: { ...atRisk, worktree: { ...atRisk.worktree!, uncommittedChanges: 1 } }, name: 'spike/offline-cache', location: atRisk.worktree!.path, detail: '1 uncommitted change' },
@@ -21,6 +21,24 @@ describe('row wording', () => {
     expect(familiarName(row)).toBe(name);
     expect(familiarLocation(row)).toBe(location);
     expect(familiarStateDetail(row)).toBe(detail);
+  });
+});
+
+describe('parked wording', () => {
+  const clean = { ...parked, worktree: { ...parked.worktree!, uncommittedChanges: 0, ahead: 0 }, pr: undefined };
+  const openPR = { number: 4, url: 'https://example.invalid/4', state: 'OPEN', isDraft: false };
+  const ahead = (count: number) => ({ ...clean, worktree: { ...clean.worktree, ahead: count } });
+
+  it.each([
+    { row: { ...clean, nothingToLose: true }, detail: 'Nothing to lose' },
+    { row: { ...clean, nothingToLose: true, pr: openPR }, detail: 'Nothing to lose · PR open' },
+    { row: { ...clean, nothingToLose: true, pr: { ...openPR, state: 'CLOSED' } }, detail: 'Nothing to lose' },
+    { row: ahead(1), detail: '1 unpushed commit' },
+    { row: { ...ahead(2), state: 'at-risk' as const }, detail: '2 unpushed commits' },
+    { row: { ...ahead(2), state: 'landed' as const }, detail: 'You' },
+    { row: { ...ahead(2), worktree: { ...clean.worktree, ahead: 2, uncommittedChanges: 3 } }, detail: '3 uncommitted changes' },
+  ])('says $detail', ({ row, detail }) => {
+    expect(familiarStateDetail({ ...row, origin: 'user' })).toBe(detail);
   });
 });
 

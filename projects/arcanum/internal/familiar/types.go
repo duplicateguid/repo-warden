@@ -120,6 +120,10 @@ type Familiar struct {
 	Session  *Session          `json:"session,omitempty"`
 	Worktree *git.WorktreeInfo `json:"worktree,omitempty"`
 	PR       *PRRef            `json:"pr,omitempty"`
+	// NothingToLose marks a parked worktree that is clean, fully pushed, not
+	// locked, holds nothing else and has no live session: a prune that asks
+	// for parked worktrees removes it.
+	NothingToLose bool `json:"nothingToLose,omitempty"`
 	// Parent is the id of the session that started this row's session or
 	// subagent worktree, when that session is listed. Otherwise ParentName is
 	// its desktop title or remembered name, when one is known. At most one of the two is set.
@@ -156,6 +160,8 @@ type Worktree struct {
 	// Session is the most urgent live session in this worktree.
 	Session *Session `json:"session,omitempty"`
 	PR      *PRRef   `json:"pr,omitempty"`
+	// NothingToLose is as Familiar.NothingToLose.
+	NothingToLose bool `json:"nothingToLose,omitempty"`
 }
 
 // RepoSummary is what the repo list adds to each git.RepoInfo: embed both in
@@ -199,6 +205,11 @@ type ResumeResponse struct {
 type PruneSkip struct {
 	Path   string `json:"path"`
 	Reason string `json:"reason"`
+}
+
+// PruneOptions is the optional body of POST /api/repos/{id}/worktrees/prune.
+type PruneOptions struct {
+	IncludeParked bool `json:"includeParked"`
 }
 
 // PruneResponse is the body of POST /api/repos/{id}/worktrees/prune.

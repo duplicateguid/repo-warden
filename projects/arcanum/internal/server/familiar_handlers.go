@@ -652,6 +652,8 @@ func (s *Server) worktreeViews(repoPath string, worktrees []git.WorktreeInfo) []
 	if sessionsUnknown(snap, err) {
 		return views
 	}
+	// With the aspect off no sessions are read, so none can be ruled out.
+	sessionsConsidered := s.familiarsEnabled()
 
 	paths := s.RepoPaths()
 	rows := s.repoRows(paths, repoPath, worktrees, snap.Sessions)
@@ -669,6 +671,7 @@ func (s *Server) worktreeViews(repoPath string, worktrees []git.WorktreeInfo) []
 		}
 		views[i].State, views[i].StateSince = row.State, row.StateSince
 		views[i].Session, views[i].PR = row.Session, row.PR
+		views[i].NothingToLose = sessionsConsidered && row.NothingToLose
 	}
 	return views
 }

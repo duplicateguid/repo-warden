@@ -134,20 +134,28 @@ func detectConflicts(statusOutput string) bool {
 }
 
 func parseAheadBehind(repoPath string) (ahead, behind int) {
+	ahead, behind, _ = aheadBehind(repoPath)
+	return ahead, behind
+}
+
+// aheadBehind counts the commits against the upstream of HEAD. ok is false,
+// with both counts zero, when there is no upstream or git cannot compare.
+func aheadBehind(repoPath string) (ahead, behind int, ok bool) {
 	upstream, upErr := runner.Run(repoPath, gitSubcmdRevParse, "--abbrev-ref", "@{upstream}")
 	if upErr != nil || upstream == "" {
-		return 0, 0
+		return 0, 0, false
 	}
 	revList, rlErr := runner.Run(repoPath, "rev-list", "--left-right", "--count", "HEAD...@{upstream}")
 	if rlErr != nil {
-		return 0, 0
+		return 0, 0, false
 	}
 	parts := strings.Fields(revList)
-	if len(parts) == 2 {
-		ahead, _ = strconv.Atoi(parts[0])
-		behind, _ = strconv.Atoi(parts[1])
+	if len(parts) != 2 {
+		return 0, 0, false
 	}
-	return ahead, behind
+	ahead, aheadErr := strconv.Atoi(parts[0])
+	behind, behindErr := strconv.Atoi(parts[1])
+	return ahead, behind, aheadErr == nil && behindErr == nil
 }
 
 func determineStatus(uncommitted int, ahead, behind int) RepoStatus {

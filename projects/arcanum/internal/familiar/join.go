@@ -45,12 +45,20 @@ func Join(repos []Repo, sessions []Session, now time.Time, staleAfter time.Durat
 		resp.Rows = append(resp.Rows, attachedRow(repos[ref.repo], ref.worktree, s))
 	}
 
+	tracked := worktreePaths(repos)
 	for i, repo := range repos {
 		for j := range repo.Worktrees {
 			if occupied[worktreeRef{i, j}] {
 				continue
 			}
 			if row, ok := idleRow(repo, j, now, staleAfter); ok {
+				row.NothingToLose = nothingToLose(repo.Worktrees[j], PruneRequest{
+					Worktrees:  repo.Worktrees,
+					Sessions:   sessions,
+					Protected:  tracked,
+					Now:        now,
+					StaleAfter: staleAfter,
+				})
 				resp.Rows = append(resp.Rows, row)
 			}
 		}
@@ -60,6 +68,18 @@ func Join(repos []Repo, sessions []Session, now time.Time, staleAfter time.Durat
 	slices.SortStableFunc(resp.Unattached, compareRows)
 	resp.Counts = countStates(resp.Rows, resp.Unattached)
 	return resp
+}
+
+// worktreePaths are the directories of every worktree of the repos, which a
+// prune must not delete along with a worktree they lie in.
+func worktreePaths(repos []Repo) []string {
+	var paths []string
+	for _, repo := range repos {
+		for _, wt := range repo.Worktrees {
+			paths = append(paths, wt.Path)
+		}
+	}
+	return paths
 }
 
 // uniqueWorktrees lists each worktree under the first repo that has it: two

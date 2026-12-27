@@ -18,13 +18,13 @@ Arcanum keeps every git repository you have cloned in view, from one command (`a
 | [CLI Reference](cli-reference/) | Every command and flag, with examples |
 | [Configuration](configuration/) | The config file and every setting in it |
 | [Plugins](plugins/) | Runes, Cantrips and Aspects |
+| [AI Integrations](ai-integrations/) | Familiars, Fix CVEs and card label suggestions |
 
 ## Reference and project
 
 | Section | Description |
 |---------|-------------|
 | [API Reference](api-reference/) | REST endpoints served by the daemon |
+| [ADRs](adrs/) | Architecture Decision Records and a short map of the code |
 | [Releases](releases/) | Updating, release assets and publishing |
 | [Contributing](contributing/) | Development setup, build and conventions |
-| [Architecture](architecture/) | A short map of the code |
-| [ADRs](adrs/) | Architecture Decision Records |

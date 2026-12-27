@@ -1,10 +1,12 @@
 +++
-title = "Overview"
+title = "Architecture overview"
 description = "The binary, its packages and the path of a request."
 icon = "schema"
 draft = false
 toc = true
-weight = 910
+weight = 0
+aliases = ["/docs/architecture/", "/docs/architecture/overview/"]
+tags = ["architecture", "daemon", "dashboard", "plugins"]
 +++
 
 ## The binary

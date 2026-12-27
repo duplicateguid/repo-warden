@@ -5,6 +5,7 @@ icon = "palette"
 draft = false
 toc = true
 weight = 440
+tags = ["configuration", "appearance", "themes", "skins", "fonts", "repo-cards"]
 +++
 
 Change these in **Settings → Appearance**. Each browser also remembers its own choice, and that wins over the file: editing the file affects only a browser that has not saved a choice of its own.
@@ -47,7 +48,7 @@ The dashboard ignores a value it does not know. Any theme works with any skin, a
 | `label_state` | `true` | boolean |
 | `background_glyphs` | `auto` | `auto`, `classic`, `arcane` |
 
-- **Skin** is the overall look: Tarot draws tall paper cards, Ledger draws wide cards on flat panels. It is set under **Style**.
+- **Skin** is the overall look: Tarot draws tall paper cards, Ledger draws wide cards on flat panels. It is set under **Style**. To build one of your own, see [Adding a skin](../../contributing/adding-a-skin/).
 - **Fonts**: `ui_*` is the interface, `code_*` is log and command output, `terminal_*` is the built-in terminal, and `card_*` is the titles on Tarot cards. Sizes are in pixels. Inter and IM Fell English (`im-fell`) ship with Arcanum; the other fonts must be installed on your machine, with a fallback if they are not. **Reset** under **Fonts** restores fonts and sizes only.
 - **Layout**: `sidebar_icon_size` scales the navigation icons, `workspace_width` sets how wide the centred content panel can grow, and `density` tightens lists and grids.
 - **`show_version`** shows each repository's version on its card.

@@ -18,8 +18,8 @@ toc = false
 - [CLI Reference](docs/cli-reference/): all commands and flags
 - [Configuration](docs/configuration/): paths, ports and behaviour
 - [Plugins](docs/plugins/): Runes, Cantrips and Aspects
+- [AI Integrations](docs/ai-integrations/): Familiars, Fix CVEs and card label suggestions
 - [API Reference](docs/api-reference/): REST endpoints of the daemon
+- [ADRs](docs/adrs/): why it is built the way it is, with a short map of the code
 - [Releases](docs/releases/): updating and publishing
 - [Contributing](docs/contributing/): development setup and workflow
-- [Architecture](docs/architecture/): a short map of the code
-- [ADRs](docs/adrs/): why it is built the way it is

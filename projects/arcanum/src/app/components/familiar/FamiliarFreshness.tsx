@@ -1,5 +1,5 @@
 import { RefreshCw } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { api } from '../../api/client';
 import { useVisibleInterval } from '../../hooks/useVisibleInterval';
@@ -57,13 +57,15 @@ interface Props {
   worktreesReadAt?: string;
   /** Loads the rows and times again. */
   onReload: () => void;
+  /** Actions drawn after the refresh button. */
+  children?: ReactNode;
 }
 
 /**
  * How old the Familiars data is, and the button that reads it again. Aligned to
  * the right end of whatever filter bar holds it.
  */
-export function FamiliarFreshness({ sessionsCheckedAt, worktreesReadAt, onReload }: Readonly<Props>) {
+export function FamiliarFreshness({ sessionsCheckedAt, worktreesReadAt, onReload, children }: Readonly<Props>) {
   const [refreshing, setRefreshing] = useState(false);
   useVisibleInterval(onReload, RELOAD_MS);
 
@@ -92,6 +94,7 @@ export function FamiliarFreshness({ sessionsCheckedAt, worktreesReadAt, onReload
       >
         <RefreshCw className={`${TOOLBAR_ICON} ${refreshing ? 'animate-spin' : ''}`} />
       </button>
+      {children}
     </div>
   );
 }

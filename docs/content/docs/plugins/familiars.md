@@ -93,7 +93,7 @@ The main checkout has a state only while a session is in it. A session is placed
 
 ### Parked worktrees with nothing to lose
 
-A parked worktree reads **Nothing to lose** when removing it loses no work: it is clean (no modified, staged, untracked or conflicted files), its branch has an upstream and is not ahead of it, no commit is missing from every remote, it is not locked, no other worktree or tracked repository is inside it, and no live session is in it. It is typically a branch with an open pull request, or paused work. It stays parked, and neither Prune nor the automatic clean-up removes it. A prune request that sets [`includeParked`]({{< relref "/docs/api-reference" >}}#prune-worktrees) does.
+A parked worktree reads **Nothing to lose** when removing it loses no work: it is clean (no modified, staged, untracked or conflicted files), its branch has an upstream and is not ahead of it, no commit is missing from every remote, it is not locked, no other worktree or tracked repository is inside it, and no live session is in it. It is typically a branch with an open pull request, or paused work. It stays parked, and neither Prune nor the automatic clean-up removes it. [Clean up](#cleaning-up-every-repository) does when its box is ticked, as does a prune request that sets [`includeParked`]({{< relref "/docs/api-reference" >}}#prune-worktrees).
 
 The repository page shows the same words in place of the session and git details.
 
@@ -154,6 +154,7 @@ The daemon reads the registry every [`familiar_poll_interval`]({{< relref "/docs
 | Open | A row with a session | Opens the session, in one of the ways described [below](#opening-a-session) |
 | Remove | A linked worktree without a session | Removes the worktree after you confirm, with force if it is locked or has uncommitted changes. The branch is kept. Arcanum refuses, with or without force, if a session is live in the worktree by then, or if the sessions cannot all be read |
 | Prune | A repository | Removes its landed and orphaned worktrees. Parked ones are [kept](#parked-worktrees-with-nothing-to-lose) |
+| [Clean up](#cleaning-up-every-repository) | The Familiars header | Removes the landed and orphaned worktrees of every repository |
 
 ### Opening a session
 
@@ -168,6 +169,16 @@ Every session has one **Open** button. What it does depends on where the session
 A listed terminal session was running when the page was loaded, so its tooltip reads **Show where it is running**. After a window has been opened for a session, Arcanum refuses to open another for about 30 seconds.
 
 If no terminal window can be opened, the command to resume is copied to the clipboard instead. A path with characters that are unsafe to paste into a shell gets no command to copy. Arcanum then tells you to open a terminal there and resume by hand.
+
+### Cleaning up every repository
+
+**Clean up (N)**, beside the refresh button in the Familiars header, is shown in every grouping. N counts the landed and orphaned worktrees of all repositories, whatever the search and state filter show. The button is hidden when N is 0, even if there are parked worktrees with [nothing to lose](#parked-worktrees-with-nothing-to-lose).
+
+It asks once, listing the count for each repository and warning that git-ignored files are deleted too. The box **Also remove N parked worktrees with nothing to lose (clean and fully pushed)** is unticked each time, and is offered only when there are such worktrees. Ticking it adds them, and their repositories, to the run.
+
+Each listed repository is then pruned in turn, by the [same rules](#what-prune-keeps) as below. At the end Arcanum says how many worktrees it removed and how many it kept, with the reason for each kept one. A repository that fails is named there, and the others are still cleaned up.
+
+### One repository at a time
 
 On the Familiars page, group by repository to get a **Prune** button in each repository's heading. On a repository page it is **Prune stale**, above the worktree table.
 

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { WORKTREE_STATES, type Familiar, type WorktreeState } from '../api/client';
+import { CleanUp } from '../components/familiar/CleanUp';
 import { FamiliarFreshness } from '../components/familiar/FamiliarFreshness';
 import { FAMILIAR_GROUPINGS, matchesFamiliar, type FamiliarGroupBy } from '../components/familiar/familiarRows';
 import { Pill } from '../components/familiar/Pill';
@@ -86,12 +87,17 @@ export function FamiliarsView({ familiars }: Readonly<{ familiars: FamiliarsStat
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-end gap-3 border-b border-[var(--arc-border)] px-4 py-2">
         <SkinSlot name="familiarStateFilter" rows={[...tracked.searched, ...loose.searched]} selected={state} onSelect={setState} />
-        <GroupByControl value={groupBy} onChange={setGroupBy} />
-        <FamiliarFreshness
-          sessionsCheckedAt={data?.sessionsCheckedAt}
-          worktreesReadAt={data?.worktreesReadAt}
-          onReload={reload}
-        />
+        {/* One block, so that in a tight header the two stack beside the filter instead of adding a line under it. */}
+        <div className="flex flex-1 flex-wrap items-end gap-x-3 gap-y-1">
+          <GroupByControl value={groupBy} onChange={setGroupBy} />
+          <FamiliarFreshness
+            sessionsCheckedAt={data?.sessionsCheckedAt}
+            worktreesReadAt={data?.worktreesReadAt}
+            onReload={reload}
+          >
+            <CleanUp rows={rows} onDone={reload} />
+          </FamiliarFreshness>
+        </div>
       </div>
       <div className="flex-1 overflow-y-auto px-4 py-3">
         <SkinSlot

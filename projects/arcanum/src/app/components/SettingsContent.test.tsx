@@ -1191,3 +1191,18 @@ describe('SettingsContent — search', () => {
     expect(view.container.querySelector(`[${HIDDEN_ATTR}]`)).toBeNull();
   });
 });
+
+describe('SettingsContent — automatic worktree clean-up', () => {
+  it('is off unless configured, warns about ignored files and saves the toggle', async () => {
+    setupMocks();
+    const user = userEvent.setup();
+    renderSettings();
+
+    const toggle = await screen.findByRole('switch', { name: 'Remove stale worktrees automatically' });
+    expect(toggle).not.toBeChecked();
+    expect(screen.getByText(/takes its git-ignored files/)).toBeInTheDocument();
+    await user.click(toggle);
+    await waitFor(() => expect(apiMock.updateConfig).toHaveBeenCalledWith({ worktree_auto_prune: true }));
+    await waitFor(() => expect(toggle).toBeChecked());
+  });
+});

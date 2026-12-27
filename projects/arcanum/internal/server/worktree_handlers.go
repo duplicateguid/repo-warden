@@ -1,14 +1,11 @@
 package server
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"path/filepath"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -27,14 +24,11 @@ const (
 	errRemoveRefused = "the worktree was not removed, because "
 	removeEndSession = "; end the session first"
 
-	// Why no worktree may be taken to be free of a session. A prune that finds
-	// this at its start removes nothing; one that finds it later leaves the
-	// worktrees it has not yet removed.
-	errPruneNothing         = "nothing was pruned, because "
-	pruneKeptBecause        = "it was left, because "
-	errPruneSessionsUnknown = "the agent sessions could not be read, so no worktree can be taken to be free of one: "
-	errPruneRegistrySkipped = "%d session registry file(s) in %s could not be read, so a live agent session may be missing from the list; repair or delete the unreadable files there and try again"
-	unknownRegistryDir      = "the session registry directory"
+	// The wording of familiar's refusals.
+	errPruneNothing         = familiar.PruneNothing
+	pruneKeptBecause        = familiar.PruneKeptBecause
+	errPruneSessionsUnknown = familiar.PruneSessionsUnknown
+	unknownRegistryDir      = familiar.UnknownRegistryDir
 )
 
 // handleListWorktrees returns the worktrees linked to a repository.
@@ -169,14 +163,7 @@ func (s *Server) terminalDir(repoPath string, r *http.Request) (dir string, stat
 
 // handlePruneWorktrees removes the landed and orphaned worktrees of a
 // repository and reports what it removed and what it left, with the reason.
-//
-// Nothing is removed unless every live session is known: a failed read of the
-// sessions, or a registry file that could not be read, refuses the whole prune.
-// A worktree with a live session in it, a locked one and one with uncommitted
-// changes are always left, and the sessions are read again before each
-// removal. Git removes without --force, so it refuses a worktree that became
-// dirty or locked after it was listed. Files git ignores do not make a
-// worktree dirty: they are deleted with it.
+// See familiar.Pruner for what keeps a worktree.
 func (s *Server) handlePruneWorktrees(w http.ResponseWriter, r *http.Request) {
 	repoPath := s.findRepoByID(chi.URLParam(r, "id"))
 	if repoPath == "" {
@@ -184,32 +171,15 @@ func (s *Server) handlePruneWorktrees(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	worktrees, err := s.git.ListWorktrees(repoPath)
+	removed, skipped, err := s.pruner().Prune(repoPath)
+	var refused *familiar.PruneRefusedError
+	if errors.As(err, &refused) {
+		writeJSON(w, http.StatusConflict, errorBody(refused.Error()))
+		return
+	}
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
-	}
-	// The sessions are read after the listing, which takes the longer.
-	snap, err := s.liveSessions()
-	if refusal := s.pruneRefusal(snap, err); refusal != "" {
-		writeJSON(w, http.StatusConflict, errorBody(errPruneNothing+refusal))
-		return
-	}
-
-	remove, skipped := familiar.PlanPrune(familiar.PruneRequest{
-		Worktrees:  worktrees,
-		Sessions:   snap.Sessions,
-		Protected:  s.otherRepoDirs(repoPath),
-		Now:        time.Now(),
-		StaleAfter: s.worktreeStaleAfter(),
-	})
-	removed := []string{}
-	for _, wt := range remove {
-		if reason := s.pruneOne(repoPath, wt, worktrees); reason != "" {
-			skipped = append(skipped, familiar.PruneSkip{Path: wt.Path, Reason: reason})
-			continue
-		}
-		removed = append(removed, wt.Path)
 	}
 
 	left, err := s.loadWorktrees(repoPath)
@@ -224,52 +194,9 @@ func (s *Server) handlePruneWorktrees(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// pruneOne removes one worktree a prune picked and returns "", or leaves it and
-// returns the reason. A removal can take long, so the sessions are read again
-// just before each one: a session that started since the prune began, or a
-// read that now fails, keeps the worktree.
-func (s *Server) pruneOne(repoPath string, wt git.WorktreeInfo, worktrees []git.WorktreeInfo) string {
-	snap, err := s.liveSessions()
-	if refusal := s.pruneRefusal(snap, err); refusal != "" {
-		return pruneKeptBecause + refusal
-	}
-	if reason := familiar.SessionSkipReason(wt, worktrees, snap.Sessions); reason != "" {
-		return reason
-	}
-	if err := s.git.RemoveWorktree(repoPath, wt.Path, false); err != nil {
-		return err.Error()
-	}
-	return ""
-}
-
-// otherRepoDirs are the directories of the other tracked repositories and of
-// their worktrees as last listed. A prune of repoPath must not delete one
-// along with a worktree it lies in, where git would take it for ignored files.
-func (s *Server) otherRepoDirs(repoPath string) []string {
-	var dirs []string
-	for _, path := range s.RepoPaths() {
-		if path == repoPath {
-			continue
-		}
-		dirs = append(dirs, path)
-		state, _ := s.familiars.cache.Get(path)
-		for _, wt := range state.Worktrees {
-			dirs = append(dirs, wt.Path)
-		}
-	}
-	return dirs
-}
-
-// pruneRefusal says why a prune may not go ahead given what was read of the
-// sessions, or "" when it may.
+// pruneRefusal is familiar.PruneRefusal for this server's session registry.
 func (s *Server) pruneRefusal(snap familiar.Snapshot, err error) string {
-	if err != nil {
-		return errPruneSessionsUnknown + err.Error()
-	}
-	if snap.Skipped > 0 {
-		return fmt.Sprintf(errPruneRegistrySkipped, snap.Skipped, cmp.Or(s.familiars.registryDir, unknownRegistryDir))
-	}
-	return ""
+	return familiar.PruneRefusal(snap, err, s.familiars.registryDir)
 }
 
 // writeRepoWithWorktrees responds with the refreshed worktree list for a repo,

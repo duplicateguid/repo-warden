@@ -45,6 +45,10 @@ The default branch is auto-detected from `refs/remotes/origin/HEAD`, falling bac
 - Pushes with `--force-with-lease=<branch>:<sha>` pinned to the remote SHA fetched at the start, so anything pushed afterwards is never overwritten
 - If the push fails, reverts to the pre-rebase state
 
+**Worktree clean-up:** with [`worktree_auto_prune`]({{< relref "/docs/configuration" >}}#worktree_auto_prune) on (off by default), each successfully synced repository then has its landed and orphaned worktrees removed, by the same rules as the [prune]({{< relref "/docs/plugins/familiars" >}}#what-prune-keeps) on the dashboard. **A removed worktree takes its git-ignored files (build output, a local `.env`) with it.** Each removal, and each worktree kept with the reason, is printed. If the live agent sessions cannot all be read, nothing is removed. A repository whose sync failed is not pruned, and that is printed or logged. `--dry-run` removes nothing.
+
+The dashboard server's scheduled auto-sync (`refresh_interval`) does the same after it syncs, except for repositories in `auto_sync_excluded_repos`, and writes the same lines to its log. A manual refresh, **Sync all** on the dashboard and `arc refresh` never remove worktrees.
+
 | Argument / Flag | Required | Description |
 |-----------------|----------|-------------|
 | `repo-name` | No* | Name or path of the repo |

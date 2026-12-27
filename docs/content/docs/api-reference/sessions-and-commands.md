@@ -1,0 +1,49 @@
++++
+title = "Commands and History"
+description = "Run a command and read a repository's saved history."
+icon = "terminal"
+draft = false
+toc = true
+weight = 308
++++
+
+## Run a Command
+
+```
+POST /api/command/run
+```
+
+`command` and `repo` are required; `tab` (default `terminal`) and `source` (default `manual`) label the history entry.
+
+```json
+{ "command": "git status", "repo": "/home/user/Git/my-project" }
+```
+
+The command must start with `arc `, `git `, `gol `, `kubectl ` or `helm ` and have no newlines, chaining or substitution, else `403`. `429` when too many commands are running. The response is a server-sent event stream:
+
+```
+event: output
+data: {"line":"On branch main","stream":"stdout"}
+
+event: done
+data: {"exitCode":0,"duration":"0.2s"}
+```
+
+An `error` event carries `message`.
+
+## History
+
+| Method and path | Does |
+|-----------------|------|
+| `GET /api/repos/:id/session` | The repository's history |
+| `GET /api/repos/:id/session/recent?n=10` | The last `n` entries (default 10) |
+| `DELETE /api/repos/:id/session` | Clears it; `{ "status": "ok" }` |
+
+```json
+{ "repo_id": "home-user-Git-my-project", "repo_path": "/home/user/Git/my-project",
+  "entries": [{ "id": "a1b2c3d4", "timestamp": "2026-04-05T12:00:00Z", "tab": "terminal", "command": "git status",
+    "output": [{ "text": "On branch main", "stream": "stdout" }], "exit_code": 0, "duration": "0.2s", "source": "manual" }],
+  "updated_at": "2026-04-05T12:00:00Z" }
+```
+
+An entry with `"trimmed": true` had its output removed to save space.

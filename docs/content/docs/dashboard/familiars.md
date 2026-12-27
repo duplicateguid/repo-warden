@@ -26,7 +26,7 @@ This page covers day-to-day use. For what each state means, which sessions are s
 
 The address keeps the filters, grouping and selected row, so you can bookmark a view.
 
-**Lineage** shows which session started which, as trees under **Started by a session**. A row with a parent is indented under it, and the button beside a parent's name collapses its tree. With a state chip or a search, the rows above a match stay in place, faded. Rows with no known parent and nothing under them come under **No known parent**. See [Lineage](../../plugins/familiars/#lineage) for where this information comes from.
+**Lineage** shows which session started which, as trees under **Started by a session**. A row with a parent is indented under it, and the button beside a parent's name collapses its tree. With a state chip, a repository chip or a search, the rows above a match stay in place, faded, and the headings count them apart. Rows with no known parent and nothing under them come under **No known parent**. See [Lineage](../../plugins/familiars/#lineage) for where this information comes from.
 
 ## Act on one row
 

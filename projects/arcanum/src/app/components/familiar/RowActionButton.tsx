@@ -1,20 +1,10 @@
-/**
- * One button of a worktree table row or of a familiar's details. An action with an icon
- * shows only the icon, and its label as the tooltip.
- */
+/** The buttons of a familiar's details. */
 import type { Session } from '../../api/client';
-import { Terminal, type LucideIcon } from 'lucide-react';
 import { accentAction, type AccentName } from '../../lib/controls';
 
-export interface RowActionLook {
+interface RowActionButtonProps {
   label: string;
   accent: AccentName;
-  icon?: LucideIcon;
-}
-
-export const TERMINAL_ACTION: RowActionLook = { label: 'Open terminal', accent: 'cyan', icon: Terminal };
-
-interface RowActionButtonProps extends RowActionLook {
   /** The row the button acts on, to tell the rows' buttons apart by name. */
   target: string;
   onClick: () => void;
@@ -23,17 +13,17 @@ interface RowActionButtonProps extends RowActionLook {
   reason?: string;
 }
 
-export function RowActionButton({ label, accent, icon: Icon, target, onClick, disabled, reason }: Readonly<RowActionButtonProps>) {
+export function RowActionButton({ label, accent, target, onClick, disabled, reason }: Readonly<RowActionButtonProps>) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      title={reason ?? (Icon && label)}
+      title={reason}
       aria-label={`${label}: ${target}`}
       className={accentAction(accent, 'sm')}
     >
-      {Icon ? <Icon aria-hidden="true" className="h-3.5 w-3.5" /> : label}
+      {label}
     </button>
   );
 }

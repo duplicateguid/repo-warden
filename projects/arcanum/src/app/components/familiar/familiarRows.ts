@@ -2,7 +2,7 @@
  * How the Familiars rows are named, searched and grouped. Shared by the view and
  * by each skin's presenter.
  */
-import { WORKTREE_STATES, type Familiar, type Origin, type PRRef, type Session, type SessionStatus } from '../../api/client';
+import { WORKTREE_STATES, type Familiar, type Origin, type PRRef, type Session, type SessionStatus, type WorktreeInfo } from '../../api/client';
 import type { DataGroup } from '../../skins/primitives/DataTable';
 import { NO_VALUE, ORIGIN_LABELS, STATE_META } from './stateMeta';
 
@@ -35,6 +35,13 @@ export function familiarName({ session, worktree }: Familiar): string {
 export function familiarLocation({ session, worktree }: Familiar): string | undefined {
   if (session) return worktree?.branch || session.cwd;
   return worktree?.path;
+}
+
+/** The branch, or else where a detached worktree stands. */
+export function worktreeLabel(wt: Pick<WorktreeInfo, 'branch' | 'detached' | 'head'>): string {
+  if (wt.branch) return wt.branch;
+  if (wt.detached) return `detached @ ${wt.head}`;
+  return wt.head || '(unknown)';
 }
 
 const counted = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;

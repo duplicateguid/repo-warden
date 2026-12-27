@@ -6,7 +6,7 @@
 import { Monitor, SquareTerminal } from 'lucide-react';
 import type { Familiar } from '../../api/client';
 import type { DataColumn } from '../../skins/primitives/DataTable';
-import { glyphColumn, inStateColumn, nameColumn, ownerColumn, prColumn, type SharedColumnsSpec, type WorktreeColumnsSpec } from './columns';
+import { glyphColumn, inStateColumn, nameColumn, ownerColumn, prColumn, type ColumnsSpec } from './columns';
 import { removeBlocker } from './FamiliarDetails';
 import { familiarLocation, familiarName, familiarReason, isDesktopSession } from './familiarRows';
 
@@ -37,7 +37,7 @@ function Uncommitted({ count }: Readonly<{ count: number }>) {
 }
 
 /** What the grouping adds to the name cell; its `secondary` replaces the location. */
-export type NameParts = Partial<Pick<WorktreeColumnsSpec<Familiar>['name'], 'secondary' | 'leading' | 'note' | 'after'>>;
+export type NameParts = Partial<Pick<ColumnsSpec<Familiar>['name'], 'secondary' | 'leading' | 'note' | 'after'>>;
 
 /*
  * A wide page has "Why" and a broader pane, which in a 1440px window leaves the
@@ -56,7 +56,7 @@ const WHY_COLUMN: DataColumn<Familiar> = {
   cell: (row) => <span className={`line-clamp-2 whitespace-normal ${WHY_WIDTH}`}>{familiarReason(row)}</span>,
 };
 
-function spec(wide: boolean, parts: NameParts): SharedColumnsSpec<Familiar> {
+function spec(wide: boolean, parts: NameParts): ColumnsSpec<Familiar> {
   const size = wide ? 'wide' : 'narrow';
   return {
     animate: true,
@@ -82,7 +82,7 @@ function spec(wide: boolean, parts: NameParts): SharedColumnsSpec<Familiar> {
 export const UNSELECTABLE_PREFIX = 'Cannot be selected with others';
 
 /** The name column, whose tooltip also says why a row takes no mark. */
-function markableNameColumn(shared: SharedColumnsSpec<Familiar>): DataColumn<Familiar> {
+function markableNameColumn(shared: ColumnsSpec<Familiar>): DataColumn<Familiar> {
   const name = nameColumn(shared);
   return {
     ...name,

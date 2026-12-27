@@ -19,12 +19,14 @@ vi.mock('../components/RepoDetailContent', async () => {
       repo,
       activeTab,
       onTabChange,
+      familiars,
     }: {
       repo: Repository;
       activeTab: string;
       onTabChange: (t: string) => void;
+      familiars?: unknown;
     }) => (
-      <div data-testid="detail-content" data-active-tab={activeTab}>
+      <div data-testid="detail-content" data-active-tab={activeTab} data-familiars={familiars === undefined ? 'unknown' : familiars === null ? 'off' : 'on'}>
         <span data-testid="has-golem">{String(repo.hasGolem)}</span>
         <button data-testid="select-security" onClick={() => onTabChange('security')}>
           security
@@ -65,9 +67,12 @@ function makeRepo(overrides: Partial<Repository> = {}): Repository {
 
 const ACHIEVEMENTS_PLUGIN = { name: 'achievements', type: 'aspect', shortDescription: 'Golem achievements' };
 
-function makeWs(repos: Repository[], installedPlugins: unknown[] = []): RepoWorkspace {
-  return { repositories: repos, prDisplayFields: undefined, installedPlugins } as unknown as RepoWorkspace;
+function makeWs(repos: Repository[], installedPlugins: unknown[] = [], aspectsListed = true): RepoWorkspace {
+  return { repositories: repos, prDisplayFields: undefined, installedPlugins, aspectsListed } as unknown as RepoWorkspace;
 }
+
+const FAMILIARS = { data: null, available: false, loading: true, error: '', reload: () => {} };
+const FAMILIARS_PLUGIN = { name: 'familiars', type: 'aspect', shortDescription: 'Agent sessions' };
 
 function TitleProbe() {
   const { topbarMeta } = useShell();
@@ -79,7 +84,7 @@ function LocationProbe() {
   return <span data-testid="location">{location.pathname}</span>;
 }
 
-function renderView(repos: Repository[], initialEntry: string, installedPlugins: unknown[] = []) {
+function renderView(repos: Repository[], initialEntry: string, installedPlugins: unknown[] = [], aspectsListed = true) {
   return render(
     <ShellProvider>
       <MemoryRouter initialEntries={[initialEntry]}>
@@ -87,7 +92,7 @@ function renderView(repos: Repository[], initialEntry: string, installedPlugins:
         <LocationProbe />
         <Routes>
           <Route path="/" element={<div data-testid="home">home</div>} />
-          <Route path="/repo/:repoId" element={<RepoDetailView ws={makeWs(repos, installedPlugins)} />} />
+          <Route path="/repo/:repoId" element={<RepoDetailView ws={makeWs(repos, installedPlugins, aspectsListed)} familiars={FAMILIARS} />} />
         </Routes>
       </MemoryRouter>
     </ShellProvider>,
@@ -131,6 +136,15 @@ describe('RepoDetailView', () => {
   ])('resolves ?tab=achievements to $expected with the aspect $name', ({ plugins, expected }) => {
     renderView([makeRepo({ hasGolem: true })], '/repo/r1?tab=achievements', plugins);
     expect(screen.getByTestId('detail-content')).toHaveAttribute('data-active-tab', expected);
+  });
+
+  it.each([
+    { name: 'the aspects have not been listed', plugins: [], listed: false, expected: 'unknown' },
+    { name: 'the aspect is on', plugins: [FAMILIARS_PLUGIN], listed: true, expected: 'on' },
+    { name: 'the aspect is off', plugins: [], listed: true, expected: 'off' },
+  ])('passes Familiars as $expected when $name', ({ plugins, listed, expected }) => {
+    renderView([makeRepo()], '/repo/r1', plugins, listed);
+    expect(screen.getByTestId('detail-content')).toHaveAttribute('data-familiars', expected);
   });
 
   it('falls back to overview for an unknown ?tab=', () => {

@@ -2,7 +2,8 @@ import { Package, Palette, Shield, Zap } from 'lucide-react';
 import { ScrollArea } from '@loom/ui/scroll-area';
 import { Tabs, TabsContent } from '@loom/ui/tabs';
 import type { Cantrip } from '../../api/client';
-import type { AspectInfo, CantripGroup, CodexCatalogProps, RuneInfo } from '../../views/codexTypes';
+import { useSearchParams } from 'react-router';
+import { CODEX_ASPECT_PARAM, codexAspectId, type AspectInfo, type CantripGroup, type CodexCatalogProps, type RuneInfo } from '../../views/codexTypes';
 import type { SecondaryNavItem } from '../../shell/SecondaryRail';
 import { ShellRail } from '../../shell/skinnedNav';
 import { CantripRemove, PluginActions } from '../codexActions';
@@ -76,7 +77,7 @@ function RuneRow({ rune, busy, onToggle, onRemove }: Readonly<{ rune: RuneInfo }
 
 function AspectRow({ aspect, busy, onToggle, onRemove }: Readonly<{ aspect: AspectInfo } & Omit<SectionProps<'aspects'>, 'section' | 'aspects'>>) {
   return (
-    <div className={ROW}>
+    <div id={codexAspectId(aspect.name)} className={ROW}>
       <div className="flex items-start justify-between">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
@@ -158,8 +159,10 @@ function Group({ group, items, deleting, onDelete }: Readonly<CantripGroup & Pic
 /** One section at a time, chosen on the rail. */
 function RailPage({ runes, aspects, cantrips }: Readonly<Omit<SectionProps<'page'>, 'section'>>) {
   const panes = { runes, aspects, cantrips };
+  // A link to an aspect opens on its section.
+  const [searchParams] = useSearchParams();
   return (
-    <Tabs defaultValue={SECTIONS[0].id} orientation="vertical" className="flex-1 flex flex-row min-h-0">
+    <Tabs defaultValue={searchParams.has(CODEX_ASPECT_PARAM) ? 'aspects' : SECTIONS[0].id} orientation="vertical" className="flex-1 flex flex-row min-h-0">
       <ShellRail items={SECTIONS} aria-label="Codex sections" />
       {SECTIONS.map(({ id }) => (
         <TabsContent key={id} value={id} className={PANE}>

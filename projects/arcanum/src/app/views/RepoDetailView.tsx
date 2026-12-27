@@ -9,9 +9,10 @@ import {
 } from '../components/RepoDetailContent';
 import type { Repository } from '../components/RepoCard';
 import { TAB_PARAM } from '../lib/achievements';
-import { ACHIEVEMENTS_ASPECT, isAspectEnabled } from '../shell/destinations';
+import { ACHIEVEMENTS_ASPECT, FAMILIARS_ASPECT, isAspectEnabled } from '../shell/destinations';
 import { useTopbar } from '../shell/ShellContext';
 import type { RepoWorkspace } from './useRepoWorkspace';
+import type { FamiliarsState } from './useFamiliars';
 
 /** Transient terminal command passed via router navigation state (kept out of the URL). */
 interface TerminalCommandState {
@@ -27,6 +28,12 @@ function computeActiveTab(repo: Repository, paramTab: string | null, achievement
   return paramTab
     ? resolveAvailableTab(paramTab, repo, achievementsEnabled)
     : resolveDefaultTab(repo, achievementsEnabled);
+}
+
+/** The Familiars state the detail page shows: null when the aspect is off, undefined while unknown. */
+function familiarsFor(ws: RepoWorkspace, familiars: FamiliarsState): FamiliarsState | null | undefined {
+  if (!ws.aspectsListed) return undefined;
+  return isAspectEnabled(ws.installedPlugins, FAMILIARS_ASPECT) ? familiars : null;
 }
 
 function NotFoundPanel({ onBack }: Readonly<{ onBack: () => void }>) {
@@ -52,7 +59,7 @@ function NotFoundPanel({ onBack }: Readonly<{ onBack: () => void }>) {
  * command passed via router navigation state so it stays out of the URL. Closing
  * is via the Back affordance, browser Back, or Escape — all return to `/`.
  */
-export function RepoDetailView({ ws }: Readonly<{ ws: RepoWorkspace }>) {
+export function RepoDetailView({ ws, familiars }: Readonly<{ ws: RepoWorkspace; familiars: FamiliarsState }>) {
   const { repoId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -99,6 +106,7 @@ export function RepoDetailView({ ws }: Readonly<{ ws: RepoWorkspace }>) {
   }
 
   const achievementsEnabled = isAspectEnabled(ws.installedPlugins, ACHIEVEMENTS_ASPECT);
+  const familiarsState = familiarsFor(ws, familiars);
   const activeTab = computeActiveTab(repo, searchParams.get(TAB_PARAM), achievementsEnabled);
   const terminalState = location.state as TerminalCommandState | null;
 
@@ -122,6 +130,7 @@ export function RepoDetailView({ ws }: Readonly<{ ws: RepoWorkspace }>) {
         initialCommand={terminalState?.command}
         commandKey={terminalState?.key}
         achievementsEnabled={achievementsEnabled}
+        familiars={familiarsState}
       />
     </div>
   );

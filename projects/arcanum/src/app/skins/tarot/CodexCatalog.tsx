@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Cantrip } from '../../api/client';
-import type { AspectInfo, CodexCatalogProps, RuneInfo } from '../../views/codexTypes';
+import { codexAspectId, type AspectInfo, type CodexCatalogProps, type RuneInfo } from '../../views/codexTypes';
 import { CantripRemove, PluginActions } from '../codexActions';
 import { romanNumeral } from '../../lib/sigil';
 import { CARD_FONT } from '../primitives/cardParts';
@@ -31,6 +31,7 @@ function Chips({ children }: Readonly<{ children: ReactNode }>) {
 }
 
 interface PluginCardProps {
+  id?: string;
   name: string;
   kind: string;
   sigilClassName: string;
@@ -43,10 +44,10 @@ interface PluginCardProps {
 }
 
 /** The tall card of a rune or an aspect. */
-function PluginCard({ name, kind, sigilClassName, version, description, author, badges, items, actions }: Readonly<PluginCardProps>) {
+function PluginCard({ id, name, kind, sigilClassName, version, description, author, badges, items, actions }: Readonly<PluginCardProps>) {
   const facts = [`v${version}`, ...badges, ...(author ? [`by ${author}`] : [])];
   return (
-    <EntityCard name={name} nameTitle={name} kind={kind} sigil={name} sigilClassName={sigilClassName}>
+    <EntityCard id={id} name={name} nameTitle={name} kind={kind} sigil={name} sigilClassName={sigilClassName}>
       <p className="text-[13px] leading-snug text-[var(--arc-text-primary)]">{description}</p>
       <p className="flex flex-wrap justify-center gap-x-1 text-[11px] text-[var(--arc-text-muted)]">
         {facts.map((fact, index) => (
@@ -84,6 +85,7 @@ function RuneCard({ rune, busy, onToggle, onRemove }: Readonly<{ rune: RuneInfo 
 function AspectCard({ aspect, busy, onToggle, onRemove }: Readonly<{ aspect: AspectInfo } & Handlers>) {
   return (
     <PluginCard
+      id={codexAspectId(aspect.name)}
       name={aspect.name}
       kind="Aspect"
       sigilClassName={ASPECT_SIGIL}

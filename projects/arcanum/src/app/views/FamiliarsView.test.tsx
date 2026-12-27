@@ -76,6 +76,12 @@ describe('FamiliarsView', () => {
     expect(screen.getByRole('button', { name: 'Refresh Familiars' })).toBeEnabled();
   });
 
+  it.each(['State', 'Repository', 'Origin', 'Lineage'])('offers the clean-up of every repository under %s', (name) => {
+    renderView('/familiars?state=needs-you');
+    fireEvent.click(screen.getByRole('button', { name }));
+    expect(screen.getByRole('button', { name: /^Clean up \(\d+\)$/ })).toHaveTextContent('Clean up (2)');
+  });
+
   it.each([
     { name: 'Repository', want: '7 1 repo 8 true' },
     { name: 'Origin', want: '7 1 origin 8 true' },

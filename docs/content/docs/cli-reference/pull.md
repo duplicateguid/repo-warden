@@ -34,7 +34,7 @@ arc pull atlas-api   # one repository
 
 | Argument / Flag | Description |
 |-----------------|-------------|
-| `repo-name` | Repository to pull (see [naming a repository](../#naming-a-repository)) |
+| `repo-name` | Repository to pull (see [naming a repository](../../cli-reference/#naming-a-repository)) |
 | `--all` | Pull every tracked repository |
 
 One of `repo-name` or `--all` is required. A failed single pull prints git's error and exits non-zero.

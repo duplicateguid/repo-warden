@@ -4,7 +4,7 @@ description: "Live agent sessions, the worktrees they are in, and which of them 
 icon: "pets"
 draft: false
 toc: true
-weight: 6
+weight: 5
 tags: ["familiars", "worktrees", "sessions", "aspect"]
 keywords: ["familiar", "agent session", "claude code", "worktree state", "summons", "prune"]
 ---

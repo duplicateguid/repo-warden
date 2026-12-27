@@ -4,7 +4,7 @@ description: "How Golem is integrated as a Rune, Cantrips, and a dashboard tab."
 icon: "school"
 draft: false
 toc: true
-weight: 7
+weight: 8
 tags:
   - plugins
   - example

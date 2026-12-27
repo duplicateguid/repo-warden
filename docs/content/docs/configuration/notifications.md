@@ -46,12 +46,14 @@ When you write this block by hand:
 
 ## `categories`
 
-| Category | Covers |
-|----------|--------|
-| `refresh` | Git sync runs and divergence |
-| `security` | Vulnerability scans and automated fixes |
-| `command` | Long-running command completion |
-| `system` | Daemon, self-update and agent sessions waiting for you |
+| Category | In the dashboard | Covers | Event types |
+|----------|------------------|--------|-------------|
+| `refresh` | **Git** | Sync runs and divergence | `refresh.complete`, `refresh.error`, `refresh.diverged` |
+| `security` | **Security** | Vulnerability scans and automated fixes | `security.scan.complete`, `security.scan.failed`, `security.fix.complete`, `security.fix.failed` |
+| `command` | **Commands** | Long-running command completion | `command.complete` |
+| `system` | **System** | Daemon, self-update and agent sessions waiting for you | `system.update`, `session_waiting` |
+
+The event types are the values `muted_types` accepts. A command is reported only when it was run from the dashboard and took 30 seconds or more; a failed one is a `command.complete` with `error` severity.
 
 Each category has:
 
@@ -72,6 +74,8 @@ Each category has:
 | `include_desktop` | `true` | Summarise desktop popups too |
 
 The summary replaces the interruptions only: the notification panel still lists each notification.
+
+A window that holds a single notification is summarised under that notification's own title. A `session_waiting` notification is never held for a digest. Windows still open when the daemon stops are delivered then.
 
 ## Older configs
 

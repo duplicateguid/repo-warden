@@ -4,7 +4,7 @@ description = "Extend Arcanum with Runes, Cantrips, and Aspects."
 icon = "extension"
 draft = false
 toc = true
-weight = 460
+weight = 270
 +++
 
 Plugins add commands, shortcuts and dashboard views to Arcanum. There are three kinds, and the Codex lists what is available.
@@ -16,3 +16,5 @@ Plugins add commands, shortcuts and dashboard views to Arcanum. There are three 
 | **Aspect** | A dashboard view you can turn on and off | [Aspects](aspects/) |
 
 Two aspects have their own pages, [Familiars](familiars/) and [Clusters](cluster-aspect/). See also the [Codex](codex/), the [Golem example](example-golem/) and the [plugin API](api/).
+
+An installed rune or aspect lives in a directory whose name must equal the `name` in its manifest. A directory without a manifest is ignored.

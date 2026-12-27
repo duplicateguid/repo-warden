@@ -4,7 +4,7 @@ description: "REST endpoints for plugin management."
 icon: "api"
 draft: false
 toc: true
-weight: 6
+weight: 9
 tags:
   - api
   - plugins
@@ -16,7 +16,7 @@ keywords:
   - codex
 ---
 
-Use these endpoints to manage plugins from a script while the daemon runs. They sit under `/api/` with the rest of Arcanum's REST API and use the same [authentication](../../api-reference/). From a terminal, the [`arc rune`](../runes/), [`arc aspect`](../aspects/) and [`arc cantrip`](../cantrips/) commands do the same work without the daemon.
+Use these endpoints to manage plugins from a script while the daemon runs. They sit under `/api/` with the rest of Arcanum's REST API and use the same [authentication](../../api-reference/). The [API reference](../../api-reference/plugins/) lists the same endpoints in brief. From a terminal, the [`arc rune`](../runes/), [`arc aspect`](../aspects/) and [`arc cantrip`](../cantrips/) commands do the same work without the daemon.
 
 ## Rune Endpoints
 

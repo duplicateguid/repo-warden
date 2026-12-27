@@ -7,6 +7,8 @@ toc = true
 weight = 310
 +++
 
+For request and response examples, see the [plugin API](../../plugins/api/).
+
 ## Runes and Aspects
 
 Replace `<kind>` with `runes` or `aspects`.

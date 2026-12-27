@@ -1,0 +1,98 @@
++++
+title = "Repositories"
+description = "See the state of every tracked repository and act on it."
+icon = "folder"
+draft = false
+toc = true
+weight = 151
++++
+
+Repositories is the home view. It shows one card for each tracked repository, with its git state and the actions you can take on it. Open it with the Arcanum logo, the Repositories icon or `Esc`.
+
+![The Repositories view: pinned repositories first, then cards that are ahead, behind, uncommitted and frozen](../../../screenshots/repositories.jpg)
+
+## Find and order repositories
+
+| Control | What it does |
+|---------|--------------|
+| Search box | Matches the repository's name, path or branch |
+| **Filter by status** | Shows All, Needs Attention, Pending PRs, Clean or Uncommitted, each with a count. A gold dot marks an active filter |
+| **Sort** | Needs Attention (the default), Name A to Z or Z to A, Status Severity, Uncommitted Changes, Behind Remote, or Manual. The choice is remembered by the browser |
+
+**Needs Attention** means a repository that has a conflict, has diverged, is missing from disk or failed to sync.
+
+With **Manual** sorting, a drag handle takes the place of the pin button. The order you drag the cards into is saved to the [configuration](../../configuration/).
+
+Pinned repositories appear first, in their own section.
+
+## Act on all repositories
+
+| Control | What it does |
+|---------|--------------|
+| **Sync All** | Fetches, rebases and pushes every repository that is not frozen. A summary counts what was synced, cleaned, skipped and failed |
+| Scan for repositories | Looks in every [scan root](../settings/#repositories) for new and removed repositories |
+| Fleet (lightning icon) | Runs a cantrip across all repositories. Output appears in a **Fleet Operations** pane beside the cards. Shown only while you have a cantrip with the scope "all repositories" |
+
+With [auto-refresh](../settings/#general) on (every 30 minutes by default), the daemon also [syncs](#syncing) every repository that is not frozen on a schedule, so it can rebase and push task branches without being asked. A line above the cards says when the last refresh was.
+
+## Read a card
+
+Select a card to open the [repository page](../repository-detail/).
+
+A card shows the name (the path is in the tooltip), the branch and the last pull. It adds chips only when they apply:
+
+| Chip | Meaning |
+|------|---------|
+| Version | The repository's version. It can be turned off in [Appearance](../settings/#appearance) |
+| Worktrees | How many linked worktrees there are, marked with the most urgent [state](../familiars/) among them |
+| HTTPS | The remote uses HTTPS. Selecting the chip switches it to SSH |
+| `↑` `↓` | Commits ahead of and behind the remote |
+| `Δ` | Uncommitted changes |
+| Security | The result of the last [security scan](../repository-detail/#security). Selecting it opens the Security tab |
+| Sync failed | The last sync failed. The tooltip says why |
+
+A GitHub repository with an open pull request also shows its number, review and CI state, size, age and target branch.
+
+The git state of a repository is one of: Clean, Uncommitted, Ahead of Remote, Behind Remote, Diverged or Conflict.
+
+## Card actions
+
+| Action | When it is offered | What it does |
+|--------|--------------------|--------------|
+| Pin to top | Always, unless sorting is Manual | Keeps the repository in the pinned section |
+| Freeze (snowflake) | Always | Leaves the repository out of **Sync All** and the scheduled sync |
+| Git pull | The repository is not clean | Pulls the current branch |
+| Amend last commit & force push | There is uncommitted or unpushed work, and the branch is not `main`, `master` or `release/*` | See [Amending](#amending) |
+| Sync: fetch, rebase & push | Always | Syncs this repository, even when it is frozen |
+| Open in terminal | Always | Opens your [terminal emulator](../settings/#general) in the repository |
+| Serve docs | The repository has a Hugo site in `docs/` | Runs it and links to it |
+| Cantrips | Always | Opens the [cantrip palette](../cantrip-palette/) for this repository |
+
+Pins and frozen repositories are saved in the configuration, so they apply in every browser.
+
+### Syncing
+
+Sync sets uncommitted changes aside and restores them afterwards. On the default branch it fast-forwards. On a task branch it rebases onto the remote branch and the default branch, then pushes with a lease. A branch that was deleted on the remote is cleaned up and the default branch checked out. If a step conflicts, the repository is left as it was. See [`arc sync`](../../cli-reference/sync/).
+
+### Amending
+
+{{< notice warning >}}
+Amending rewrites history, and it includes **every** uncommitted and untracked file in the repository.
+{{< /notice >}}
+
+The dialog shows the branch and what is pending. Edit the commit message, or leave it to keep the current one. **Force push after amending** is on by default and uses `--force-with-lease`.
+
+## Card styles and labels
+
+The dashboard has two card styles, chosen in [Settings](../settings/#appearance):
+
+- **Tarot** (the default) draws tall cards with a sigil made from the repository's name and a title for its state, such as "The Still" (clean), "The Unwritten" (uncommitted), "The Herald" (ahead), "The Wanderer" (behind), "The Crossroads" (diverged) or "The Tower" (conflict). A frozen card reads "The Sleeper", one being synced "The Wheel", and one with high or critical vulnerabilities "The Ailing" or "The Afflicted". A summary card at the end of the grid counts repositories and pins and shows the next refresh.
+- **Ledger** draws wide cards with the same facts and actions. Some actions appear when you hover over a card.
+
+On Tarot cards the title under the name is the first of these that is set and turned on:
+
+1. A label you typed on the [repository page](../repository-detail/#card-label), up to 40 characters.
+2. A label suggested by the AI CLI.
+3. The title for the state.
+
+Turn each on or off in **Settings > Appearance > Style**, which also has **Suggest missing labels**.

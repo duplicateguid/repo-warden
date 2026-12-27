@@ -1,0 +1,91 @@
++++
+title = "Settings"
+description = "Set up repositories, appearance, pull requests, updates and notifications."
+icon = "settings"
+draft = false
+toc = true
+weight = 160
++++
+
+Settings changes how Arcanum behaves and looks. Open it with its icon. A rail lists the sections, and changes are saved as you make them. Most settings are written to the [configuration file](../../configuration/).
+
+The **Search settings** box in the top bar lists matches from every section together and opens the groups that hold them. The version number at the bottom opens the release notes.
+
+## General
+
+| Setting | What it does | Key |
+|---------|--------------|-----|
+| Terminal Emulator | The program **Open in terminal** starts, such as `ghostty`, `kitty` or `alacritty` | `terminal_emulator` |
+| AI CLI | Claude (default) or GitHub Copilot, used to fix CVEs and suggest labels | `agent_cli` |
+| Claude Model / Copilot Model | The model that CLI uses | `claude.model`, `copilot.model` |
+| Auto-Refresh Interval | How often the daemon [syncs](../repositories/#syncing) every repository that is not frozen, 0 (off) to 120 minutes. Default 30 | `refresh_interval` |
+| Remove stale worktrees automatically | The scheduled sync removes landed and orphaned worktrees, including ignored files. Off by default | `worktree_auto_prune` |
+| Cluster Poll Interval | How often cluster data is read. Shown with the `clusters` aspect | `cluster_poll_interval` |
+| Session History Size | How much command output is kept for each repository, up to 10 MB. 0 turns it off. Default 2 MB | `max_session_size_mb` |
+| Server Port | The daemon's port, 8420 by default. Restart the daemon after changing it | `server_port` |
+
+## Repositories
+
+- **Scan Roots**: folders that are searched for repositories. Type a path and select **Add** to scan it at once.
+- **Tracked Repositories**: the list of repositories. Removing one stops tracking it and leaves the files alone.
+
+## Appearance
+
+![Settings, Appearance: the live preview above the theme, font, layout and style sections](../../../screenshots/settings-appearance.jpg)
+
+A **Live Preview** at the top shows a sample card, buttons and code and terminal text as you change them. The sections below can be collapsed.
+
+| Section | What you can change |
+|---------|---------------------|
+| Theme | The colours: Tokyo Night, Neon Arcana, Ember & Obsidian, Synthwave, Rosé Pine, Arcanum (default) and Obligatory Light Theme |
+| Fonts | Family and size for the interface, code and output, terminal and Tarot card names, with **Reset** |
+| Layout | Sidebar icon size, workspace width (Compact, Comfortable, Wide or Extra Wide) and **Compact density** |
+| Style | The card style, card labels and **Show version** |
+| Background Animation | A master switch, the glyph set, the layers and the arrival effects |
+
+The card style is **Tarot** (tall framed cards with a sigil, the default) or **Ledger** (wide cards on flat panels). It works with any theme. See [Card styles and labels](../repositories/#card-styles-and-labels).
+
+Inter and IM Fell English come with the dashboard. Other fonts must be installed on your computer.
+
+Theme and appearance choices are kept by the browser and also saved to the configuration (`theme` and `appearance`), which a browser with no choice of its own starts from. Background animation choices stay in the browser.
+
+## Pull Requests
+
+| Setting | What it does |
+|---------|--------------|
+| List Layout | Ledger style only: the layout of the [list](../pull-requests/) |
+| Display Fields | Which details show: review decision, CI status, diff size, age, target branch and draft status |
+| Auto-refresh interval | How long the list is cached, 120 minutes by default (`pr_cache_ttl_minutes`) |
+| Expanded view | Ledger style only |
+
+## Updates
+
+**Auto-update** (`auto_update`, on by default) checks every 24 hours. You can also choose whether the page reloads after an update, and use **Check for Updates** to check now.
+
+## Notifications
+
+![Settings, Notifications: the delivery matrix for each category, digest and delivery options](../../../screenshots/settings-notifications.jpg)
+
+**Enable notifications** is the master switch. When it is off there are no pop-up messages, desktop notifications or bell badge.
+
+Choose delivery for each category: **Git** (fetch and pull sweeps and divergence), **Security** (scans and automated fix pull requests), **Commands** (long-running commands) and **System** (the daemon, updates and agent sessions waiting for you).
+
+| Column | What it does |
+|--------|--------------|
+| Min severity | Hides anything quieter than info, warning or error |
+| Success | Whether to report successes |
+| Desktop | Raise a desktop notification. Your browser asks for permission the first time |
+| On | Turns the category off altogether |
+
+Other options:
+
+- **Digest mode** (on by default) rolls notifications up into one for each category over 30 seconds, 2 minutes (default), 5 minutes or 15 minutes. It can still deliver errors at once, and can roll up desktop notifications too. A waiting agent session is always delivered on its own.
+- **Desktop only when tab is hidden** (on by default) holds back desktop notifications while you are looking at the dashboard.
+- **Collapse repeats** (on by default) folds bursts of the same event on one repository into one, when digest mode is off.
+- **Test delivery** sends a notification for a category and says whether it was delivered, held for a digest or suppressed.
+
+See [Notifications configuration](../../configuration/) for the keys.
+
+### The notification bell
+
+The bell in the top bar counts unread notifications. It opens a list with each notification's severity; some lead to the related page. **Clear** deletes them all.

@@ -70,7 +70,7 @@ func IsLoopbackHost(host string) bool {
 // HostMiddleware rejects requests whose Host header does not name this daemon.
 // It stops DNS rebinding, where a page on an attacker's domain re-points that
 // domain at the daemon and so becomes same-origin with it. Ports are ignored,
-// because an SSH tunnel may use any local port.
+// because a forwarded local port may be any port.
 //
 // The bare dashboard hostname is a name an attacker on the network can answer
 // for. It is accepted over TLS, where that attacker has no trusted certificate,

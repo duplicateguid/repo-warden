@@ -14,7 +14,7 @@ Import individual components:
 
 ```tsx
 import { Button } from "@loom/ui/button";
-import { Avatar, AvatarFallback, AvatarImage } from "@loom/ui/avatar";
+import { Dialog, DialogContent, DialogTitle } from "@loom/ui/dialog";
 import { cn } from "@loom/utils";
 ```
 

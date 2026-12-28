@@ -8,10 +8,9 @@ import {
   finalizeFixStep,
   finalizeSteps,
   markStepsForFailedResume,
-  REBUILD_SBOMS_LABEL,
-  REBUILD_SBOMS_STORAGE_KEY,
-  SecurityTab,
-} from './SecurityTab';
+} from './securityFixSteps';
+import { REBUILD_SBOMS_LABEL, REBUILD_SBOMS_STORAGE_KEY } from './securityScan';
+import { SecurityTab } from './SecurityTab';
 import type { FixProgress, ScanResult, Severity, Vulnerability } from './types';
 import type { NotificationData } from '../../lib/notification-types';
 

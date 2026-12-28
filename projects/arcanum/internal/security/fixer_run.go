@@ -37,16 +37,17 @@ func (f *Fixer) FixAsync(
 //
 // A job can be replaced while its cancelled run is still stopping. Both work in
 // the same worktree and save under the same id, so the new run waits for the old
-// one, which is not long: every command of a cancelled run is stopped.
+// one, which is not long: every command of a cancelled run is stopped. After
+// Stop, the job fails without having run.
 func (f *Fixer) startRun(job *FixJob, repoID, label string, run func(context.Context)) {
 	// Create cancellable context BEFORE spawning the goroutine so SSE clients
 	// always find the already-registered job immediately.
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(f.work.Context())
 	job.mu.Lock()
 	job.cancel = cancel
 	job.mu.Unlock()
 
-	go func() {
+	started := f.work.Go(func(context.Context) {
 		defer close(job.ended)
 		defer cancel()
 		defer func() {
@@ -59,7 +60,14 @@ func (f *Fixer) startRun(job *FixJob, repoID, label string, run func(context.Con
 			<-job.after
 		}
 		run(ctx)
-	}()
+	})
+	if !started {
+		cancel()
+		if !job.isDiscarding() {
+			f.failJob(job, repoID, job.GetStep(), context.Canceled)
+		}
+		close(job.ended)
+	}
 }
 
 // claimFixSlot atomically checks for an in-progress fix for repoID and, if none,
@@ -294,6 +302,9 @@ func (f *Fixer) setFixJobStatus(job *FixJob, status FixStatus, step int) {
 
 // failJob records an error on the job and persists the failed state.
 func (f *Fixer) failJob(job *FixJob, repoID string, step int, err error) {
+	if f.work.Context().Err() != nil {
+		err = fmt.Errorf("%w: %w", errRestarting, err)
+	}
 	job.mu.Lock()
 	job.status = FixFailed
 	job.err = err.Error()

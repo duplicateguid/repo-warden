@@ -53,7 +53,7 @@ func TestSyncRepo(t *testing.T) {
 				}
 			},
 			wantStatus: SyncStatusSkipped,
-			detailSub:  "rebase or merge in progress",
+			detailSub:  detailInProgress,
 		},
 		{
 			name: "merge in progress",
@@ -70,7 +70,7 @@ func TestSyncRepo(t *testing.T) {
 				}
 			},
 			wantStatus: SyncStatusSkipped,
-			detailSub:  "rebase or merge in progress",
+			detailSub:  detailInProgress,
 		},
 		// Phase 1 — default branch
 		{
@@ -78,12 +78,12 @@ func TestSyncRepo(t *testing.T) {
 			setup: func(t *testing.T) string { t.Helper(); return testRepo },
 			mock: func(rp string) map[string]resp {
 				return map[string]resp{
-					rp + " rev-parse --git-dir":                              {output: "/nonexistent"},
-					rp + " symbolic-ref refs/remotes/origin/HEAD":            {output: "refs/remotes/origin/main"},
-					rp + " rev-parse --abbrev-ref HEAD":                      {output: "main"},
-					rp + " fetch --all --prune":                              {output: ""},
-					rp + " rev-list --left-right --count HEAD...@{upstream}": {output: "0\t1"},
-					rp + " merge --ff-only @{upstream}":                      {output: "Already up to date."},
+					rp + " rev-parse --git-dir":                               {output: "/nonexistent"},
+					rp + " symbolic-ref refs/remotes/origin/HEAD":             {output: "refs/remotes/origin/main"},
+					rp + " rev-parse --abbrev-ref HEAD":                       {output: "main"},
+					rp + " fetch --all --prune":                               {output: ""},
+					rp + " rev-list --left-right --count HEAD...@{upstream}":  {output: "0\t1"},
+					rp + " merge --ff-only --no-overwrite-ignore @{upstream}": {output: "Already up to date."},
 				}
 			},
 			wantStatus: SyncStatusSynced,
@@ -94,12 +94,12 @@ func TestSyncRepo(t *testing.T) {
 			setup: func(t *testing.T) string { t.Helper(); return testRepo },
 			mock: func(rp string) map[string]resp {
 				return map[string]resp{
-					rp + " rev-parse --git-dir":                              {output: "/nonexistent"},
-					rp + " symbolic-ref refs/remotes/origin/HEAD":            {output: "refs/remotes/origin/main"},
-					rp + " rev-parse --abbrev-ref HEAD":                      {output: "main"},
-					rp + " fetch --all --prune":                              {output: ""},
-					rp + " rev-list --left-right --count HEAD...@{upstream}": {output: "0\t1"},
-					rp + " merge --ff-only @{upstream}":                      {output: "fatal: not possible", err: fmt.Errorf("exit 1")},
+					rp + " rev-parse --git-dir":                               {output: "/nonexistent"},
+					rp + " symbolic-ref refs/remotes/origin/HEAD":             {output: "refs/remotes/origin/main"},
+					rp + " rev-parse --abbrev-ref HEAD":                       {output: "main"},
+					rp + " fetch --all --prune":                               {output: ""},
+					rp + " rev-list --left-right --count HEAD...@{upstream}":  {output: "0\t1"},
+					rp + " merge --ff-only --no-overwrite-ignore @{upstream}": {output: "fatal: not possible", err: fmt.Errorf("exit 1")},
 				}
 			},
 			wantStatus: SyncStatusSkipped,
@@ -111,16 +111,16 @@ func TestSyncRepo(t *testing.T) {
 			setup: func(t *testing.T) string { t.Helper(); return testRepo },
 			mock: func(rp string) map[string]resp {
 				return map[string]resp{
-					rp + " rev-parse --git-dir":                              {output: "/nonexistent"},
-					rp + " symbolic-ref refs/remotes/origin/HEAD":            {output: "refs/remotes/origin/main"},
-					rp + " rev-parse --abbrev-ref HEAD":                      {output: "feature"},
-					rp + " fetch --all --prune":                              {output: ""},
-					rp + " rev-parse --verify refs/remotes/origin/feature":   {err: fmt.Errorf("not found")},
-					rp + " config --get branch.feature.remote":               {output: "origin"},
-					rp + " checkout --no-recurse-submodules main":            {output: ""},
-					rp + " branch -D feature":                                {output: ""},
-					rp + " rev-list --left-right --count HEAD...@{upstream}": {output: "0\t1"},
-					rp + " merge --ff-only @{upstream}":                      {output: "Already up to date."},
+					rp + " rev-parse --git-dir":                                         {output: "/nonexistent"},
+					rp + " symbolic-ref refs/remotes/origin/HEAD":                       {output: "refs/remotes/origin/main"},
+					rp + " rev-parse --abbrev-ref HEAD":                                 {output: "feature"},
+					rp + " fetch --all --prune":                                         {output: ""},
+					rp + " rev-parse --verify refs/remotes/origin/feature":              {err: fmt.Errorf("not found")},
+					rp + " config --get branch.feature.remote":                          {output: "origin"},
+					rp + " checkout --no-recurse-submodules --no-overwrite-ignore main": {output: ""},
+					rp + " branch -D feature":                                           {output: ""},
+					rp + " rev-list --left-right --count HEAD...@{upstream}":            {output: "0\t1"},
+					rp + " merge --ff-only --no-overwrite-ignore @{upstream}":           {output: "Already up to date."},
 				}
 			},
 			wantStatus: SyncStatusCleaned,
@@ -131,13 +131,13 @@ func TestSyncRepo(t *testing.T) {
 			setup: func(t *testing.T) string { t.Helper(); return testRepo },
 			mock: func(rp string) map[string]resp {
 				return map[string]resp{
-					rp + " rev-parse --git-dir":                            {output: "/nonexistent"},
-					rp + " symbolic-ref refs/remotes/origin/HEAD":          {output: "refs/remotes/origin/main"},
-					rp + " rev-parse --abbrev-ref HEAD":                    {output: "feature"},
-					rp + " fetch --all --prune":                            {output: ""},
-					rp + " rev-parse --verify refs/remotes/origin/feature": {err: fmt.Errorf("not found")},
-					rp + " config --get branch.feature.remote":             {output: "origin"},
-					rp + " checkout --no-recurse-submodules main":          {output: "error", err: fmt.Errorf("checkout failed")},
+					rp + " rev-parse --git-dir":                                         {output: "/nonexistent"},
+					rp + " symbolic-ref refs/remotes/origin/HEAD":                       {output: "refs/remotes/origin/main"},
+					rp + " rev-parse --abbrev-ref HEAD":                                 {output: "feature"},
+					rp + " fetch --all --prune":                                         {output: ""},
+					rp + " rev-parse --verify refs/remotes/origin/feature":              {err: fmt.Errorf("not found")},
+					rp + " config --get branch.feature.remote":                          {output: "origin"},
+					rp + " checkout --no-recurse-submodules --no-overwrite-ignore main": {output: "error", err: fmt.Errorf("checkout failed")},
 				}
 			},
 			wantStatus: SyncStatusFailed,

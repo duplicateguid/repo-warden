@@ -31,8 +31,9 @@ const (
 // `git add -A` would then commit the old submodule commits.
 //
 // A submodule that was at another commit than the repository records, or not
-// checked out, before the update is left as it is: that is the user's doing. One
-// that the update adds is not cloned, which a pull does not do either.
+// checked out, before the update is left as it is: that is the user's doing. So
+// is one whose commit the user has staged, which a sync takes out of the index
+// until it is done. One that the update adds is not cloned, which a pull does not do either.
 // Uncommitted edits in a submodule stay, and stop its update when they are in
 // the way.
 type Submodules struct {
@@ -41,6 +42,8 @@ type Submodules struct {
 	follow   bool
 	// kept are the submodules to leave alone.
 	kept []string
+	// staged are those of them whose commit in the index is not that of HEAD.
+	staged []string
 	// behind are those of them that are still at another commit than the
 	// repository records after the update.
 	behind []string
@@ -57,7 +60,11 @@ func ReadSubmodules(ctx context.Context, r Runner, repoPath string) *Submodules 
 		return s
 	}
 	states, err := s.states(ctx)
+	if err == nil {
+		s.staged, err = s.stagedAmong(ctx, states)
+	}
 	s.err = err
+	s.kept = slices.Clone(s.staged)
 	for _, state := range states {
 		// A nested one that is not checked out is no reason to keep the
 		// submodule it is in from moving.
@@ -66,6 +73,25 @@ func ReadSubmodules(ctx context.Context, r Runner, repoPath string) *Submodules 
 		}
 	}
 	return s
+}
+
+// stagedAmong returns the submodules whose commit in the index is not that of
+// HEAD. `git submodule status` has nothing to say of them, since it compares
+// with the index.
+func (s *Submodules) stagedAmong(ctx context.Context, states []submoduleState) ([]string, error) {
+	out, err := s.runner.Run(context.WithValue(ctx, answerOnlyKey{}, true), s.repoPath,
+		"diff", "--cached", "--name-only", flagNul, "--no-renames", "--ignore-submodules=none")
+	if err != nil {
+		return nil, fmt.Errorf(gitOutputErrorFormat, err, out)
+	}
+	changed := nulSeparated(out)
+	var staged []string
+	for _, state := range states {
+		if state.path == state.top && slices.Contains(changed, state.path) {
+			staged = append(staged, state.path)
+		}
+	}
+	return staged, nil
 }
 
 // Update checks out the commits the repository now records. It does nothing
@@ -110,6 +136,8 @@ func (s *Submodules) checkOutFetched(ctx context.Context) error {
 	for _, state := range states {
 		switch {
 		case state.mark != submoduleMoved:
+		case slices.Contains(s.staged, state.top):
+			// It is at the staged commit again once the index is restored.
 		case slices.Contains(s.kept, state.top):
 			s.behind = append(s.behind, state.path)
 		default:

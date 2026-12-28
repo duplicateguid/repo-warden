@@ -17,8 +17,11 @@ const (
 // fastForward moves the checked-out branch to a ref as last fetched. It is not a
 // pull, which would talk to the remote again and could then be stopped while it
 // writes the files.
+//
+// Git would overwrite an ignored file that is where the update adds one. Here
+// it refuses, as it does for any other untracked file.
 func fastForward(ctx context.Context, repoPath, ref string) (string, error) {
-	return run(ctx, repoPath, "merge", flagFFOnly, ref)
+	return run(ctx, repoPath, "merge", flagFFOnly, flagKeepIgnored, ref)
 }
 
 // upstreamDistance counts the commits that only HEAD has, and those that only

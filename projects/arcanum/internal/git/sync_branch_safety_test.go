@@ -93,7 +93,7 @@ func TestSyncRepo_CleanupKeepsUnpushedDefaultBranchCommits(t *testing.T) {
 
 func TestRealignDefaultBranch(t *testing.T) {
 	const countCmd = testRepo + " rev-list --count origin/main..main"
-	const mergeCmd = testRepo + " merge --ff-only origin/main"
+	const mergeCmd = testRepo + " merge --ff-only --no-overwrite-ignore origin/main"
 	tests := []struct {
 		name       string
 		mock       map[string]resp

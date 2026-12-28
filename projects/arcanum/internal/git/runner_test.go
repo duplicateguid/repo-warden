@@ -30,12 +30,16 @@ func (m *mockRunner) Run(_ context.Context, repoPath string, args ...string) (st
 }
 
 // noChanges answers the command that stores uncommitted changes, whose message
-// is different each time, unless the responses do so by its first two words.
+// is different each time, unless the responses do so by its first two words. It
+// also answers what a sync asks before it moves HEAD, and finds nothing: no file
+// marked assume-unchanged, and no file that the update adds.
 func noChanges(args []string) (key []string, isCreate bool) {
 	if len(args) == 3 && args[0] == gitSubcmdStash && args[1] == "create" {
 		return args[:2], true
 	}
-	return args, false
+	listsHidden := len(args) == 3 && args[0] == gitSubcmdLsFiles && args[1] == "-v"
+	listsAdded := len(args) > 3 && args[0] == "diff" && args[3] == "--diff-filter=A"
+	return args, listsHidden || listsAdded
 }
 
 type resp struct {

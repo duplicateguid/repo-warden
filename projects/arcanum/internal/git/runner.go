@@ -1,6 +1,7 @@
 package git
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -42,8 +43,24 @@ func (execRunner) Run(ctx context.Context, repoPath string, args ...string) (str
 	bounded, cancel := kind.bound(ctx)
 	defer cancel()
 
-	out, err := gitCommand(bounded, kind, repoPath, args).CombinedOutput()
-	return strings.TrimSpace(string(out)), explain(ctx, label, kind, err)
+	out, err := output(gitCommand(bounded, kind, repoPath, args), wantsAnswerOnly(ctx))
+	return out, explain(ctx, label, kind, err)
+}
+
+// output runs cmd and returns what it wrote, trimmed. With answerOnly, a command
+// that succeeded returns its standard output alone and as it is: what git warns
+// of on standard error is not part of what it was asked.
+func output(cmd *boundedexec.Cmd, answerOnly bool) (string, error) {
+	if !answerOnly {
+		out, err := cmd.CombinedOutput()
+		return strings.TrimSpace(string(out)), err
+	}
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		return strings.TrimSpace(stdout.String() + stderr.String()), err
+	}
+	return stdout.String(), nil
 }
 
 // explain says which command was stopped and why, and leaves the error of a git

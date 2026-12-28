@@ -50,7 +50,7 @@ var networkSubcommands = map[string]bool{
 // can do both, such as remote or worktree, is in readActions with the action
 // that only reads.
 var readSubcommands = map[string]bool{
-	"diff": true, gitSubcmdForEachRef: true, "log": true, "ls-files": true, "merge-base": true,
+	gitSubcmdCatFile: true, "diff": true, gitSubcmdForEachRef: true, "log": true, gitSubcmdLsFiles: true, "merge-base": true,
 	"merge-tree": true, "rev-list": true, gitSubcmdRevParse: true, "status": true,
 }
 
@@ -78,6 +78,9 @@ func kindOf(args []string) commandKind {
 	case networkSubcommands[name]:
 		return networkCall
 	case readSubcommands[name]:
+		return localRead
+	case name == gitSubcmdHashObject && !slices.Contains(args, "-w"):
+		// With -w it would store the object.
 		return localRead
 	case name == "symbolic-ref" && len(args) == 2:
 		// With a second name it would set the ref.

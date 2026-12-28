@@ -115,5 +115,5 @@ func seedSyncSuccess(r *gitStubRunner, repoPath string) {
 	r.set(repoPath, "refs/remotes/origin/main", nil, "symbolic-ref", "refs/remotes/origin/HEAD")
 	r.set(repoPath, "main", nil, "rev-parse", "--abbrev-ref", "HEAD")
 	r.set(repoPath, "", nil, "fetch", "--all", "--prune")
-	r.set(repoPath, "", nil, "merge", "--ff-only", "@{upstream}")
+	r.set(repoPath, "", nil, "merge", "--ff-only", "--no-overwrite-ignore", "@{upstream}")
 }

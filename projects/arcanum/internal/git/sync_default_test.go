@@ -14,7 +14,7 @@ import (
 func TestSyncDefaultBranch(t *testing.T) {
 	const (
 		distance = testRepo + " rev-list --left-right --count HEAD...@{upstream}"
-		merge    = testRepo + " merge --ff-only @{upstream}"
+		merge    = testRepo + " merge --ff-only --no-overwrite-ignore @{upstream}"
 	)
 	tests := []struct {
 		name       string
@@ -49,9 +49,9 @@ func TestSyncDefaultBranch(t *testing.T) {
 
 func TestSyncMergedBranch_Success(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
-		testRepo + " checkout --no-recurse-submodules main": {output: ""},
-		testRepo + " branch -D feature":                     {output: ""},
-		testRepo + " merge --ff-only @{upstream}":           {output: "Already up to date."},
+		testRepo + " checkout --no-recurse-submodules --no-overwrite-ignore main": {output: ""},
+		testRepo + " branch -D feature":                                           {output: ""},
+		testRepo + " merge --ff-only --no-overwrite-ignore @{upstream}":           {output: "Already up to date."},
 	}))
 	r, err := syncMergedBranch(t.Context(), &workTree{repoPath: testRepo}, "feature", "main")
 	if err != nil {
@@ -64,7 +64,7 @@ func TestSyncMergedBranch_Success(t *testing.T) {
 
 func TestSyncMergedBranch_CheckoutFails(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
-		testRepo + " checkout --no-recurse-submodules main": {output: "error", err: fmt.Errorf("fail")},
+		testRepo + " checkout --no-recurse-submodules --no-overwrite-ignore main": {output: "error", err: fmt.Errorf("fail")},
 	}))
 	r, err := syncMergedBranch(t.Context(), &workTree{repoPath: testRepo}, "feature", "main")
 	if err != nil {
@@ -77,11 +77,11 @@ func TestSyncMergedBranch_CheckoutFails(t *testing.T) {
 
 func TestSyncMergedBranch_PullFails_RealignSucceeds(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
-		testRepo + " checkout --no-recurse-submodules main": {output: ""},
-		testRepo + " branch -D feature":                     {output: ""},
-		testRepo + " merge --ff-only @{upstream}":           {output: "fatal", err: fmt.Errorf("fail")},
-		testRepo + " rev-list --count origin/main..main":    {output: "0\n"},
-		testRepo + " merge --ff-only origin/main":           {output: "Updating abc123..def456"},
+		testRepo + " checkout --no-recurse-submodules --no-overwrite-ignore main": {output: ""},
+		testRepo + " branch -D feature":                                           {output: ""},
+		testRepo + " merge --ff-only --no-overwrite-ignore @{upstream}":           {output: "fatal", err: fmt.Errorf("fail")},
+		testRepo + " rev-list --count origin/main..main":                          {output: "0\n"},
+		testRepo + " merge --ff-only --no-overwrite-ignore origin/main":           {output: "Updating abc123..def456"},
 	}))
 	r, err := syncMergedBranch(t.Context(), &workTree{repoPath: testRepo}, "feature", "main")
 	if err != nil {
@@ -97,11 +97,11 @@ func TestSyncMergedBranch_PullFails_RealignSucceeds(t *testing.T) {
 
 func TestSyncMergedBranch_PullFails_RealignFails(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
-		testRepo + " checkout --no-recurse-submodules main": {output: ""},
-		testRepo + " branch -D feature":                     {output: ""},
-		testRepo + " merge --ff-only @{upstream}":           {output: "fatal", err: fmt.Errorf("fail")},
-		testRepo + " rev-list --count origin/main..main":    {output: "0\n"},
-		testRepo + " merge --ff-only origin/main":           {output: "error", err: fmt.Errorf("fail")},
+		testRepo + " checkout --no-recurse-submodules --no-overwrite-ignore main": {output: ""},
+		testRepo + " branch -D feature":                                           {output: ""},
+		testRepo + " merge --ff-only --no-overwrite-ignore @{upstream}":           {output: "fatal", err: fmt.Errorf("fail")},
+		testRepo + " rev-list --count origin/main..main":                          {output: "0\n"},
+		testRepo + " merge --ff-only --no-overwrite-ignore origin/main":           {output: "error", err: fmt.Errorf("fail")},
 	}))
 	r, err := syncMergedBranch(t.Context(), &workTree{repoPath: testRepo}, "feature", "main")
 	if err != nil {

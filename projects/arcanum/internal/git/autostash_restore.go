@@ -45,6 +45,9 @@ func (s *autoStash) holdsChanges(ctx context.Context, repoPath string) error {
 			return fmt.Errorf("%s has changes that are not in the stash", path)
 		}
 	}
+	if err := nothingHidden(ctx, repoPath); err != nil {
+		return err
+	}
 	return nothingInTheWay(ctx, repoPath, missing)
 }
 
@@ -53,14 +56,11 @@ func (s *autoStash) holdsChanges(ctx context.Context, repoPath string) error {
 // not part of a stash.
 func changedFiles(ctx context.Context, repoPath, commit string) (changed, missing []string, err error) {
 	// The setting would have git warn in the middle of the output.
-	out, err := run(ctx, repoPath, "-c", "core.safecrlf=false", "diff", "--name-status", "-z", "--no-renames", flagIgnoreSubmodules, commit, endOfOptions)
+	out, err := answer(ctx, repoPath, "-c", "core.safecrlf=false", "diff", "--name-status", "-z", "--no-renames", flagIgnoreSubmodules, commit, endOfOptions)
 	if err != nil {
 		return nil, nil, fmt.Errorf("comparing with %s: %w: %s", commit, err, out)
 	}
-	if out == "" {
-		return nil, nil, nil
-	}
-	for pair := range slices.Chunk(strings.Split(strings.TrimSuffix(out, "\x00"), "\x00"), 2) {
+	for pair := range slices.Chunk(nulSeparated(out), 2) {
 		switch {
 		case len(pair) != 2 || len(pair[0]) != 1:
 			return nil, nil, fmt.Errorf("comparing with %s: unexpected output: %s", commit, out)
@@ -84,22 +84,52 @@ const pathBatch = 100
 // It gets there when the user replaces a file by a directory, or a directory by
 // a file, or takes a file out of the index only.
 func nothingInTheWay(ctx context.Context, repoPath string, missing []string) error {
+	untracked, err := untrackedAt(ctx, repoPath, missing)
+	if err != nil || untracked == "" {
+		return err
+	}
+	return fmt.Errorf("%s is not tracked, but is in the place of a tracked file", untracked)
+}
+
+// untrackedAt returns the first untracked file that is at one of the paths, or
+// in the place of a directory above one, and "" when there is none. The options
+// are those of `git ls-files`, to pick among the untracked files.
+func untrackedAt(ctx context.Context, repoPath string, paths []string, options ...string) (string, error) {
 	var occupied []string
-	for _, path := range missing {
+	for _, path := range paths {
 		if at := occupant(repoPath, path); at != "" {
-			occupied = append(occupied, ":(top,literal)"+at)
+			occupied = append(occupied, literalPath+at)
 		}
 	}
+	args := append([]string{gitSubcmdLsFiles, "--others", flagNul}, options...)
+	args = append(args, endOfOptions)
 	for batch := range slices.Chunk(occupied, pathBatch) {
-		out, err := run(ctx, repoPath, append([]string{"ls-files", "--others", "-z", endOfOptions}, batch...)...)
+		out, err := answer(ctx, repoPath, append(slices.Clone(args), batch...)...)
 		if err != nil {
-			return fmt.Errorf("looking for untracked files: %w: %s", err, out)
+			return "", fmt.Errorf("looking for untracked files: %w: %s", err, out)
 		}
-		if untracked, _, _ := strings.Cut(out, "\x00"); untracked != "" {
-			return fmt.Errorf("%s is not tracked, but is in the place of a tracked file", untracked)
+		if found := nulSeparated(out); len(found) > 0 {
+			return found[0], nil
 		}
 	}
-	return nil
+	return "", nil
+}
+
+const (
+	gitSubcmdLsFiles = "ls-files"
+	flagNul          = "-z"
+	// literalPath is the start of a pathspec that names one path from the top of
+	// the repository, whatever characters it has.
+	literalPath = ":(top,literal)"
+)
+
+// nulSeparated splits what git printed with -z into its entries.
+func nulSeparated(out string) []string {
+	out = strings.TrimSuffix(out, "\x00")
+	if out == "" {
+		return nil
+	}
+	return strings.Split(out, "\x00")
 }
 
 // occupant returns what is at path, or in the place of a directory above it, and
@@ -160,25 +190,25 @@ func (s *autoStash) apply(ctx context.Context, repoPath string) error {
 
 // conflictsIn returns an error that names the files with a conflict, or nil.
 func conflictsIn(ctx context.Context, repoPath string) error {
-	out, err := run(ctx, repoPath, "diff", "--name-only", "-z", "--diff-filter=U")
+	out, err := answer(ctx, repoPath, "diff", "--name-only", "-z", "--diff-filter=U")
 	if err != nil {
 		return fmt.Errorf("looking for conflicts: %w: %s", err, out)
 	}
-	if out == "" {
+	files := nulSeparated(out)
+	if len(files) == 0 {
 		return nil
 	}
-	files := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
 	return fmt.Errorf("resolve the conflicts in %s", strings.Join(files, ", "))
 }
 
 // stagedIsBack fails when the files were restored without the index and the
 // index had content of its own, which the files then do not have.
 func (s *autoStash) stagedIsBack(ctx context.Context, repoPath string) error {
-	out, err := run(ctx, repoPath, "diff", "--name-only", flagIgnoreSubmodules, s.sha+"^2", s.sha)
+	out, err := answer(ctx, repoPath, "diff", "--name-only", flagIgnoreSubmodules, s.sha+"^2", s.sha)
 	if err != nil {
 		return fmt.Errorf("comparing with what was staged: %w: %s", err, out)
 	}
-	if out != "" {
+	if strings.TrimSpace(out) != "" {
 		return errors.New("what was staged conflicts with the update, and is not staged any more")
 	}
 	return nil

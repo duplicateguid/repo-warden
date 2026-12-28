@@ -174,11 +174,11 @@ func TestCheckoutBranch(t *testing.T) {
 	}{
 		{
 			name: "success",
-			mock: map[string]resp{testRepo + " checkout --no-recurse-submodules main": {output: ""}},
+			mock: map[string]resp{testRepo + " checkout --no-recurse-submodules --no-overwrite-ignore main": {output: ""}},
 		},
 		{
 			name:    "failure",
-			mock:    map[string]resp{testRepo + " checkout --no-recurse-submodules main": {output: "error", err: fmt.Errorf("fail")}},
+			mock:    map[string]resp{testRepo + " checkout --no-recurse-submodules --no-overwrite-ignore main": {output: "error", err: fmt.Errorf("fail")}},
 			wantErr: true,
 		},
 	}

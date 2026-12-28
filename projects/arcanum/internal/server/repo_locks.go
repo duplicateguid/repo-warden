@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"udit.ca/arcanum/internal/repolock"
 )
@@ -21,6 +22,20 @@ func (s *Server) whileHeld(r *http.Request, repoPath string, change func(ctx con
 	}
 	defer release()
 	return change(s.changeContext())
+}
+
+// readGrace is how long a repository may still be read, once the server has been
+// stopped, for the answer to a change that was made.
+const readGrace = 10 * time.Second
+
+// afterChange is what the outcome of a change is read under. The change is made
+// by then, so the server being stopped must not turn it into an error: the read
+// gets readGrace from that moment on. Use it while the repository is still held,
+// since Drain stops everything once none is.
+func afterChange(ctx context.Context) (context.Context, context.CancelFunc) {
+	reading, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	context.AfterFunc(ctx, func() { time.AfterFunc(readGrace, cancel) })
+	return reading, cancel
 }
 
 // writeChangeError answers a change to a repository that failed, or that did not

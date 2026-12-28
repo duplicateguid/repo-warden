@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"udit.ca/arcanum/internal/config"
@@ -51,6 +52,8 @@ type slowSync struct {
 	started chan string
 	finish  chan struct{}
 	cleanup chan struct{}
+	// ignoresStop is for a change that is past the point of being interrupted.
+	ignoresStop bool
 }
 
 func newSlowSync() *slowSync {
@@ -62,8 +65,28 @@ func newSlowSync() *slowSync {
 	}
 }
 
+// GetRepoInfo fails once ctx has ended, as it does with git.
+func (g *slowSync) GetRepoInfo(ctx context.Context, repoPath string) (*git.RepoInfo, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return g.mockGit.GetRepoInfo(ctx, repoPath)
+}
+
+func (g *slowSync) Pull(ctx context.Context, repoPath string) error {
+	_, err := g.SyncRepo(ctx, repoPath)
+	return err
+}
+
+func (g *slowSync) AmendAndPush(ctx context.Context, repoPath, _ string, _ bool) error {
+	return g.Pull(ctx, repoPath)
+}
+
 func (g *slowSync) SyncRepo(ctx context.Context, repoPath string) (*git.SyncResult, error) {
 	g.started <- repoPath
+	if g.ignoresStop {
+		ctx = context.WithoutCancel(ctx)
+	}
 	select {
 	case <-g.finish:
 		return &git.SyncResult{Status: git.SyncStatusSkipped, Detail: "finished"}, nil
@@ -149,6 +172,69 @@ func TestDrainLetsASyncFinish(t *testing.T) {
 	if len(g.started) != 0 {
 		t.Error("a sync was started while draining")
 	}
+}
+
+// TestDrainAnswersAChangeThatWasMade drains during a change to one repository.
+// The change is made, so its answer must not be that the server is stopping,
+// even when it was made only after everything had been stopped.
+func TestDrainAnswersAChangeThatWasMade(t *testing.T) {
+	over, cancel := context.WithCancel(t.Context())
+	cancel()
+	for _, action := range []string{"sync", "pull", "amend"} {
+		for name, hurry := range map[string]context.Context{"in time": t.Context(), "after the stop": over} {
+			t.Run(action+" "+name, func(t *testing.T) {
+				g := newSlowSync()
+				g.ignoresStop = true
+				repo := t.TempDir()
+				srv, _ := newDrainServer(t, g, repo)
+				answer := inBackground(func() *httptest.ResponseRecorder {
+					return serveRecorder(srv, http.MethodPost, "/api/repos/"+git.PathToID(repo)+"/"+action, "{}")
+				})
+				awaitFrom(t, "change", g.started)
+				drained := inBackground(func() bool { return srv.Drain(hurry, time.Hour, drainBudget) })
+				if hurry.Err() != nil {
+					awaitFrom(t, "stop", srv.workContext().Done())
+				}
+				requireNone(t, "drained during a change", drained)
+				close(g.finish)
+				if !awaitFrom(t, "end of the drain", drained) {
+					t.Error("Drain() = false")
+				}
+				rr := awaitFrom(t, "answer", answer)
+				requireStatus(t, rr, http.StatusOK)
+				if !strings.Contains(rr.Body.String(), git.PathToID(repo)) {
+					t.Errorf("body = %s, want the repository", rr.Body)
+				}
+			})
+		}
+	}
+}
+
+func TestAfterChangeEndsAfterTheGrace(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		stopped, stop := context.WithCancel(t.Context())
+		reading, cancel := afterChange(stopped)
+		defer cancel()
+		time.Sleep(time.Hour)
+		stop()
+		time.Sleep(readGrace - time.Second)
+		if reading.Err() != nil {
+			t.Fatal("the read ended before its grace was over")
+		}
+		time.Sleep(2 * time.Second)
+		if reading.Err() == nil {
+			t.Error("the read goes on after its grace")
+		}
+	})
+}
+
+// TestSyncOfOneRepositoryOnceClosed covers a request that waited for its turn
+// when the locks were closed.
+func TestSyncOfOneRepositoryOnceClosed(t *testing.T) {
+	repo := t.TempDir()
+	srv, _ := newDrainServer(t, newSlowSync(), repo)
+	srv.locks.Close()
+	requireStatus(t, serveRecorder(srv, http.MethodPost, "/api/repos/"+git.PathToID(repo)+"/sync", ""), http.StatusServiceUnavailable)
 }
 
 // TestDrainStopsASync covers a sync that does not finish in time, or that the

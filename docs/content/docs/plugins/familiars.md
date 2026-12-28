@@ -81,7 +81,7 @@ The page is one table of every session and every linked worktree across the trac
 | `↑4 ↓2` | Commits ahead of and behind the upstream; not shown when level with it |
 | Red `±3` | Uncommitted files, untracked ones included |
 
-A long name is cut to make room for its marks, but not to a few characters: where the column is too narrow, the commit counts are left out first, then the session icon. The details pane shows both, and screen readers still read them. The uncommitted mark always stays. In a narrow column the lineage lines also move closer together.
+A long name is cut to make room for its marks, but not to a few characters: where the column is too narrow, the commit counts are left out first, then the session icon. The details pane shows both, and screen readers still read them. The uncommitted mark always stays. In a narrow column the lineage lines and their collapse buttons also narrow.
 
 The glyph of a row that **needs you** sends out a slow ring, and that of an **active** one fades slowly. No other state moves, and nothing moves when your system asks for reduced motion.
 

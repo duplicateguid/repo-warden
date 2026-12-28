@@ -205,20 +205,23 @@ func TestEventBusOverflow(t *testing.T) {
 }
 
 func TestEventBusConcurrency(t *testing.T) {
-	// This test validates concurrent publish/subscribe safety under the race
-	// detector. Under extreme contention some events may be dropped by the
-	// bounded channel, so we only assert that a reasonable number arrived.
+	// Validates concurrent publish/subscribe safety under the race detector.
+	// Everything published fits in a subscriber's buffer, so nothing may be
+	// dropped however the goroutines are scheduled; TestEventBusOverflow covers
+	// dropping.
 	bus := NewEventBus()
 	var total atomic.Int64
 	const subscribers = 5
 	const publishers = 5
-	const eventsPerPublisher = 100
-	const totalPublished = publishers * eventsPerPublisher
+	const eventsPerPublisher = defaultChannelSize / publishers
+	const want = subscribers * publishers * eventsPerPublisher
 
+	delivered := make(chan struct{}, want)
 	var unsubs []func()
 	for i := 0; i < subscribers; i++ {
 		unsub := bus.Subscribe(SubscribeFilter{}, func(e Event) {
 			total.Add(1)
+			delivered <- struct{}{}
 		})
 		unsubs = append(unsubs, unsub)
 	}
@@ -233,23 +236,21 @@ func TestEventBusConcurrency(t *testing.T) {
 			}
 		}()
 	}
-
 	wg.Wait()
-	time.Sleep(1 * time.Second)
 
+	timeout := time.After(10 * time.Second)
+	for i := 0; i < want; i++ {
+		select {
+		case <-delivered:
+		case <-timeout:
+			t.Fatalf("total delivered = %d, want %d", total.Load(), want)
+		}
+	}
 	for _, unsub := range unsubs {
 		unsub()
 	}
-
-	got := total.Load()
-	maxExpected := int64(subscribers * totalPublished)
-	// Under contention with bounded channels, drops are expected. Use a generous threshold.
-	minExpected := int64(float64(maxExpected) * 0.60)
-	if got < minExpected {
-		t.Errorf("total delivered = %d, want at least %d (80%% of %d)", got, minExpected, maxExpected)
-	}
-	if got > maxExpected {
-		t.Errorf("total delivered = %d, exceeds maximum %d", got, maxExpected)
+	if got := total.Load(); got != want {
+		t.Errorf("total delivered = %d, want %d", got, want)
 	}
 }
 

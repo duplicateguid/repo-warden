@@ -553,20 +553,8 @@ func shellPath() string { return shellenv.Path() }
 // of being rebuilt by a POSIX-oriented .bash_profile.
 func shellArgs(command string) []string { return shellenv.Args(command) }
 
-// shellQuote renders s as a single POSIX shell word.
-//
-// Commands here are built as strings and handed to a shell, and on Windows the
-// shell is Git Bash while the paths are native. Interpolating one raw is not a
-// spaces problem, it is a total loss: Bash reads every backslash as an escape,
-// so C:\Users\jane\repo arrives as C:Usersjanerepo and the command fails
-// against a path that never existed.
-//
-// Single quotes are used because they suppress every expansion; the only byte
-// they cannot carry is a single quote itself, which is closed, escaped and
-// reopened.
-func shellQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-}
+// shellQuote renders s as a single shell word.
+func shellQuote(s string) string { return shellenv.Quote(s) }
 
 // runCommand executes a shell command with a timeout. POSIX hosts use a login
 // shell so the user's profile is sourced; Windows deliberately does not, so the

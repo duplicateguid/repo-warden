@@ -106,8 +106,8 @@ const SHELL_QUOTE_OR_BACKSLASH = /['\\]/g;
 
 /**
  * Quote a value as one literal shell word. Values made only of safe characters
- * are returned unchanged. Keep it in step with shellQuote in
- * internal/cantrip/template.go.
+ * are returned unchanged. Keep it in step with Quote in
+ * internal/shellenv/quote.go.
  *
  * Fish treats a backslash as an escape inside single quotes, so backslashes go
  * outside them.

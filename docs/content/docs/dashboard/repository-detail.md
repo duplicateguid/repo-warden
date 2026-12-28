@@ -36,7 +36,7 @@ With Familiars turned off, you get plain counts and worktrees cannot be managed 
 
 A shell in the repository's directory, in the dashboard. It runs `$SHELL -l` (or `/bin/bash` when `SHELL` is unset) with the daemon's environment. It is not available in a native Windows build; use WSL. It shows **Connected** or **Disconnected**, makes web addresses clickable and keeps 10,000 lines of scrollback; there is no search. It uses your theme and the terminal font from [Appearance](../settings/#appearance).
 
-The shell lasts as long as the tab is shown: moving to another tab or page ends it, and coming back starts a new one. A session you have not typed in for 30 minutes is closed, even if a command is still printing, and stopping the daemon ends every shell. After a shell exits, press `Enter` to reconnect. [Cantrips](../cantrip-palette/) that need a terminal run here.
+The shell lasts as long as the tab is shown: moving to another tab or page ends it, and coming back starts a new one. A session with no typing and no output for 30 minutes is closed, and stopping the daemon ends every shell. Ending a session hangs up its terminal, as closing a terminal window does: a command still running in it stops unless it ignores the hangup (`nohup`). After a shell exits, press `Enter` to reconnect. [Cantrips](../cantrip-palette/) that need a terminal run here.
 
 For a long-running session, use **Open in terminal** on the card, which opens your own terminal emulator.
 

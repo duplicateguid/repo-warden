@@ -16,7 +16,7 @@ The page has a rail of tabs. The **Golem** tab is shown for repositories built w
 
 ![The Overview tab of a repository page, with its status, quick actions and worktree summary](../../../screenshots/repo-detail.jpg)
 
-The tab shows the branch (linked to the web when the remote is known), status, version, last commit, last pull, path with a copy button, and the ahead, behind and uncommitted counts. **Pull** and **Sync** are quick actions that do the same as on the [card](../repositories/#card-actions).
+The tab shows the branch (linked to the web when the remote is known), status, version, last commit, last pull, path with a copy button, and the ahead, behind and uncommitted counts. **Pull** and **Sync** are quick actions that do the same as on the [card](../repositories/#card-actions), and are unavailable while an action is running on the repository.
 
 For a golem repository it also shows statistics of the golem runs saved on this machine, for 7 days, 30 days (the default) or all time.
 

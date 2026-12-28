@@ -20,16 +20,23 @@ vi.mock('../components/RepoDetailContent', async () => {
       activeTab,
       onTabChange,
       familiars,
+      busy,
+      onRepoAction,
     }: {
       repo: Repository;
       activeTab: string;
       onTabChange: (t: string) => void;
       familiars?: unknown;
+      busy: boolean;
+      onRepoAction: (repoId: string, action: string) => Promise<void>;
     }) => (
       <div data-testid="detail-content" data-active-tab={activeTab} data-familiars={familiars === undefined ? 'unknown' : familiars === null ? 'off' : 'on'}>
         <span data-testid="has-golem">{String(repo.hasGolem)}</span>
         <button data-testid="select-security" onClick={() => onTabChange('security')}>
           security
+        </button>
+        <button data-testid="pull" disabled={busy} onClick={() => void onRepoAction(repo.id, 'pull')}>
+          pull
         </button>
       </div>
     ),
@@ -67,9 +74,18 @@ function makeRepo(overrides: Partial<Repository> = {}): Repository {
 
 const ACHIEVEMENTS_PLUGIN = { name: 'achievements', type: 'aspect', shortDescription: 'Golem achievements' };
 
-function makeWs(repos: Repository[], installedPlugins: unknown[] = [], aspectsListed = true): RepoWorkspace {
-  return { repositories: repos, prDisplayFields: undefined, installedPlugins, aspectsListed } as unknown as RepoWorkspace;
+function makeWs(repos: Repository[], installedPlugins: unknown[] = [], aspectsListed = true, loading: string[] = []): RepoWorkspace {
+  return {
+    repositories: repos,
+    prDisplayFields: undefined,
+    installedPlugins,
+    aspectsListed,
+    loadingRepos: new Set(loading),
+    handleRepoAction: repoAction,
+  } as unknown as RepoWorkspace;
 }
+
+const repoAction = vi.fn(() => Promise.resolve());
 
 const FAMILIARS = { data: null, available: false, loading: true, error: '', reload: () => {} };
 const FAMILIARS_PLUGIN = { name: 'familiars', type: 'aspect', shortDescription: 'Agent sessions' };
@@ -84,7 +100,7 @@ function LocationProbe() {
   return <span data-testid="location">{location.pathname}</span>;
 }
 
-function renderView(repos: Repository[], initialEntry: string, installedPlugins: unknown[] = [], aspectsListed = true) {
+function renderView(repos: Repository[], initialEntry: string, installedPlugins: unknown[] = [], aspectsListed = true, loading: string[] = []) {
   return render(
     <ShellProvider>
       <MemoryRouter initialEntries={[initialEntry]}>
@@ -92,7 +108,7 @@ function renderView(repos: Repository[], initialEntry: string, installedPlugins:
         <LocationProbe />
         <Routes>
           <Route path="/" element={<div data-testid="home">home</div>} />
-          <Route path="/repo/:repoId" element={<RepoDetailView ws={makeWs(repos, installedPlugins, aspectsListed)} familiars={FAMILIARS} />} />
+          <Route path="/repo/:repoId" element={<RepoDetailView ws={makeWs(repos, installedPlugins, aspectsListed, loading)} familiars={FAMILIARS} />} />
         </Routes>
       </MemoryRouter>
     </ShellProvider>,
@@ -102,6 +118,23 @@ function renderView(repos: Repository[], initialEntry: string, installedPlugins:
 describe('RepoDetailView', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('runs quick actions through the workspace', () => {
+    renderView([makeRepo()], '/repo/r1');
+
+    fireEvent.click(screen.getByTestId('pull'));
+
+    expect(repoAction).toHaveBeenCalledWith('r1', 'pull');
+  });
+
+  it.each([
+    { name: 'this repository', loading: ['r1'], disabled: true },
+    { name: 'another repository', loading: ['r2'], disabled: false },
+  ])('marks the content busy while an action runs on $name', ({ loading, disabled }) => {
+    renderView([makeRepo()], '/repo/r1', [], true, loading);
+
+    expect(screen.getByTestId('pull')).toHaveProperty('disabled', disabled);
   });
 
   it('renders the repo name as the topbar title', () => {

@@ -131,6 +131,8 @@ export function RepoDetailView({ ws, familiars }: Readonly<{ ws: RepoWorkspace; 
         commandKey={terminalState?.key}
         achievementsEnabled={achievementsEnabled}
         familiars={familiarsState}
+        busy={ws.loadingRepos.has(repo.id)}
+        onRepoAction={ws.handleRepoAction}
       />
     </div>
   );

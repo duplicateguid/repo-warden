@@ -3,6 +3,9 @@ import type { SessionEntry } from '../api/client';
 import { useSession } from '../context/SessionContext';
 import { type OutputLine, sessionEntriesToOutput, scrollPositions } from '../lib/session-output';
 
+/** How often an unloaded panel asks again; the context decides when to really retry. */
+export const RETRY_POLL_MS = 1_000;
+
 interface UseSessionOutputOptions {
   repoId: string;
   tabName: string;
@@ -46,6 +49,14 @@ export function useSessionOutput({ repoId, tabName, onSessionSeed }: UseSessionO
   useEffect(() => {
     loadSession();
   }, [loadSession]);
+
+  // Keep asking while a failed load leaves the panel without its history. Not
+  // while a command runs: seeding would replace the lines it has streamed.
+  useEffect(() => {
+    if (session || running) return;
+    const timer = setInterval(() => void loadSession(), RETRY_POLL_MS);
+    return () => clearInterval(timer);
+  }, [session, running, loadSession]);
 
   // Seed output from session when it first arrives
   useEffect(() => {

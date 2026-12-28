@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"udit.ca/arcanum/internal/git"
 	"udit.ca/arcanum/internal/notification"
 	"udit.ca/arcanum/internal/refresh"
+	"udit.ca/arcanum/internal/repolock"
 )
 
 func (s *Server) handleRefreshStatus(w http.ResponseWriter, r *http.Request) {
@@ -42,8 +44,17 @@ func (s *Server) handleRefreshStatus(w http.ResponseWriter, r *http.Request) {
 
 // syncRepo syncs one repository, and notifies the user when it leaves their
 // uncommitted changes in a stash. Every sync the server is asked for goes
-// through it; the scheduler does the same for its own.
+// through it; the scheduler does the same for its own. A repository that is
+// being changed already is skipped, and the result says so.
 func (s *Server) syncRepo(ctx context.Context, repoPath string) (*git.SyncResult, error) {
+	release, err := s.locks.Acquire(ctx, repoPath)
+	if errors.Is(err, repolock.ErrBusy) {
+		return &git.SyncResult{Status: git.SyncStatusSkipped, Detail: err.Error()}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	result, err := s.git.SyncRepo(ctx, repoPath)
 	if err == nil && result != nil && result.Status == git.SyncStatusUnrestored {
 		notification.PublishIfBus(s.eventBus, notification.Unrestored(git.PathToID(repoPath), filepath.Base(repoPath), result.Detail))

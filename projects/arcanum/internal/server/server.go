@@ -19,6 +19,7 @@ import (
 	"udit.ca/arcanum/internal/familiar"
 	"udit.ca/arcanum/internal/notification"
 	"udit.ca/arcanum/internal/plugin"
+	"udit.ca/arcanum/internal/repolock"
 	"udit.ca/arcanum/internal/scheduler"
 	"udit.ca/arcanum/internal/security"
 	"udit.ca/arcanum/internal/session"
@@ -59,6 +60,10 @@ type Server struct {
 	hostsPinned     bool
 	wsUpgrader      websocket.Upgrader
 	limiter         *CommandLimiter
+
+	// locks holds a repository for whatever moves its HEAD, stashes or rewrites
+	// a branch: requests here, and the scheduler's syncs.
+	locks *repolock.Locks
 
 	// bgWG tracks fire-and-forget background goroutines (e.g. session
 	// persistence) so Close can wait for them to finish, preventing writes to
@@ -157,6 +162,7 @@ func newServer(d serverDeps) *Server {
 		aspectManager: plugin.NewAspectManager(d.aspectsDir),
 		sessions:      d.sessions,
 		limiter:       NewCommandLimiter(3, 10),
+		locks:         repolock.New(),
 		terminals:     d.terminals,
 		docs:          docserver.NewManager(),
 		usage:         usage.NewStore(d.usageDir),
@@ -277,11 +283,12 @@ func NewWithDeps(cfg *config.Config, gitSvc GitService, scanSvc Scanner, saver C
 	return s
 }
 
-// SetScheduler attaches a scheduler for auto-refresh functionality.
-// If the server has an event bus, it is propagated to the scheduler. Each
-// scheduled sync is followed by the automatic worktree prune.
+// SetScheduler attaches a scheduler for auto-refresh functionality, before it
+// starts. It shares the server's repository locks and, if there is one, its event
+// bus. Each scheduled sync is followed by the automatic worktree prune.
 func (s *Server) SetScheduler(sched *scheduler.Scheduler) {
 	s.scheduler = sched
+	sched.SetLocks(s.locks)
 	sched.SetAfterSync(s.autoPruneWorktrees)
 	if s.eventBus != nil {
 		sched.SetEventBus(s.eventBus)

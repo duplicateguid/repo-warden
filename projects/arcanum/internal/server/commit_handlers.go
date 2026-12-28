@@ -28,8 +28,9 @@ func (s *Server) handleRepoAmend(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := changeContext(r)
-	if err := s.git.AmendAndPush(ctx, repoPath, body.Message, body.Push); err != nil {
-		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+	amend := func() error { return s.git.AmendAndPush(ctx, repoPath, body.Message, body.Push) }
+	if err := s.whileHeld(ctx, repoPath, amend); err != nil {
+		writeChangeError(w, err)
 		return
 	}
 

@@ -26,7 +26,7 @@ With the Tarot card style, type a label and select **Save**, or **Clear** to rem
 
 ### Worktrees
 
-A repository with linked worktrees lists how many there are, one chip for each state, the live sessions, and how many worktrees can be cleaned up. Each chip, and **Open in Familiars**, opens [Familiars](../familiars/) filtered to this repository.
+A repository with linked worktrees lists how many there are, one chip for each state, the live sessions, and how many worktrees can be cleaned up. The chips count Familiars rows, and say how many when that differs from the worktree count. Each chip, and **Open in Familiars**, opens [Familiars](../familiars/) filtered to this repository.
 
 With Familiars turned off, you get plain counts and worktrees cannot be managed here. Turn the aspect on in the [Codex](../codex/).
 

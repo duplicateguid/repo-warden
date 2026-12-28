@@ -17,17 +17,21 @@ type Commit struct {
 
 // WorktreeInfo describes a single git worktree linked to a repository.
 type WorktreeInfo struct {
-	Path               string     `json:"path"`
-	Branch             string     `json:"branch"`
-	Head               string     `json:"head"`
-	IsMain             bool       `json:"isMain"`
-	IsBare             bool       `json:"isBare"`
-	Detached           bool       `json:"detached"`
-	Locked             bool       `json:"locked"`
-	LockReason         string     `json:"lockReason,omitempty"`
-	Prunable           bool       `json:"prunable"`
-	PrunableReason     string     `json:"prunableReason,omitempty"`
-	Merged             bool       `json:"merged"`
+	Path           string `json:"path"`
+	Branch         string `json:"branch"`
+	Head           string `json:"head"`
+	IsMain         bool   `json:"isMain"`
+	IsBare         bool   `json:"isBare"`
+	Detached       bool   `json:"detached"`
+	Locked         bool   `json:"locked"`
+	LockReason     string `json:"lockReason,omitempty"`
+	Prunable       bool   `json:"prunable"`
+	PrunableReason string `json:"prunableReason,omitempty"`
+	Merged         bool   `json:"merged"`
+	// Fresh reports a clean linked worktree whose branch was created and has
+	// not moved since, so that it has no commits of its own although Merged is
+	// true of it.
+	Fresh              bool       `json:"fresh,omitempty"`
 	Status             RepoStatus `json:"status"`
 	UncommittedChanges int        `json:"uncommittedChanges"`
 	// Ahead and Behind count commits against the branch's upstream; both are
@@ -169,6 +173,7 @@ func enrichWorktreeStatus(wt *WorktreeInfo, defaultBranch string) {
 	wt.Status = determineStatus(wt.UncommittedChanges, wt.Ahead, wt.Behind)
 	if !wt.IsMain {
 		wt.Merged = worktreeMerged(wt.Path, wt.Branch, defaultBranch)
+		wt.Fresh = wt.Merged && wt.UncommittedChanges == 0 && freshBranch(wt.Path, wt.Branch)
 	}
 }
 

@@ -62,7 +62,7 @@ While the [`familiars` aspect is off](../../plugins/familiars/#turning-familiars
 
 ## States
 
-Most urgent first: `needs-you` (a session is waiting), `active` (busy), `resting` (idle), `at-risk` (old unpushed or uncommitted work), `parked`, `landed` (merged), `orphaned` (directory or remote branch gone).
+Most urgent first: `needs-you` (a session is waiting), `active` (busy), `resting` (idle), `at-risk` (old unpushed or uncommitted work), `parked` (also a new worktree with no commits, its `worktree.fresh` true), `landed` (merged), `orphaned` (directory or remote branch gone).
 
 ## Refresh Familiars
 

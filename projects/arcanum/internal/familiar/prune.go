@@ -125,10 +125,11 @@ func stateSkipReason(wt git.WorktreeInfo, state WorktreeState, includeParked boo
 	return fmt.Sprintf(pruneSkipStateFmt, state)
 }
 
-// fullyPushed reports whether the branch of the worktree has an upstream and
-// holds nothing that the upstream or a remote lacks.
+// fullyPushed reports whether removing the worktree's branch checkout loses no
+// commit: the branch has an upstream and holds nothing that the upstream or a
+// remote lacks, or it is fresh and holds nothing of its own.
 func fullyPushed(wt git.WorktreeInfo) bool {
-	return wt.HasUpstream && wt.Ahead == 0 && !wt.Unpushed
+	return wt.Fresh || (wt.HasUpstream && wt.Ahead == 0 && !wt.Unpushed)
 }
 
 // nothingToLose reports whether wt is a parked worktree that a prune with

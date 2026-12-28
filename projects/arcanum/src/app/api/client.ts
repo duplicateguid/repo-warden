@@ -15,6 +15,8 @@ export interface WorktreeInfo {
   prunable: boolean;
   prunableReason?: string;
   merged: boolean;
+  /** Clean, and on a branch with no commits of its own since it was created. Absent means not. */
+  fresh?: boolean;
   status: 'clean' | 'uncommitted' | 'ahead' | 'behind' | 'diverged' | 'conflict' | '';
   uncommittedChanges: number;
 }

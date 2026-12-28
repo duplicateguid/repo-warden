@@ -29,7 +29,7 @@ The first entry is the main worktree.
 }] }
 ```
 
-`hasUpstream` is omitted without an upstream, and `ahead` and `behind` are then zero. `lockReason`, `prunableReason`, `lastCommitAt` and `lastCommit` are omitted when unknown. `remoteGone` means the upstream branch was deleted.
+`hasUpstream` is omitted without an upstream, and `ahead` and `behind` are then zero. `lockReason`, `prunableReason`, `lastCommitAt` and `lastCommit` are omitted when unknown. `remoteGone` means the upstream branch was deleted. `fresh` marks a [new worktree with no commits](../../plugins/familiars/#new-worktrees-with-no-commits), which is `parked` although `merged` is true; it is omitted when false.
 
 `state`, `stateSince`, `session`, `pr` and `nothingToLose` are described under [Familiars](../familiars/). A main worktree without a live session has no state.
 
@@ -58,7 +58,7 @@ Runs `git worktree remove`; the branch is kept. **Files git ignores in the workt
 POST /api/repos/:id/worktrees/prune
 ```
 
-Cleans up the worktrees that are **landed** (branch merged into the default branch) or **orphaned** (directory gone, or branch deleted on the remote, **even if never merged**). Branches and commits are kept, ignored files are deleted, and `--force` is never used.
+Cleans up the worktrees that are **landed** (branch merged into the default branch, other than a [new worktree with no commits](../../plugins/familiars/#new-worktrees-with-no-commits)) or **orphaned** (directory gone, or branch deleted on the remote, **even if never merged**). Branches and commits are kept, ignored files are deleted, and `--force` is never used.
 
 Optional body:
 

@@ -1,6 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { SessionProvider, useSession } from './SessionContext';
+import { RETRY_BASE_MS, RETRY_MAX_MS, SessionProvider, useSession } from './SessionContext';
+import { RETRY_POLL_MS, useSessionOutput } from '../hooks/useSessionOutput';
 import type { RepoSession, SessionEntry } from '../api/client';
 
 const getRecentSession = vi.fn();
@@ -169,6 +170,141 @@ describe('SessionContext', () => {
       repo_id: 'repo-empty',
       repo_path: '',
       entries: [],
+    });
+  });
+
+  it('keeps its functions stable while a session loads', async () => {
+    getRecentSession.mockResolvedValueOnce(session('repo-stable'));
+    const { result } = renderHook(() => useSession('repo-stable'), { wrapper });
+    const { loadSession, loadFullSession, appendEntry, clearSession: clear } = result.current;
+
+    await act(async () => {
+      await result.current.loadSession();
+    });
+
+    expect(result.current.session?.repo_id).toBe('repo-stable');
+    expect(result.current.loadSession).toBe(loadSession);
+    expect(result.current.loadFullSession).toBe(loadFullSession);
+    expect(result.current.appendEntry).toBe(appendEntry);
+    expect(result.current.clearSession).toBe(clear);
+  });
+
+  describe('when the session endpoint fails', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      getRecentSession.mockRejectedValue(new Error('down'));
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const elapse = (ms: number) => act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+
+    const load = (result: { current: ReturnType<typeof useSession> }, force?: boolean) =>
+      act(async () => {
+        await result.current.loadSession(force);
+      });
+
+    const renderPanel = (repoID: string) =>
+      renderHook(() => useSessionOutput({ repoId: repoID, tabName: 'terminal' }), { wrapper });
+
+    it('does not re-request it from a mounted output panel before the wait is over', async () => {
+      renderPanel('repo-down');
+
+      await elapse(RETRY_BASE_MS - 1);
+
+      expect(getRecentSession).toHaveBeenCalledTimes(1);
+    });
+
+    it('doubles the wait after each failure, up to the maximum', async () => {
+      const { result } = renderHook(() => useSession('repo-backoff'), { wrapper });
+      const waits = [1, 2, 4, 8, 16, 32].map((factor) => RETRY_BASE_MS * factor);
+      await load(result);
+
+      for (const [index, wait] of [...waits, RETRY_MAX_MS, RETRY_MAX_MS].entries()) {
+        await elapse(wait - 1);
+        await load(result);
+        expect(getRecentSession).toHaveBeenCalledTimes(index + 1);
+        await elapse(1);
+        await load(result);
+        expect(getRecentSession).toHaveBeenCalledTimes(index + 2);
+      }
+    });
+
+    it('lets a forced refresh through, and starts over after a success', async () => {
+      const { result } = renderHook(() => useSession('repo-forced'), { wrapper });
+      await load(result);
+      getRecentSession.mockResolvedValueOnce(session('repo-forced'));
+
+      await load(result, true);
+      expect(result.current.session?.repo_id).toBe('repo-forced');
+      expect(getRecentSession).toHaveBeenCalledTimes(2);
+
+      await load(result, true);
+      await load(result);
+      expect(getRecentSession).toHaveBeenCalledTimes(3);
+    });
+
+    it('retries from a mounted panel and seeds its output when a load succeeds', async () => {
+      const { result } = renderPanel('repo-recovers');
+      await elapse(0);
+      expect(result.current.output).toEqual([]);
+      getRecentSession.mockResolvedValue(session('repo-recovers'));
+
+      await elapse(RETRY_BASE_MS);
+
+      expect(getRecentSession).toHaveBeenCalledTimes(2);
+      expect(result.current.output.map((line) => line.text)).toContain('out-1');
+      await elapse(RETRY_MAX_MS);
+      expect(getRecentSession).toHaveBeenCalledTimes(2);
+    });
+
+    it('sends one request per wait for two panels on the same repository', async () => {
+      renderHook(
+        () => {
+          useSessionOutput({ repoId: 'repo-shared', tabName: 'terminal' });
+          useSessionOutput({ repoId: 'repo-shared', tabName: 'golem' });
+        },
+        { wrapper },
+      );
+      await elapse(0);
+      expect(getRecentSession).toHaveBeenCalledTimes(1);
+
+      await elapse(RETRY_BASE_MS);
+
+      expect(getRecentSession).toHaveBeenCalledTimes(2);
+    });
+
+    it('waits to retry until a running command has finished', async () => {
+      const { result } = renderPanel('repo-running');
+      await elapse(0);
+      act(() => {
+        result.current.setRunning(true);
+      });
+
+      await elapse(RETRY_MAX_MS);
+      expect(getRecentSession).toHaveBeenCalledTimes(1);
+
+      act(() => {
+        result.current.setRunning(false);
+      });
+      await elapse(RETRY_POLL_MS);
+      expect(getRecentSession).toHaveBeenCalledTimes(2);
+    });
+
+    it('stops retrying once the session is cleared', async () => {
+      const { result } = renderPanel('repo-cleared');
+      await elapse(0);
+
+      await act(async () => {
+        await result.current.handleClear();
+      });
+      await elapse(RETRY_MAX_MS);
+
+      expect(getRecentSession).toHaveBeenCalledTimes(1);
     });
   });
 

@@ -60,10 +60,11 @@ const SESSION_REASONS: Record<SessionStatus, string> = {
 /** Why a worktree without a session is in its state, from what git says of it. */
 function worktreeReason({ state, worktree, nothingToLose, pr }: Familiar): string {
   if (!worktree) return NO_VALUE;
-  const { prunable, uncommittedChanges, status, ahead, hasUpstream } = worktree;
+  const { prunable, uncommittedChanges, status, fresh, ahead, hasUpstream } = worktree;
   if (prunable) return 'Its directory is gone or no longer a worktree';
   if (uncommittedChanges > 0) return counted(uncommittedChanges, 'uncommitted change');
   if (status === 'conflict') return 'It has conflicts';
+  if (fresh) return 'No commits yet';
   if (state === 'landed') return 'Already in the default branch';
   if (state === 'orphaned') return 'Its remote branch was deleted';
   if (nothingToLose) return nothingToLoseDetail(pr);

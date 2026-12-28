@@ -204,7 +204,7 @@ func TestRemoveWorktree(t *testing.T) {
 		key   string
 	}{
 		{"no force", false, "repo -c status.showUntrackedFiles=normal worktree remove -- /wt"},
-		{"force", true, "repo -c status.showUntrackedFiles=normal worktree remove --force -- /wt"},
+		{"force", true, "repo -c status.showUntrackedFiles=normal worktree remove --force --force -- /wt"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

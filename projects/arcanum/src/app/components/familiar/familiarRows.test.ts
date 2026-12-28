@@ -65,6 +65,8 @@ describe('the reason of a worktree without a session', () => {
     { row: withWorktree({ prunable: true }), reason: 'Its directory is gone or no longer a worktree' },
     { row: withWorktree({ ahead: 2, uncommittedChanges: 3 }), reason: '3 uncommitted changes' },
     { row: withWorktree({ status: 'conflict' }), reason: 'It has conflicts' },
+    { row: withWorktree({ fresh: true }), reason: 'No commits yet' },
+    { row: { ...withWorktree({ fresh: true }), nothingToLose: true }, reason: 'No commits yet' },
     { row: withWorktree({ hasUpstream: true }), reason: 'Not merged yet' },
     { row: withWorktree({ hasUpstream: false }), reason: 'Its branch has no upstream' },
   ])('says $reason', ({ row, reason }) => {

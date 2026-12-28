@@ -81,6 +81,8 @@ The page is one table of every session and every linked worktree across the trac
 | `↑4 ↓2` | Commits ahead of and behind the upstream; not shown when level with it |
 | Red `±3` | Uncommitted files, untracked ones included |
 
+A long name is cut to make room for its marks, but not to a few characters: where the column is too narrow, the commit counts are left out first, then the session icon. The details pane shows both, and screen readers still read them. The uncommitted mark always stays. In a narrow column the lineage lines and their collapse buttons also narrow.
+
 The glyph of a row that **needs you** sends out a slow ring, and that of an **active** one fades slowly. No other state moves, and nothing moves when your system asks for reduced motion.
 
 ### The selected row
@@ -131,14 +133,14 @@ Several worktrees can be removed at once. A line under the column headings says 
 | Ctrl-click (Cmd-click on macOS) | Adds a row to the selection, or takes it out |
 | Shift-click | Selects the rows from the last selected one to this one |
 | Space | Adds or takes out the focused row. The arrow keys then move without changing the selection |
-| Escape, or a plain click | Returns to one row |
+| Escape, or a plain click | Returns to one row. The next Escape goes to Repositories, as on any page |
 
 Only a linked worktree without a live session can be added. Hover the name of another row to see why it cannot. A row that a session moves into, or that a filter or a collapsed tree hides, leaves the selection.
 
 With two or more rows selected, the pane beside the table lists them in place of the details, with these buttons:
 
 - **Remove N** removes the worktrees after you confirm. Those with uncommitted changes, conflicts or a lock are not removed.
-- **Force remove N** appears when a selected worktree needs it. It discards that work.
+- **Force remove N** appears when a selected worktree needs it. It discards that work, and removes a locked worktree despite its lock.
 
 The worktrees of each repository are removed one at a time and branches are kept. Those that could not be removed stay selected, to be retried or forced. The address of the page holds one selected row, never a selection of several.
 
@@ -189,9 +191,9 @@ If no terminal window can be opened, the command to resume is copied to the clip
 
 ### Cleaning up every repository
 
-**Clean up (N)**, beside the refresh button in the Familiars header, is shown in every grouping. N counts the landed and orphaned worktrees of all repositories that a prune would remove, whatever the search and state filter show. One that [something keeps](#what-prune-keeps), such as a lock, is not counted, and its details say why. With a [`repo` filter](#links-to-the-page) on, the button reads **Clean up <repository> (N)**, and N and the run cover that repository only. The button is hidden when N is 0, even if there are parked worktrees with [nothing to lose](#parked-worktrees-with-nothing-to-lose).
+**Clean up (N)**, beside the refresh button in the Familiars header, is shown in every grouping. N counts the landed and orphaned worktrees of all repositories that a prune would remove, whatever the search and state filter show. One that [something keeps](#what-prune-keeps), such as a lock, is not counted, and its details say why. With a [`repo` filter](#links-to-the-page) on, the button reads **Clean up <repository> (N)**, and N and the run cover that repository only. When N is 0 but there are parked worktrees with [nothing to lose](#parked-worktrees-with-nothing-to-lose), the button reads **Clean up (N parked)** (or **Clean up <repository> (N parked)**). It is hidden when there is neither.
 
-It asks once, listing the count for each repository and warning that git-ignored files are deleted too. The box **Also remove N parked worktrees with nothing to lose (clean and fully pushed)** is unticked each time, and is offered only when there are such worktrees. Ticking it adds them, and their repositories, to the run.
+It asks once, listing the count for each repository and warning that git-ignored files are deleted too. The box **Also remove N parked worktrees with nothing to lose (clean, with nothing unpushed)** is unticked each time, and is offered only when there are such worktrees. Ticking it adds them, and their repositories, to the run. With only parked ones there is no box: the dialog lists them and says what it removes, and confirming removes them.
 
 Each listed repository is then pruned in turn, by the [same rules](#what-prune-keeps) as below. At the end Arcanum says how many worktrees it removed and how many it kept, with the reason for each kept one. A repository that fails is named there, and the others are still cleaned up.
 
@@ -233,8 +235,8 @@ Each linked worktree has one of seven states, listed here from most to least urg
 | Active | A session in it is busy |
 | Resting | A session in it is idle |
 | At risk | Unfinished work, no session, and the last commit is `worktree_stale_after_days` (default 7) or more old |
-| Parked | No session, and nothing that puts it in another state |
-| Landed | No session, nothing uncommitted, and its commit is already in the default branch |
+| Parked | No session, and nothing that puts it in another state. A [new worktree with no commits](#new-worktrees-with-no-commits) is parked |
+| Landed | No session, nothing uncommitted, its commit is already in the default branch, and it is not [new](#new-worktrees-with-no-commits) |
 | Orphaned | No session, and its directory is gone, git no longer recognises it, or its upstream branch was deleted |
 
 **Unfinished work** means uncommitted or untracked files, conflicts, or commits that are not pushed. Untracked files count whatever `status.showUntrackedFiles` is set to. Ignored files do not count.
@@ -243,22 +245,35 @@ With live sessions, the most urgent session decides the state. Without one, the 
 
 1. The directory is gone, or git no longer recognises it as a worktree: **orphaned**.
 2. There are uncommitted changes or conflicts: **at risk** or **parked**, by the age of the last commit.
-3. The commit is in the default branch: **landed**.
-4. The upstream branch was deleted: **orphaned**.
-5. There are unpushed commits: **at risk** or **parked**, by age.
-6. Otherwise: **parked**.
+3. It is [new, with no commits](#new-worktrees-with-no-commits): **parked**.
+4. The commit is in the default branch: **landed**.
+5. The upstream branch was deleted: **orphaned**.
+6. There are unpushed commits: **at risk** or **parked**, by age.
+7. Otherwise: **parked**.
 
 Some results may be unexpected:
 
-- A **new worktree with no commits and no session is landed**, because its commit is already in the default branch. A prune removes it.
 - The age is that of the last commit, not of the latest edit. Uncommitted work on an old commit is at risk straight away.
 - A squash-merged or rebase-merged branch is not landed. It becomes orphaned once its remote branch is deleted and a pruning fetch has run, even if it has later commits that were never pushed. The branch and its commits are kept when the worktree is removed.
 
 The main checkout has a state only while a session is in it. A session is placed in the deepest worktree that contains its directory.
 
+### New worktrees with no commits
+
+A worktree that was made and not yet committed to reads **No commits yet** and is parked, although its commit is already in the default branch. Neither Prune nor the automatic clean-up removes it. [Clean up](#cleaning-up-every-repository) does when its box for parked worktrees is ticked. Removing it loses no commit, but still deletes its [git-ignored files](#one-repository-at-a-time).
+
+Arcanum treats a worktree as new when all of these hold:
+
+- it is not the main checkout, and has nothing uncommitted;
+- its commit is in the default branch;
+- the branch's reflog has one entry, its creation;
+- the branch's upstream is not the branch of the same name on a remote. An upstream of `origin/main`, as `git worktree add -b <branch> <path> origin/main` sets, does not count.
+
+Otherwise the other rules apply, so it can be landed: for example a detached worktree, one whose reflog is missing or turned off, a checkout of an existing branch that tracks its remote copy, or a branch that was since reset, rebased or pulled.
+
 ### Parked worktrees with nothing to lose
 
-A parked worktree reads **Nothing to lose** when removing it loses no work: it is clean (no modified, staged, untracked or conflicted files), its branch has an upstream and is not ahead of it, no commit is missing from every remote, it is not locked, no other worktree or tracked repository is inside it, and no live session is in it. It is typically a branch with an open pull request, or paused work. It stays parked, and neither Prune nor the automatic clean-up removes it. [Clean up](#cleaning-up-every-repository) does when its box is ticked, as does a prune request that sets [`includeParked`](../../api-reference/).
+A parked worktree reads **Nothing to lose** when removing it loses no work: it is clean (no modified, staged, untracked or conflicted files), its branch has an upstream and is not ahead of it and no commit is missing from every remote (a [new worktree](#new-worktrees-with-no-commits) needs neither, having no commits of its own), it is not locked, no other worktree or tracked repository is inside it, and no live session is in it. It is typically a branch with an open pull request, or paused work. It stays parked, and neither Prune nor the automatic clean-up removes it. [Clean up](#cleaning-up-every-repository) does when its box is ticked, as does a prune request that sets [`includeParked`](../../api-reference/).
 
 The Familiars page says so in the **Why** column and in the row's details.
 
@@ -271,11 +286,11 @@ The **Overview** tab of a repository summarises its worktrees. They are managed 
 | Part | Content |
 |------|---------|
 | **Worktrees · N** | The number of linked worktrees |
-| State chips | One for each state present, with its count. It opens Familiars on this repository and that state, grouped by state. The counts are those of the Familiars rows, so two sessions in one worktree count twice, and a session in the main checkout counts too |
-| Line below | The number of live sessions, and how many worktrees [Clean up](#cleaning-up-every-repository) would remove. The latter opens Familiars on this repository, grouped by state, so that landed and orphaned worktrees are together |
+| State chips | One for each state present, with its count. It opens Familiars on this repository and that state, grouped by state. The counts are those of the Familiars rows, so two sessions in one worktree count twice, and a session in the main checkout counts too. When the chips add up to a different number from **Worktrees · N**, they are labelled with it, such as "10 rows in Familiars" |
+| Line below | The number of live sessions, and how many worktrees [Clean up](#cleaning-up-every-repository) would remove: the landed and orphaned ones or, when there are none, the parked ones with nothing to lose. The latter opens Familiars on this repository, grouped by state, so that worktrees in the same state are together |
 | **Open in Familiars** | Opens Familiars on this repository |
 
-With Familiars [turned off](#turning-familiars-off), the page only counts the linked worktrees that have uncommitted changes, are merged, have a remote branch that is gone, or none of these, and links to the Familiars entry in the Codex. On a machine without a session registry it shows the same counts. A repository with no worktrees has no summary.
+With Familiars [turned off](#turning-familiars-off), the page only counts the linked worktrees that have uncommitted changes, have no commits yet, are merged, have a remote branch that is gone, or none of these, and links to the Familiars entry in the Codex. On a machine without a session registry it shows the same counts. A repository with no worktrees has no summary.
 
 ## Summons
 

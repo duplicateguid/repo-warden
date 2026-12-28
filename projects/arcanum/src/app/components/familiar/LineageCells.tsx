@@ -26,13 +26,21 @@ export const LINEAGE_TEXT = {
 
 const LINE = 'absolute border-[var(--arc-border)]';
 
+/**
+ * The width of a connector column and of the collapse button, narrower where the
+ * name cell is short of room. They share it, so that a row without a button
+ * starts level with its parent's name.
+ */
+const STEP_WIDTH = 'w-[22px] @max-[16.5rem]/name:w-[16px]';
+const LINE_LEFT = 'left-[9px] @max-[16.5rem]/name:left-[7px]';
+
 /** One connector column, its lines reaching the rows above and below. */
 function TreeGuide({ kind }: Readonly<{ kind: Guide }>) {
   return (
-    <span aria-hidden="true" data-guide={kind} className="arc-tree-guide relative block w-[22px] shrink-0 self-stretch">
+    <span aria-hidden="true" data-guide={kind} className={`arc-tree-guide relative block ${STEP_WIDTH} shrink-0 self-stretch`}>
       <span className="absolute inset-x-0">
-        {kind !== 'blank' && <span className={`${LINE} left-[9px] top-0 border-l-[1.5px] ${kind === 'elbow' ? 'h-1/2' : 'h-full'}`} />}
-        {(kind === 'tee' || kind === 'elbow') && <span className={`${LINE} left-[9px] right-px top-1/2 border-t-[1.5px]`} />}
+        {kind !== 'blank' && <span className={`${LINE} ${LINE_LEFT} top-0 border-l-[1.5px] ${kind === 'elbow' ? 'h-1/2' : 'h-full'}`} />}
+        {(kind === 'tee' || kind === 'elbow') && <span className={`${LINE} ${LINE_LEFT} right-px top-1/2 border-t-[1.5px]`} />}
       </span>
     </span>
   );
@@ -54,7 +62,7 @@ function CollapseButton({ node, name, onToggle }: Readonly<Omit<TreeLeadProps, '
       onClick={onToggle}
       aria-expanded={!node.collapsed}
       aria-label={`${node.collapsed ? LINEAGE_TEXT.expand : LINEAGE_TEXT.collapse} ${name}`}
-      className="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[5px] border border-[var(--arc-border)] text-[var(--arc-text-secondary)] hover:bg-[var(--arc-bg-hover)]"
+      className={`inline-flex h-[22px] ${STEP_WIDTH} shrink-0 items-center justify-center rounded-[5px] border border-[var(--arc-border)] text-[var(--arc-text-secondary)] hover:bg-[var(--arc-bg-hover)]`}
     >
       <Icon aria-hidden="true" className="h-3.5 w-3.5" />
     </button>

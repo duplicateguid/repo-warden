@@ -43,6 +43,7 @@ func TestClassify(t *testing.T) {
 		{"old but all pushed", git.WorktreeInfo{LastCommitAt: old}, nil, StateParked},
 		{"merged and clean", git.WorktreeInfo{Merged: true, LastCommitAt: old}, nil, StateLanded},
 		{"merged, remote deleted", git.WorktreeInfo{Merged: true, RemoteGone: true}, nil, StateLanded},
+		{"fresh", git.WorktreeInfo{Merged: true, Fresh: true, LastCommitAt: old}, nil, StateParked},
 		{"merged but dirty", git.WorktreeInfo{Merged: true, UncommittedChanges: 1, LastCommitAt: recent}, nil, StateParked},
 		{"folder gone", git.WorktreeInfo{Prunable: true}, nil, StateOrphaned},
 		{"remote deleted", git.WorktreeInfo{RemoteGone: true, Unpushed: true, LastCommitAt: old}, nil, StateOrphaned},

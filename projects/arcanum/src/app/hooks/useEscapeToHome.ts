@@ -26,6 +26,33 @@ function hasOpenOverlay(): boolean {
 }
 
 /**
+ * True for an Escape that nothing closer to the user has a use for: no handler
+ * has taken it, no text field has focus and no overlay is open.
+ */
+function isFreeEscape(event: KeyboardEvent): boolean {
+  return event.key === 'Escape' && !event.defaultPrevented && !isEditableTarget(event.target) && !hasOpenOverlay();
+}
+
+/**
+ * Gives a page its own use for Escape while `active`, wherever the focus is,
+ * ahead of `useEscapeToHome`: it listens on the document, which a key reaches
+ * before the window, and takes the event.
+ */
+export function usePageEscape(active: boolean, onEscape: () => void): void {
+  useEffect(() => {
+    if (!active) return undefined;
+    function onKeyDown(event: KeyboardEvent) {
+      if (!isFreeEscape(event)) return;
+      event.preventDefault();
+      onEscape();
+    }
+
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [active, onEscape]);
+}
+
+/**
  * Global keyboard shortcut: pressing Escape returns to the home screen (`/`),
  * mirroring a click on the Arcanum logo, from any destination (Settings, a repo
  * detail page, Clusters, Pull Requests, …).
@@ -41,9 +68,7 @@ export function useEscapeToHome(): void {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
-      if (isEditableTarget(event.target)) return;
-      if (hasOpenOverlay()) return;
+      if (!isFreeEscape(event)) return;
       if (location.pathname === '/') return;
       navigate('/');
     }

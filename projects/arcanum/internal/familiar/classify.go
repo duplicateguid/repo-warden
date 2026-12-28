@@ -12,7 +12,8 @@ import (
 //
 // Without a session, uncommitted work keeps a worktree parked or at risk even
 // when its branch was merged or deleted on the remote, so that it is never
-// offered to a prune.
+// offered to a prune. A fresh worktree is parked, although its commit is in
+// the default branch: it was made to be worked in.
 func Classify(wt git.WorktreeInfo, sessions []Session, now time.Time, staleAfter time.Duration) WorktreeState {
 	if len(sessions) > 0 {
 		return mostUrgentState(sessions)
@@ -26,6 +27,8 @@ func Classify(wt git.WorktreeInfo, sessions []Session, now time.Time, staleAfter
 		return StateOrphaned
 	case dirty:
 		return unfinishedState(wt.LastCommitAt, now, staleAfter)
+	case wt.Fresh:
+		return StateParked
 	case wt.Merged:
 		return StateLanded
 	case wt.RemoteGone:

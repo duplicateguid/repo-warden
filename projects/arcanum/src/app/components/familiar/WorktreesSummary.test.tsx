@@ -150,6 +150,59 @@ describe('WorktreesSummary with Familiars on', () => {
     expect(screen.getByRole('link', { name: 'Resting: 1' })).toBeInTheDocument();
   });
 
+  const inWorktree = (id: string, path: string, over: Partial<Familiar> = {}): Familiar => {
+    const base = row(id, 'active', { session: { ...session, id: `s-${id}` }, ...over });
+    return { ...base, worktree: { ...base.worktree!, path } };
+  };
+  const spare = (id: string, over: Partial<Familiar> = {}) => row(id, 'parked', { nothingToLose: true, ...over });
+
+  it.each([
+    {
+      what: 'two sessions in one worktree',
+      rows: [inWorktree('a', '/wt'), inWorktree('b', '/wt')],
+      heading: 'Worktrees · 1',
+      label: '2 rows in Familiars',
+    },
+    {
+      what: 'a session in the main checkout',
+      rows: [inWorktree('a', '/wt'), main()],
+      heading: 'Worktrees · 1',
+      label: '2 rows in Familiars',
+    },
+    { what: 'one row and no linked worktree', rows: [main()], heading: 'Worktrees', label: '1 row in Familiars' },
+  ])('labels the chips with their rows for $what', ({ rows, heading, label }) => {
+    show(state(rows));
+
+    expect(screen.getByText(heading)).toBeInTheDocument();
+    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: SUMMARY_TEXT.states })).toHaveAccessibleDescription(label);
+  });
+
+  it('labels no row count when it equals the worktree count', () => {
+    show(state([inWorktree('a', '/wt-a'), inWorktree('b', '/wt-b')]));
+
+    expect(screen.getByText('Worktrees · 2')).toBeInTheDocument();
+    expect(screen.queryByText(/in Familiars$/, { selector: 'p' })).not.toBeInTheDocument();
+    expect(screen.getByRole('group', { name: SUMMARY_TEXT.states })).not.toHaveAttribute('aria-describedby');
+  });
+
+  it.each([
+    { what: 'one spare parked', rows: [spare('p')], line: '1 parked worktree can be cleaned up' },
+    { what: 'two spare parked', rows: [spare('p'), spare('q')], line: '2 parked worktrees can be cleaned up' },
+    { what: 'stale and spare parked', rows: [spare('p'), row('l', 'landed', { cleanup: stale })], line: '1 worktree can be cleaned up' },
+  ])('links the clean-up of $what', ({ rows, line }) => {
+    show(state(rows));
+    expect(screen.getByRole('link', { name: line })).toHaveAttribute('href', '/familiars?repo=r1&group=state');
+  });
+
+  it.each([
+    { what: 'something to lose', rows: [spare('p', { nothingToLose: false })] },
+    { what: 'a session', rows: [spare('p', { session })] },
+  ])('offers no clean-up of a parked worktree with $what', ({ rows }) => {
+    show(state(rows));
+    expect(screen.getByText(new RegExp(SUMMARY_TEXT.noCleanUp))).toBeInTheDocument();
+  });
+
   it('shows nothing for a repository without worktrees or sessions', () => {
     const { container } = show(state([row('elsewhere', 'landed', { repoId: 'r2' })]));
     expect(container).toBeEmptyDOMElement();
@@ -221,6 +274,7 @@ describe('WorktreesSummary with Familiars off', () => {
 describe('plainCounts', () => {
   it.each([
     { what: 'none', list: [], want: [] },
+    { what: 'a new worktree apart from merged ones', list: [worktree({ merged: true, fresh: true })], want: ['1 with no commits yet'] },
     { what: 'a missing directory as other', list: [worktree({ prunable: true })], want: ['1 other'] },
   ])('counts $what', ({ list, want }) => {
     expect(plainCounts(list)).toEqual(want);

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
-import { WORKTREE_STATES, type Familiar } from '../api/client';
+import type { Familiar, WorktreeState } from '../api/client';
 import { FAMILIAR_GROUPINGS } from '../components/familiar/familiarRows';
 import { familiarsLink, type FamiliarsLinkFields } from '../components/familiar/familiarsLink';
 import { familiar, LINEAGE_ROWS } from '../components/familiar/lineageFixture';
@@ -53,8 +53,9 @@ const headingTotal = () =>
     .map((heading) => Number(/(\d+)(?: rows?)?(?: \+ \d+ faded)?\)$/.exec(heading.textContent ?? '')?.[1]))
     .reduce((total, count) => total + count, 0);
 
-/** Every state is chosen, over fewer searches than `buildLineage` is tried with. */
-const FILTERS = [null, ...WORKTREE_STATES].flatMap((state) =>
+/** A few of the combinations `buildLineage` is tried with: each one renders the page. */
+const STATES: ReadonlyArray<WorktreeState | null> = [null, 'parked', 'landed'];
+const FILTERS = STATES.flatMap((state) =>
   [
     { repo: null, q: '' },
     { repo: 'dots', q: '' },

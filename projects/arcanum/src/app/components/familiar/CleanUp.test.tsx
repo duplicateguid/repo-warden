@@ -74,11 +74,54 @@ describe('CleanUp', () => {
 
   it.each([
     { name: 'no rows', rows: [] },
-    { name: 'only spare parked rows', rows: [row('moth', 'parked', { nothingToLose: true })] },
+    { name: 'only parked rows with something to lose', rows: [row('moth', 'parked')] },
     { name: 'a landed row with a session', rows: [row('kite', 'landed', { session: FIXTURE_FAMILIARS.rows[0].session })] },
   ])('is hidden with $name', ({ rows }) => {
     render(<CleanUp rows={rows} onDone={onDone} />);
     expect(button()).toBeNull();
+  });
+
+  const spare = () => [
+    row('moth', 'parked', { nothingToLose: true }),
+    row('wren', 'parked', { nothingToLose: true }),
+    row('wren', 'parked', { nothingToLose: true }),
+  ];
+
+  it.each([
+    { repoName: undefined, label: 'Clean up (3 parked)' },
+    { repoName: 'wren', label: 'Clean up wren (3 parked)' },
+  ])('offers parked worktrees alone as "$label"', ({ repoName, label }) => {
+    render(<CleanUp rows={spare()} repoName={repoName} onDone={onDone} />);
+    expect(button()).toHaveTextContent(label);
+  });
+
+  it.each([
+    { repoName: undefined, label: 'Clean up (1)' },
+    { repoName: 'kite', label: 'Clean up kite (1)' },
+  ])('counts only the stale ones beside parked ones as "$label"', ({ repoName, label }) => {
+    render(<CleanUp rows={[row('kite', 'landed'), row('kite', 'parked', { nothingToLose: true })]} repoName={repoName} onDone={onDone} />);
+    expect(button()).toHaveTextContent(label);
+  });
+
+  it('lists parked worktrees alone and takes them on confirming, without a tick', async () => {
+    render(<CleanUp rows={spare()} onDone={onDone} />);
+    await click('Clean up (3 parked)');
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Remove the parked worktrees of these repositories?');
+    expect(dialog).toHaveTextContent('Remove 3 parked worktrees with nothing to lose (clean, with nothing unpushed)');
+    expect(dialog).toHaveTextContent('are deleted too');
+    expect(dialog).not.toHaveTextContent('landed');
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['moth1 parked', 'wren2 parked']);
+    expect(mocks.pruneWorktrees).not.toHaveBeenCalled();
+    await click('Clean up');
+    expect(mocks.pruneWorktrees.mock.calls).toEqual(['moth', 'wren'].map((id) => [id, { includeParked: true }]));
+  });
+
+  it('speaks of one parked worktree in the singular', async () => {
+    render(<CleanUp rows={[row('moth', 'parked', { nothingToLose: true })]} onDone={onDone} />);
+    await click('Clean up (1 parked)');
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Remove 1 parked worktree with nothing to lose');
   });
 
   it('counts the landed and orphaned rows and lists them per repository', async () => {

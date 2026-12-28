@@ -31,11 +31,21 @@ type Scheduler struct {
 	logWriter     io.Writer
 	lastRefreshed time.Time
 	lastResult    *refresh.Summary
-	running       bool
-	cancel        context.CancelFunc
+	run           *run // the loop that was started last and not stopped, if any
+	ended         <-chan struct{}
 	eventBus      *notification.EventBus
 	locks         *repolock.Locks
 }
+
+// run is one loop, from Start to its end.
+type run struct{ cancel context.CancelFunc }
+
+// noLoop is the ended of a scheduler that was never started.
+var noLoop = func() <-chan struct{} {
+	ended := make(chan struct{})
+	close(ended)
+	return ended
+}()
 
 // New creates a scheduler. It does not start automatically — call Start().
 func New(runner git.Runner, logWriter io.Writer) *Scheduler {
@@ -46,41 +56,55 @@ func New(runner git.Runner, logWriter io.Writer) *Scheduler {
 		runner:    runner,
 		logWriter: logWriter,
 		locks:     repolock.New(),
+		ended:     noLoop,
 	}
 }
 
-// Start begins the periodic refresh loop. Pass interval <= 0 to disable.
+// Start begins the periodic refresh loop. Pass interval <= 0 to disable. A loop
+// that was started before is stopped, and has ended before the new one syncs.
 func (s *Scheduler) Start(ctx context.Context, interval time.Duration, repos func() []string) {
-	s.Stop()
+	before := s.Stop()
 
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.interval = interval
 	s.repos = repos
-	s.mu.Unlock()
-
 	if interval <= 0 {
 		return
 	}
 
-	childCtx, cancel := context.WithCancel(ctx)
-	s.mu.Lock()
-	s.cancel = cancel
-	s.running = true
-	s.mu.Unlock()
-
-	go s.loop(childCtx, interval)
+	ctx, cancel := context.WithCancel(ctx)
+	current, ended := &run{cancel: cancel}, make(chan struct{})
+	s.run, s.ended = current, ended
+	go func() {
+		defer close(ended)
+		defer s.finished(current)
+		<-before
+		s.loop(ctx, interval)
+	}()
 }
 
 // Stop halts the scheduler, and a sync under way with it: see git.SyncRepo for
-// what that leaves. It does not wait for either. Safe to call multiple times.
-func (s *Scheduler) Stop() {
+// what that leaves. It does not wait for either: the channel it returns is
+// closed once both have ended. Safe to call multiple times.
+func (s *Scheduler) Stop() (ended <-chan struct{}) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.cancel != nil {
-		s.cancel()
-		s.cancel = nil
+	if s.run != nil {
+		s.run.cancel()
+		s.run = nil
 	}
-	s.running = false
+	return s.ended
+}
+
+// finished notes the end of a loop, unless another was started since.
+func (s *Scheduler) finished(ended *run) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ended.cancel()
+	if s.run == ended {
+		s.run = nil
+	}
 }
 
 // LastRefreshed returns the time of the last completed refresh.
@@ -101,7 +125,7 @@ func (s *Scheduler) LastResult() *refresh.Summary {
 func (s *Scheduler) IsRunning() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.running
+	return s.run != nil
 }
 
 // Interval returns the current refresh interval.
@@ -139,7 +163,8 @@ func (s *Scheduler) SetAfterSync(afterSync func(ctx context.Context, synced, fai
 }
 
 // SetLocks has the scheduled syncs hold each repository in locks, which is
-// shared with whatever else changes repositories in this process.
+// shared with whatever else changes repositories in this process. Once locks are
+// closed, a run finishes the syncs it has started and starts no more.
 func (s *Scheduler) SetLocks(locks *repolock.Locks) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -156,11 +181,6 @@ func (s *Scheduler) SetEventBus(bus *notification.EventBus) {
 func (s *Scheduler) loop(ctx context.Context, interval time.Duration) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
-	defer func() {
-		s.mu.Lock()
-		s.running = false
-		s.mu.Unlock()
-	}()
 
 	for {
 		select {
@@ -178,9 +198,10 @@ func (s *Scheduler) doRefresh(ctx context.Context) {
 	repos := s.repos
 	excluded := s.excluded
 	afterSync := s.afterSync
+	locks := s.locks
 	s.mu.RUnlock()
 
-	if repos == nil {
+	if repos == nil || locks.Closed() {
 		return
 	}
 
@@ -194,7 +215,7 @@ func (s *Scheduler) doRefresh(ctx context.Context) {
 
 	summary := s.syncAllRepos(ctx, repoList, excluded)
 
-	if ctx.Err() != nil {
+	if ctx.Err() != nil || locks.Closed() {
 		// The repositories that were not reached did not fail, so there is no
 		// result to report for the run.
 		_, _ = fmt.Fprintf(s.logWriter, "%s Auto-sync stopped before it was done\n",

@@ -12,6 +12,7 @@ import (
 
 	"udit.ca/arcanum/internal/git"
 	"udit.ca/arcanum/internal/notification"
+	"udit.ca/arcanum/internal/repolock"
 )
 
 const (
@@ -119,7 +120,20 @@ func TestEndingTheSchedulerStopsASync(t *testing.T) {
 			s.Start(ctx, 10*time.Millisecond, func() []string { return []string{repo} })
 			eventually(t, "the fetch", func() bool { _, err := os.Stat(started); return err == nil })
 			tt.end(s, cancel)
-			eventually(t, "the end of the sync", func() bool { return log.contains(stoppedLine) })
+			// Once the scheduler says that it has ended, the sync has cleaned up:
+			// the process may exit.
+			ended := s.Stop()
+			eventually(t, "the end of the sync", func() bool {
+				select {
+				case <-ended:
+					return true
+				default:
+					return false
+				}
+			})
+			if !log.contains(stoppedLine) {
+				t.Error("the log does not say that the run was stopped")
+			}
 
 			unsubscribe()
 			if s.LastResult() != nil {
@@ -132,5 +146,88 @@ func TestEndingTheSchedulerStopsASync(t *testing.T) {
 				t.Errorf("stash = %q, want none", got)
 			}
 		})
+	}
+}
+
+// TestAReplacedLoopDoesNotStopTheNew starts the scheduler again while the loop
+// before it is still in a run. When that ends, the new one still counts as
+// running, and it did not sync beside it.
+func TestAReplacedLoopDoesNotStopTheNew(t *testing.T) {
+	s := New(nil, nil)
+	inRun, release := make(chan struct{}), make(chan struct{})
+	second := make(chan struct{}, 1)
+	s.Start(t.Context(), time.Millisecond, func() []string {
+		close(inRun)
+		<-release
+		return nil
+	})
+	<-inRun
+	first := s.ended
+
+	s.Start(t.Context(), time.Millisecond, func() []string {
+		select {
+		case second <- struct{}{}:
+		default:
+		}
+		return nil
+	})
+	select {
+	case <-second:
+		t.Error("the new loop ran beside the old one")
+	case <-time.After(30 * time.Millisecond):
+	}
+	close(release)
+	<-first
+	<-second
+	if !s.IsRunning() {
+		t.Error("the end of the old loop stopped the new one")
+	}
+
+	<-s.Stop()
+	if s.IsRunning() {
+		t.Error("running after Stop")
+	}
+}
+
+func TestStopOfASchedulerThatNeverStarted(t *testing.T) {
+	s := New(nil, nil)
+	<-s.Stop()
+	s.Start(t.Context(), 0, nil)
+	<-s.Stop()
+}
+
+func TestTheEndOfTheContextStopsTheScheduler(t *testing.T) {
+	s := New(nil, nil)
+	ctx, cancel := context.WithCancel(t.Context())
+	s.Start(ctx, time.Hour, func() []string { return nil })
+	cancel()
+	<-s.ended
+	if s.IsRunning() {
+		t.Error("running after the end of its context")
+	}
+}
+
+// TestClosedLocksEndARun closes the locks as a run begins: the run is not
+// reported as a whole one, and no other starts.
+func TestClosedLocksEndARun(t *testing.T) {
+	locks := repolock.New()
+	log := &lockedLog{}
+	s := New(nil, log)
+	s.SetLocks(locks)
+	s.SetAfterSync(func(context.Context, []string, []string) { t.Error("the after-sync step ran") })
+	asked := 0
+	s.repos = func() []string {
+		asked++
+		locks.Close()
+		return []string{t.TempDir()}
+	}
+
+	s.doRefresh(t.Context())
+	if s.LastResult() != nil || !log.contains(stoppedLine) {
+		t.Errorf("LastResult() = %+v, want none and the log to say so", s.LastResult())
+	}
+	s.doRefresh(t.Context())
+	if asked != 1 {
+		t.Error("a run started with closed locks")
 	}
 }

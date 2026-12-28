@@ -89,7 +89,7 @@ packages/
   utils/                  # @loom/utils — cn() class merging utility
 src/                      # React + Tailwind frontend
   app/App.tsx             # Main dashboard (search, filter, sort, pin, drag-and-drop)
-  app/api/client.ts       # Typed API client
+  app/api/                # Typed API client, one file per domain; import from client.ts
   app/components/         # RepoCard, RepoCardTarot, SettingsContent, BackgroundAnimation
 ```
 

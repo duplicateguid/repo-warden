@@ -23,7 +23,7 @@ tags = ["contributing"]
 - **@loom/ui** — shared component library (Radix primitives), imported as `@loom/ui/button`
 - **@loom/utils** — shared utilities (`cn()` helper)
 - **Sonner** for toast notifications
-- API client in `src/app/api/client.ts` — all fetch calls go through typed functions
+- API client in `src/app/api/` — all fetch calls go through typed functions, one file per domain with its types in `types/<domain>.ts`; import them from `client.ts`, which re-exports them all
 - UI components live in `packages/ui/src/` and are consumed via pnpm workspace protocol
 
 ## Colour and contrast

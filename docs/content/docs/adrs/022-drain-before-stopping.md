@@ -32,8 +32,8 @@ Chosen option: **wait, then stop**, for signals and for updates alike. `server.S
 | Step | Limit |
 |------|-------|
 | Take no more changes. Let what holds a [repository](../021-one-lock-per-repository/) finish | 30 s |
-| Stop what still runs (syncs, scans, fixes, commands) and wait for it to clean up | 30 s |
-| Close connections, terminals and files | 15 s |
+| Stop everything that still runs. Wait for syncs, scans and fixes to clean up | 30 s |
+| Wait for requests, with the commands they run, and other background work. Close terminals and files | 15 s |
 
 - Only what holds a repository gets time to finish: being cut off is what harms it, and it is short. A scan or a fix can take an hour, and can be started again.
 - A second signal skips the first wait. A third ends the process.
@@ -50,8 +50,9 @@ Chosen option: **wait, then stop**, for signals and for updates alike. `server.S
 ### Negative Consequences
 
 - Stopping or restarting can take up to 90 seconds when a remote does not answer.
-- A unit that is already installed has neither setting until `arc daemon install` is run again. An update is safe without them, but `arc daemon restart` still signals git directly.
-- A process that is left in the service when the daemon has ended, such as one that a cantrip started and detached, is killed instead of being asked to stop.
+- A unit that is already installed has neither setting until `arc daemon install` is run again. An update is safe without them, but `arc daemon restart` still signals git directly, and systemd kills the daemon after the default of the machine, which can be as short as 10 seconds.
+- A process that is left in the service when the daemon has ended, such as one that a cantrip started and detached or a job that outlived its browser terminal, is killed instead of being asked to stop.
+- At a terminal, git shares the session of the daemon when it may ask for a passphrase. The first Ctrl-C then reaches it directly, and can interrupt a sync that the daemon would let finish.
 - Dashboard commands, cantrips and worktree removal hold no repository, so they are stopped without the first wait. A cantrip does not follow the stop yet: the daemon stops waiting for it after the last limit.
 
 ## Links

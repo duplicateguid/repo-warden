@@ -33,7 +33,7 @@ Serves the dashboard and the [REST API](../../api-reference/) until you press `C
 
 - It listens on `listen_address` (default `127.0.0.1`). Anyone who can reach a non-loopback address can read the token and open a terminal as you, so keep the default; a warning is printed otherwise.
 - When run from a terminal it opens the dashboard in your browser.
-- `Ctrl+C` stops it as [`arc daemon stop`](#arc-daemon-start-stop-restart) does. Press it again to stop a sync instead of waiting for it, and a third time to quit at once.
+- `Ctrl+C` stops it as [`arc daemon stop`](#arc-daemon-start-stop-restart) does. Press it again to stop a sync instead of waiting for it, and a third time to quit at once. The first press can already interrupt a git command that may ask for a passphrase, such as a push, since it shares the terminal; the service has no terminal, so there it finishes.
 - If the service is already running, it is stopped first and started again when you quit.
 - The output is also written to the [log file](#arc-daemon-logs). It creates certificates if needed but never asks for `sudo`.
 
@@ -69,7 +69,7 @@ The same as `systemctl --user start|stop|restart arcanum`. No `sudo` is needed.
 
 Stopping lets a sync, pull, amend or branch refresh that is under way finish, for up to 30 seconds. After that it is stopped, and gives stashed changes back. Scans, fixes and dashboard commands are stopped without that wait. So `stop` and `restart` usually take a moment, and at most 90 seconds.
 
-> **Note:** A service that was installed by an older version still interrupts a sync on `stop` and `restart`. Run `arc daemon install` once to update it.
+> **Note:** A service that was installed by an older version still interrupts a sync on `stop` and `restart`, and may be killed sooner. Run `arc daemon install` once to update it.
 
 ## `arc daemon refresh-env`
 

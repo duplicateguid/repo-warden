@@ -161,7 +161,7 @@ func (c *Config) CopilotModel() string {
 //
 // Font values are catalog identifiers resolved to concrete font-family
 // stacks on the client; sizes are in pixels. Zero values mean "unset" and
-// fall back to the Default* constants via the getter methods.
+// fall back to the Default* constants.
 type AppearanceConfig struct {
 	UIFont           string `yaml:"ui_font,omitempty" json:"ui_font"`
 	UIFontSize       int    `yaml:"ui_font_size,omitempty" json:"ui_font_size"`
@@ -177,7 +177,7 @@ type AppearanceConfig struct {
 	WorkspaceWidth  string `yaml:"workspace_width,omitempty" json:"workspace_width"`
 	Density         string `yaml:"density,omitempty" json:"density"`
 	// ShowVersion controls whether the resolved repo version is shown on repo
-	// cards. Nil means unset and defaults to true via GetShowVersion.
+	// cards. Nil means unset and defaults to true.
 	ShowVersion *bool `yaml:"show_version,omitempty" json:"show_version"`
 	// Skin is the id of the overall look of the dashboard. Loading and updating
 	// a config always settle it: see NormalizeSkin.
@@ -198,119 +198,6 @@ type AppearanceConfig struct {
 
 // DefaultBackgroundGlyphs is the background glyph setting used when none is configured.
 const DefaultBackgroundGlyphs = "auto"
-
-// GetBackgroundGlyphs returns the configured background glyph set or the default when unset.
-func (a AppearanceConfig) GetBackgroundGlyphs() string {
-	if a.BackgroundGlyphs == "" {
-		return DefaultBackgroundGlyphs
-	}
-	return a.BackgroundGlyphs
-}
-
-// boolOr returns *v, or fallback when v is nil.
-func boolOr(v *bool, fallback bool) bool {
-	if v == nil {
-		return fallback
-	}
-	return *v
-}
-
-// GetLabelCustom reports whether a label typed by the user is shown on Tarot cards.
-func (a AppearanceConfig) GetLabelCustom() bool { return boolOr(a.LabelCustom, true) }
-
-// GetLabelAI reports whether a label suggested by the AI CLI is shown on Tarot cards.
-func (a AppearanceConfig) GetLabelAI() bool { return boolOr(a.LabelAI, true) }
-
-// GetLabelState reports whether the state title is shown when no other label applies.
-func (a AppearanceConfig) GetLabelState() bool { return boolOr(a.LabelState, true) }
-
-// GetUIFont returns the configured UI font id or the default when unset.
-func (a AppearanceConfig) GetUIFont() string {
-	if a.UIFont == "" {
-		return DefaultUIFont
-	}
-	return a.UIFont
-}
-
-// GetUIFontSize returns the configured UI font size or the default when unset.
-func (a AppearanceConfig) GetUIFontSize() int {
-	if a.UIFontSize == 0 {
-		return DefaultUIFontSize
-	}
-	return a.UIFontSize
-}
-
-// GetCodeFont returns the configured code/output font id or the default when unset.
-func (a AppearanceConfig) GetCodeFont() string {
-	if a.CodeFont == "" {
-		return DefaultCodeFont
-	}
-	return a.CodeFont
-}
-
-// GetCodeFontSize returns the configured code/output font size or the default when unset.
-func (a AppearanceConfig) GetCodeFontSize() int {
-	if a.CodeFontSize == 0 {
-		return DefaultCodeFontSize
-	}
-	return a.CodeFontSize
-}
-
-// GetTerminalFont returns the configured terminal font id or the default when unset.
-func (a AppearanceConfig) GetTerminalFont() string {
-	if a.TerminalFont == "" {
-		return DefaultTerminalFont
-	}
-	return a.TerminalFont
-}
-
-// GetTerminalFontSize returns the configured terminal font size or the default when unset.
-func (a AppearanceConfig) GetTerminalFontSize() int {
-	if a.TerminalFontSize == 0 {
-		return DefaultTerminalFontSize
-	}
-	return a.TerminalFontSize
-}
-
-// GetCardFont returns the configured Tarot card font id or the default when unset.
-func (a AppearanceConfig) GetCardFont() string {
-	if a.CardFont == "" {
-		return DefaultCardFont
-	}
-	return a.CardFont
-}
-
-// GetCardFontSize returns the configured Tarot card name size or the default when unset.
-func (a AppearanceConfig) GetCardFontSize() int {
-	if a.CardFontSize == 0 {
-		return DefaultCardFontSize
-	}
-	return a.CardFontSize
-}
-
-// GetSidebarIconSize returns the configured sidebar icon size or the default when unset.
-func (a AppearanceConfig) GetSidebarIconSize() string {
-	if a.SidebarIconSize == "" {
-		return DefaultSidebarIconSize
-	}
-	return a.SidebarIconSize
-}
-
-// GetWorkspaceWidth returns the configured workspace width preset or the default when unset.
-func (a AppearanceConfig) GetWorkspaceWidth() string {
-	if a.WorkspaceWidth == "" {
-		return DefaultWorkspaceWidth
-	}
-	return a.WorkspaceWidth
-}
-
-// GetDensity returns the configured spacing density or the default when unset.
-func (a AppearanceConfig) GetDensity() string {
-	if a.Density == "" {
-		return DefaultDensity
-	}
-	return a.Density
-}
 
 // skinIDPattern is the shape of a skin id: a lower-case slug of at most 32
 // characters.
@@ -344,15 +231,6 @@ func (a AppearanceConfig) ReplacedBy(next AppearanceConfig) AppearanceConfig {
 	}
 	next.Skin = NormalizeSkin(next.Skin, next.CardStyle)
 	return next
-}
-
-// GetShowVersion returns whether the repo version is shown on cards, defaulting
-// to true when unset.
-func (a AppearanceConfig) GetShowVersion() bool {
-	if a.ShowVersion == nil {
-		return DefaultShowVersion
-	}
-	return *a.ShowVersion
 }
 
 // DefaultAppearance returns an AppearanceConfig populated with default values.

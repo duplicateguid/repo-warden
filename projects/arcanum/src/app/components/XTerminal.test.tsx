@@ -420,11 +420,13 @@ const REPEAT_RUN: Run = { command: FIRST_RUN.command, key: 2 };
  */
 function mountTerminalTab() {
   const view = render(<XTerminal repoPath="/repo" visible={false} />);
+  const onCommandSent = vi.fn();
   const draw = (visible: boolean, run?: Run) =>
     view.rerender(
-      <XTerminal repoPath="/repo" visible={visible} initialCommand={run?.command} commandKey={run?.key} />,
+      <XTerminal repoPath="/repo" visible={visible} initialCommand={run?.command} commandKey={run?.key} onCommandSent={onCommandSent} />,
     );
   return {
+    onCommandSent,
     show: (run?: Run) => draw(true, run),
     leave: () => draw(false),
     open: () => act(() => sockets[sockets.length - 1].open()),
@@ -496,8 +498,11 @@ describe('XTerminal commands', () => {
       sent: [FIRST_RUN],
     },
   ])('$name', ({ drive, sent }) => {
-    drive(mountTerminalTab());
+    const tab = mountTerminalTab();
+    drive(tab);
 
     expect(sentCommands()).toEqual(sent.map((run) => `${run.command}\n`));
+    // Reported once per write, and never for a command still waiting to be sent.
+    expect(tab.onCommandSent).toHaveBeenCalledTimes(sent.length);
   });
 });

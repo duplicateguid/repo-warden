@@ -28,6 +28,8 @@ interface RepoDetailContentProps {
   onTabChange: (tab: string) => void;
   initialCommand?: string;
   commandKey?: number;
+  /** Called once the terminal has sent initialCommand to the shell. */
+  onCommandSent?: () => void;
   /** Whether the Achievements aspect is on. */
   achievementsEnabled?: boolean;
   /** Null while the Familiars aspect is off, undefined while that is not known. */
@@ -262,7 +264,7 @@ export function resolveDefaultTab(repo: Pick<Repository, 'hasGolem'>, achievemen
   return resolveAvailableTab(lastActiveTab, repo, achievementsEnabled);
 }
 
-export function RepoDetailContent({ repo, activeTab, onTabChange, initialCommand, commandKey, achievementsEnabled = false, familiars, busy, onRepoAction }: Readonly<RepoDetailContentProps>) {
+export function RepoDetailContent({ repo, activeTab, onTabChange, initialCommand, commandKey, onCommandSent, achievementsEnabled = false, familiars, busy, onRepoAction }: Readonly<RepoDetailContentProps>) {
   const showAchievementsTab = hasAchievementsTab(repo, achievementsEnabled);
   const navItems: SecondaryNavItem[] = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard, accent: 'var(--arc-accent-cyan)' },
@@ -286,7 +288,7 @@ export function RepoDetailContent({ repo, activeTab, onTabChange, initialCommand
         </TabsContent>
         <TabsContent value="terminal" className="flex-1 flex flex-col min-h-0 mt-0" forceMount style={{ display: activeTab === 'terminal' ? undefined : 'none' }}>
           <Suspense fallback={<div className="flex-1 flex items-center justify-center" style={{ color: 'var(--arc-text-secondary)' }}>Loading terminal...</div>}>
-            <XTerminal repoPath={repo.path} visible={activeTab === 'terminal'} initialCommand={initialCommand} commandKey={commandKey} />
+            <XTerminal repoPath={repo.path} visible={activeTab === 'terminal'} initialCommand={initialCommand} commandKey={commandKey} onCommandSent={onCommandSent} />
           </Suspense>
         </TabsContent>
         {repo.hasGolem && (

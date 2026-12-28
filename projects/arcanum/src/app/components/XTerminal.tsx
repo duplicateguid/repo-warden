@@ -13,6 +13,8 @@ interface XTerminalProps {
   initialCommand?: string;
   /** Bump to re-send the same initialCommand (e.g. running the same cantrip twice). */
   commandKey?: number;
+  /** Called once a command has been written to the shell, so it can be discarded. */
+  onCommandSent?: () => void;
 }
 
 export { getAuthToken };
@@ -53,9 +55,12 @@ const PROMPT_DELAY_MS = 250;
  * ready. The command is read through a ref, so a socket opened by a memoised
  * `connect` still gets the latest one. Returns the socket's `onopen` hook.
  */
-function useTerminalCommand(wsRef: RefObject<WebSocket | null>, command?: string, commandKey?: number) {
-  const latestRef = useRef({ command, commandKey });
-  latestRef.current = { command, commandKey };
+function useTerminalCommand(
+  wsRef: RefObject<WebSocket | null>,
+  { initialCommand: command, commandKey, onCommandSent }: Readonly<XTerminalProps>,
+) {
+  const latestRef = useRef({ command, commandKey, onCommandSent });
+  latestRef.current = { command, commandKey, onCommandSent };
   const sentKeyRef = useRef<number | undefined>(undefined);
   const readySocketRef = useRef<WebSocket | null>(null);
 
@@ -66,6 +71,7 @@ function useTerminalCommand(wsRef: RefObject<WebSocket | null>, command?: string
     if (ws?.readyState !== WebSocket.OPEN || ws !== readySocketRef.current) return;
     sentKeyRef.current = latest.commandKey;
     ws.send(new TextEncoder().encode(latest.command + '\n'));
+    latest.onCommandSent?.();
   }, [wsRef]);
 
   useEffect(() => sendPending(), [command, commandKey, sendPending]);
@@ -78,14 +84,15 @@ function useTerminalCommand(wsRef: RefObject<WebSocket | null>, command?: string
   }, [sendPending]);
 }
 
-export default function XTerminal({ repoPath, visible, initialCommand, commandKey }: Readonly<XTerminalProps>) {
+export default function XTerminal(props: Readonly<XTerminalProps>) {
+  const { repoPath, visible } = props;
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const awaitPrompt = useTerminalCommand(wsRef, initialCommand, commandKey);
+  const awaitPrompt = useTerminalCommand(wsRef, props);
 
   const { appearance, terminalFontStack } = useAppearance();
   // Latest font values, read by connect() without forcing a reconnect on change.

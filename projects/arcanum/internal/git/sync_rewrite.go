@@ -135,27 +135,33 @@ func remoteHoldsRewrittenCommit(ctx context.Context, repoPath, branch, savedHead
 }
 
 // hasLocalMergeCommits reports whether the commits that exist only locally
-// include a merge whose content a plain rebase would not reproduce.
+// include a merge whose content a plain rebase would not reproduce. A failed
+// lookup is treated as if they do.
 func hasLocalMergeCommits(ctx context.Context, repoPath, branch, savedHead string) bool {
-	return hasUnsafeMerges(ctx, repoPath, remoteOriginPrefix+branch+".."+savedHead)
+	merges, err := mergeCommits(ctx, repoPath, remoteOriginPrefix+branch+".."+savedHead)
+	return err != nil || !allReproducible(ctx, repoPath, merges)
 }
 
-// hasUnsafeMerges reports whether the commit range includes a merge whose content a plain rebase would not reproduce. A rebase
-// drops merge commits, so content recorded only in the merge (conflict
-// resolution, --no-commit additions) would be lost. A clean two-parent merge
-// whose tree equals a fresh merge of its parents is safe to drop. Any failed
-// lookup is treated as unsafe.
-func hasUnsafeMerges(ctx context.Context, repoPath, revRange string) bool {
+// mergeCommits lists the merges in a commit range as "<merge> <parent>...".
+func mergeCommits(ctx context.Context, repoPath, revRange string) ([]string, error) {
 	out, err := run(ctx, repoPath, gitRevList, "--merges", "--parents", revRange)
-	if err != nil {
-		return true
+	if err != nil || out == "" {
+		return nil, err
 	}
-	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-		if line != "" && !mergeIsReproducible(ctx, repoPath, strings.Fields(line)) {
-			return true
+	return strings.Split(out, "\n"), nil
+}
+
+// allReproducible reports whether a rebase would keep the content of these
+// merges. It drops merge commits, so content recorded only in the merge
+// (conflict resolution, --no-commit additions) would be lost. A clean two-parent
+// merge whose tree equals a fresh merge of its parents is safe to drop.
+func allReproducible(ctx context.Context, repoPath string, merges []string) bool {
+	for _, line := range merges {
+		if !mergeIsReproducible(ctx, repoPath, strings.Fields(line)) {
+			return false
 		}
 	}
-	return false
+	return true
 }
 
 // mergeIsReproducible takes "<merge> <parent>..." and reports whether

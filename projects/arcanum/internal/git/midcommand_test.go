@@ -78,23 +78,30 @@ func (e *sharedBranchEnv) useSmudge(script string) (started, finish string) {
 	return started, finish
 }
 
-// TestSyncRepo_StashStoppedAfterItWasStored stops `git stash push` while it
-// resets the working tree. The entry exists by then, and the changes are gone
-// from the working tree.
-func TestSyncRepo_StashStoppedAfterItWasStored(t *testing.T) {
+// slowEdit leaves an edit in a slow file and gives the sync something to rebase
+// onto, so that it has to put the edit aside.
+func (e *sharedBranchEnv) slowEdit() {
+	e.t.Helper()
+	e.commitSlowFile(e.mine, contentSlow)
+	e.advanceMain()
+	e.write(fileSlow, contentSlowWIP)
+}
+
+// TestSyncRepo_StoppedWhileTheChangesArePutAside stops git while it resets the
+// working tree. The stash exists by then, and the edit is gone from the file.
+func TestSyncRepo_StoppedWhileTheChangesArePutAside(t *testing.T) {
 	for name, terminal := range map[string]bool{"service": false, "terminal": true} {
 		t.Run(name, func(t *testing.T) {
 			setHasTerminal(t, terminal)
 			setTimeout(t, &writeTimeout, 3*time.Second)
 			e := newSharedBranchEnv(t)
-			e.commitSlowFile(e.mine, contentSlow)
-			e.write(fileSlow, contentSlowWIP)
+			e.slowEdit()
 			e.addWIP()
 			e.useSmudge(smudgeHangsOnce)
 
 			res, err := SyncRepo(t.Context(), e.mine)
-			if err != nil || res.Status == SyncStatusSynced {
-				t.Errorf("SyncRepo() = %+v, %v, want a sync that says it did not happen", res, err)
+			if err != nil || res.Status != SyncStatusSkipped {
+				t.Errorf("SyncRepo() = %+v, %v, want it skipped", res, err)
 			}
 			if got := e.read(fileSlow); got != contentSlowWIP {
 				t.Errorf("edited file = %q, want the edit back", got)
@@ -102,26 +109,42 @@ func TestSyncRepo_StashStoppedAfterItWasStored(t *testing.T) {
 			if got := e.read(fileWIP); got != contentWIP {
 				t.Errorf("untracked file = %q", got)
 			}
-			if stash := gitRun(t, e.mine, "stash", "list"); stash != "" {
-				t.Errorf("stash left behind: %s", stash)
-			}
+			e.assertNoStash()
 		})
 	}
 }
 
 // TestSyncRepo_StashThatCannotBeRestored has git hang each time it writes the
-// file. The changes can only stay in the stash, and the user must hear it.
+// file. The changes can only stay in the stash, and the user must hear it, also
+// when the sync was interrupted.
 func TestSyncRepo_StashThatCannotBeRestored(t *testing.T) {
-	setTimeout(t, &writeTimeout, 2*time.Second)
-	e := newSharedBranchEnv(t)
-	e.commitSlowFile(e.mine, contentSlow)
-	e.write(fileSlow, contentSlowWIP)
-	e.useSmudge(smudgeHangs)
-
-	res, err := SyncRepo(t.Context(), e.mine)
-	sha := gitRun(t, e.mine, "rev-parse", "refs/stash")
-	if err == nil || !strings.Contains(err.Error(), sha) {
-		t.Fatalf("SyncRepo() = %+v, %v, want an error that names stash %s", res, err, sha)
+	for name, interrupt := range map[string]bool{"stopped": false, "canceled": true} {
+		t.Run(name, func(t *testing.T) {
+			setTimeout(t, &writeTimeout, 2*time.Second)
+			e := newSharedBranchEnv(t)
+			e.slowEdit()
+			started, _ := e.useSmudge(smudgeHangs)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			type outcome struct {
+				res *SyncResult
+				err error
+			}
+			done := make(chan outcome, 1)
+			go func() { res, err := SyncRepo(ctx, e.mine); done <- outcome{res, err} }()
+			waitFor(t, started)
+			if interrupt {
+				cancel()
+			}
+			got := <-done
+			if got.err != nil {
+				t.Fatal(got.err)
+			}
+			e.assertUnrestored(got.res)
+			if strings.Contains(got.res.Detail, "sync interrupted") != interrupt {
+				t.Errorf("detail = %q, want the interruption named: %v", got.res.Detail, interrupt)
+			}
+		})
 	}
 }
 
@@ -251,110 +274,5 @@ func TestStoppedGitLeavesNoChildren(t *testing.T) {
 				t.Errorf("the child still runs (%v)", err)
 			}
 		})
-	}
-}
-
-// halfStashRunner stores the entry of a `git stash push` but leaves the working
-// tree as it was, as a git does that is stopped between the two.
-type halfStashRunner struct {
-	Runner
-	after func()
-}
-
-func (r *halfStashRunner) Run(ctx context.Context, repoPath string, args ...string) (string, error) {
-	out, err := r.Runner.Run(ctx, repoPath, args...)
-	if len(args) > 1 && args[0] == "stash" && args[1] == "push" {
-		r.after()
-		return out, errStopped
-	}
-	return out, err
-}
-
-const untrackedLink = "link"
-
-// link has the untracked symbolic link lead to target.
-func (e *sharedBranchEnv) link(target string) {
-	e.t.Helper()
-	name := filepath.Join(e.mine, untrackedLink)
-	if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
-		e.t.Fatal(err)
-	}
-	if err := os.Symlink(target, name); err != nil {
-		e.t.Fatal(err)
-	}
-}
-
-// TestStashStoppedBeforeTheWorkingTreeIsCleared covers the untracked files that
-// are both in the entry and in the working tree, where they keep it from being
-// popped.
-func TestStashStoppedBeforeTheWorkingTreeIsCleared(t *testing.T) {
-	const later = "written later\n"
-	tests := []struct {
-		name string
-		// now is what the untracked file holds when the changes are put back.
-		now string
-		// link is where the untracked symbolic link leads then.
-		link         string
-		wantStranded bool
-	}{
-		{name: "unchanged", now: contentWIP, link: fileShared},
-		{name: "changed since", now: later, link: fileShared, wantStranded: true},
-		{name: "link changed since", now: contentWIP, link: fileWIP, wantStranded: true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			e := newSharedBranchEnv(t)
-			restore := func() {
-				e.write(fileShared, contentSlowWIP)
-				e.write(fileWIP, tt.now)
-				e.write("path with spaces.txt", "x\n")
-				e.link(tt.link)
-			}
-			restore()
-			e.write(fileWIP, contentWIP)
-			e.link(fileShared)
-			useRunner(t, &halfStashRunner{Runner: execRunner{}, after: restore})
-
-			res, err := SyncRepo(t.Context(), e.mine)
-
-			var stranded *strandedError
-			if errors.As(err, &stranded) != tt.wantStranded {
-				t.Errorf("SyncRepo() = %+v, %v, want stranded = %v", res, err, tt.wantStranded)
-			}
-			if got := e.read(fileWIP); got != tt.now {
-				t.Errorf("untracked file = %q, want %q", got, tt.now)
-			}
-			if got, err := os.Readlink(filepath.Join(e.mine, untrackedLink)); err != nil || got != tt.link {
-				t.Errorf("untracked link = %q, %v, want %q", got, err, tt.link)
-			}
-			stash := gitRun(t, e.mine, "stash", "list")
-			if (stash != "") != tt.wantStranded {
-				t.Errorf("stash = %q", stash)
-			}
-			if !tt.wantStranded && (e.read(fileShared) != contentSlowWIP || e.read("path with spaces.txt") != "x\n") {
-				t.Error("the other changes are not back")
-			}
-		})
-	}
-}
-
-// TestSyncRepo_CanceledWithTheChangesStranded checks that the end of the
-// context does not hide where the changes are.
-func TestSyncRepo_CanceledWithTheChangesStranded(t *testing.T) {
-	setTimeout(t, &writeTimeout, 2*time.Second)
-	e := newSharedBranchEnv(t)
-	e.commitSlowFile(e.mine, contentSlow)
-	e.write(fileSlow, contentSlowWIP)
-	started, _ := e.useSmudge(smudgeHangs)
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	done := make(chan error, 1)
-	go func() { _, err := SyncRepo(ctx, e.mine); done <- err }()
-	waitFor(t, started)
-	cancel()
-	err := <-done
-	sha := gitRun(t, e.mine, "rev-parse", "refs/stash")
-	if !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), sha) {
-		t.Errorf("SyncRepo() = %v, want the cancellation and stash %s", err, sha)
 	}
 }

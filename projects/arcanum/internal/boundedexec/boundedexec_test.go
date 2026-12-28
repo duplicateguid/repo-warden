@@ -308,3 +308,29 @@ func TestSignaled(t *testing.T) {
 		t.Error("the end of the context counts as a signal")
 	}
 }
+
+func TestStoppedAfter(t *testing.T) {
+	failure := errors.New("exit status 1")
+	cases := []struct {
+		name string
+		ctx  func(*testing.T) context.Context
+		err  error
+		want string
+	}{
+		{"succeeded", (*testing.T).Context, nil, "<nil>"},
+		{"failed", (*testing.T).Context, failure, "exit status 1"},
+		{"took too long", (*testing.T).Context, context.DeadlineExceeded, "stopped after 5m0s: context deadline exceeded"},
+		{"caller gave up", canceled, context.Canceled, "context canceled"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := StoppedAfter(tc.ctx(t), 5*time.Minute, tc.err)
+			if fmt.Sprint(got) != tc.want {
+				t.Errorf("StoppedAfter() = %v, want %s", got, tc.want)
+			}
+			if !errors.Is(got, tc.err) {
+				t.Errorf("StoppedAfter() = %v, which does not wrap %v", got, tc.err)
+			}
+		})
+	}
+}

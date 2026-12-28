@@ -1,3 +1,10 @@
+import { useCallback, useEffect, useReducer, type RefObject } from 'react';
+import {
+  listNotifications,
+  markNotificationsRead,
+  markAllNotificationsRead as apiMarkAllRead,
+  deleteNotifications as apiDeleteNotifications,
+} from '../api/notifications';
 import { shouldDeliver, type NotificationData } from '../lib/notification-types';
 import type { EffectivePreferences } from './useNotificationAlerts';
 
@@ -16,7 +23,7 @@ export function visibleNotifications(
 
 // --- State + reducer ---
 
-export interface NotificationState {
+interface NotificationState {
   notifications: NotificationData[];
   unreadCount: number;
   isLoading: boolean;
@@ -30,7 +37,7 @@ type Action =
   | { type: 'DELETE'; ids: Set<string> }
   | { type: 'SET_LOADING'; value: boolean };
 
-export function reducer(state: NotificationState, action: Action): NotificationState {
+function reducer(state: NotificationState, action: Action): NotificationState {
   switch (action.type) {
     case 'SET_ALL':
       return {
@@ -79,4 +86,90 @@ export function reducer(state: NotificationState, action: Action): NotificationS
     case 'SET_LOADING':
       return { ...state, isLoading: action.value };
   }
+}
+
+// --- Hook ---
+
+export interface NotificationStore {
+  notifications: NotificationData[];
+  isLoading: boolean;
+  append: (notification: NotificationData) => void;
+  refresh: () => Promise<void>;
+  markRead: (ids: string[]) => Promise<void>;
+  markAllRead: () => Promise<void>;
+  deleteNotifications: (ids: string[]) => Promise<void>;
+}
+
+/** The archived notifications behind the bell, and the actions on them. */
+export function useNotificationStore(mountedRef: RefObject<boolean>): NotificationStore {
+  const [state, dispatch] = useReducer(reducer, {
+    notifications: [],
+    unreadCount: 0,
+    isLoading: true,
+  });
+
+  // --- Initial data fetch ---
+  const refresh = useCallback(async () => {
+    dispatch({ type: 'SET_LOADING', value: true });
+    try {
+      const data = await listNotifications({ limit: 50 });
+      if (mountedRef.current) {
+        dispatch({
+          type: 'SET_ALL',
+          notifications: data.notifications ?? [],
+          unreadCount: data.unreadCount ?? 0,
+        });
+      }
+    } catch {
+      if (mountedRef.current) dispatch({ type: 'SET_LOADING', value: false });
+    }
+  }, [mountedRef]);
+
+  useEffect(() => { refresh(); }, [refresh]);
+
+  const append = useCallback((notification: NotificationData) => {
+    dispatch({ type: 'APPEND', notification });
+  }, []);
+
+  // --- Actions ---
+
+  const markRead = useCallback(async (ids: string[]) => {
+    if (ids.length === 0) return;
+    dispatch({ type: 'MARK_READ', ids: new Set(ids) });
+    try {
+      await markNotificationsRead(ids);
+    } catch {
+      // Optimistic update already applied; refresh to reconcile on failure
+      refresh();
+    }
+  }, [refresh]);
+
+  const markAllRead = useCallback(async () => {
+    dispatch({ type: 'MARK_ALL_READ' });
+    try {
+      await apiMarkAllRead();
+    } catch {
+      refresh();
+    }
+  }, [refresh]);
+
+  const deleteNotifs = useCallback(async (ids: string[]) => {
+    if (ids.length === 0) return;
+    dispatch({ type: 'DELETE', ids: new Set(ids) });
+    try {
+      await apiDeleteNotifications(ids);
+    } catch {
+      refresh();
+    }
+  }, [refresh]);
+
+  return {
+    notifications: state.notifications,
+    isLoading: state.isLoading,
+    append,
+    refresh,
+    markRead,
+    markAllRead,
+    deleteNotifications: deleteNotifs,
+  };
 }

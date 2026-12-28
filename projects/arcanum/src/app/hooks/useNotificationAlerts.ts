@@ -1,4 +1,6 @@
+import { useCallback, useEffect, useRef, type RefObject } from 'react';
 import { toast } from 'sonner';
+import { notificationDeepLink, requestDeepLink } from '../lib/deepLinkNavigation';
 import {
   isDigestType,
   shouldDeliver,
@@ -122,4 +124,68 @@ export function shouldShowBrowserNotification(
   if (isDigestType(notif.type)) return prefs.digest.includeDesktop;
   if (shouldDigest(prefs, notif) && prefs.digest.includeDesktop) return false;
   return true;
+}
+
+/** Show a notification as a toast. */
+function showToast(notif: NotificationData): void {
+  const display = notificationDisplay(notif);
+  // A notification that names a destination offers to take you there. It is
+  // an explicit action rather than a click anywhere on the toast: a toast is
+  // also how you learn something you did NOT ask about, and a whole-surface
+  // hit target navigates people who were reaching for the close button.
+  const link = notificationDeepLink(notif.actionUrl);
+  toastFnForSeverity(notif.severity ?? 'info')(display.title, {
+    description: display.body,
+    duration: 5000,
+    ...(link === undefined
+      ? {}
+      : { action: { label: 'Open', onClick: () => requestDeepLink(link) } }),
+  });
+}
+
+/** Show a notification as an operating system popup. */
+function showBrowserNotification(notif: NotificationData): void {
+  const display = notificationDisplay(notif);
+  const popup = new Notification(display.title, { body: display.body, tag: notif.id });
+  // The OS popup is shown only while the window is hidden, so clicking it is
+  // unambiguous — it is the reader coming back to the app *for this*. Focus
+  // first, or the navigation lands in a window still behind everything else.
+  const link = notificationDeepLink(notif.actionUrl);
+  if (link === undefined) return;
+  popup.onclick = () => {
+    globalThis.focus?.();
+    requestDeepLink(link);
+    popup.close();
+  };
+}
+
+/**
+ * Returns a stable function that interrupts the user with a notification, as a
+ * toast, a desktop popup, both or neither, as the preferences say.
+ */
+export function useNotificationAlerts(
+  prefsRef: RefObject<EffectivePreferences>,
+  panelOpen: boolean,
+): (notif: NotificationData) => void {
+  const panelOpenRef = useRef(panelOpen);
+  const lastToastRef = useRef<ToastKey | null>(null);
+
+  // Keep ref in sync so the returned function never has to change.
+  useEffect(() => { panelOpenRef.current = panelOpen; }, [panelOpen]);
+
+  return useCallback((notif: NotificationData) => {
+    const prefs = prefsRef.current;
+    if (
+      shouldShowToast(prefs, notif, panelOpenRef.current)
+      && !collapsesWithPreviousToast(prefs, notif, lastToastRef.current)
+    ) {
+      lastToastRef.current = { type: notif.type, repoId: notif.repoId };
+      showToast(notif);
+    }
+
+    const permission = 'Notification' in globalThis ? Notification.permission : undefined;
+    if (shouldShowBrowserNotification(prefs, notif, document.hidden, permission)) {
+      showBrowserNotification(notif);
+    }
+  }, [prefsRef]);
 }

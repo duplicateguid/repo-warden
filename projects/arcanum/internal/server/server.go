@@ -118,6 +118,72 @@ func (s *Server) EventBus() *notification.EventBus {
 	return s.eventBus
 }
 
+// serverDeps holds what New and NewWithDeps set differently.
+type serverDeps struct {
+	cfg       *config.Config
+	git       GitService
+	scanner   Scanner
+	save      ConfigSaver
+	cfgSource *configSource // nil when the config lives only in memory
+	logWriter io.Writer
+	version   string
+
+	runesDir         string
+	aspectsDir       string
+	usageDir         string // empty keeps usage in memory
+	notificationsDir string
+
+	sessions      *session.Store
+	terminals     *terminal.Manager
+	securityStore *security.Store
+	// securityScanLog and securityFixLog may be nil to log nothing.
+	securityScanLog func(format string, args ...any)
+	securityFixLog  func(format string, args ...any)
+}
+
+// newServer does the wiring shared by New and NewWithDeps. The caller still has
+// to set up the familiars and the routes, which depend on its own options.
+func newServer(d serverDeps) *Server {
+	s := &Server{
+		cfg:           d.cfg,
+		git:           d.git,
+		scanner:       d.scanner,
+		save:          d.save,
+		cfgSource:     d.cfgSource,
+		httpClient:    http.DefaultClient,
+		logWriter:     d.logWriter,
+		version:       d.version,
+		runeManager:   plugin.NewManager(d.runesDir),
+		aspectManager: plugin.NewAspectManager(d.aspectsDir),
+		sessions:      d.sessions,
+		limiter:       NewCommandLimiter(3, 10),
+		terminals:     d.terminals,
+		docs:          docserver.NewManager(),
+		usage:         usage.NewStore(d.usageDir),
+		securityStore: d.securityStore,
+		notifStore:    notification.NewStore(d.notificationsDir),
+	}
+	s.securityScanner = security.NewScanner(d.securityStore, d.securityScanLog)
+	s.securityFixer = security.NewFixer(s.securityScanner, d.securityStore, d.securityFixLog)
+	s.securityFixer.RecoverStaleFixes()
+
+	// Notification system: event bus → store (persistence) + hub (push)
+	bus := s.startNotifications()
+
+	// Wire event bus to security subsystems so they emit notifications.
+	s.securityScanner.SetEventBus(bus)
+	s.securityFixer.SetEventBus(bus)
+	return s
+}
+
+// prefixedLog returns a logger that writes one line per call to w.
+func prefixedLog(w io.Writer, prefix string) func(format string, args ...any) {
+	return func(format string, args ...any) {
+		_, _ = fmt.Fprintf(w, prefix+format+"\n", args...)
+	}
+}
+
+// New creates the server the daemon runs, backed by the user's own files.
 func New(cfg *config.Config, logWriter io.Writer, version string, opts ...ServerOption) *Server {
 	if logWriter == nil {
 		logWriter = os.Stderr
@@ -135,43 +201,26 @@ func New(cfg *config.Config, logWriter io.Writer, version string, opts ...Server
 	if err := codex.EnsureCoreRunes(runesDir); err != nil {
 		_, _ = fmt.Fprintf(logWriter, "WARNING: failed to ensure core runes: %v\n", err)
 	}
-	s := &Server{
-		cfg:           cfg,
-		git:           defaultGitService{},
-		scanner:       defaultScanService{},
-		save:          config.Save,
-		cfgSource:     newConfigSource(config.Reload, config.ModTime),
-		httpClient:    http.DefaultClient,
-		logWriter:     logWriter,
-		version:       version,
-		runeManager:   plugin.NewManager(runesDir),
-		aspectManager: plugin.NewAspectManager(aspectsDir),
-		sessions:      session.NewStore(cfg.MaxSessionSizeMB),
-		limiter:       NewCommandLimiter(3, 10),
-		terminals:     terminal.NewManager(30 * time.Minute),
-		docs:          docserver.NewManager(),
-		usage:         usage.NewStore(config.ConfigDir()),
-	}
-	secStore := security.NewStore()
-	secScanner := security.NewScanner(secStore, func(format string, args ...any) {
-		_, _ = fmt.Fprintf(logWriter, "security: "+format+"\n", args...)
+	s := newServer(serverDeps{
+		cfg:              cfg,
+		git:              defaultGitService{},
+		scanner:          defaultScanService{},
+		save:             config.Save,
+		cfgSource:        newConfigSource(config.Reload, config.ModTime),
+		logWriter:        logWriter,
+		version:          version,
+		runesDir:         runesDir,
+		aspectsDir:       aspectsDir,
+		usageDir:         config.ConfigDir(),
+		notificationsDir: config.ConfigDir(),
+		sessions:         session.NewStore(cfg.MaxSessionSizeMB),
+		terminals:        terminal.NewManager(30 * time.Minute),
+		securityStore:    security.NewStore(),
+		securityScanLog:  prefixedLog(logWriter, "security: "),
+		securityFixLog:   prefixedLog(logWriter, "security-fix: "),
 	})
-	s.securityStore = secStore
-	s.securityScanner = secScanner
-	s.securityFixer = security.NewFixer(secScanner, secStore, func(format string, args ...any) {
-		_, _ = fmt.Fprintf(logWriter, "security-fix: "+format+"\n", args...)
-	})
-	s.notifStore = notification.NewStore(config.ConfigDir())
 	s.copilotModels = copilotmodels.NewLister()
 	s.securityFixer.SetAgentProvider(s.resolveFixAgent)
-	s.securityFixer.RecoverStaleFixes()
-
-	// Notification system: event bus → store (persistence) + hub (push)
-	bus := s.startNotifications()
-
-	// Wire event bus to security subsystems so they emit notifications.
-	s.securityScanner.SetEventBus(bus)
-	s.securityFixer.SetEventBus(bus)
 	s.initFamiliars(defaultSessionSource(s.logf), familiar.DefaultLineageDirs(), s.triggerPRRefresh)
 
 	for _, o := range opts {
@@ -199,41 +248,25 @@ func NewWithDeps(cfg *config.Config, gitSvc GitService, scanSvc Scanner, saver C
 	if to.sessionDir != "" {
 		sessions = session.NewStoreWithDir(to.sessionDir, cfg.MaxSessionSizeMB)
 	}
-	s := &Server{
-		cfg:           cfg,
-		git:           gitSvc,
-		scanner:       scanSvc,
-		save:          saver,
-		httpClient:    http.DefaultClient,
-		logWriter:     os.Stderr,
-		version:       to.version,
-		runeManager:   plugin.NewManager(to.runeDir),
-		aspectManager: plugin.NewAspectManager(to.aspectDir),
-		sessions:      sessions,
-		limiter:       NewCommandLimiter(3, 10),
-		authToken:     to.authToken,
-		terminals:     to.terminals,
-		docs:          docserver.NewManager(),
-		usage:         usage.NewStore(""),
-	}
-	var secStore *security.Store
+	secStore := security.NewStore()
 	if to.securityDir != "" {
 		secStore = security.NewStoreWithDir(to.securityDir)
-	} else {
-		secStore = security.NewStore()
 	}
-	s.securityStore = secStore
-	s.securityScanner = security.NewScanner(secStore, nil)
-	s.securityFixer = security.NewFixer(s.securityScanner, secStore, nil)
-	s.securityFixer.RecoverStaleFixes()
-	s.notifStore = notification.NewStore(to.runeDir) // reuse temp dir in tests
-
-	// Notification system for tests
-	bus := s.startNotifications()
-
-	// Wire event bus to security subsystems.
-	s.securityScanner.SetEventBus(bus)
-	s.securityFixer.SetEventBus(bus)
+	s := newServer(serverDeps{
+		cfg:              cfg,
+		git:              gitSvc,
+		scanner:          scanSvc,
+		save:             saver,
+		logWriter:        os.Stderr,
+		version:          to.version,
+		runesDir:         to.runeDir,
+		aspectsDir:       to.aspectDir,
+		notificationsDir: to.runeDir, // reuse temp dir in tests
+		sessions:         sessions,
+		terminals:        to.terminals,
+		securityStore:    secStore,
+	})
+	s.authToken = to.authToken
 	if to.sessionSource == nil {
 		// Never the developer's own registry.
 		to.sessionSource = noSessions{}

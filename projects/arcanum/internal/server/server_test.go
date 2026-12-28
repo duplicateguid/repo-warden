@@ -2,6 +2,7 @@ package server
 
 import (
 	"io"
+	"strings"
 	"testing"
 
 	"udit.ca/arcanum/internal/config"
@@ -17,5 +18,15 @@ func TestNew(t *testing.T) {
 	srv2 := New(cfg, io.Discard, "test")
 	if srv2.Handler() == nil {
 		t.Fatal("handler should not be nil")
+	}
+}
+
+func TestPrefixedLog(t *testing.T) {
+	var out strings.Builder
+	log := prefixedLog(&out, "security: ")
+	log("scanned %d repos", 2)
+	log("done")
+	if want := "security: scanned 2 repos\nsecurity: done\n"; out.String() != want {
+		t.Fatalf("got %q, want %q", out.String(), want)
 	}
 }

@@ -54,9 +54,8 @@ func TestSystemdWaitsForTheDaemon(t *testing.T) {
 	if longest := DrainTimeout + StopTimeout + CloseTimeout; stopTimeout <= longest {
 		t.Errorf("systemd kills the daemon after %s, which it may need %s for", stopTimeout, longest)
 	}
-	// A unit written by an older version has systemd's default.
-	if systemdDefault := 90 * time.Second; stopTimeout > systemdDefault {
-		t.Errorf("the daemon may take %s, more than the %s an installed unit allows", stopTimeout, systemdDefault)
+	if documented := 90 * time.Second; stopTimeout != documented {
+		t.Errorf("the daemon may take %s, but the documentation says %s", stopTimeout, documented)
 	}
 	home := stubDaemonDeps(t)
 	systemctlFn = func(...string) error { return nil }

@@ -120,6 +120,9 @@ func TestRestartAfterUpdate(t *testing.T) {
 			restarts := 0
 			updateSeams(t, time.Millisecond, 50*time.Millisecond, func() error {
 				restarts++
+				if got := postSync(life.srv); got != http.StatusServiceUnavailable {
+					t.Errorf("a change during the request for a restart was answered with %d: not drained", got)
+				}
 				if tc.stops {
 					life.fail(nil)
 				}

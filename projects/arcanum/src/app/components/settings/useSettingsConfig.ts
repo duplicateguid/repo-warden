@@ -13,7 +13,7 @@ export function useDebounce<T>(value: T, delay: number): T {
 }
 
 export type Setter<T> = (value: T) => void;
-type SaveConfig = (partial: Partial<AppConfig>, options?: { showToast?: boolean }) => Promise<AppConfig | null>;
+export type SaveConfig = (partial: Partial<AppConfig>, options?: { showToast?: boolean }) => Promise<AppConfig | null>;
 
 type SettingsLoadActions = {
   initialLoadRef: React.RefObject<boolean>;

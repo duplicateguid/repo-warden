@@ -3,6 +3,7 @@ package notification
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sync"
@@ -39,6 +40,11 @@ type Store struct {
 	maxItems int
 	maxAge   time.Duration
 	loaded   bool
+	logf     func(format string, args ...any)
+	now      func() time.Time
+	// addFailureLogged is set once a failed Add from the bus has been logged,
+	// and cleared by the next save that succeeds.
+	addFailureLogged bool
 }
 
 // NewStore creates a Store that persists notifications to a JSON file
@@ -48,7 +54,15 @@ func NewStore(configDir string) *Store {
 		path:     filepath.Join(configDir, "notifications.json"),
 		maxItems: defaultMaxItems,
 		maxAge:   defaultMaxAge,
+		logf:     log.Printf,
+		now:      time.Now,
 	}
+}
+
+// SetLogger sends the store's log lines, one per call, to logf instead of the
+// standard logger. Call it before the store is used.
+func (s *Store) SetLogger(logf func(format string, args ...any)) {
+	s.logf = logf
 }
 
 // Add appends a notification, prunes stale entries, and persists to disk.
@@ -56,6 +70,11 @@ func (s *Store) Add(n Notification) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	return s.addLocked(n)
+}
+
+// addLocked is Add for a caller that holds the write lock.
+func (s *Store) addLocked(n Notification) error {
 	if err := s.ensureLoaded(); err != nil {
 		return fmt.Errorf(errLoadingStoreFmt, err)
 	}
@@ -237,8 +256,22 @@ func (s *Store) SubscribeToBus(bus *EventBus) func() {
 		if e.Notification.Silent || e.Notification.Transient {
 			return
 		}
-		_ = s.Add(e.Notification)
+		s.addFromBus(e.Notification)
 	})
+}
+
+// addFromBus adds a notification that nobody is waiting for. A failure is logged
+// once, and again only after a save has succeeded in between.
+func (s *Store) addFromBus(n Notification) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	err := s.addLocked(n)
+	if err == nil || s.addFailureLogged {
+		return
+	}
+	s.addFailureLogged = true
+	s.logf("notifications are not being saved: %v", err)
 }
 
 // --- persistence helpers ---
@@ -267,7 +300,8 @@ func (s *Store) ensureLoadedRead() error {
 	return err
 }
 
-// load reads notifications from the JSON file on disk.
+// load reads notifications from the JSON file on disk. A file that cannot be
+// parsed is moved aside and the store starts empty.
 func (s *Store) load() error {
 	data, err := os.ReadFile(s.path)
 	if os.IsNotExist(err) {
@@ -281,7 +315,7 @@ func (s *Store) load() error {
 
 	var items []Notification
 	if err := json.Unmarshal(data, &items); err != nil {
-		return fmt.Errorf("parsing %s: %w", s.path, err)
+		return s.discardCorrupt(fmt.Errorf("parsing %s: %w", s.path, err))
 	}
 	s.items = items
 	s.loaded = true
@@ -303,6 +337,7 @@ func (s *Store) save() error {
 	if err := atomicfile.Write(s.path, data, storeFilePerm); err != nil {
 		return fmt.Errorf("writing notifications: %w", err)
 	}
+	s.addFailureLogged = false
 	return nil
 }
 

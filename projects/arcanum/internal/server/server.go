@@ -176,6 +176,7 @@ func newServer(d serverDeps) *Server {
 	s.securityScanner = security.NewScanner(d.securityStore, d.securityScanLog)
 	s.securityFixer = security.NewFixer(s.securityScanner, d.securityStore, d.securityFixLog)
 	s.securityFixer.RecoverStaleFixes()
+	s.notifStore.SetLogger(prefixedLog(d.logWriter, "notifications: "))
 
 	// Notification system: event bus → store (persistence) + hub (push)
 	bus := s.startNotifications()

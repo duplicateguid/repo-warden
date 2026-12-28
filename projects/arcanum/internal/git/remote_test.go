@@ -6,6 +6,33 @@ import (
 	"testing"
 )
 
+func TestGitHubFullName(t *testing.T) {
+	const want = "owner/repo"
+	tests := []struct {
+		name string
+		url  string
+		want string
+	}{
+		{"ssh", "git@github.com:owner/repo.git", want},
+		{"ssh without suffix", "git@github.com:owner/repo", want},
+		{"ssh URL", "ssh://git@github.com/owner/repo.git", want},
+		{"https", "https://github.com/owner/repo.git", want},
+		{"https without suffix", "https://github.com/owner/repo", want},
+		{"https with a user", "https://user@github.com/owner/repo.git", want},
+		{"other host", "https://example.com/owner/repo.git", ""},
+		{"host in another case", "https://GitHub.com/owner/repo.git", ""},
+		{"no path", "https://github.com", ""},
+		{"empty", "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := GitHubFullName(tt.url); got != tt.want {
+				t.Errorf("GitHubFullName(%q) = %q, want %q", tt.url, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestGetRepoFullName(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -106,48 +133,6 @@ func TestSwitchOriginToSSH(t *testing.T) {
 			}
 			if got != tc.want {
 				t.Fatalf("SwitchOriginToSSH() = %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
-
-// ---------------------------------------------------------------------------
-// IsGitHubRemote
-// ---------------------------------------------------------------------------
-
-func TestIsGitHubRemote(t *testing.T) {
-	tests := []struct {
-		name string
-		mock map[string]resp
-		want bool
-	}{
-		{
-			name: "github https",
-			mock: map[string]resp{testRepo + " remote get-url origin": {output: "https://github.com/user/repo.git"}},
-			want: true,
-		},
-		{
-			name: "github ssh",
-			mock: map[string]resp{testRepo + " remote get-url origin": {output: "git@github.com:user/repo.git"}},
-			want: true,
-		},
-		{
-			name: "azure devops",
-			mock: map[string]resp{testRepo + " remote get-url origin": {output: "https://dev.azure.com/org/project/_git/repo"}},
-			want: false,
-		},
-		{
-			name: "error",
-			mock: map[string]resp{testRepo + " remote get-url origin": {err: fmt.Errorf("no remote")}},
-			want: false,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			useMock(t, newMock(tt.mock))
-			got := IsGitHubRemote(testRepo)
-			if got != tt.want {
-				t.Errorf("got %v, want %v", got, tt.want)
 			}
 		})
 	}

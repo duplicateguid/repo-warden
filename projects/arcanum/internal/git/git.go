@@ -214,8 +214,7 @@ func GetRepoInfo(repoPath string) (*RepoInfo, error) {
 	info.LastPull = getLastPullTime(repoPath)
 
 	// Fetch the origin remote URL once and derive both the GitHub flag and the
-	// protocol from it, instead of shelling out to `git remote get-url origin`
-	// separately for IsGitHubRemote and GetRemoteURL.
+	// protocol from it, instead of running `git remote get-url origin` for each.
 	if remoteURL, err := GetRemoteURL(repoPath); err == nil {
 		info.RemoteURL = remoteURL
 		info.IsGitHub = strings.Contains(strings.ToLower(remoteURL), "github.com")

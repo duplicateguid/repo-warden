@@ -78,15 +78,28 @@ func HasUncommittedChanges(ctx context.Context, repoPath string) bool {
 	return strings.TrimSpace(out) != ""
 }
 
-// operationInProgress reports whether a rebase or a merge is under way. A git
-// that was stopped before it answered is an error, not a no.
+// detailInProgress is why a sync leaves a repository alone that is in the
+// middle of something.
+const detailInProgress = "rebase, merge, cherry-pick or revert in progress"
+
+// operationHeads are the files that git keeps while a merge, a cherry-pick or a
+// revert waits for the user.
+var operationHeads = []string{"MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"}
+
+// operationInProgress reports whether a rebase, a merge, a cherry-pick or a
+// revert is under way. A git that was stopped before it answered is an error,
+// not a no.
 func operationInProgress(ctx context.Context, repoPath string) (bool, error) {
 	dir, err := gitDir(ctx, repoPath)
 	if err != nil {
 		return false, onlyInterrupted(err)
 	}
-	_, err = os.Stat(filepath.Join(dir, "MERGE_HEAD"))
-	return err == nil || holdsRebase(dir), nil
+	for _, name := range operationHeads {
+		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
+			return true, nil
+		}
+	}
+	return holdsRebase(dir), nil
 }
 
 // remoteRefExists reports whether the given remote-tracking ref exists. The
@@ -107,8 +120,9 @@ func onlyInterrupted(err error) error {
 }
 
 // checkoutBranch switches to the given branch, and leaves the submodules alone.
+// It fails when an ignored file is where the branch has one.
 func checkoutBranch(ctx context.Context, repoPath, branch string) error {
-	out, err := run(ctx, repoPath, "checkout", flagNoRecurse, branch)
+	out, err := run(ctx, repoPath, "checkout", flagNoRecurse, flagKeepIgnored, branch)
 	if err != nil {
 		return fmt.Errorf("checkout %s: %w: %s", branch, err, out)
 	}
@@ -199,7 +213,8 @@ func hasUpstreamConfigured(ctx context.Context, repoPath, branch string) bool {
 //  6. If submodule.recurse is on, check out the submodule commits of the result
 //
 // On any rebase or push failure, the repo is restored to its original state.
-// Skips repos with an active rebase or merge in progress. When the uncommitted
+// Skips repos with a rebase, merge, cherry-pick or revert in progress, and those
+// where an ignored file is in the place of one that the update adds. When the uncommitted
 // changes cannot all be restored, the result is SyncStatusUnrestored, whatever
 // else happened.
 //
@@ -235,7 +250,7 @@ func syncRepo(ctx context.Context, tree *workTree) (*SyncResult, error) {
 		return nil, err
 	}
 	if busy {
-		return &SyncResult{Status: SyncStatusSkipped, Detail: "rebase or merge in progress"}, nil
+		return &SyncResult{Status: SyncStatusSkipped, Detail: detailInProgress}, nil
 	}
 	defaultBranch, err := GetDefaultBranch(ctx, repoPath)
 	if err != nil {

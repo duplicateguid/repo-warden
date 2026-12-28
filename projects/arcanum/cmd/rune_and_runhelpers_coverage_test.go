@@ -180,7 +180,7 @@ func TestRefreshCommandAndReposCoverage(t *testing.T) {
 	runner.set(repo, "main", nil, "rev-parse", "--abbrev-ref", "HEAD")
 	runner.set(repo, "main|origin/main|[behind 1]\nfeature||\ndiverged|origin/diverged|[ahead 1, behind 2]", nil,
 		"for-each-ref", "--format=%(refname:short)|%(upstream:short)|%(upstream:track)", "refs/heads/")
-	runner.set(repo, "", nil, "merge", "--ff-only", "@{upstream}")
+	runner.set(repo, "", nil, "merge", "--ff-only", "--no-overwrite-ignore", "@{upstream}")
 	installGitStub(t, runner)
 
 	out := captureStdout(t, func() {

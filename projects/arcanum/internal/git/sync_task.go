@@ -72,6 +72,9 @@ func integrateRemoteBranch(ctx context.Context, tree *workTree, branch, remoteSH
 	if hasLocalMergeCommits(ctx, repoPath, branch, savedHead) {
 		return localMergesResult(branch), false, nil
 	}
+	if res, err := ignoredInTheWay(ctx, repoPath, remoteOriginPrefix+branch); res != nil || err != nil {
+		return res, false, err
+	}
 	if err := tree.setAside(ctx); err != nil {
 		return nil, false, err
 	}
@@ -95,6 +98,9 @@ func rebaseOntoDefault(ctx context.Context, tree *workTree, defaultBranch, saved
 	if len(merges) == 0 && containsRemoteCommits(ctx, repoPath, defaultBranch) {
 		// The rebase would do nothing. With merges it flattens them.
 		return nil, nil
+	}
+	if res, err := ignoredInTheWay(ctx, repoPath, remote); res != nil || err != nil {
+		return backAt(ctx, repoPath, savedHead, res, err)
 	}
 	if err := tree.setAside(ctx); err != nil {
 		return nil, err
@@ -141,7 +147,7 @@ func syncTaskBranch(ctx context.Context, tree *workTree, branch, defaultBranch s
 		return &SyncResult{Status: SyncStatusSynced, Detail: detail}, nil
 	}
 	if err := ForcePushWithLease(ctx, repoPath, branch, remoteSHA); err != nil {
-		return &SyncResult{Status: SyncStatusFailed, Detail: pushFailedDetail(err, restoreHead(ctx, repoPath, savedHead))}, nil
+		return &SyncResult{Status: SyncStatusFailed, Detail: pushFailedDetail(err, undoRebase(ctx, repoPath, newHead, savedHead))}, nil
 	}
 	detail := "rebased onto " + remoteOriginPrefix + defaultBranch
 	if newHead == savedHead {
@@ -180,6 +186,23 @@ func restoreHead(ctx context.Context, repoPath, savedHead string) error {
 		return nil
 	}
 	return errors.Join(err, keepReset(ctx, repoPath, savedHead))
+}
+
+// undoRebase returns the branch to savedHead after the push of the rebased
+// commit failed. The push takes a while, and what the user committed meanwhile
+// is on top of the rebased commit: the branch then stays where it is.
+func undoRebase(ctx context.Context, repoPath, rebased, savedHead string) error {
+	ctx = context.WithoutCancel(ctx)
+	head, err := getCurrentHead(ctx, repoPath)
+	switch {
+	case err != nil:
+		return err
+	case head == savedHead:
+		return nil
+	case head != rebased:
+		return fmt.Errorf("HEAD moved to %s during the push, so the branch is left as it is", head)
+	}
+	return keepReset(ctx, repoPath, savedHead)
 }
 
 // safeAbortRebase attempts rebase --abort, then falls back to hard reset. The

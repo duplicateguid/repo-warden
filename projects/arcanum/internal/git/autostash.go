@@ -63,6 +63,7 @@ func newAutoStash(ctx context.Context, repoPath string) (*autoStash, error) {
 	return s, nil
 }
 
+// shaLine is a line that is the name of a commit and nothing else.
 var shaLine = regexp.MustCompile(`(?m)^[0-9a-f]{40,64}$`)
 
 // store sets sha and ref, unless there is nothing to store.
@@ -112,13 +113,15 @@ func (s *autoStash) keep(ctx context.Context, repoPath string) string {
 
 // listAutoStashes returns the entries that syncs of any worktree have stored.
 func listAutoStashes(ctx context.Context, repoPath string) ([]autoStash, error) {
-	out, err := run(ctx, repoPath, gitSubcmdForEachRef, "--format=%(objectname) %(refname)", autoStashRefs)
+	out, err := answer(ctx, repoPath, gitSubcmdForEachRef, "--format=%(objectname) %(refname)", autoStashRefs)
 	if err != nil {
 		return nil, fmt.Errorf("listing the auto-stashes: %w: %s", err, out)
 	}
 	var stashes []autoStash
 	for line := range strings.Lines(out) {
-		if sha, ref, ok := strings.Cut(strings.TrimSpace(line), " "); ok {
+		// Anything else is not an entry, whatever put it there.
+		sha, ref, _ := strings.Cut(strings.TrimSpace(line), " ")
+		if shaLine.MatchString(sha) && strings.HasPrefix(ref, autoStashRefs) {
 			stashes = append(stashes, autoStash{ref: ref, sha: sha})
 		}
 	}

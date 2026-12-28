@@ -1,6 +1,7 @@
 package git
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -10,29 +11,39 @@ import (
 // Sync helper functions
 // ---------------------------------------------------------------------------
 
-func TestSyncDefaultBranch_Success(t *testing.T) {
-	useMock(t, newMock(map[string]resp{
-		testRepo + " merge --ff-only @{upstream}": {output: "Already up to date."},
-	}))
-	r, err := syncDefaultBranch(t.Context(), testRepo, "main")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+func TestSyncDefaultBranch(t *testing.T) {
+	const (
+		distance = testRepo + " rev-list --left-right --count HEAD...@{upstream}"
+		merge    = testRepo + " merge --ff-only @{upstream}"
+	)
+	tests := []struct {
+		name       string
+		mock       map[string]resp
+		wantStatus string
+		wantDetail string
+		wantErr    error
+	}{
+		{name: "behind", mock: map[string]resp{distance: {output: "0\t2"}, merge: {}}, wantStatus: SyncStatusSynced, wantDetail: "fast-forwarded main"},
+		{name: "current", mock: map[string]resp{distance: {output: "0\t0"}}, wantStatus: SyncStatusSynced, wantDetail: detailUpToDate},
+		{name: "ahead", mock: map[string]resp{distance: {output: "3\t0"}}, wantStatus: SyncStatusSynced, wantDetail: detailUpToDate},
+		{name: "diverged", mock: map[string]resp{distance: {output: "1\t2"}}, wantStatus: SyncStatusSkipped, wantDetail: "commits that are not on its upstream"},
+		{name: "no upstream", mock: map[string]resp{distance: {output: "no upstream configured", err: errTest}}, wantStatus: SyncStatusSkipped, wantDetail: "no upstream configured"},
+		{name: "unreadable counts", mock: map[string]resp{distance: {output: "none"}}, wantStatus: SyncStatusSkipped, wantDetail: "fast-forward failed: none"},
+		{name: "refused", mock: map[string]resp{distance: {output: "0\t2"}, merge: {output: "fatal", err: errTest}}, wantStatus: SyncStatusSkipped, wantDetail: "fast-forward failed: fatal"},
+		{name: "distance stopped", mock: map[string]resp{distance: {err: errStopped}}, wantErr: errStopped},
+		{name: "merge stopped", mock: map[string]resp{distance: {output: "0\t2"}, merge: {err: errStopped}}, wantErr: errStopped},
 	}
-	if r.Status != SyncStatusSynced {
-		t.Errorf("Status = %q, want %q", r.Status, SyncStatusSynced)
-	}
-}
-
-func TestSyncDefaultBranch_Failure(t *testing.T) {
-	useMock(t, newMock(map[string]resp{
-		testRepo + " merge --ff-only @{upstream}": {output: "fatal", err: fmt.Errorf("fail")},
-	}))
-	r, err := syncDefaultBranch(t.Context(), testRepo, "main")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if r.Status != SyncStatusSkipped {
-		t.Errorf("Status = %q, want %q", r.Status, SyncStatusSkipped)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			useMock(t, newMock(tt.mock))
+			r, err := syncDefaultBranch(t.Context(), &workTree{repoPath: testRepo}, "main")
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("error = %v, want %v", err, tt.wantErr)
+			}
+			if err == nil && (r.Status != tt.wantStatus || !strings.Contains(r.Detail, tt.wantDetail)) {
+				t.Errorf("syncDefaultBranch() = %+v, want %s: %s", r, tt.wantStatus, tt.wantDetail)
+			}
+		})
 	}
 }
 
@@ -42,7 +53,7 @@ func TestSyncMergedBranch_Success(t *testing.T) {
 		testRepo + " branch -D feature":                     {output: ""},
 		testRepo + " merge --ff-only @{upstream}":           {output: "Already up to date."},
 	}))
-	r, err := syncMergedBranch(t.Context(), testRepo, "feature", "main")
+	r, err := syncMergedBranch(t.Context(), &workTree{repoPath: testRepo}, "feature", "main")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -55,7 +66,7 @@ func TestSyncMergedBranch_CheckoutFails(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
 		testRepo + " checkout --no-recurse-submodules main": {output: "error", err: fmt.Errorf("fail")},
 	}))
-	r, err := syncMergedBranch(t.Context(), testRepo, "feature", "main")
+	r, err := syncMergedBranch(t.Context(), &workTree{repoPath: testRepo}, "feature", "main")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -64,15 +75,15 @@ func TestSyncMergedBranch_CheckoutFails(t *testing.T) {
 	}
 }
 
-func TestSyncMergedBranch_PullFails_ResetSucceeds(t *testing.T) {
+func TestSyncMergedBranch_PullFails_RealignSucceeds(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
-		testRepo + " checkout --no-recurse-submodules main":            {output: ""},
-		testRepo + " branch -D feature":                                {output: ""},
-		testRepo + " merge --ff-only @{upstream}":                      {output: "fatal", err: fmt.Errorf("fail")},
-		testRepo + " rev-list --count origin/main..main":               {output: "0\n"},
-		testRepo + " reset --hard --no-recurse-submodules origin/main": {output: "HEAD is now at abc123"},
+		testRepo + " checkout --no-recurse-submodules main": {output: ""},
+		testRepo + " branch -D feature":                     {output: ""},
+		testRepo + " merge --ff-only @{upstream}":           {output: "fatal", err: fmt.Errorf("fail")},
+		testRepo + " rev-list --count origin/main..main":    {output: "0\n"},
+		testRepo + " merge --ff-only origin/main":           {output: "Updating abc123..def456"},
 	}))
-	r, err := syncMergedBranch(t.Context(), testRepo, "feature", "main")
+	r, err := syncMergedBranch(t.Context(), &workTree{repoPath: testRepo}, "feature", "main")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -84,15 +95,15 @@ func TestSyncMergedBranch_PullFails_ResetSucceeds(t *testing.T) {
 	}
 }
 
-func TestSyncMergedBranch_PullFails_ResetFails(t *testing.T) {
+func TestSyncMergedBranch_PullFails_RealignFails(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
-		testRepo + " checkout --no-recurse-submodules main":            {output: ""},
-		testRepo + " branch -D feature":                                {output: ""},
-		testRepo + " merge --ff-only @{upstream}":                      {output: "fatal", err: fmt.Errorf("fail")},
-		testRepo + " rev-list --count origin/main..main":               {output: "0\n"},
-		testRepo + " reset --hard --no-recurse-submodules origin/main": {output: "error", err: fmt.Errorf("fail")},
+		testRepo + " checkout --no-recurse-submodules main": {output: ""},
+		testRepo + " branch -D feature":                     {output: ""},
+		testRepo + " merge --ff-only @{upstream}":           {output: "fatal", err: fmt.Errorf("fail")},
+		testRepo + " rev-list --count origin/main..main":    {output: "0\n"},
+		testRepo + " merge --ff-only origin/main":           {output: "error", err: fmt.Errorf("fail")},
 	}))
-	r, err := syncMergedBranch(t.Context(), testRepo, "feature", "main")
+	r, err := syncMergedBranch(t.Context(), &workTree{repoPath: testRepo}, "feature", "main")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

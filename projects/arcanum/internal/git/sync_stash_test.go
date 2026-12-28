@@ -1,138 +1,308 @@
 package git
 
+// When a sync puts uncommitted changes aside, with real git: only when HEAD has
+// to move, and only what git would overwrite.
+
 import (
-	"errors"
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
 
-const (
-	mockStashPush = testRepo + " stash push -u -m " + stashMessage
-	mockStashList = testRepo + " stash list --format=%H %gs"
-	stashSaved    = "Saved working directory and index state On feature: " + stashMessage
-	listedSHA     = "5a5"
-)
+// assertNoStash checks that no stash is left, neither one of a sync nor one that
+// was moved to the user's.
+func (e *sharedBranchEnv) assertNoStash() {
+	e.t.Helper()
+	if refs := gitRun(e.t, e.mine, "for-each-ref", autoStashRefs, "refs/stash"); refs != "" {
+		e.t.Errorf("stash left behind: %s", refs)
+	}
+}
 
-func TestStashChanges(t *testing.T) {
-	entries := "0b0 On main: " + stashMessage + " ANOTHER\n" + listedSHA + " On feature: " + stashMessage + "\n1c1 On main: mine"
+// recordingRunner notes the commands that run in the repository dir.
+type recordingRunner struct {
+	Runner
+	commands []string
+}
+
+func (r *recordingRunner) Run(ctx context.Context, repoPath string, args ...string) (string, error) {
+	r.commands = append(r.commands, strings.Join(args, " "))
+	return r.Runner.Run(ctx, repoPath, args...)
+}
+
+func (r *recordingRunner) index(prefix string) int {
+	return slices.IndexFunc(r.commands, func(command string) bool { return strings.HasPrefix(command, prefix) })
+}
+
+func TestSyncRepo_StashesOnlyWhenHeadMoves(t *testing.T) {
+	toMain := func(e *sharedBranchEnv) { gitRun(e.t, e.mine, "checkout", "main") }
 	tests := []struct {
-		name         string
-		mock         map[string]resp
-		wantSHA      string
-		wantErr      error
-		wantStranded bool
+		name       string
+		setup      func(e *sharedBranchEnv)
+		wantStatus string
+		wantStash  bool
 	}{
-		{name: "clean repo", mock: map[string]resp{mockStashPush: {output: "No local changes to save"}}},
-		{name: "clean repo in another language", mock: map[string]resp{mockStashPush: {output: "Keine lokalen \u00c4nderungen zum Speichern"}}},
+		{name: "default branch, current", setup: toMain, wantStatus: SyncStatusSynced},
+		{name: "default branch, behind", setup: func(e *sharedBranchEnv) { e.advanceMain(); toMain(e) }, wantStatus: SyncStatusSynced, wantStash: true},
 		{
-			name:    "finds its own entry among those of others",
-			mock:    map[string]resp{mockStashPush: {output: stashSaved}, mockStashList: {output: entries}},
-			wantSHA: listedSHA,
+			name: "default branch, diverged",
+			setup: func(e *sharedBranchEnv) {
+				e.advanceMain()
+				toMain(e)
+				writeAndCommit(e.t, e.mine, fileMine, "mine\n", "own change")
+			},
+			wantStatus: SyncStatusSkipped,
 		},
+		{name: "task branch, current", setup: func(*sharedBranchEnv) {}, wantStatus: SyncStatusSynced},
 		{
-			name:    "push fails and stored nothing",
-			mock:    map[string]resp{mockStashPush: {err: errTest}, mockStashList: {output: "0b0 On main: " + stashMessage + " ANOTHER"}},
-			wantErr: errTest,
+			name:       "task branch, only to push",
+			setup:      func(e *sharedBranchEnv) { writeAndCommit(e.t, e.mine, fileMine, "mine\n", "own change") },
+			wantStatus: SyncStatusSynced,
 		},
+		{name: "task branch, main has moved", setup: (*sharedBranchEnv).advanceMain, wantStatus: SyncStatusSynced, wantStash: true},
 		{
-			name:         "push fails and the stash cannot be read",
-			mock:         map[string]resp{mockStashPush: {err: errTest}, mockStashList: {err: errStopped}},
-			wantErr:      errStopped,
-			wantStranded: true,
+			name:       "task branch, a collaborator pushed",
+			setup:      func(e *sharedBranchEnv) { e.collaboratorPushes(fileTheirs, "theirs\n") },
+			wantStatus: SyncStatusSynced,
+			wantStash:  true,
 		},
+		{name: "merged branch", setup: (*sharedBranchEnv).deleteSharedBranchOnRemote, wantStatus: SyncStatusCleaned, wantStash: true},
 		{
-			name:         "stored but the stash cannot be read",
-			mock:         map[string]resp{mockStashPush: {output: stashSaved}, mockStashList: {err: errStopped}},
-			wantErr:      errStopped,
-			wantStranded: true,
-		},
-		{
-			name:         "stored but not in the list",
-			mock:         map[string]resp{mockStashPush: {output: stashSaved}, mockStashList: {}},
-			wantStranded: true,
+			name:       "never pushed",
+			setup:      func(e *sharedBranchEnv) { gitRun(e.t, e.mine, "checkout", "-b", "local") },
+			wantStatus: SyncStatusSkipped,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			m := newMock(tt.mock)
-			useMock(t, m)
-			got, err := stashChanges(t.Context(), testRepo)
-			var stranded *strandedError
-			if errors.As(err, &stranded) != tt.wantStranded || (tt.wantErr != nil && !errors.Is(err, tt.wantErr)) {
-				t.Fatalf("stashChanges() error = %v, want %v, stranded %v", err, tt.wantErr, tt.wantStranded)
+			e := newSharedBranchEnv(t)
+			tt.setup(e)
+			e.write(fileShared, mineEdit)
+			e.addWIP()
+			r := &recordingRunner{Runner: execRunner{}}
+			useRunner(t, r)
+
+			res, err := SyncRepo(t.Context(), e.mine)
+
+			if err != nil || res.Status != tt.wantStatus {
+				t.Errorf("SyncRepo() = %+v, %v, want %s", res, err, tt.wantStatus)
 			}
-			if tt.wantStranded && !strings.Contains(err.Error(), m.stashed) {
-				t.Errorf("error %q does not name the entry %q", err, m.stashed)
+			stash := r.index("stash create")
+			if (stash >= 0) != tt.wantStash {
+				t.Errorf("stashed = %v, want %v", stash >= 0, tt.wantStash)
 			}
-			if err != nil {
-				return
+			if fetch := r.index("fetch"); tt.wantStash && stash < fetch {
+				t.Errorf("stashed before the fetch: %q", r.commands)
 			}
-			if (got == nil) != (tt.wantSHA == "") || (got != nil && got.sha != tt.wantSHA) {
-				t.Errorf("stashChanges() = %+v, want %q", got, tt.wantSHA)
-			}
+			assertFile(t, e.mine, fileShared, mineEdit)
+			assertFile(t, e.mine, fileWIP, contentWIP)
+			e.assertNoStash()
 		})
 	}
 }
 
-func TestAutoStashMessagesDiffer(t *testing.T) {
-	if a, b := newAutoStash(), newAutoStash(); a.message == b.message || !strings.HasPrefix(a.message, stashMessage+" ") {
-		t.Errorf("messages %q and %q", a.message, b.message)
+// TestFailedPushKeepsWhatWasNotStashed has the push fail on a branch that did not
+// have to move, so that the changes are in no stash when the sync backs out.
+func TestFailedPushKeepsWhatWasNotStashed(t *testing.T) {
+	e := newSharedBranchEnv(t)
+	writeAndCommit(t, e.mine, fileMine, "mine\n", "own change")
+	e.write(fileShared, mineEdit)
+	head := e.head()
+	useRunner(t, &hookRunner{Runner: execRunner{}, dir: e.mine, before: func(args []string) (bool, string, error) {
+		return args[0] == "push", "rejected", errTest
+	}})
+
+	res, err := SyncRepo(t.Context(), e.mine)
+
+	if err != nil || res.Status != SyncStatusFailed || !strings.Contains(res.Detail, "reverted") {
+		t.Errorf("SyncRepo() = %+v, %v, want the push to fail", res, err)
 	}
+	if e.head() != head {
+		t.Errorf("HEAD = %s, want %s", e.head(), head)
+	}
+	assertFile(t, e.mine, fileShared, mineEdit)
 }
 
-// TestRestoreStash covers a restore that fails at the end of a sync.
-func TestRestoreStash(t *testing.T) {
-	synced := &SyncResult{Status: SyncStatusSynced}
+// TestFailedPushKeepsLaterEdits has the user edit a file that the sync brought
+// in, while it pushes. Backing out must not take that edit away.
+func TestFailedPushKeepsLaterEdits(t *testing.T) {
+	e := newSharedBranchEnv(t)
+	writeAndCommit(t, e.mine, fileMine, "mine\n", "own change")
+	e.advanceMain()
+	e.write(fileShared, mineEdit)
+	useRunner(t, &hookRunner{Runner: execRunner{}, dir: e.mine, before: func(args []string) (bool, string, error) {
+		if args[0] != "push" {
+			return false, "", nil
+		}
+		e.write(fileMain, "edited later\n")
+		return true, "rejected", errTest
+	}})
+
+	res, err := SyncRepo(t.Context(), e.mine)
+
+	if err != nil || res.Status != SyncStatusFailed || !strings.Contains(res.Detail, "could not revert") {
+		t.Errorf("SyncRepo() = %+v, %v, want it to say that the branch stays rebased", res, err)
+	}
+	assertFile(t, e.mine, fileMain, "edited later\n")
+	assertFile(t, e.mine, fileShared, mineEdit)
+	e.assertNoStash()
+}
+
+// changes describes what is not committed: which files, and their content in the
+// index and in the working tree.
+func (e *sharedBranchEnv) changes() string {
+	e.t.Helper()
+	return strings.Join([]string{
+		gitRun(e.t, e.mine, "status", "--porcelain"),
+		gitRun(e.t, e.mine, "diff", "--cached"),
+		gitRun(e.t, e.mine, "diff"),
+	}, "\n---\n")
+}
+
+// TestSyncRepo_ChangesComeBackAsTheyWere checks every kind of change, staged and
+// not.
+func TestSyncRepo_ChangesComeBackAsTheyWere(t *testing.T) {
+	e := newSharedBranchEnv(t)
+	for _, name := range []string{"staged", "partly", "deleted", "removed", "renamed", "script"} {
+		writeAndCommit(t, e.mine, name, name+"\n", "add "+name)
+	}
+	e.advanceMain()
+	e.write("staged", "edited\n")
+	e.write("partly", "staged edit\n")
+	e.write("added", "new\n")
+	gitRun(t, e.mine, "add", ".")
+	e.write("partly", "staged edit\nand more\n")
+	gitRun(t, e.mine, "rm", "-q", "removed")
+	gitRun(t, e.mine, "mv", "renamed", "renamed to")
+	if err := os.Remove(filepath.Join(e.mine, "deleted")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(e.mine, "script"), 0o755); err != nil { //nolint:gosec // the mode is what is tested
+		t.Fatal(err)
+	}
+	e.addWIP()
+	before := e.changes()
+
+	res, err := SyncRepo(t.Context(), e.mine)
+
+	if err != nil || res.Status != SyncStatusSynced || !e.mineHas(fileMain) {
+		t.Fatalf("SyncRepo() = %+v, %v", res, err)
+	}
+	if after := e.changes(); after != before {
+		t.Errorf("changes = %s\nwant %s", after, before)
+	}
+	e.assertNoStash()
+}
+
+// TestSyncRepo_UntrackedInTheWay has an untracked file, or several, where a
+// tracked one belongs. A reset would delete them without a word.
+func TestSyncRepo_UntrackedInTheWay(t *testing.T) {
+	const dir, inDir = "dir", "dir/file.txt"
+	remove := func(e *sharedBranchEnv, name string) {
+		if err := os.RemoveAll(filepath.Join(e.mine, name)); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	mkdir := func(e *sharedBranchEnv, name string) {
+		if err := os.MkdirAll(filepath.Join(e.mine, name), 0o755); err != nil {
+			e.t.Fatal(err)
+		}
+	}
 	tests := []struct {
-		name          string
-		applyErr, err error
-		wantStranded  bool
+		name  string
+		setup func(e *sharedBranchEnv)
+		// precious is the file that only the user has.
+		precious   string
+		wantStatus string
 	}{
-		{name: "restored"},
-		{name: "stopped after a sync that went well", applyErr: errStopped, wantStranded: true},
-		{name: "failed after a sync that did not", applyErr: errTest, err: errStopped, wantStranded: true},
-		{name: "conflict after a sync that went well", applyErr: errTest},
+		{
+			name:       "a file replaced by a directory",
+			setup:      func(e *sharedBranchEnv) { remove(e, fileShared); mkdir(e, fileShared) },
+			precious:   fileShared + "/new.txt",
+			wantStatus: SyncStatusSkipped,
+		},
+		{
+			name:       "a directory replaced by a file",
+			setup:      func(e *sharedBranchEnv) { remove(e, dir) },
+			precious:   dir,
+			wantStatus: SyncStatusSkipped,
+		},
+		{
+			name:       "a file taken out of the index",
+			setup:      func(e *sharedBranchEnv) { gitRun(e.t, e.mine, "rm", "-q", "--cached", fileShared) },
+			precious:   fileShared,
+			wantStatus: SyncStatusSkipped,
+		},
+		{
+			name:       "an ignored file in a directory that replaced a file",
+			setup:      func(e *sharedBranchEnv) { remove(e, fileShared); mkdir(e, fileShared) },
+			precious:   fileShared + "/ignored.log",
+			wantStatus: SyncStatusSkipped,
+		},
+		{
+			name:       "nothing in the way",
+			setup:      func(e *sharedBranchEnv) { remove(e, dir); mkdir(e, dir) },
+			precious:   dir + "/other.txt",
+			wantStatus: SyncStatusSynced,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			useMock(t, newMock(map[string]resp{testRepo + " stash apply " + listedSHA: {err: tt.applyErr}}))
-			res, err := restoreStash(t.Context(), testRepo, &autoStash{sha: listedSHA}, synced, tt.err)
-			var stranded *strandedError
-			if errors.As(err, &stranded) != tt.wantStranded || (tt.err != nil && !errors.Is(err, tt.err)) {
-				t.Fatalf("restoreStash() = %+v, %v", res, err)
+			e := newSharedBranchEnv(t)
+			writeTestFile(t, e.mine, ".gitignore", "*.log\n")
+			mkdir(e, dir)
+			writeTestFile(t, e.mine, inDir, "tracked\n")
+			gitRun(t, e.mine, "add", ".")
+			gitRun(t, e.mine, "commit", "-m", "a directory")
+			e.advanceMain()
+			tt.setup(e)
+			e.write(tt.precious, "precious\n")
+			before := e.changes()
+
+			res, err := SyncRepo(t.Context(), e.mine)
+
+			if err != nil || res.Status != tt.wantStatus {
+				t.Errorf("SyncRepo() = %+v, %v, want %s", res, err, tt.wantStatus)
 			}
-			if tt.wantStranded && (res != nil || !strings.Contains(err.Error(), "git stash apply "+listedSHA)) {
-				t.Errorf("restoreStash() = %+v, %v, want an error that names the stash", res, err)
+			assertFile(t, e.mine, tt.precious, "precious\n")
+			if after := e.changes(); after != before {
+				t.Errorf("changes = %s\nwant %s", after, before)
 			}
+			e.assertNoStash()
 		})
 	}
 }
 
-// TestAutoStashFinishFails checks that nothing is reset without knowing that
-// the stash holds it.
-func TestAutoStashFinishFails(t *testing.T) {
-	const (
-		fromHead  = testRepo + " diff --name-status -z --no-renames --ignore-submodules=all HEAD --"
-		fromStash = testRepo + " diff --name-status -z --no-renames --ignore-submodules=all " + listedSHA + " --"
-		reset     = testRepo + " reset --hard --no-recurse-submodules HEAD"
-	)
+// TestSyncRepo_UntrackedFileThatTheUpdateAdds has the remote add a file that is
+// there already, untracked and with other content.
+func TestSyncRepo_UntrackedFileThatTheUpdateAdds(t *testing.T) {
 	tests := []struct {
-		name string
-		mock map[string]resp
-		want string
+		name       string
+		setup      func(e *sharedBranchEnv)
+		wantStatus string
 	}{
-		{name: "changes unknown", mock: map[string]resp{fromHead: {err: errTest}}, want: "comparing with HEAD"},
-		{name: "stash unreadable", mock: map[string]resp{fromHead: {}, fromStash: {err: errTest}}, want: "comparing with " + listedSHA},
-		{name: "edited since", mock: map[string]resp{fromHead: {output: "M\x00a b\x00D\x00c\x00"}, fromStash: {output: "D\x00c\x00M\x00a b\x00"}}, want: "a b has changes"},
-		{name: "reset fails", mock: map[string]resp{fromHead: {output: "M\x00a\x00"}, fromStash: {}, reset: {err: errTest}}, want: "hard reset"},
+		{name: "default branch", setup: func(e *sharedBranchEnv) { gitRun(e.t, e.mine, "checkout", "main") }, wantStatus: SyncStatusSkipped},
+		{name: "task branch", setup: func(*sharedBranchEnv) {}, wantStatus: SyncStatusFailed},
+		{name: "merged branch", setup: (*sharedBranchEnv).deleteSharedBranchOnRemote, wantStatus: SyncStatusCleaned},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			useMock(t, newMock(tt.mock))
-			err := (&autoStash{sha: listedSHA}).finish(t.Context(), testRepo)
-			if err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Errorf("finish() = %v, want %q", err, tt.want)
+			e := newSharedBranchEnv(t)
+			e.advanceMain()
+			tt.setup(e)
+			e.write(fileMain, mineEdit)
+			e.write(fileShared, mineEdit)
+
+			res, err := SyncRepo(t.Context(), e.mine)
+
+			if err != nil || res.Status != tt.wantStatus || !strings.Contains(res.Detail, fileMain) {
+				t.Errorf("SyncRepo() = %+v, %v, want %s naming the file", res, err, tt.wantStatus)
 			}
+			assertFile(t, e.mine, fileMain, mineEdit)
+			assertFile(t, e.mine, fileShared, mineEdit)
+			e.assertNoStash()
 		})
 	}
 }

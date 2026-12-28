@@ -197,21 +197,6 @@ func TestUpdatesKeepSubmoduleWork(t *testing.T) {
 	}
 }
 
-// TestUndoStashKeepsSubmoduleEdits resets the working tree after a stash that
-// was stopped. No stash holds the edits in a submodule.
-func TestUndoStashKeepsSubmoduleEdits(t *testing.T) {
-	e := newSubmoduleEnv(t)
-	writeTestFile(t, e.mineLib(), fileOther, subEdit)
-	e.write(fileShared, mineEdit)
-	useRunner(t, &halfStashRunner{Runner: execRunner{}, after: func() { e.write(fileShared, mineEdit) }})
-
-	if res, err := SyncRepo(t.Context(), e.mine); err != nil || res.Status != SyncStatusSkipped {
-		t.Errorf("SyncRepo() = %+v, %v", res, err)
-	}
-	assertFile(t, e.mineLib(), fileOther, subEdit)
-	assertFile(t, e.mine, fileShared, mineEdit)
-}
-
 // TestSubmoduleUpdateThatCannotGoAhead has an edit in the way of the new commit.
 func TestSubmoduleUpdateThatCannotGoAhead(t *testing.T) {
 	e := newSubmoduleEnv(t)
@@ -235,8 +220,11 @@ func TestSubmodulesTheUserMovedStay(t *testing.T) {
 			writeAndCommit(t, dir, fileMine, "mine\n", "own change")
 			head := gitRun(t, dir, "rev-parse", "HEAD")
 
-			if res, err := SyncRepo(t.Context(), e.mine); err != nil || !syncDone(res, err) {
-				t.Errorf("SyncRepo() = %+v, %v", res, err)
+			for _, sync := range []string{"first", "next"} {
+				res, err := SyncRepo(t.Context(), e.mine)
+				if err != nil || !syncDone(res, err) || !strings.Contains(res.Detail, "left as is: "+libPath) {
+					t.Errorf("%s SyncRepo() = %+v, %v, want it to name the submodule", sync, res, err)
+				}
 			}
 			if got := gitRun(t, dir, "rev-parse", "HEAD"); got != head {
 				t.Errorf("submodule at %s, want the user's commit %s", got, head)
@@ -245,8 +233,8 @@ func TestSubmodulesTheUserMovedStay(t *testing.T) {
 	}
 }
 
-// TestSubmodulesThatAreNotCheckedOut tells one the user never checked out from
-// one that the update adds.
+// TestSubmodulesThatAreNotCheckedOut checks that an update clones nothing: not a
+// submodule the user never checked out, and not one that it adds.
 func TestSubmodulesThatAreNotCheckedOut(t *testing.T) {
 	e := newSubmoduleEnv(t)
 	e.mine = filepath.Join(t.TempDir(), "mine")
@@ -259,9 +247,10 @@ func TestSubmodulesThatAreNotCheckedOut(t *testing.T) {
 	if res, err := SyncRepo(t.Context(), e.mine); err != nil || !syncDone(res, err) {
 		t.Errorf("SyncRepo() = %+v, %v", res, err)
 	}
-	assertFile(t, filepath.Join(e.mine, "added"), fileLib, libNew)
-	if _, err := os.Stat(filepath.Join(e.mineLib(), fileLib)); err == nil {
-		t.Error("a submodule that was not checked out before is now")
+	for _, dir := range []string{"added", libPath} {
+		if _, err := os.Stat(filepath.Join(e.mine, dir, fileLib)); err == nil {
+			t.Errorf("%s was cloned", dir)
+		}
 	}
 }
 

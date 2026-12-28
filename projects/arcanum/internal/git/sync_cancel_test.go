@@ -51,9 +51,7 @@ func (e *sharedBranchEnv) assertNothingStranded() {
 	if got, err := os.ReadFile(filepath.Join(e.mine, fileWIP)); err != nil || string(got) != contentWIP {
 		e.t.Errorf("uncommitted file = %q, %v", got, err)
 	}
-	if stash := gitRun(e.t, e.mine, "stash", "list"); stash != "" {
-		e.t.Errorf("stash left behind: %s", stash)
-	}
+	e.assertNoStash()
 	if status := gitRun(e.t, e.mine, "status", "--porcelain"); status != "?? "+fileWIP {
 		e.t.Errorf("status = %q, want only the uncommitted file", status)
 	}
@@ -230,12 +228,12 @@ func TestSyncRepo_UnansweredQuestions(t *testing.T) {
 	const gitDirCmd = testRepo + " rev-parse --git-dir"
 	base := map[string]resp{
 		gitDirCmd: {output: "/nonexistent"},
-		testRepo + " stash push -u -m " + stashMessage:      {output: "No local changes to save"},
-		testRepo + " symbolic-ref refs/remotes/origin/HEAD": {output: "refs/remotes/origin/main"},
-		testRepo + " fetch --all --prune":                   {},
-		testRepo + " config --get branch.feature.remote":    {output: "origin"},
-		testRepo + " checkout --no-recurse-submodules main": {},
-		testRepo + " merge --ff-only @{upstream}":           {},
+		testRepo + " rev-list --left-right --count HEAD...@{upstream}": {output: "0\t1"},
+		testRepo + " symbolic-ref refs/remotes/origin/HEAD":            {output: "refs/remotes/origin/main"},
+		testRepo + " fetch --all --prune":                              {},
+		testRepo + " config --get branch.feature.remote":               {output: "origin"},
+		testRepo + " checkout --no-recurse-submodules main":            {},
+		testRepo + " merge --ff-only @{upstream}":                      {},
 	}
 	tests := []struct {
 		name    string

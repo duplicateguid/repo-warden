@@ -2,6 +2,7 @@ package familiar
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -25,7 +26,7 @@ var errPrunerBoom = errors.New("boom")
 func testPruner(removals *[]string, reads ...func() (Snapshot, error)) Pruner {
 	call := 0
 	return Pruner{
-		ListWorktrees: func(string) ([]git.WorktreeInfo, error) {
+		ListWorktrees: func(context.Context, string) ([]git.WorktreeInfo, error) {
 			return []git.WorktreeInfo{
 				{Path: prunerRepo, IsMain: true},
 				{Path: prunerLanded, Merged: true},
@@ -33,7 +34,7 @@ func testPruner(removals *[]string, reads ...func() (Snapshot, error)) Pruner {
 				{Path: prunerRefuses, Merged: true},
 			}, nil
 		},
-		RemoveWorktree: func(_, path string) error {
+		RemoveWorktree: func(_ context.Context, _, path string) error {
 			*removals = append(*removals, path)
 			if path == prunerRefuses {
 				return errPrunerBoom
@@ -77,7 +78,7 @@ func TestPrunerPrune(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var asked []string
-			removed, skipped, err := testPruner(&asked, tt.reads...).Prune(prunerRepo)
+			removed, skipped, err := testPruner(&asked, tt.reads...).Prune(t.Context(), prunerRepo)
 			var refused *PruneRefusedError
 			if errors.As(err, &refused) != tt.refused {
 				t.Fatalf("err = %v, want refused %v", err, tt.refused)
@@ -101,7 +102,7 @@ func TestPrunerPrune(t *testing.T) {
 func TestPrunerReportPrune(t *testing.T) {
 	var asked []string
 	var out bytes.Buffer
-	if got := testPruner(&asked, readOK).ReportPrune(&out, prunerRepo); got != 1 {
+	if got := testPruner(&asked, readOK).ReportPrune(t.Context(), &out, prunerRepo); got != 1 {
 		t.Errorf("removed count = %d", got)
 	}
 	for _, want := range []string{
@@ -116,8 +117,8 @@ func TestPrunerReportPrune(t *testing.T) {
 
 	out.Reset()
 	p := testPruner(&asked, readOK)
-	p.ListWorktrees = func(string) ([]git.WorktreeInfo, error) { return nil, errPrunerBoom }
-	if got := p.ReportPrune(&out, prunerRepo); got != 0 || !strings.Contains(out.String(), "app: boom") {
+	p.ListWorktrees = func(context.Context, string) ([]git.WorktreeInfo, error) { return nil, errPrunerBoom }
+	if got := p.ReportPrune(t.Context(), &out, prunerRepo); got != 0 || !strings.Contains(out.String(), "app: boom") {
 		t.Errorf("count %d, output %q", got, out.String())
 	}
 }
@@ -157,7 +158,7 @@ func TestPrunerPreview(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var removals []string
 			pruner := testPruner(&removals, tt.read)
-			worktrees, err := pruner.ListWorktrees(prunerRepo)
+			worktrees, err := pruner.ListWorktrees(t.Context(), prunerRepo)
 			if err != nil {
 				t.Fatal(err)
 			}

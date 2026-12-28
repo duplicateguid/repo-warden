@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -20,7 +21,7 @@ func (s *Server) handleListRepos(w http.ResponseWriter, r *http.Request) {
 	// several git subprocesses, so a serial loop makes latency the sum of every
 	// repo. The fan-out is order-preserving, so results stay in config order.
 	repos := parallel.Map(repoPaths, func(_ int, repoPath string) *git.RepoInfo {
-		return s.repoInfoForList(repoPath)
+		return s.repoInfoForList(r.Context(), repoPath)
 	})
 
 	// Post-process serially: attaching security summaries touches shared stores,
@@ -38,8 +39,8 @@ func (s *Server) handleListRepos(w http.ResponseWriter, r *http.Request) {
 // repoInfoForList returns the git.RepoInfo for a repo path, synthesizing a
 // placeholder record when the repo is missing or cannot be inspected. It only
 // touches per-repo state, so it is safe to call concurrently across repos.
-func (s *Server) repoInfoForList(repoPath string) *git.RepoInfo {
-	info, err := s.readRepoInfo(repoPath)
+func (s *Server) repoInfoForList(ctx context.Context, repoPath string) *git.RepoInfo {
+	info, err := s.readRepoInfo(ctx, repoPath)
 	if err != nil {
 		status := git.StatusClean
 		if _, statErr := os.Stat(repoPath); os.IsNotExist(statErr) {
@@ -58,8 +59,8 @@ func (s *Server) repoInfoForList(repoPath string) *git.RepoInfo {
 
 // writeRepoInfo responds with the current state of a repo, or with an error when
 // it cannot be read.
-func (s *Server) writeRepoInfo(w http.ResponseWriter, repoPath string) {
-	info, err := s.readRepoInfo(repoPath)
+func (s *Server) writeRepoInfo(ctx context.Context, w http.ResponseWriter, repoPath string) {
+	info, err := s.readRepoInfo(ctx, repoPath)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
@@ -79,7 +80,7 @@ func (s *Server) handleRepoStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.writeRepoInfo(w, repoPath)
+	s.writeRepoInfo(r.Context(), w, repoPath)
 }
 
 func (s *Server) handleRepoFetch(w http.ResponseWriter, r *http.Request) {
@@ -90,12 +91,13 @@ func (s *Server) handleRepoFetch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.git.Fetch(repoPath); err != nil {
+	ctx := changeContext(r)
+	if err := s.git.Fetch(ctx, repoPath); err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
 
-	s.writeRepoInfo(w, repoPath)
+	s.writeRepoInfo(ctx, w, repoPath)
 }
 
 func (s *Server) handleRepoPull(w http.ResponseWriter, r *http.Request) {
@@ -106,12 +108,13 @@ func (s *Server) handleRepoPull(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.git.Pull(repoPath); err != nil {
+	ctx := changeContext(r)
+	if err := s.git.Pull(ctx, repoPath); err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
 
-	s.writeRepoInfo(w, repoPath)
+	s.writeRepoInfo(ctx, w, repoPath)
 }
 
 func (s *Server) handleSwitchToSSH(w http.ResponseWriter, r *http.Request) {
@@ -122,12 +125,13 @@ func (s *Server) handleSwitchToSSH(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, err := git.SwitchOriginToSSH(repoPath); err != nil {
+	ctx := changeContext(r)
+	if _, err := git.SwitchOriginToSSH(ctx, repoPath); err != nil {
 		writeJSON(w, http.StatusBadRequest, errorBody(err.Error()))
 		return
 	}
 
-	s.writeRepoInfo(w, repoPath)
+	s.writeRepoInfo(ctx, w, repoPath)
 }
 
 func (s *Server) handleRepoRefreshBranches(w http.ResponseWriter, r *http.Request) {
@@ -139,7 +143,7 @@ func (s *Server) handleRepoRefreshBranches(w http.ResponseWriter, r *http.Reques
 	}
 
 	runner := git.DefaultRunner()
-	result := refresh.RefreshRepo(repoPath, runner)
+	result := refresh.RefreshRepo(changeContext(r), repoPath, runner)
 	writeJSON(w, http.StatusOK, result)
 }
 

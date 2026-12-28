@@ -232,7 +232,7 @@ func TestCanonicalRepoKey_SymlinkAliasesMatch(t *testing.T) {
 	// Neither path is a git repo, so CanonicalRepoKey falls back to the resolved
 	// absolute path. The symlink alias must collapse to the same key as the real
 	// directory so callers serialize mutating work on them.
-	if got, want := CanonicalRepoKey(link), CanonicalRepoKey(real); got != want {
+	if got, want := CanonicalRepoKey(t.Context(), link), CanonicalRepoKey(t.Context(), real); got != want {
 		t.Fatalf("alias key = %q, want %q", got, want)
 	}
 }
@@ -267,8 +267,8 @@ func TestCanonicalRepoKey_LinkedWorktreeMatchesMain(t *testing.T) {
 	worktreeDir := filepath.Join(root, "wt")
 	runIsolatedGit(t, repo, "worktree", "add", "-q", worktreeDir, "-b", "feature-wt")
 
-	mainKey := CanonicalRepoKey(repo)
-	worktreeKey := CanonicalRepoKey(worktreeDir)
+	mainKey := CanonicalRepoKey(t.Context(), repo)
+	worktreeKey := CanonicalRepoKey(t.Context(), worktreeDir)
 	if mainKey != worktreeKey {
 		t.Fatalf("linked worktree key = %q, want %q (main repo key)", worktreeKey, mainKey)
 	}
@@ -283,7 +283,7 @@ func TestCanonicalRepoKey_DistinctPathsDiffer(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if CanonicalRepoKey(a) == CanonicalRepoKey(b) {
+	if CanonicalRepoKey(t.Context(), a) == CanonicalRepoKey(t.Context(), b) {
 		t.Fatal("distinct paths collapsed to the same key")
 	}
 }

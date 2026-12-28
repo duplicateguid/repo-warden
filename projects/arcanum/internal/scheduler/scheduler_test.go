@@ -17,7 +17,7 @@ import (
 
 type mockRunner struct{}
 
-func (mockRunner) Run(repoPath string, args ...string) (string, error) {
+func (mockRunner) Run(_ context.Context, repoPath string, args ...string) (string, error) {
 	if len(args) == 0 {
 		return "", nil
 	}
@@ -113,7 +113,7 @@ func TestScheduler_DoRefresh(t *testing.T) {
 	s.Start(ctx, 1*time.Hour, repos) // Long interval — won't tick naturally
 	defer s.Stop()
 
-	s.doRefresh()
+	s.doRefresh(t.Context())
 
 	if s.LastRefreshed().IsZero() {
 		t.Fatal("expected LastRefreshed to be set after a refresh")

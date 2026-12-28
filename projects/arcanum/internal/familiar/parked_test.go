@@ -1,6 +1,7 @@
 package familiar
 
 import (
+	"context"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -111,10 +112,10 @@ func TestPrunerKeepsAParkedWorktreeASessionMovedInto(t *testing.T) {
 	reads := 0
 	var removals []string
 	pruner := Pruner{
-		ListWorktrees: func(string) ([]git.WorktreeInfo, error) {
+		ListWorktrees: func(context.Context, string) ([]git.WorktreeInfo, error) {
 			return []git.WorktreeInfo{{Path: parkedRepo, IsMain: true}, pushedTree(), second}, nil
 		},
-		RemoveWorktree: func(_, path string) error { removals = append(removals, path); return nil },
+		RemoveWorktree: func(_ context.Context, _, path string) error { removals = append(removals, path); return nil },
 		Sessions: func() (Snapshot, error) {
 			reads++
 			// The first read plans, the second precedes the first removal.
@@ -128,7 +129,7 @@ func TestPrunerKeepsAParkedWorktreeASessionMovedInto(t *testing.T) {
 		IncludeParked: true,
 	}
 
-	removed, skipped, err := pruner.Prune(parkedRepo)
+	removed, skipped, err := pruner.Prune(t.Context(), parkedRepo)
 	if err != nil {
 		t.Fatal(err)
 	}

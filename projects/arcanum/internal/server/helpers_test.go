@@ -30,41 +30,43 @@ type mockGit struct {
 	removeWorktree   func(string, string, bool) error
 }
 
-func (m *mockGit) GetRepoInfo(p string) (*git.RepoInfo, error) { return m.getRepoInfo(p) }
+func (m *mockGit) GetRepoInfo(_ context.Context, p string) (*git.RepoInfo, error) {
+	return m.getRepoInfo(p)
+}
 
-func (m *mockGit) Fetch(p string) error { return m.fetch(p) }
+func (m *mockGit) Fetch(_ context.Context, p string) error { return m.fetch(p) }
 
-func (m *mockGit) Pull(p string) error { return m.pull(p) }
+func (m *mockGit) Pull(_ context.Context, p string) error { return m.pull(p) }
 
-func (m *mockGit) AmendAndPush(p string, msg string, push bool) error {
+func (m *mockGit) AmendAndPush(_ context.Context, p string, msg string, push bool) error {
 	if m.amendAndPush != nil {
 		return m.amendAndPush(p, msg, push)
 	}
 	return nil
 }
 
-func (m *mockGit) GetLastCommitMessage(p string) (string, error) {
+func (m *mockGit) GetLastCommitMessage(_ context.Context, p string) (string, error) {
 	if m.getLastCommitMsg != nil {
 		return m.getLastCommitMsg(p)
 	}
 	return "last commit", nil
 }
 
-func (m *mockGit) SyncRepo(p string) (*git.SyncResult, error) {
+func (m *mockGit) SyncRepo(_ context.Context, p string) (*git.SyncResult, error) {
 	if m.syncRepo != nil {
 		return m.syncRepo(p)
 	}
 	return &git.SyncResult{Status: "synced", Detail: "ok"}, nil
 }
 
-func (m *mockGit) ListWorktrees(p string) ([]git.WorktreeInfo, error) {
+func (m *mockGit) ListWorktrees(_ context.Context, p string) ([]git.WorktreeInfo, error) {
 	if m.listWorktrees != nil {
 		return m.listWorktrees(p)
 	}
 	return nil, nil
 }
 
-func (m *mockGit) RemoveWorktree(p, wt string, force bool) error {
+func (m *mockGit) RemoveWorktree(_ context.Context, p, wt string, force bool) error {
 	if m.removeWorktree != nil {
 		return m.removeWorktree(p, wt, force)
 	}
@@ -80,7 +82,7 @@ func (m *mockScanner) Scan(root string) ([]string, error) { return m.scan(root) 
 // fakeGitHubRunner gives every path a GitHub origin remote.
 type fakeGitHubRunner struct{}
 
-func (f *fakeGitHubRunner) Run(_ string, args ...string) (string, error) {
+func (f *fakeGitHubRunner) Run(_ context.Context, _ string, args ...string) (string, error) {
 	// remote get-url origin → return a github URL
 	if len(args) >= 3 && args[0] == "remote" && args[1] == "get-url" {
 		return "https://github.com/test/repo.git", nil
@@ -110,7 +112,7 @@ type mockRunner struct {
 	run func(repoPath string, args ...string) (string, error)
 }
 
-func (m *mockRunner) Run(repoPath string, args ...string) (string, error) {
+func (m *mockRunner) Run(_ context.Context, repoPath string, args ...string) (string, error) {
 	return m.run(repoPath, args...)
 }
 

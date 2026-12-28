@@ -340,7 +340,7 @@ func TestSyncRepo(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			rp := tt.setup(t)
 			useMock(t, newMock(tt.mock(rp)))
-			result, err := SyncRepo(rp)
+			result, err := SyncRepo(t.Context(), rp)
 			if tt.wantErr {
 				if err == nil {
 					t.Fatal("expected error, got nil")

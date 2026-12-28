@@ -50,7 +50,7 @@ func TestStatusHelpersCoverage(t *testing.T) {
 	seedRepoInfo(runner, repo, "main", "", "https://github.com/example/clean-repo.git")
 	installGitStub(t, runner)
 
-	rows, counts := collectRepoRows([]string{repo, missing})
+	rows, counts := collectRepoRows(t.Context(), []string{repo, missing})
 	if len(rows) != 2 {
 		t.Fatalf("collectRepoRows() len = %d, want 2", len(rows))
 	}

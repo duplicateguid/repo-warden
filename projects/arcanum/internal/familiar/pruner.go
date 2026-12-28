@@ -5,6 +5,7 @@ package familiar
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -71,9 +72,9 @@ func ProtectedDirs(paths []string, repoPath string, worktreesOf func(path string
 // Pruner removes the landed and orphaned worktrees of a repository, and on
 // request the parked ones with nothing to lose.
 type Pruner struct {
-	ListWorktrees func(repoPath string) ([]git.WorktreeInfo, error)
+	ListWorktrees func(ctx context.Context, repoPath string) ([]git.WorktreeInfo, error)
 	// RemoveWorktree removes without force.
-	RemoveWorktree func(repoPath, worktreePath string) error
+	RemoveWorktree func(ctx context.Context, repoPath, worktreePath string) error
 	// Sessions reads the live sessions.
 	Sessions    func() (Snapshot, error)
 	RegistryDir string
@@ -93,8 +94,8 @@ type Pruner struct {
 // removes without --force, so it refuses a worktree that became dirty or locked
 // after it was listed. Files git ignores do not make a worktree dirty: they are
 // deleted with it.
-func (p Pruner) Prune(repoPath string) (removed []string, skipped []PruneSkip, err error) {
-	worktrees, err := p.ListWorktrees(repoPath)
+func (p Pruner) Prune(ctx context.Context, repoPath string) (removed []string, skipped []PruneSkip, err error) {
+	worktrees, err := p.ListWorktrees(ctx, repoPath)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -107,7 +108,7 @@ func (p Pruner) Prune(repoPath string) (removed []string, skipped []PruneSkip, e
 	remove, skipped := PlanPrune(p.request(repoPath, worktrees, snap.Sessions))
 	removed = []string{}
 	for _, wt := range remove {
-		if reason := p.pruneOne(repoPath, wt, worktrees); reason != "" {
+		if reason := p.pruneOne(ctx, repoPath, wt, worktrees); reason != "" {
 			skipped = append(skipped, PruneSkip{Path: wt.Path, Reason: reason})
 			continue
 		}
@@ -152,7 +153,7 @@ func (p Pruner) Preview(repoPath string, worktrees []git.WorktreeInfo, snap Snap
 // returns the reason. A removal can take long, so the sessions are read again
 // just before each one: a session that started since the prune began, or a
 // read that now fails, keeps the worktree.
-func (p Pruner) pruneOne(repoPath string, wt git.WorktreeInfo, worktrees []git.WorktreeInfo) string {
+func (p Pruner) pruneOne(ctx context.Context, repoPath string, wt git.WorktreeInfo, worktrees []git.WorktreeInfo) string {
 	snap, err := p.Sessions()
 	if refusal := PruneRefusal(snap, err, p.RegistryDir); refusal != "" {
 		return PruneKeptBecause + refusal
@@ -160,7 +161,7 @@ func (p Pruner) pruneOne(repoPath string, wt git.WorktreeInfo, worktrees []git.W
 	if reason := SessionSkipReason(wt, worktrees, snap.Sessions); reason != "" {
 		return reason
 	}
-	if err := p.RemoveWorktree(repoPath, wt.Path); err != nil {
+	if err := p.RemoveWorktree(ctx, repoPath, wt.Path); err != nil {
 		return err.Error()
 	}
 	return ""
@@ -169,9 +170,9 @@ func (p Pruner) pruneOne(repoPath string, wt git.WorktreeInfo, worktrees []git.W
 // ReportPrune prunes one repository and writes what was removed, what was kept
 // and why, or why nothing was done. A failure is only reported: the next run
 // tries again. It returns how many worktrees were removed.
-func (p Pruner) ReportPrune(w io.Writer, repoPath string) int {
+func (p Pruner) ReportPrune(ctx context.Context, w io.Writer, repoPath string) int {
 	name := filepath.Base(repoPath)
-	removed, skipped, err := p.Prune(repoPath)
+	removed, skipped, err := p.Prune(ctx, repoPath)
 	if err != nil {
 		_, _ = fmt.Fprintf(w, "%s%s: %v\n", reportPrefix, name, err)
 		return 0

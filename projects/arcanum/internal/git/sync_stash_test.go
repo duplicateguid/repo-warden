@@ -35,7 +35,7 @@ func TestStashChanges(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
-			got, err := stashChanges(testRepo)
+			got, err := stashChanges(t.Context(), testRepo)
 			if tt.wantErr {
 				if err == nil {
 					t.Fatal("expected error, got nil")
@@ -71,7 +71,7 @@ func TestPopStash(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
-			err := popStash(testRepo)
+			err := popStash(t.Context(), testRepo)
 			if tt.wantErr {
 				if err == nil {
 					t.Fatal("expected error, got nil")

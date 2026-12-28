@@ -190,7 +190,7 @@ func TestSyncRepo_SharedBranchKeepsCollaboratorCommits(t *testing.T) {
 			e.collaboratorPushes(fileTheirs, "theirs\n")
 			e.advanceMain()
 
-			res, err := SyncRepo(e.mine)
+			res, err := SyncRepo(t.Context(), e.mine)
 			if err != nil {
 				t.Fatalf("SyncRepo: %v", err)
 			}
@@ -229,7 +229,7 @@ func TestSyncRepo_SharedBranchConflictIsSkipped(t *testing.T) {
 	e.collaboratorPushes(fileShared, "theirs\n")
 	remoteBefore := e.remoteSHA()
 
-	res, err := SyncRepo(e.mine)
+	res, err := SyncRepo(t.Context(), e.mine)
 	if err != nil {
 		t.Fatalf("SyncRepo: %v", err)
 	}
@@ -245,7 +245,7 @@ func TestSyncRepo_SharedBranchConflictIsSkipped(t *testing.T) {
 	if got := gitRun(t, e.mine, revParseVerb, "HEAD"); got != savedHead {
 		t.Errorf("local HEAD = %s, want restored %s", got, savedHead)
 	}
-	if IsRebaseInProgress(e.mine) {
+	if IsRebaseInProgress(t.Context(), e.mine) {
 		t.Error("rebase left in progress")
 	}
 }
@@ -254,7 +254,7 @@ func TestSyncRepo_SharedBranchUpToDateDoesNotPush(t *testing.T) {
 	e := newSharedBranchEnv(t)
 	before := e.remoteSHA()
 
-	res, err := SyncRepo(e.mine)
+	res, err := SyncRepo(t.Context(), e.mine)
 	if err != nil {
 		t.Fatalf("SyncRepo: %v", err)
 	}
@@ -301,7 +301,7 @@ func TestSyncRepo_LocalRewriteOfOwnPushedCommitIsPushed(t *testing.T) {
 			tt.rewrite(e)
 			rewritten := e.head()
 
-			res, err := SyncRepo(e.mine)
+			res, err := SyncRepo(t.Context(), e.mine)
 			if err != nil {
 				t.Fatalf("SyncRepo: %v", err)
 			}
@@ -371,7 +371,7 @@ func (e *sharedBranchEnv) amendRemovingDebug() {
 
 func (e *sharedBranchEnv) assertSkippedUntouched(remoteBefore, headBefore string) {
 	e.t.Helper()
-	res, err := SyncRepo(e.mine)
+	res, err := SyncRepo(e.t.Context(), e.mine)
 	if err != nil {
 		e.t.Fatalf("SyncRepo: %v", err)
 	}
@@ -384,7 +384,7 @@ func (e *sharedBranchEnv) assertSkippedUntouched(remoteBefore, headBefore string
 	if got := e.remoteSHA(); got != remoteBefore {
 		e.t.Errorf("remote moved from %s to %s", remoteBefore, got)
 	}
-	if IsRebaseInProgress(e.mine) {
+	if IsRebaseInProgress(e.t.Context(), e.mine) {
 		e.t.Error("rebase left in progress")
 	}
 }
@@ -452,7 +452,7 @@ func TestSyncRepo_LocalMergeOfDefaultIsNotReportedAsDiverged(t *testing.T) {
 	gitRun(t, e.mine, "merge", "--no-ff", "-m", "merge main", "origin/main")
 	e.collaboratorPushes(fileTheirs, "theirs\n")
 
-	res, err := SyncRepo(e.mine)
+	res, err := SyncRepo(t.Context(), e.mine)
 	if err != nil {
 		t.Fatalf("SyncRepo: %v", err)
 	}
@@ -498,7 +498,7 @@ func TestSyncRepo_CollaboratorMergeOnlyContentIsNotDroppedByDefaultRebase(t *tes
 	e.advanceMain2()
 
 	before := e.remoteSHA()
-	res, err := SyncRepo(e.mine)
+	res, err := SyncRepo(t.Context(), e.mine)
 	if err != nil {
 		t.Fatalf("SyncRepo: %v", err)
 	}

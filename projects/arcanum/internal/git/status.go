@@ -1,6 +1,7 @@
 package git
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -89,7 +90,7 @@ func determineStatus(uncommitted int, ahead, behind int) RepoStatus {
 	}
 }
 
-func GetRepoInfo(repoPath string) (*RepoInfo, error) {
+func GetRepoInfo(ctx context.Context, repoPath string) (*RepoInfo, error) {
 	absPath, err := filepath.Abs(repoPath)
 	if err != nil {
 		return nil, err
@@ -101,13 +102,13 @@ func GetRepoInfo(repoPath string) (*RepoInfo, error) {
 		Path: absPath,
 	}
 
-	branch, err := parseBranch(repoPath)
+	branch, err := parseBranch(ctx, repoPath)
 	if err != nil {
 		return nil, err
 	}
 	info.Branch = branch
 
-	statusOut, err := runner.Run(repoPath, "status", "--porcelain")
+	statusOut, err := runner.Run(ctx, repoPath, "status", "--porcelain")
 	if err != nil {
 		return nil, fmt.Errorf("getting status: %w", err)
 	}
@@ -117,14 +118,14 @@ func GetRepoInfo(repoPath string) (*RepoInfo, error) {
 	if detectConflicts(statusOut) {
 		info.Status = StatusConflict
 	} else {
-		info.Ahead, info.Behind = parseAheadBehind(repoPath)
+		info.Ahead, info.Behind = parseAheadBehind(ctx, repoPath)
 		info.Status = determineStatus(info.UncommittedChanges, info.Ahead, info.Behind)
 	}
 
-	if commitTime, err := runner.Run(repoPath, "log", "-1", "--format=%cr"); err == nil {
+	if commitTime, err := runner.Run(ctx, repoPath, "log", "-1", "--format=%cr"); err == nil {
 		info.LastCommit = commitTime
 	}
-	if headSHA, err := runner.Run(repoPath, gitSubcmdRevParse, "--short", "HEAD"); err == nil {
+	if headSHA, err := runner.Run(ctx, repoPath, gitSubcmdRevParse, "--short", "HEAD"); err == nil {
 		info.HeadCommit = headSHA
 	}
 
@@ -132,7 +133,7 @@ func GetRepoInfo(repoPath string) (*RepoInfo, error) {
 
 	// Fetch the origin remote URL once and derive both the GitHub flag and the
 	// protocol from it, instead of running `git remote get-url origin` for each.
-	if remoteURL, err := GetRemoteURL(repoPath); err == nil {
+	if remoteURL, err := GetRemoteURL(ctx, repoPath); err == nil {
 		info.RemoteURL = remoteURL
 		info.IsGitHub = strings.Contains(strings.ToLower(remoteURL), "github.com")
 		info.RemoteProtocol = DetectProtocol(remoteURL)
@@ -144,30 +145,43 @@ func GetRepoInfo(repoPath string) (*RepoInfo, error) {
 	_, err = os.Stat(filepath.Join(absPath, versionFileName))
 	if err == nil {
 		info.HasGolem = true
-		info.Version = resolveRepoVersion(absPath)
+		info.Version = resolveRepoVersion(ctx, absPath)
 	}
 
 	info.HasDocs = docserver.HasDocs(absPath)
 
-	attachWorktreeSummary(info, repoPath)
+	attachWorktreeSummary(ctx, info, repoPath)
 
+	if err := stopped(ctx); err != nil {
+		return nil, err
+	}
 	return info, nil
+}
+
+// stopped returns an error once ctx has ended. A read made of several commands
+// ends with it, because those that did not run left their part at zero, which
+// says "clean" and "nothing to push".
+func stopped(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("reading the repository was interrupted: %w", err)
+	}
+	return nil
 }
 
 // attachWorktreeSummary populates worktree fields on info. The main worktree's
 // own status is already captured on info, so per-worktree status is computed
 // only when more than one worktree exists (the case that drives the UI badge).
-func attachWorktreeSummary(info *RepoInfo, repoPath string) {
-	worktrees, err := listWorktreesRaw(repoPath)
+func attachWorktreeSummary(ctx context.Context, info *RepoInfo, repoPath string) {
+	worktrees, err := listWorktreesRaw(ctx, repoPath)
 	if err != nil {
 		return
 	}
 	if len(worktrees) <= 1 {
 		return
 	}
-	defaultBranch, _ := GetDefaultBranch(repoPath)
+	defaultBranch, _ := GetDefaultBranch(ctx, repoPath)
 	for i := range worktrees {
-		enrichWorktreeStatus(&worktrees[i], defaultBranch)
+		enrichWorktreeStatus(ctx, &worktrees[i], defaultBranch)
 	}
 	info.Worktrees = worktrees
 }

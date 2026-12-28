@@ -1,6 +1,7 @@
 package git
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -16,7 +17,7 @@ type mockRunner struct {
 	}
 }
 
-func (m *mockRunner) Run(repoPath string, args ...string) (string, error) {
+func (m *mockRunner) Run(_ context.Context, repoPath string, args ...string) (string, error) {
 	key := strings.Join(append([]string{repoPath}, args...), " ")
 	if resp, ok := m.responses[key]; ok {
 		return resp.output, resp.err
@@ -72,3 +73,6 @@ func runIsolatedGit(t *testing.T, dir string, args ...string) {
 		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
 	}
 }
+
+// errStopped is what the runner returns for a command it stopped.
+var errStopped = fmt.Errorf("git rev-parse: stopped after 30s: %w", context.DeadlineExceeded)

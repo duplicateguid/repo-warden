@@ -1,6 +1,7 @@
 package git
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -13,7 +14,7 @@ type seqRunner struct {
 	calls     []string
 }
 
-func (s *seqRunner) Run(repoPath string, args ...string) (string, error) {
+func (s *seqRunner) Run(_ context.Context, repoPath string, args ...string) (string, error) {
 	key := strings.Join(append([]string{repoPath}, args...), " ")
 	s.calls = append(s.calls, key)
 	list, ok := s.responses[key]
@@ -415,7 +416,7 @@ func runSyncTaskCase(t *testing.T, tt syncTaskCase) {
 	r := &seqRunner{responses: tt.mock}
 	SetRunner(r)
 	t.Cleanup(func() { SetRunner(execRunner{}) })
-	got, err := syncTaskBranch(testRepo, "feature", "main")
+	got, err := syncTaskBranch(t.Context(), testRepo, "feature", "main")
 	if tt.wantErr {
 		if err == nil {
 			t.Fatal("expected error, got nil")
@@ -456,7 +457,7 @@ func TestCommitCountErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(map[string]resp{key: tt.resp}))
-			if _, err := commitCount(testRepo, "a..b"); err == nil {
+			if _, err := commitCount(t.Context(), testRepo, "a..b"); err == nil {
 				t.Fatal("expected error")
 			}
 		})
@@ -481,7 +482,7 @@ func TestLocalCommitsSurvivedFailures(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
-			if localCommitsSurvived(testRepo, "feature", "remote1", "saved1") {
+			if localCommitsSurvived(t.Context(), testRepo, "feature", "remote1", "saved1") {
 				t.Fatal("expected false")
 			}
 		})

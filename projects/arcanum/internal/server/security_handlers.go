@@ -95,7 +95,7 @@ func (s *Server) handleTriggerSecurityScan(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	info, err := s.git.GetRepoInfo(repoPath)
+	info, err := s.git.GetRepoInfo(r.Context(), repoPath)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
@@ -125,7 +125,7 @@ func (s *Server) handleTriggerSecurityFix(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	info, err := s.git.GetRepoInfo(repoPath)
+	info, err := s.git.GetRepoInfo(r.Context(), repoPath)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return

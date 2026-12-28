@@ -36,7 +36,7 @@ func TestSyncRepo_NeverPushedBranchIsKept(t *testing.T) {
 	writeAndCommit(t, e.mine, fileUnpushed, "work\n", "unpushed work")
 	want := e.head()
 
-	res, err := SyncRepo(e.mine)
+	res, err := SyncRepo(t.Context(), e.mine)
 	if err != nil {
 		t.Fatalf("SyncRepo: %v", err)
 	}
@@ -55,7 +55,7 @@ func TestSyncRepo_PushedBranchDeletedOnRemoteIsCleaned(t *testing.T) {
 	e := newSharedBranchEnv(t)
 	e.deleteSharedBranchOnRemote()
 
-	res, err := SyncRepo(e.mine)
+	res, err := SyncRepo(t.Context(), e.mine)
 	if err != nil {
 		t.Fatalf("SyncRepo: %v", err)
 	}
@@ -79,7 +79,7 @@ func TestSyncRepo_CleanupKeepsUnpushedDefaultBranchCommits(t *testing.T) {
 	e.advanceMain()
 	e.deleteSharedBranchOnRemote()
 
-	res, err := SyncRepo(e.mine)
+	res, err := SyncRepo(t.Context(), e.mine)
 	if err != nil {
 		t.Fatalf("SyncRepo: %v", err)
 	}
@@ -109,7 +109,7 @@ func TestRealignDefaultBranch(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			m := newMock(tt.mock)
 			useMock(t, m)
-			got := realignDefaultBranch(testRepo, "main")
+			got := realignDefaultBranch(t.Context(), testRepo, "main")
 			if tt.wantDetail == "" && got != "" {
 				t.Fatalf("detail = %q, want none", got)
 			}

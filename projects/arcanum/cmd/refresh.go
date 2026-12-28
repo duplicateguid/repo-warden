@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 
@@ -19,7 +20,7 @@ func refreshCmd() *cobra.Command {
 		Short: "Fetch and fast-forward all branches",
 		Long:  "Fetch all remotes and fast-forward every eligible local branch. Operates on all tracked repos, or a single repo if specified.",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runRefreshCommand(args, dryRun)
+			return runRefreshCommand(commandContext(cmd), args, dryRun)
 		},
 	}
 
@@ -27,7 +28,7 @@ func refreshCmd() *cobra.Command {
 	return cmd
 }
 
-func runRefreshCommand(args []string, dryRun bool) error {
+func runRefreshCommand(ctx context.Context, args []string, dryRun bool) error {
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf(config.ErrLoadFmt, err)
@@ -45,11 +46,11 @@ func runRefreshCommand(args []string, dryRun bool) error {
 
 	printRefreshHeader(dryRun)
 	if dryRun {
-		previewRepos(repos)
-		return nil
+		previewRepos(ctx, repos)
+		return interruption(ctx)
 	}
-	refreshRepos(repos)
-	return nil
+	refreshRepos(ctx, repos)
+	return interruption(ctx)
 }
 
 func selectRefreshRepos(cfg *config.Config, args []string) ([]string, error) {
@@ -71,23 +72,23 @@ func printRefreshHeader(dryRun bool) {
 	}
 }
 
-func refreshRepos(repos []string) {
+func refreshRepos(ctx context.Context, repos []string) {
 	runner := git.DefaultRunner()
 	// Delegate the concurrent fan-out (and the keyed serialization of aliased
 	// repositories) to refresh.RefreshAll so the CLI shares one implementation
 	// with the dashboard/scheduler and its tests. Summary.Repos is in input
 	// order, so printing stays deterministic.
-	summary := refresh.RefreshAll(repos, runner)
+	summary := refresh.RefreshAll(ctx, repos, runner)
 	for i := range summary.Repos {
 		result := summary.Repos[i]
 		printRefreshResult(filepath.Base(result.Path), &result)
 	}
 }
 
-func previewRepos(repos []string) {
+func previewRepos(ctx context.Context, repos []string) {
 	runner := git.DefaultRunner()
-	for _, repoPath := range repos {
-		printRefreshResult(filepath.Base(repoPath), refresh.PreviewRepo(repoPath, runner))
+	for repoPath := range untilDone(ctx, repos) {
+		printRefreshResult(filepath.Base(repoPath), refresh.PreviewRepo(ctx, repoPath, runner))
 	}
 }
 

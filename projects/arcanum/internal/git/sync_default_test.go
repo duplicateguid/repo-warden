@@ -14,7 +14,7 @@ func TestSyncDefaultBranch_Success(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
 		testRepo + " pull --ff-only": {output: "Already up to date."},
 	}))
-	r, err := syncDefaultBranch(testRepo, "main")
+	r, err := syncDefaultBranch(t.Context(), testRepo, "main")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -27,7 +27,7 @@ func TestSyncDefaultBranch_Failure(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
 		testRepo + " pull --ff-only": {output: "fatal", err: fmt.Errorf("fail")},
 	}))
-	r, err := syncDefaultBranch(testRepo, "main")
+	r, err := syncDefaultBranch(t.Context(), testRepo, "main")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -42,7 +42,7 @@ func TestSyncMergedBranch_Success(t *testing.T) {
 		testRepo + " branch -D feature": {output: ""},
 		testRepo + " pull --ff-only":    {output: "Already up to date."},
 	}))
-	r, err := syncMergedBranch(testRepo, "feature", "main")
+	r, err := syncMergedBranch(t.Context(), testRepo, "feature", "main")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -55,7 +55,7 @@ func TestSyncMergedBranch_CheckoutFails(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
 		testRepo + " checkout main": {output: "error", err: fmt.Errorf("fail")},
 	}))
-	r, err := syncMergedBranch(testRepo, "feature", "main")
+	r, err := syncMergedBranch(t.Context(), testRepo, "feature", "main")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -72,7 +72,7 @@ func TestSyncMergedBranch_PullFails_ResetSucceeds(t *testing.T) {
 		testRepo + " rev-list --count origin/main..main": {output: "0\n"},
 		testRepo + " reset --hard origin/main":           {output: "HEAD is now at abc123"},
 	}))
-	r, err := syncMergedBranch(testRepo, "feature", "main")
+	r, err := syncMergedBranch(t.Context(), testRepo, "feature", "main")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -92,7 +92,7 @@ func TestSyncMergedBranch_PullFails_ResetFails(t *testing.T) {
 		testRepo + " rev-list --count origin/main..main": {output: "0\n"},
 		testRepo + " reset --hard origin/main":           {output: "error", err: fmt.Errorf("fail")},
 	}))
-	r, err := syncMergedBranch(testRepo, "feature", "main")
+	r, err := syncMergedBranch(t.Context(), testRepo, "feature", "main")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

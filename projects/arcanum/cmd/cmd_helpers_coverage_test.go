@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -27,7 +28,7 @@ func newGitStubRunner() *gitStubRunner {
 	return &gitStubRunner{responses: map[string]gitStubResult{}}
 }
 
-func (r *gitStubRunner) Run(repoPath string, args ...string) (string, error) {
+func (r *gitStubRunner) Run(_ context.Context, repoPath string, args ...string) (string, error) {
 	key := gitStubKey(repoPath, args...)
 	r.mu.Lock()
 	r.calls = append(r.calls, key)
@@ -55,6 +56,11 @@ func gitStubKey(repoPath string, args ...string) string {
 }
 
 func installGitStub(t *testing.T, r *gitStubRunner) {
+	t.Helper()
+	useGitRunner(t, r)
+}
+
+func useGitRunner(t *testing.T, r arcgit.Runner) {
 	t.Helper()
 	previous := arcgit.DefaultRunner()
 	arcgit.SetRunner(r)

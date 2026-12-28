@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -39,7 +40,7 @@ func (s *Server) handleListWorktrees(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.writeRepoWithWorktrees(w, repoPath)
+	s.writeRepoWithWorktrees(r.Context(), w, repoPath)
 }
 
 // handleRemoveWorktree removes a linked worktree. The target path must belong
@@ -66,7 +67,8 @@ func (s *Server) handleRemoveWorktree(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	target, status, msg := s.resolveWorktreeTarget(repoPath, body.Path)
+	ctx := changeContext(r)
+	target, status, msg := s.resolveWorktreeTarget(ctx, repoPath, body.Path)
 	if msg != "" {
 		writeJSON(w, status, errorBody(msg))
 		return
@@ -77,12 +79,12 @@ func (s *Server) handleRemoveWorktree(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.git.RemoveWorktree(repoPath, target, body.Force); err != nil {
+	if err := s.git.RemoveWorktree(ctx, repoPath, target, body.Force); err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
 
-	s.writeRepoWithWorktrees(w, repoPath)
+	s.writeRepoWithWorktrees(ctx, w, repoPath)
 }
 
 // removeRefusal says why the worktree at path may not be removed given the
@@ -106,8 +108,8 @@ func (s *Server) removeRefusal(path string) string {
 // it, so the requested string itself never reaches a git command. It returns an
 // HTTP status and message when the path is refused, or an empty message on
 // success.
-func (s *Server) resolveWorktreeTarget(repoPath, requested string) (target string, status int, msg string) {
-	wt, status, msg := s.findWorktree(repoPath, requested)
+func (s *Server) resolveWorktreeTarget(ctx context.Context, repoPath, requested string) (target string, status int, msg string) {
+	wt, status, msg := s.findWorktree(ctx, repoPath, requested)
 	if msg != "" {
 		return "", status, msg
 	}
@@ -124,8 +126,8 @@ func (s *Server) resolveWorktreeTarget(repoPath, requested string) (target strin
 // The comparison is lexical: a trailing slash or a "." or ".." element does not
 // matter. Relative paths and paths through a symlink match nothing, because git
 // lists absolute, resolved paths, and are therefore refused.
-func (s *Server) findWorktree(repoPath, requested string) (wt git.WorktreeInfo, status int, msg string) {
-	worktrees, err := s.git.ListWorktrees(repoPath)
+func (s *Server) findWorktree(ctx context.Context, repoPath, requested string) (wt git.WorktreeInfo, status int, msg string) {
+	worktrees, err := s.git.ListWorktrees(ctx, repoPath)
 	if err != nil {
 		return git.WorktreeInfo{}, http.StatusInternalServerError, err.Error()
 	}
@@ -151,7 +153,7 @@ func (s *Server) terminalDir(repoPath string, r *http.Request) (dir string, stat
 	if body.Path == "" {
 		return repoPath, 0, ""
 	}
-	wt, status, msg := s.findWorktree(repoPath, body.Path)
+	wt, status, msg := s.findWorktree(r.Context(), repoPath, body.Path)
 	if msg != "" {
 		return "", status, msg
 	}
@@ -181,7 +183,8 @@ func (s *Server) handlePruneWorktrees(w http.ResponseWriter, r *http.Request) {
 
 	pruner := s.pruner()
 	pruner.IncludeParked = options.IncludeParked
-	removed, skipped, err := pruner.Prune(repoPath)
+	ctx := changeContext(r)
+	removed, skipped, err := pruner.Prune(ctx, repoPath)
 	var refused *familiar.PruneRefusedError
 	if errors.As(err, &refused) {
 		writeJSON(w, http.StatusConflict, errorBody(refused.Error()))
@@ -192,7 +195,7 @@ func (s *Server) handlePruneWorktrees(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	left, err := s.loadWorktrees(repoPath)
+	left, err := s.loadWorktrees(ctx, repoPath)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
@@ -211,8 +214,8 @@ func (s *Server) pruneRefusal(snap familiar.Snapshot, err error) string {
 
 // writeRepoWithWorktrees responds with the refreshed worktree list for a repo,
 // each with its state and session.
-func (s *Server) writeRepoWithWorktrees(w http.ResponseWriter, repoPath string) {
-	worktrees, err := s.loadWorktrees(repoPath)
+func (s *Server) writeRepoWithWorktrees(ctx context.Context, w http.ResponseWriter, repoPath string) {
+	worktrees, err := s.loadWorktrees(ctx, repoPath)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return

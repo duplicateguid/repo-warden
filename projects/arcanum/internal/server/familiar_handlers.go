@@ -201,7 +201,7 @@ func (s *Server) joinFamiliars(repos []familiar.Repo, sessions []familiar.Sessio
 }
 
 // handleListFamiliars returns every session and worktree across repositories.
-func (s *Server) handleListFamiliars(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleListFamiliars(w http.ResponseWriter, r *http.Request) {
 	s.reloadConfigIfChanged()
 	if !s.familiarsEnabled() {
 		// Not available: no rows, and every count at zero.
@@ -209,7 +209,7 @@ func (s *Server) handleListFamiliars(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	paths := s.RepoPaths()
-	s.loadMissingWorktrees(paths)
+	s.loadMissingWorktrees(r.Context(), paths)
 
 	snap, err := s.liveSessions()
 	if sessionsUnknown(snap, err) {

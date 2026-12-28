@@ -29,7 +29,7 @@ func TestAmendKeepsOptionLikeMessageAsText(t *testing.T) {
 	for _, message := range []string{"--no-edit", "--author=Evil <evil@example.com>", "-m", "--"} {
 		t.Run(message, func(t *testing.T) {
 			repo := realRepo(t)
-			if err := Amend(repo, message); err != nil {
+			if err := Amend(t.Context(), repo, message); err != nil {
 				t.Fatalf("Amend: %v", err)
 			}
 			if got := gitRun(t, repo, "log", "-1", "--format=%an|%s"); got != testUserName+"|"+message {
@@ -44,7 +44,7 @@ func TestRemoveWorktreeTreatsOptionLikePathAsPath(t *testing.T) {
 	repo := realRepo(t)
 	gitRun(t, repo, "worktree", "add", "-q", "-b", "feature", "--", name)
 
-	if err := RemoveWorktree(repo, name, false); err != nil {
+	if err := RemoveWorktree(t.Context(), repo, name, false); err != nil {
 		t.Fatalf("RemoveWorktree: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(repo, name)); !os.IsNotExist(err) {

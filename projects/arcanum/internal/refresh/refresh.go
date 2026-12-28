@@ -1,6 +1,7 @@
 package refresh
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -62,30 +63,30 @@ var (
 )
 
 // RefreshRepo fetches all remotes and fast-forwards every eligible local branch.
-func RefreshRepo(repoPath string, r git.Runner) *RepoResult {
+func RefreshRepo(ctx context.Context, repoPath string, r git.Runner) *RepoResult {
 	result := &RepoResult{Path: repoPath}
 
 	// Fetch all remotes with prune.
-	if _, err := r.Run(repoPath, "fetch", "--all", "--prune"); err != nil {
+	if _, err := r.Run(ctx, repoPath, "fetch", "--all", "--prune"); err != nil {
 		result.Error = fmt.Sprintf("fetch failed: %v", err)
 		return result
 	}
 
-	currentBranch, err := r.Run(repoPath, "rev-parse", "--abbrev-ref", "HEAD")
+	currentBranch, err := r.Run(ctx, repoPath, "rev-parse", "--abbrev-ref", "HEAD")
 	if err != nil {
 		result.Error = fmt.Sprintf("getting current branch: %v", err)
 		return result
 	}
 	currentBranch = strings.TrimSpace(currentBranch)
 
-	branches, err := listBranches(repoPath, r)
+	branches, err := listBranches(ctx, repoPath, r)
 	if err != nil {
 		result.Error = fmt.Sprintf("listing branches: %v", err)
 		return result
 	}
 
 	for _, b := range branches {
-		br := updateBranch(repoPath, b, currentBranch, r)
+		br := updateBranch(ctx, repoPath, b, currentBranch, r)
 		result.Branches = append(result.Branches, br)
 	}
 
@@ -94,10 +95,10 @@ func RefreshRepo(repoPath string, r git.Runner) *RepoResult {
 
 // PreviewRepo reports what RefreshRepo would do, judged from the tracking refs
 // already on disk. It does not fetch and changes nothing.
-func PreviewRepo(repoPath string, r git.Runner) *RepoResult {
+func PreviewRepo(ctx context.Context, repoPath string, r git.Runner) *RepoResult {
 	result := &RepoResult{Path: repoPath}
 
-	branches, err := listBranches(repoPath, r)
+	branches, err := listBranches(ctx, repoPath, r)
 	if err != nil {
 		result.Error = fmt.Sprintf("listing branches: %v", err)
 		return result
@@ -110,7 +111,7 @@ func PreviewRepo(repoPath string, r git.Runner) *RepoResult {
 }
 
 // RefreshAll refreshes every repo in the list and returns an aggregate summary.
-func RefreshAll(repos []string, r git.Runner) *Summary {
+func RefreshAll(ctx context.Context, repos []string, r git.Runner) *Summary {
 	// Each RefreshRepo runs a network fetch plus several git subprocesses, so
 	// wall time in a serial loop is the sum of every repo. Fan the per-repo work
 	// out across a bounded pool; results are index-ordered and aggregated
@@ -120,9 +121,9 @@ func RefreshAll(repos []string, r git.Runner) *Summary {
 	// lock files, while distinct repositories still run concurrently.
 	km := parallel.NewKeyedMutex()
 	results := parallel.Map(repos, func(_ int, repoPath string) *RepoResult {
-		unlock := km.Lock(git.CanonicalRepoKey(repoPath))
+		unlock := km.Lock(git.CanonicalRepoKey(ctx, repoPath))
 		defer unlock()
-		return RefreshRepo(repoPath, r)
+		return RefreshRepo(ctx, repoPath, r)
 	})
 
 	s := &Summary{}
@@ -151,9 +152,9 @@ func RefreshAll(repos []string, r git.Runner) *Summary {
 	return s
 }
 
-func listBranches(repoPath string, r git.Runner) ([]branchInfo, error) {
+func listBranches(ctx context.Context, repoPath string, r git.Runner) ([]branchInfo, error) {
 	format := "%(refname:short)|%(upstream:short)|%(upstream:track)"
-	output, err := r.Run(repoPath, "for-each-ref", "--format="+format, "refs/heads/")
+	output, err := r.Run(ctx, repoPath, "for-each-ref", "--format="+format, "refs/heads/")
 	if err != nil {
 		return nil, err
 	}
@@ -190,11 +191,11 @@ func parseTrackInfo(track string) (ahead, behind int) {
 	return ahead, behind
 }
 
-func updateBranch(repoPath string, b branchInfo, currentBranch string, r git.Runner) BranchResult {
+func updateBranch(ctx context.Context, repoPath string, b branchInfo, currentBranch string, r git.Runner) BranchResult {
 	if br, settled := settledBranch(b); settled {
 		return br
 	}
-	return fastForwardBranch(repoPath, b, currentBranch, r)
+	return fastForwardBranch(ctx, repoPath, b, currentBranch, r)
 }
 
 func previewBranch(b branchInfo) BranchResult {
@@ -235,7 +236,7 @@ func settledBranch(b branchInfo) (result BranchResult, settled bool) {
 	return br, false
 }
 
-func fastForwardBranch(repoPath string, b branchInfo, currentBranch string, r git.Runner) BranchResult {
+func fastForwardBranch(ctx context.Context, repoPath string, b branchInfo, currentBranch string, r git.Runner) BranchResult {
 	br := BranchResult{
 		Name:     b.name,
 		Upstream: b.upstream,
@@ -243,9 +244,9 @@ func fastForwardBranch(repoPath string, b branchInfo, currentBranch string, r gi
 
 	var err error
 	if b.name == currentBranch {
-		_, err = r.Run(repoPath, "pull", "--ff-only")
+		_, err = r.Run(ctx, repoPath, "pull", "--ff-only")
 	} else {
-		_, err = r.Run(repoPath, "branch", "-f", b.name, b.upstream)
+		_, err = r.Run(ctx, repoPath, "branch", "-f", b.name, b.upstream)
 	}
 
 	if err != nil {

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -171,11 +172,22 @@ func TestPRCommandRunEThreadsTheCommandContext(t *testing.T) {
 	writeTestConfig(t, &config.Config{Repos: []config.RepoEntry{{Path: repo}}})
 	// A stub that never exits, so the only way this call returns is the
 	// cancelled context reaching it.
-	gh := wedgedGH(t, "#!/bin/sh\nsleep 60\n")
+	started := filepath.Join(t.TempDir(), "started")
+	gh := wedgedGH(t, "#!/bin/sh\n: > '"+started+"'\nsleep 60\n")
 	t.Setenv("PATH", filepath.Dir(gh)+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	ctx, cancel := context.WithCancel(context.Background())
-	cancel() // already dead: the RunE must observe it, not replace it
+	defer cancel()
+	// The interrupt arrives while gh runs: before that, the command would end
+	// without having started it.
+	go func() {
+		for ctx.Err() == nil {
+			if _, err := os.Stat(started); err == nil {
+				cancel()
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
 
 	command := prCmd()
 	// Explicitly empty, not nil: Cobra reads a nil args slice as "use
@@ -194,9 +206,8 @@ func TestPRCommandRunEThreadsTheCommandContext(t *testing.T) {
 		out = captureStdout(t, func() { runErr = command.ExecuteContext(ctx) })
 	})
 
-	if runErr != nil {
-		t.Fatalf("ExecuteContext() error = %v; the command should report the failure per repo, not abort",
-			runErr)
+	if !errors.Is(runErr, context.Canceled) {
+		t.Fatalf("ExecuteContext() error = %v, want the interrupt", runErr)
 	}
 	// Proof that RunE actually ran and that the context travelled all the way to
 	// the subprocess. Without both, this test would pass by returning early —

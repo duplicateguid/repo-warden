@@ -1,6 +1,7 @@
 package git
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -17,14 +18,14 @@ func unsupportedPushTargetDetail(branch string) string {
 // and leases against. @{push} honors branch.<name>.pushRemote, remote.pushDefault
 // and remote.<name>.push, so a fork or renamed destination is detected before
 // the branch is modified. An unresolvable target counts as unsupported.
-func pushTargetIsOrigin(repoPath, branch string) bool {
-	out, err := runner.Run(repoPath, gitSubcmdRevParse, "--symbolic-full-name", branch+"@{push}")
+func pushTargetIsOrigin(ctx context.Context, repoPath, branch string) bool {
+	out, err := runner.Run(ctx, repoPath, gitSubcmdRevParse, "--symbolic-full-name", branch+"@{push}")
 	return err == nil && strings.TrimSpace(out) == remoteRefsOriginPrefix+branch
 }
 
 // remoteBranchSHA returns the SHA of origin/<branch> as last fetched.
-func remoteBranchSHA(repoPath, branch string) (string, error) {
-	out, err := runner.Run(repoPath, gitSubcmdRevParse, remoteOriginPrefix+branch)
+func remoteBranchSHA(ctx context.Context, repoPath, branch string) (string, error) {
+	out, err := runner.Run(ctx, repoPath, gitSubcmdRevParse, remoteOriginPrefix+branch)
 	if err != nil {
 		return "", fmt.Errorf("rev-parse %s%s: %w", remoteOriginPrefix, branch, err)
 	}
@@ -60,53 +61,54 @@ func divergedResult(branch string, restoreErr error) *SyncResult {
 // the intended outcome of a local amend or squash.
 // It returns a non-nil result when the sync must stop (the repo is restored),
 // and whether the remote branch was actually integrated.
-func integrateRemoteBranch(repoPath, branch, remoteSHA, savedHead string) (*SyncResult, bool) {
-	if containsRemoteCommits(repoPath, branch) || remotePushedByThisClone(repoPath, branch, remoteSHA) {
+func integrateRemoteBranch(ctx context.Context, repoPath, branch, remoteSHA, savedHead string) (*SyncResult, bool) {
+	if containsRemoteCommits(ctx, repoPath, branch) || remotePushedByThisClone(ctx, repoPath, branch, remoteSHA) {
 		return nil, false
 	}
-	if remoteHoldsRewrittenCommit(repoPath, branch, savedHead) {
+	if remoteHoldsRewrittenCommit(ctx, repoPath, branch, savedHead) {
 		return divergedResult(branch, nil), false
 	}
-	if hasLocalMergeCommits(repoPath, branch, savedHead) {
+	if hasLocalMergeCommits(ctx, repoPath, branch, savedHead) {
 		return localMergesResult(branch), false
 	}
-	if Rebase(repoPath, remoteOriginPrefix+branch) != nil {
-		return divergedResult(branch, abortAndRestore(repoPath, savedHead)), true
+	if Rebase(ctx, repoPath, remoteOriginPrefix+branch) != nil {
+		return divergedResult(branch, abortAndRestore(ctx, repoPath, savedHead)), true
 	}
-	if !localCommitsSurvived(repoPath, branch, remoteSHA, savedHead) {
-		return divergedResult(branch, restoreHead(repoPath, savedHead)), true
+	if !localCommitsSurvived(ctx, repoPath, branch, remoteSHA, savedHead) {
+		return divergedResult(branch, restoreHead(ctx, repoPath, savedHead)), true
 	}
 	return nil, true
 }
 
 // syncTaskBranch handles Phase 3: integrate the remote branch, rebase onto
 // default, then push with an explicit lease on the fetched remote SHA.
-func syncTaskBranch(repoPath, branch, defaultBranch string) (*SyncResult, error) {
-	savedHead, err := getCurrentHead(repoPath)
+func syncTaskBranch(ctx context.Context, repoPath, branch, defaultBranch string) (*SyncResult, error) {
+	savedHead, err := getCurrentHead(ctx, repoPath)
 	if err != nil {
 		return nil, err
 	}
-	remoteSHA, err := remoteBranchSHA(repoPath, branch)
+	remoteSHA, err := remoteBranchSHA(ctx, repoPath, branch)
 	if err != nil {
 		return nil, err
 	}
-	res, integrated := integrateRemoteBranch(repoPath, branch, remoteSHA, savedHead)
+	res, integrated := integrateRemoteBranch(ctx, repoPath, branch, remoteSHA, savedHead)
 	if res != nil {
 		return res, nil
 	}
-	if hasUnsafeMerges(repoPath, remoteOriginPrefix+defaultBranch+"..HEAD") {
-		return localMergesResultFor(defaultBranch, restoreHead(repoPath, savedHead)), nil
+	if hasUnsafeMerges(ctx, repoPath, remoteOriginPrefix+defaultBranch+"..HEAD") {
+		return localMergesResultFor(defaultBranch, restoreHead(ctx, repoPath, savedHead)), nil
 	}
-	if err := Rebase(repoPath, remoteOriginPrefix+defaultBranch); err != nil {
+	if err := Rebase(ctx, repoPath, remoteOriginPrefix+defaultBranch); err != nil {
 		detail := fmt.Sprintf("rebase conflicts (auto-aborted): %s", err)
-		if rerr := abortAndRestore(repoPath, savedHead); rerr != nil {
+		if rerr := abortAndRestore(ctx, repoPath, savedHead); rerr != nil {
 			detail += fmt.Sprintf(restoreHeadFailedFmt, rerr)
 		}
 		return &SyncResult{Status: SyncStatusFailed, Detail: detail}, nil
 	}
-	newHead, err := getCurrentHead(repoPath)
+	newHead, err := getCurrentHead(ctx, repoPath)
 	if err != nil {
-		return nil, err
+		// A rebased branch that was not pushed would read as diverged next time.
+		return nil, errors.Join(err, restoreHead(ctx, repoPath, savedHead))
 	}
 	if newHead == remoteSHA {
 		detail := "up to date"
@@ -115,8 +117,8 @@ func syncTaskBranch(repoPath, branch, defaultBranch string) (*SyncResult, error)
 		}
 		return &SyncResult{Status: SyncStatusSynced, Detail: detail}, nil
 	}
-	if err := ForcePushWithLease(repoPath, branch, remoteSHA); err != nil {
-		return &SyncResult{Status: SyncStatusFailed, Detail: pushFailedDetail(err, hardReset(repoPath, savedHead))}, nil
+	if err := ForcePushWithLease(ctx, repoPath, branch, remoteSHA); err != nil {
+		return &SyncResult{Status: SyncStatusFailed, Detail: pushFailedDetail(err, revertTo(ctx, repoPath, savedHead))}, nil
 	}
 	return &SyncResult{Status: SyncStatusSynced, Detail: fmt.Sprintf("rebased onto origin/%s", defaultBranch)}, nil
 }
@@ -129,30 +131,38 @@ func pushFailedDetail(pushErr, resetErr error) string {
 }
 
 // abortAndRestore aborts a failed rebase and returns HEAD to savedHead,
-// reporting every step that did not succeed.
-func abortAndRestore(repoPath, savedHead string) error {
-	safeAbortRebase(repoPath, savedHead)
+// reporting every step that did not succeed. It does so after ctx has ended too.
+func abortAndRestore(ctx context.Context, repoPath, savedHead string) error {
+	ctx = context.WithoutCancel(ctx)
+	safeAbortRebase(ctx, repoPath, savedHead)
 	var inProgress error
-	if IsRebaseInProgress(repoPath) {
+	if IsRebaseInProgress(ctx, repoPath) {
 		inProgress = fmt.Errorf("rebase still in progress")
 	}
-	return errors.Join(inProgress, restoreHead(repoPath, savedHead))
+	return errors.Join(inProgress, restoreHead(ctx, repoPath, savedHead))
 }
 
 // restoreHead hard-resets to savedHead when HEAD has moved away from it, e.g.
 // after the remote branch was integrated but the default-branch rebase failed.
-func restoreHead(repoPath, savedHead string) error {
-	head, err := getCurrentHead(repoPath)
+// It does so after ctx has ended too.
+func restoreHead(ctx context.Context, repoPath, savedHead string) error {
+	ctx = context.WithoutCancel(ctx)
+	head, err := getCurrentHead(ctx, repoPath)
 	if err == nil && head == savedHead {
 		return nil
 	}
-	return errors.Join(err, hardReset(repoPath, savedHead))
+	return errors.Join(err, hardReset(ctx, repoPath, savedHead))
+}
+
+// revertTo hard-resets to savedHead, after ctx has ended too.
+func revertTo(ctx context.Context, repoPath, savedHead string) error {
+	return hardReset(context.WithoutCancel(ctx), repoPath, savedHead)
 }
 
 // safeAbortRebase attempts rebase --abort, then falls back to hard reset.
-func safeAbortRebase(repoPath, savedHead string) {
-	_ = AbortRebase(repoPath)
-	if IsRebaseInProgress(repoPath) {
-		hardReset(repoPath, savedHead)
+func safeAbortRebase(ctx context.Context, repoPath, savedHead string) {
+	_ = AbortRebase(ctx, repoPath)
+	if IsRebaseInProgress(ctx, repoPath) {
+		_ = hardReset(ctx, repoPath, savedHead)
 	}
 }

@@ -4,6 +4,7 @@ package server
 // do on their own, done now.
 
 import (
+	"context"
 	"net/http"
 	"sync"
 
@@ -59,9 +60,9 @@ func (g *refreshGate) do(fn func() error) (err error) {
 // refreshFamiliars lists the worktrees of every tracked repository, reads the
 // session registry and announces the result. The error is that of the registry;
 // a repository that cannot be listed is logged and keeps its last read.
-func (s *Server) refreshFamiliars() error {
+func (s *Server) refreshFamiliars(ctx context.Context) error {
 	parallel.Map(s.RepoPaths(), func(_ int, repoPath string) struct{} {
-		s.loadAndLog(repoPath)
+		s.loadAndLog(ctx, repoPath)
 		return struct{}{}
 	})
 	s.reloadLineage()
@@ -72,13 +73,16 @@ func (s *Server) refreshFamiliars() error {
 }
 
 // handleRefreshFamiliars refreshes the familiars now, without fetching.
-func (s *Server) handleRefreshFamiliars(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleRefreshFamiliars(w http.ResponseWriter, r *http.Request) {
 	s.reloadConfigIfChanged()
 	if !s.familiarsEnabled() {
 		writeJSON(w, http.StatusNotFound, errorBody(errFamiliarsOff))
 		return
 	}
-	if err := s.familiars.refresh.do(s.refreshFamiliars); err != nil {
+	// Requests that join this refresh wait for it, so it does not end with the
+	// one that started it.
+	ctx := context.WithoutCancel(r.Context())
+	if err := s.familiars.refresh.do(func() error { return s.refreshFamiliars(ctx) }); err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(errReadSessions+err.Error()))
 		return
 	}

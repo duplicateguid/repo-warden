@@ -70,7 +70,7 @@ func TestListWorktrees(t *testing.T) {
 	})
 	useMock(t, m)
 
-	got, err := ListWorktrees("repo")
+	got, err := ListWorktrees(t.Context(), "repo")
 	if err != nil {
 		t.Fatalf("ListWorktrees: %v", err)
 	}
@@ -94,20 +94,20 @@ func TestListWorktreesError(t *testing.T) {
 	})
 	useMock(t, m)
 
-	if _, err := ListWorktrees("repo"); err == nil {
+	if _, err := ListWorktrees(t.Context(), "repo"); err == nil {
 		t.Fatal("expected error when git fails")
 	}
 }
 
 func TestEnrichWorktreeStatusSkips(t *testing.T) {
 	bare := &WorktreeInfo{Path: "/x", IsBare: true}
-	enrichWorktreeStatus(bare, "main")
+	enrichWorktreeStatus(t.Context(), bare, "main")
 	if bare.Status != "" {
 		t.Errorf("bare worktree should not get status, got %q", bare.Status)
 	}
 
 	prunable := &WorktreeInfo{Path: "/x", Prunable: true}
-	enrichWorktreeStatus(prunable, "main")
+	enrichWorktreeStatus(t.Context(), prunable, "main")
 	if prunable.Status != "" {
 		t.Errorf("prunable worktree should not get status, got %q", prunable.Status)
 	}
@@ -121,7 +121,7 @@ func TestEnrichWorktreeStatusConflict(t *testing.T) {
 	useMock(t, m)
 
 	wt := &WorktreeInfo{Path: dir}
-	enrichWorktreeStatus(wt, "main")
+	enrichWorktreeStatus(t.Context(), wt, "main")
 	if wt.Status != StatusConflict {
 		t.Errorf("expected conflict status, got %q", wt.Status)
 	}
@@ -135,7 +135,7 @@ func TestEnrichWorktreeStatusGitError(t *testing.T) {
 	useMock(t, m)
 
 	wt := &WorktreeInfo{Path: dir}
-	enrichWorktreeStatus(wt, "main")
+	enrichWorktreeStatus(t.Context(), wt, "main")
 	if wt.Status != StatusClean {
 		t.Errorf("expected clean status on git error, got %q", wt.Status)
 	}
@@ -152,7 +152,7 @@ func TestEnrichWorktreeStatusMerged(t *testing.T) {
 	useMock(t, m)
 
 	wt := &WorktreeInfo{Path: dir, Branch: "feature"}
-	enrichWorktreeStatus(wt, "main")
+	enrichWorktreeStatus(t.Context(), wt, "main")
 	if !wt.Merged {
 		t.Errorf("expected merged worktree, got %+v", wt)
 	}
@@ -190,7 +190,7 @@ func TestWorktreeMerged(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			useMock(t, newMock(tc.resp))
-			if got := worktreeMerged(wt, tc.branch, tc.defaultBranch); got != tc.want {
+			if got := worktreeMerged(t.Context(), wt, tc.branch, tc.defaultBranch); got != tc.want {
 				t.Errorf("worktreeMerged = %v, want %v", got, tc.want)
 			}
 		})
@@ -210,7 +210,7 @@ func TestRemoveWorktree(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m := newMock(map[string]resp{tc.key: {output: ""}})
 			useMock(t, m)
-			if err := RemoveWorktree("repo", "/wt", tc.force); err != nil {
+			if err := RemoveWorktree(t.Context(), "repo", "/wt", tc.force); err != nil {
 				t.Fatalf("RemoveWorktree: %v", err)
 			}
 		})
@@ -222,7 +222,7 @@ func TestRemoveWorktreeError(t *testing.T) {
 		"repo -c status.showUntrackedFiles=normal worktree remove -- /wt": {output: "is dirty", err: errors.New("exit 128")},
 	})
 	useMock(t, m)
-	if RemoveWorktree("repo", "/wt", false) == nil {
+	if RemoveWorktree(t.Context(), "repo", "/wt", false) == nil {
 		t.Fatal("expected error")
 	}
 }
@@ -260,7 +260,7 @@ func TestAttachWorktreeSummary(t *testing.T) {
 	useMock(t, m)
 
 	info := &RepoInfo{}
-	attachWorktreeSummary(info, "repo")
+	attachWorktreeSummary(t.Context(), info, "repo")
 	if len(info.Worktrees) != 2 {
 		t.Fatalf("expected 2 worktrees attached, got %d", len(info.Worktrees))
 	}
@@ -272,7 +272,7 @@ func TestAttachWorktreeSummarySingle(t *testing.T) {
 	useMock(t, m)
 
 	info := &RepoInfo{}
-	attachWorktreeSummary(info, "repo")
+	attachWorktreeSummary(t.Context(), info, "repo")
 	if info.Worktrees != nil {
 		t.Errorf("single worktree repo should not attach worktrees, got %+v", info.Worktrees)
 	}

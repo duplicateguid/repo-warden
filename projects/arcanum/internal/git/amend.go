@@ -1,15 +1,15 @@
 package git
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 // GetLastCommitMessage returns the subject line of the most recent commit.
-func GetLastCommitMessage(repoPath string) (string, error) {
-	msg, err := runner.Run(repoPath, "log", "-1", "--format=%s")
+func GetLastCommitMessage(ctx context.Context, repoPath string) (string, error) {
+	msg, err := runner.Run(ctx, repoPath, "log", "-1", "--format=%s")
 	if err != nil {
 		return "", fmt.Errorf("getting last commit message: %w", err)
 	}
@@ -20,23 +20,33 @@ func GetLastCommitMessage(repoPath string) (string, error) {
 }
 
 // HasUpstream returns true if the current branch has an upstream tracking branch.
-func HasUpstream(repoPath string) bool {
-	_, err := runner.Run(repoPath, gitSubcmdRevParse, "--abbrev-ref", "@{upstream}")
+func HasUpstream(ctx context.Context, repoPath string) bool {
+	_, err := runner.Run(ctx, repoPath, gitSubcmdRevParse, "--abbrev-ref", "@{upstream}")
 	return err == nil
 }
 
 // IsRebaseInProgress checks if a rebase is currently in progress.
-func IsRebaseInProgress(repoPath string) bool {
-	out, err := runner.Run(repoPath, gitSubcmdRevParse, "--git-dir")
+func IsRebaseInProgress(ctx context.Context, repoPath string) bool {
+	dir, err := gitDir(ctx, repoPath)
+	return err == nil && holdsRebase(dir)
+}
+
+// gitDir returns the directory git keeps the state of the worktree in.
+func gitDir(ctx context.Context, repoPath string) (string, error) {
+	dir, err := runner.Run(ctx, repoPath, gitSubcmdRevParse, "--git-dir")
 	if err != nil {
-		return false
+		return "", fmt.Errorf("finding the git directory: %w", err)
 	}
-	gitDir := strings.TrimSpace(out)
-	if !filepath.IsAbs(gitDir) {
-		gitDir = filepath.Join(repoPath, gitDir)
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(repoPath, dir)
 	}
-	for _, dir := range []string{"rebase-merge", "rebase-apply"} {
-		info, err := os.Stat(filepath.Join(gitDir, dir))
+	return dir, nil
+}
+
+// holdsRebase reports whether a git directory has the state of a rebase.
+func holdsRebase(gitDir string) bool {
+	for _, name := range []string{"rebase-merge", "rebase-apply"} {
+		info, err := os.Stat(filepath.Join(gitDir, name))
 		if err == nil && info.IsDir() {
 			return true
 		}
@@ -46,10 +56,10 @@ func IsRebaseInProgress(repoPath string) bool {
 
 // Amend stages all changes and amends the last commit. If message is empty,
 // the existing commit message is preserved (--no-edit).
-func Amend(repoPath, message string) error {
+func Amend(ctx context.Context, repoPath, message string) error {
 	// Stage all changes.
-	if out, err := runner.Run(repoPath, "add", "-A"); err != nil {
-		return fmt.Errorf("staging changes: %s: %s", err, out)
+	if out, err := runner.Run(ctx, repoPath, "add", "-A"); err != nil {
+		return fmt.Errorf("staging changes: %w: %s", err, out)
 	}
 
 	// Amend the last commit.
@@ -61,17 +71,17 @@ func Amend(repoPath, message string) error {
 	} else {
 		args = append(args, "--no-edit")
 	}
-	if out, err := runner.Run(repoPath, args...); err != nil {
-		return fmt.Errorf("amending commit: %s: %s", err, out)
+	if out, err := runner.Run(ctx, repoPath, args...); err != nil {
+		return fmt.Errorf("amending commit: %w: %s", err, out)
 	}
 	return nil
 }
 
 // ForcePush pushes the current branch with --force-with-lease (safe force push).
-func ForcePush(repoPath string) error {
-	out, err := runner.Run(repoPath, "push", "--force-with-lease")
+func ForcePush(ctx context.Context, repoPath string) error {
+	out, err := runner.Run(ctx, repoPath, "push", "--force-with-lease")
 	if err != nil {
-		return fmt.Errorf("force push: %s: %s", err, out)
+		return fmt.Errorf("force push: %w: %s", err, out)
 	}
 	return nil
 }
@@ -83,28 +93,28 @@ func ForcePush(repoPath string) error {
 // commits fetched after expectedSHA was recorded are never overwritten. The
 // remote is fixed to origin, so callers must first confirm that the branch's
 // push target is origin (see pushTargetIsOrigin).
-func ForcePushWithLease(repoPath, branch, expectedSHA string) error {
+func ForcePushWithLease(ctx context.Context, repoPath, branch, expectedSHA string) error {
 	lease := fmt.Sprintf("--force-with-lease=%s:%s", branch, expectedSHA)
-	out, err := runner.Run(repoPath, "push", "origin", lease, "HEAD:refs/heads/"+branch)
+	out, err := runner.Run(ctx, repoPath, "push", "origin", lease, "HEAD:refs/heads/"+branch)
 	if err != nil {
-		return fmt.Errorf("force push: %s: %s", err, out)
+		return fmt.Errorf("force push: %w: %s", err, out)
 	}
 	return nil
 }
 
 // AmendAndPush stages all changes, amends the last commit, and force pushes.
 // Returns an error if safety checks fail (no upstream, active rebase).
-func AmendAndPush(repoPath string, message string, push bool) error {
-	if !HasUpstream(repoPath) && push {
+func AmendAndPush(ctx context.Context, repoPath string, message string, push bool) error {
+	if !HasUpstream(ctx, repoPath) && push {
 		return fmt.Errorf("no upstream branch configured; cannot push")
 	}
 
-	if err := Amend(repoPath, message); err != nil {
+	if err := Amend(ctx, repoPath, message); err != nil {
 		return err
 	}
 
 	if push {
-		if err := ForcePush(repoPath); err != nil {
+		if err := ForcePush(ctx, repoPath); err != nil {
 			return err
 		}
 	}

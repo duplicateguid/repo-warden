@@ -345,7 +345,7 @@ func TestHandlePruneWorktrees_KeepsWorktreesHoldingOtherRepositories(t *testing.
 		WithTestSessionSource(&fakeSource{}))
 	s.logWriter = io.Discard
 	t.Cleanup(s.Close)
-	s.loadMissingWorktrees(s.RepoPaths())
+	s.loadMissingWorktrees(t.Context(), s.RepoPaths())
 
 	var got familiar.PruneResponse
 	if status := serve(t, s, http.MethodPost, prunePath, "", &got); status != http.StatusOK {

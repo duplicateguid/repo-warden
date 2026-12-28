@@ -1,6 +1,7 @@
 package git
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -17,8 +18,8 @@ const pushReflogSubject = "update by push"
 // not a collaborator push, so the remote must not be rebased onto. Branch
 // reflogs are deliberately not used: a reverted sync leaves collaborator
 // commits in them.
-func remotePushedByThisClone(repoPath, branch, remoteSHA string) bool {
-	out, err := runner.Run(repoPath, "reflog", "show", "--format=%H %gs", "-n", "1", remoteRefsOriginPrefix+branch)
+func remotePushedByThisClone(ctx context.Context, repoPath, branch, remoteSHA string) bool {
+	out, err := runner.Run(ctx, repoPath, "reflog", "show", "--format=%H %gs", "-n", "1", remoteRefsOriginPrefix+branch)
 	if err != nil {
 		return false
 	}
@@ -29,14 +30,14 @@ func remotePushedByThisClone(repoPath, branch, remoteSHA string) bool {
 // containsRemoteCommits reports whether HEAD already contains every commit of
 // origin/<branch>. A non-zero exit from merge-base --is-ancestor means HEAD is
 // behind or diverged from the remote branch.
-func containsRemoteCommits(repoPath, branch string) bool {
-	_, err := runner.Run(repoPath, "merge-base", "--is-ancestor", remoteOriginPrefix+branch, "HEAD")
+func containsRemoteCommits(ctx context.Context, repoPath, branch string) bool {
+	_, err := runner.Run(ctx, repoPath, "merge-base", "--is-ancestor", remoteOriginPrefix+branch, "HEAD")
 	return err == nil
 }
 
 // commitCount returns the number of commits in the given revision range.
-func commitCount(repoPath, revRange string) (int, error) {
-	out, err := runner.Run(repoPath, gitRevList, "--count", flagNoMerges, revRange)
+func commitCount(ctx context.Context, repoPath, revRange string) (int, error) {
+	out, err := runner.Run(ctx, repoPath, gitRevList, "--count", flagNoMerges, revRange)
 	if err != nil {
 		return 0, fmt.Errorf("rev-list --count %s: %w", revRange, err)
 	}
@@ -51,22 +52,22 @@ func commitCount(repoPath, revRange string) (int, error) {
 // local commit. A commit dropped as "already applied" means the remote holds an
 // earlier version of it (an amend the push heuristic missed), and carrying on
 // would silently discard the local rewrite.
-func localCommitsSurvived(repoPath, branch, remoteSHA, savedHead string) bool {
-	base, err := runner.Run(repoPath, "merge-base", remoteOriginPrefix+branch, savedHead)
+func localCommitsSurvived(ctx context.Context, repoPath, branch, remoteSHA, savedHead string) bool {
+	base, err := runner.Run(ctx, repoPath, "merge-base", remoteOriginPrefix+branch, savedHead)
 	if err != nil {
 		return false
 	}
-	before, err := commitCount(repoPath, strings.TrimSpace(base)+".."+savedHead)
+	before, err := commitCount(ctx, repoPath, strings.TrimSpace(base)+".."+savedHead)
 	if err != nil {
 		return false
 	}
-	after, err := commitCount(repoPath, remoteSHA+"..HEAD")
+	after, err := commitCount(ctx, repoPath, remoteSHA+"..HEAD")
 	return err == nil && after >= before
 }
 
 // authorIdentities lists "name|email|date" for the non-merge commits in a range.
-func authorIdentities(repoPath, revRange string) ([]string, error) {
-	out, err := runner.Run(repoPath, "log", flagNoMerges, "--date=raw", "--format=%an|%ae|%ad", revRange)
+func authorIdentities(ctx context.Context, repoPath, revRange string) ([]string, error) {
+	out, err := runner.Run(ctx, repoPath, "log", flagNoMerges, "--date=raw", "--format=%an|%ae|%ad", revRange)
 	if err != nil {
 		return nil, fmt.Errorf("log %s: %w", revRange, err)
 	}
@@ -75,8 +76,8 @@ func authorIdentities(repoPath, revRange string) ([]string, error) {
 
 // commitsSeenLocally reports whether any commit in the remote-only range appears in
 // this clone's HEAD reflog, i.e. was once part of the local history.
-func commitsSeenLocally(repoPath, remoteOnlyRange string) (bool, error) {
-	out, err := runner.Run(repoPath, gitRevList, flagNoMerges, remoteOnlyRange)
+func commitsSeenLocally(ctx context.Context, repoPath, remoteOnlyRange string) (bool, error) {
+	out, err := runner.Run(ctx, repoPath, gitRevList, flagNoMerges, remoteOnlyRange)
 	if err != nil {
 		return false, fmt.Errorf("rev-list %s: %w", remoteOnlyRange, err)
 	}
@@ -84,7 +85,7 @@ func commitsSeenLocally(repoPath, remoteOnlyRange string) (bool, error) {
 	if len(remoteOnly) == 0 {
 		return false, nil
 	}
-	reflog, err := runner.Run(repoPath, "reflog", "show", "--format=%H", "HEAD")
+	reflog, err := runner.Run(ctx, repoPath, "reflog", "show", "--format=%H", "HEAD")
 	if err != nil {
 		return false, fmt.Errorf("reflog show HEAD: %w", err)
 	}
@@ -108,16 +109,16 @@ func commitsSeenLocally(repoPath, remoteOnlyRange string) (bool, error) {
 // alone is not proof: an amend with --reset-author or a changed date defeats
 // it, so the history check is the primary guard and any failure to run either
 // check is treated as a rewrite.
-func remoteHoldsRewrittenCommit(repoPath, branch, savedHead string) bool {
-	seen, err := commitsSeenLocally(repoPath, savedHead+".."+remoteOriginPrefix+branch)
+func remoteHoldsRewrittenCommit(ctx context.Context, repoPath, branch, savedHead string) bool {
+	seen, err := commitsSeenLocally(ctx, repoPath, savedHead+".."+remoteOriginPrefix+branch)
 	if err != nil || seen {
 		return true
 	}
-	remoteOnly, err := authorIdentities(repoPath, savedHead+".."+remoteOriginPrefix+branch)
+	remoteOnly, err := authorIdentities(ctx, repoPath, savedHead+".."+remoteOriginPrefix+branch)
 	if err != nil {
 		return true
 	}
-	localOnly, err := authorIdentities(repoPath, remoteOriginPrefix+branch+".."+savedHead)
+	localOnly, err := authorIdentities(ctx, repoPath, remoteOriginPrefix+branch+".."+savedHead)
 	if err != nil {
 		return true
 	}
@@ -135,8 +136,8 @@ func remoteHoldsRewrittenCommit(repoPath, branch, savedHead string) bool {
 
 // hasLocalMergeCommits reports whether the commits that exist only locally
 // include a merge whose content a plain rebase would not reproduce.
-func hasLocalMergeCommits(repoPath, branch, savedHead string) bool {
-	return hasUnsafeMerges(repoPath, remoteOriginPrefix+branch+".."+savedHead)
+func hasLocalMergeCommits(ctx context.Context, repoPath, branch, savedHead string) bool {
+	return hasUnsafeMerges(ctx, repoPath, remoteOriginPrefix+branch+".."+savedHead)
 }
 
 // hasUnsafeMerges reports whether the commit range includes a merge whose content a plain rebase would not reproduce. A rebase
@@ -144,13 +145,13 @@ func hasLocalMergeCommits(repoPath, branch, savedHead string) bool {
 // resolution, --no-commit additions) would be lost. A clean two-parent merge
 // whose tree equals a fresh merge of its parents is safe to drop. Any failed
 // lookup is treated as unsafe.
-func hasUnsafeMerges(repoPath, revRange string) bool {
-	out, err := runner.Run(repoPath, gitRevList, "--merges", "--parents", revRange)
+func hasUnsafeMerges(ctx context.Context, repoPath, revRange string) bool {
+	out, err := runner.Run(ctx, repoPath, gitRevList, "--merges", "--parents", revRange)
 	if err != nil {
 		return true
 	}
 	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-		if line != "" && !mergeIsReproducible(repoPath, strings.Fields(line)) {
+		if line != "" && !mergeIsReproducible(ctx, repoPath, strings.Fields(line)) {
 			return true
 		}
 	}
@@ -159,14 +160,14 @@ func hasUnsafeMerges(repoPath, revRange string) bool {
 
 // mergeIsReproducible takes "<merge> <parent>..." and reports whether
 // re-merging the two parents yields exactly the merge's recorded tree.
-func mergeIsReproducible(repoPath string, fields []string) bool {
+func mergeIsReproducible(ctx context.Context, repoPath string, fields []string) bool {
 	if len(fields) != 3 {
 		return false
 	}
-	recorded, err := runner.Run(repoPath, gitSubcmdRevParse, fields[0]+"^{tree}")
+	recorded, err := runner.Run(ctx, repoPath, gitSubcmdRevParse, fields[0]+"^{tree}")
 	if err != nil {
 		return false
 	}
-	fresh, err := runner.Run(repoPath, "merge-tree", "--write-tree", fields[1], fields[2])
+	fresh, err := runner.Run(ctx, repoPath, "merge-tree", "--write-tree", fields[1], fields[2])
 	return err == nil && strings.TrimSpace(recorded) == strings.TrimSpace(fresh)
 }

@@ -1,6 +1,8 @@
 package git
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -73,7 +75,7 @@ func TestGetDefaultBranch(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
-			got, err := GetDefaultBranch(testRepo)
+			got, err := GetDefaultBranch(t.Context(), testRepo)
 			if tt.wantErr {
 				if err == nil {
 					t.Fatal("expected error, got nil")
@@ -122,7 +124,7 @@ func TestHasUncommittedChanges(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
-			got := HasUncommittedChanges(testRepo)
+			got := HasUncommittedChanges(t.Context(), testRepo)
 			if got != tt.want {
 				t.Errorf("got %v, want %v", got, tt.want)
 			}
@@ -132,10 +134,16 @@ func TestHasUncommittedChanges(t *testing.T) {
 
 func TestRemoteRefExists(t *testing.T) {
 	tests := []struct {
-		name string
-		mock map[string]resp
-		want bool
+		name    string
+		mock    map[string]resp
+		want    bool
+		wantErr error
 	}{
+		{
+			name:    "git did not answer",
+			mock:    map[string]resp{testRepo + " rev-parse --verify refs/remotes/origin/feature": {err: errStopped}},
+			wantErr: context.DeadlineExceeded,
+		},
 		{
 			name: "exists",
 			mock: map[string]resp{testRepo + " rev-parse --verify refs/remotes/origin/feature": {output: "abc"}},
@@ -150,9 +158,9 @@ func TestRemoteRefExists(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
-			got := remoteRefExists(testRepo, "feature")
-			if got != tt.want {
-				t.Errorf("got %v, want %v", got, tt.want)
+			got, err := remoteRefExists(t.Context(), testRepo, "feature")
+			if got != tt.want || !errors.Is(err, tt.wantErr) {
+				t.Errorf("got %v, %v, want %v, %v", got, err, tt.want, tt.wantErr)
 			}
 		})
 	}
@@ -177,7 +185,7 @@ func TestCheckoutBranch(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
-			err := checkoutBranch(testRepo, "main")
+			err := checkoutBranch(t.Context(), testRepo, "main")
 			if (err != nil) != tt.wantErr {
 				t.Errorf("error = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -204,7 +212,7 @@ func TestDeleteLocalBranch(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
-			err := deleteLocalBranch(testRepo, "feature")
+			err := deleteLocalBranch(t.Context(), testRepo, "feature")
 			if (err != nil) != tt.wantErr {
 				t.Errorf("error = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -231,7 +239,7 @@ func TestFetchWithPrune(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
-			err := fetchWithPrune(testRepo)
+			err := fetchWithPrune(t.Context(), testRepo)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("error = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -260,7 +268,7 @@ func TestGetCurrentHead(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
-			got, err := getCurrentHead(testRepo)
+			got, err := getCurrentHead(t.Context(), testRepo)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("error = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -292,7 +300,7 @@ func TestGetCurrentBranch(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
-			got, err := GetCurrentBranch(testRepo)
+			got, err := GetCurrentBranch(t.Context(), testRepo)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("error = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -322,7 +330,7 @@ func TestHardReset(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
-			err := hardReset(testRepo, "abc123")
+			err := hardReset(t.Context(), testRepo, "abc123")
 			if (err != nil) != tt.wantErr {
 				t.Errorf("error = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -350,7 +358,7 @@ func TestHasUpstreamConfigured(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
-			got := hasUpstreamConfigured(testRepo, "feature")
+			got := hasUpstreamConfigured(t.Context(), testRepo, "feature")
 			if got != tt.want {
 				t.Errorf("got %v, want %v", got, tt.want)
 			}
@@ -381,7 +389,7 @@ func TestRebase(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
-			err := Rebase(testRepo, "origin/main")
+			err := Rebase(t.Context(), testRepo, "origin/main")
 			if (err != nil) != tt.wantErr {
 				t.Errorf("error = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -408,7 +416,7 @@ func TestAbortRebase(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
-			err := AbortRebase(testRepo)
+			err := AbortRebase(t.Context(), testRepo)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("error = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -417,16 +425,44 @@ func TestAbortRebase(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// isMergeInProgress
+// operationInProgress
 // ---------------------------------------------------------------------------
 
-func TestIsMergeInProgress(t *testing.T) {
+func TestOperationInProgress(t *testing.T) {
 	tests := []struct {
 		name  string
 		setup func(t *testing.T) string
 		mock  func(rp string) map[string]resp
 		want  bool
+		// wantErr is nil for a git that answered with a failure.
+		wantErr error
 	}{
+		{
+			name: "rebase state exists",
+			setup: func(t *testing.T) string {
+				t.Helper()
+				dir := t.TempDir()
+				if err := os.MkdirAll(filepath.Join(dir, ".git", "rebase-merge"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				return dir
+			},
+			mock: func(rp string) map[string]resp {
+				return map[string]resp{rp + " rev-parse --git-dir": {output: ".git"}}
+			},
+			want: true,
+		},
+		{
+			name: "git did not answer",
+			setup: func(t *testing.T) string {
+				t.Helper()
+				return testRepo
+			},
+			mock: func(rp string) map[string]resp {
+				return map[string]resp{rp + " rev-parse --git-dir": {err: errStopped}}
+			},
+			wantErr: context.DeadlineExceeded,
+		},
 		{
 			name: "merge head exists",
 			setup: func(t *testing.T) string {
@@ -470,9 +506,9 @@ func TestIsMergeInProgress(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			rp := tt.setup(t)
 			useMock(t, newMock(tt.mock(rp)))
-			got := isMergeInProgress(rp)
-			if got != tt.want {
-				t.Errorf("got %v, want %v", got, tt.want)
+			got, err := operationInProgress(t.Context(), rp)
+			if got != tt.want || !errors.Is(err, tt.wantErr) {
+				t.Errorf("got %v, %v, want %v, %v", got, err, tt.want, tt.wantErr)
 			}
 		})
 	}
@@ -489,7 +525,7 @@ func TestSafeAbortRebase(t *testing.T) {
 			testRepo + " rev-parse --git-dir": {output: "/nonexistent"},
 		}))
 		// Should not panic.
-		safeAbortRebase(testRepo, "abc123")
+		safeAbortRebase(t.Context(), testRepo, "abc123")
 	})
 
 	t.Run("abort fails, falls back to hard reset", func(t *testing.T) {
@@ -500,6 +536,6 @@ func TestSafeAbortRebase(t *testing.T) {
 			dir + " rev-parse --git-dir": {output: ".git"},
 			dir + " reset --hard abc123": {output: ""},
 		}))
-		safeAbortRebase(dir, "abc123")
+		safeAbortRebase(t.Context(), dir, "abc123")
 	})
 }

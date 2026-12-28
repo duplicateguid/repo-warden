@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -15,7 +16,7 @@ type adapterRecordingRunner struct {
 	errs  map[string]error
 }
 
-func (r *adapterRecordingRunner) Run(repoPath string, args ...string) (string, error) {
+func (r *adapterRecordingRunner) Run(_ context.Context, repoPath string, args ...string) (string, error) {
 	key := strings.Join(args, " ")
 	r.calls = append(r.calls, key)
 	if err := r.errs[key]; err != nil {
@@ -64,15 +65,15 @@ func TestDefaultGitServiceMethodsDelegateToGitPackage(t *testing.T) {
 		act      func(defaultGitService) error
 		wantCall string
 	}{
-		{name: "get repo info", act: func(s defaultGitService) error { _, err := s.GetRepoInfo(repoPath); return err }, wantCall: "rev-parse --abbrev-ref HEAD"},
-		{name: "fetch", act: func(s defaultGitService) error { return s.Fetch(repoPath) }, wantCall: "fetch --all"},
-		{name: "pull", act: func(s defaultGitService) error { return s.Pull(repoPath) }, wantCall: "pull"},
-		{name: "amend without push", act: func(s defaultGitService) error { return s.AmendAndPush(repoPath, "updated", false) }, wantCall: "commit --amend --message updated"},
-		{name: "last commit", act: func(s defaultGitService) error { _, err := s.GetLastCommitMessage(repoPath); return err }, wantCall: "log -1 --format=%s"},
-		{name: "sync repo", act: func(s defaultGitService) error { _, err := s.SyncRepo(repoPath); return err }, wantCall: "pull --ff-only"},
-		{name: "list worktrees", act: func(s defaultGitService) error { _, err := s.ListWorktrees(repoPath); return err }, wantCall: "worktree list --porcelain"},
+		{name: "get repo info", act: func(s defaultGitService) error { _, err := s.GetRepoInfo(t.Context(), repoPath); return err }, wantCall: "rev-parse --abbrev-ref HEAD"},
+		{name: "fetch", act: func(s defaultGitService) error { return s.Fetch(t.Context(), repoPath) }, wantCall: "fetch --all"},
+		{name: "pull", act: func(s defaultGitService) error { return s.Pull(t.Context(), repoPath) }, wantCall: "pull"},
+		{name: "amend without push", act: func(s defaultGitService) error { return s.AmendAndPush(t.Context(), repoPath, "updated", false) }, wantCall: "commit --amend --message updated"},
+		{name: "last commit", act: func(s defaultGitService) error { _, err := s.GetLastCommitMessage(t.Context(), repoPath); return err }, wantCall: "log -1 --format=%s"},
+		{name: "sync repo", act: func(s defaultGitService) error { _, err := s.SyncRepo(t.Context(), repoPath); return err }, wantCall: "pull --ff-only"},
+		{name: "list worktrees", act: func(s defaultGitService) error { _, err := s.ListWorktrees(t.Context(), repoPath); return err }, wantCall: "worktree list --porcelain"},
 		{name: "remove worktree", act: func(s defaultGitService) error {
-			return s.RemoveWorktree(repoPath, filepath.Join(repoPath, "wt"), true)
+			return s.RemoveWorktree(t.Context(), repoPath, filepath.Join(repoPath, "wt"), true)
 		}, wantCall: "-c status.showUntrackedFiles=normal worktree remove --force --force -- " + filepath.Join(repoPath, "wt")},
 	}
 
@@ -109,7 +110,7 @@ func TestDefaultGitServicePropagatesErrors(t *testing.T) {
 	git.SetRunner(runner)
 	defer git.SetRunner(old)
 
-	if (defaultGitService{}).Fetch(repoPath) == nil {
+	if (defaultGitService{}).Fetch(t.Context(), repoPath) == nil {
 		t.Fatal("expected fetch error")
 	}
 }

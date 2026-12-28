@@ -13,10 +13,14 @@ import (
 )
 
 // loadWorktrees lists the worktrees of a repository and remembers them.
-func (s *Server) loadWorktrees(repoPath string) ([]git.WorktreeInfo, error) {
+func (s *Server) loadWorktrees(ctx context.Context, repoPath string) ([]git.WorktreeInfo, error) {
 	cache := s.familiars.cache
 	ticket := cache.Ticket()
-	worktrees, err := s.git.ListWorktrees(repoPath)
+	worktrees, err := s.git.ListWorktrees(ctx, repoPath)
+	if ctx.Err() != nil {
+		// Nothing was learned about the repository.
+		return nil, ctx.Err()
+	}
 	if err != nil {
 		// Remember a repository that could not be listed, so that the poll
 		// does not ask for it again and again.
@@ -25,15 +29,19 @@ func (s *Server) loadWorktrees(repoPath string) ([]git.WorktreeInfo, error) {
 		}
 		return nil, err
 	}
-	cache.Store(repoPath, ticket, familiar.RepoState{Worktrees: worktrees, Remote: git.GetRepoFullName(repoPath)})
+	remote := git.GetRepoFullName(ctx, repoPath)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	cache.Store(repoPath, ticket, familiar.RepoState{Worktrees: worktrees, Remote: remote})
 	return worktrees, nil
 }
 
 // readRepoInfo is GetRepoInfo, remembering the worktrees it found.
-func (s *Server) readRepoInfo(repoPath string) (*git.RepoInfo, error) {
+func (s *Server) readRepoInfo(ctx context.Context, repoPath string) (*git.RepoInfo, error) {
 	cache := s.familiars.cache
 	ticket := cache.Ticket()
-	info, err := s.git.GetRepoInfo(repoPath)
+	info, err := s.git.GetRepoInfo(ctx, repoPath)
 	if err != nil {
 		return nil, err
 	}
@@ -70,15 +78,15 @@ func onlyWorktree(cached []git.WorktreeInfo, repoPath string, info *git.RepoInfo
 
 // loadMissingWorktrees lists the repositories that have not been listed yet. A
 // repository that cannot be listed has no rows.
-func (s *Server) loadMissingWorktrees(paths []string) {
+func (s *Server) loadMissingWorktrees(ctx context.Context, paths []string) {
 	parallel.Map(s.familiars.cache.Missing(paths), func(_ int, repoPath string) struct{} {
-		s.loadAndLog(repoPath)
+		s.loadAndLog(ctx, repoPath)
 		return struct{}{}
 	})
 }
 
-func (s *Server) loadAndLog(repoPath string) {
-	if _, err := s.loadWorktrees(repoPath); err != nil {
+func (s *Server) loadAndLog(ctx context.Context, repoPath string) {
+	if _, err := s.loadWorktrees(ctx, repoPath); err != nil && ctx.Err() == nil {
 		s.logf("familiars: %s: %v\n", repoPath, err)
 	}
 }
@@ -128,7 +136,7 @@ func (s *Server) listRequestedWorktrees(ctx context.Context) {
 		}
 		parallel.Map(s.takeRequested(), func(_ int, repoPath string) struct{} {
 			if ctx.Err() == nil {
-				s.loadAndLog(repoPath)
+				s.loadAndLog(ctx, repoPath)
 			}
 			return struct{}{}
 		})

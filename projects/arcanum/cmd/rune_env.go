@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 
@@ -26,7 +27,7 @@ func runeRepoPath() string {
 	if inherited := os.Getenv(plugin.EnvRepoPath); inherited != "" {
 		return inherited
 	}
-	root, err := git.DefaultRunner().Run(".", "rev-parse", "--show-toplevel")
+	root, err := git.DefaultRunner().Run(context.Background(), ".", "rev-parse", "--show-toplevel")
 	if err != nil {
 		return ""
 	}

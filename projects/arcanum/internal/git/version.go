@@ -1,15 +1,17 @@
 package git
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"udit.ca/arcanum/internal/boundedexec"
 )
 
 // versionCacheEntry caches a resolved version keyed by the version.yaml mtime so
@@ -29,7 +31,7 @@ var VersionResolverFunc = defaultResolveRepoVersion
 
 // resolveRepoVersion returns the cached version for repoPath, recomputing it
 // whenever version.yaml changes (or is absent from the cache).
-func resolveRepoVersion(repoPath string) string {
+func resolveRepoVersion(ctx context.Context, repoPath string) string {
 	versionFile := filepath.Join(repoPath, versionFileName)
 	var mtime time.Time
 	if fi, err := os.Stat(versionFile); err == nil {
@@ -43,7 +45,11 @@ func resolveRepoVersion(repoPath string) string {
 	}
 	versionCacheMu.Unlock()
 
-	version := VersionResolverFunc(repoPath)
+	version := VersionResolverFunc(ctx, repoPath)
+	if ctx.Err() != nil {
+		// The resolver may have been stopped, and "" would be cached for good.
+		return version
+	}
 
 	versionCacheMu.Lock()
 	versionCache[repoPath] = versionCacheEntry{mtime: mtime, version: version}
@@ -55,11 +61,11 @@ func resolveRepoVersion(repoPath string) string {
 // `gol repo-version` when a present version.yaml is unparseable. GetRepoInfo
 // only resolves versions for repos with version.yaml, which detects Golem repos
 // without shelling out for every scanned repo.
-func defaultResolveRepoVersion(repoPath string) string {
+func defaultResolveRepoVersion(ctx context.Context, repoPath string) string {
 	if v := versionFromFile(filepath.Join(repoPath, versionFileName)); v != "" {
 		return v
 	}
-	return versionFromGolem(repoPath)
+	return versionFromGolem(ctx, repoPath)
 }
 
 // versionFromFile parses a major/minor/patch version.yaml into "major.minor.patch".
@@ -82,9 +88,14 @@ func versionFromFile(path string) string {
 	return fmt.Sprintf("%d.%d.%d", *v.Major, *v.Minor, *v.Patch)
 }
 
+// golemVersionTimeout is for a command that only reads the repository.
+const golemVersionTimeout = 10 * time.Second
+
 // versionFromGolem shells out to `gol repo-version` inside repoPath.
-func versionFromGolem(repoPath string) string {
-	cmd := exec.Command("gol", "repo-version")
+func versionFromGolem(ctx context.Context, repoPath string) string {
+	ctx, cancel := context.WithTimeout(ctx, golemVersionTimeout)
+	defer cancel()
+	cmd := boundedexec.Command(ctx, "gol", "repo-version")
 	cmd.Dir = repoPath
 	out, err := cmd.Output()
 	if err != nil {

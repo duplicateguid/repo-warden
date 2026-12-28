@@ -1,6 +1,7 @@
 package scheduler
 
 import (
+	"context"
 	"slices"
 	"testing"
 
@@ -14,9 +15,9 @@ func TestDoRefreshCallsAfterSync(t *testing.T) {
 	s.SetExcludeFunc(func(path string) bool { return path == "/repos/frozen" })
 	var calls int
 	var synced, failed []string
-	s.SetAfterSync(func(ok, notOK []string) { calls, synced, failed = calls+1, ok, notOK })
+	s.SetAfterSync(func(_ context.Context, ok, notOK []string) { calls, synced, failed = calls+1, ok, notOK })
 
-	s.doRefresh()
+	s.doRefresh(t.Context())
 
 	if calls != 1 || !slices.Equal(synced, []string{"/repos/a", "/repos/b"}) || len(failed) != 0 {
 		t.Fatalf("calls %d, synced %v, failed %v", calls, synced, failed)

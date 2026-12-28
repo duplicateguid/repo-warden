@@ -62,9 +62,9 @@ func absolutePathList(path string) string {
 }
 
 // loadGolemRuns reads the runs saved for the repository at repoPath.
-func loadGolemRuns(repoPath string) ([]golemstats.Run, error) {
+func loadGolemRuns(ctx context.Context, repoPath string) ([]golemstats.Run, error) {
 	// A repository without a remote has no name arc could file it under.
-	remoteURL, _ := git.GetRemoteURL(repoPath)
+	remoteURL, _ := git.GetRemoteURL(ctx, repoPath)
 	return golemstats.Load(golemstats.Dir(), golemstats.RepoKey(remoteURL))
 }
 
@@ -83,14 +83,14 @@ func (s *Server) handleGolemStats(w http.ResponseWriter, r *http.Request) {
 		available := report.HasData()
 		if !available {
 			// Nothing in this window; older runs still count.
-			runs, _ := loadGolemRuns(repoPath)
+			runs, _ := loadGolemRuns(r.Context(), repoPath)
 			available = len(runs) > 0
 		}
 		writeJSON(w, http.StatusOK, golemStatsResponse{Available: available, Summary: report.Summary, Golem: &report.Golem})
 		return
 	}
 
-	runs, err := loadGolemRuns(repoPath)
+	runs, err := loadGolemRuns(r.Context(), repoPath)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return

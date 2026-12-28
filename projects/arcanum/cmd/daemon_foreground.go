@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net"
@@ -28,7 +29,7 @@ func daemonForegroundCmd() *cobra.Command {
 		Use:   "foreground",
 		Short: "Run the web dashboard in the foreground (manual testing / systemd)",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runDaemonForeground(port)
+			return runDaemonForeground(commandContext(cmd), port)
 		},
 	}
 
@@ -42,7 +43,7 @@ type foregroundTLSConfig struct {
 	keyFile  string
 }
 
-func runDaemonForeground(port int) error {
+func runDaemonForeground(ctx context.Context, port int) error {
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf(config.ErrLoadFmt, err)
@@ -87,7 +88,7 @@ func runDaemonForeground(port int) error {
 	warnIfNetworkExposed(logWriter, addr, tlsConfig.enabled)
 	openDashboard(dashboardURL, runningAsService)
 
-	err = serveForeground(foregroundServeConfig{
+	err = serveForeground(ctx, foregroundServeConfig{
 		cfg:              cfg,
 		addr:             addr,
 		port:             port,

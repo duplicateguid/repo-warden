@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"path/filepath"
@@ -190,7 +191,7 @@ func TestBindPrivilegedListenerUsesSeam(t *testing.T) {
 	}
 }
 
-func TestStartPrivilegedListener(t *testing.T) {
+func TestServePrivilegedListener(t *testing.T) {
 	tests := []struct {
 		name       string
 		bind       bool
@@ -223,11 +224,11 @@ func TestStartPrivilegedListener(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = httpServer.Close() })
 
-			startPrivilegedListener(httpServer, ln, foregroundTLSConfig{
+			go servePrivilegedListener(httpServer, ln, foregroundTLSConfig{
 				enabled:  tc.tlsEnabled,
 				certFile: filepath.Join(t.TempDir(), "missing.crt"),
 				keyFile:  filepath.Join(t.TempDir(), "missing.key"),
-			})
+			}, io.Discard)
 
 			assertPrivilegedListener(t, port, tc.wantServed)
 		})

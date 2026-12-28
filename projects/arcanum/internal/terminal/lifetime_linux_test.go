@@ -134,6 +134,9 @@ func TestClosingSessionEndsAndReapsShell(t *testing.T) {
 				if err := sess.Resize(100, 30); err != nil {
 					t.Fatalf("Resize: %v", err)
 				}
+				// The shell redraws its prompt; let the reader start the
+				// next read with the descriptor as resize left it.
+				time.Sleep(readerSettle)
 			}
 			if tt.input != "" {
 				if _, err := sess.Write([]byte(tt.input)); err != nil {

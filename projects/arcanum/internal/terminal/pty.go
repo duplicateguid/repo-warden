@@ -42,10 +42,14 @@ func (s *Session) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// Resize changes the PTY window size.
+// Resize changes the PTY window size. A closed session returns io.ErrClosedPipe:
+// its descriptor may be released at any moment by the pending read.
 func (s *Session) Resize(cols, rows uint16) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.closed {
+		return io.ErrClosedPipe
+	}
 	s.Cols = cols
 	s.Rows = rows
 	return s.resize(cols, rows)

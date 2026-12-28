@@ -84,6 +84,12 @@ func TestSessionPTYMethods(t *testing.T) {
 	if _, err := sess.Write([]byte("again")); !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatalf("Write() after Close error = %v, want io.ErrClosedPipe", err)
 	}
+	if err := sess.Resize(100, 30); !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("Resize() after Close error = %v, want io.ErrClosedPipe", err)
+	}
+	if sess.Cols != 120 || sess.Rows != 40 {
+		t.Fatalf("Resize() after Close changed the size to %dx%d", sess.Cols, sess.Rows)
+	}
 }
 
 func TestManagerReapIdle(t *testing.T) {

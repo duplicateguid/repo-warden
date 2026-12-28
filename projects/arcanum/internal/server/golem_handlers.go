@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -14,6 +13,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"udit.ca/arcanum/internal/boundedexec"
 	"udit.ca/arcanum/internal/shellenv"
 )
 
@@ -89,12 +89,12 @@ func runGolemClusterStatus(ctx context.Context) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.CommandContext(ctx, golPath, "cluster", "status", "--json")
+	cmd := boundedexec.Command(ctx, golPath, "cluster", "status", "--json").KillGroup()
 	cmd.Env = shellenv.CommandEnv(expandedPath)
 	cmd.WaitDelay = golemStatusWaitDelay
 	out, err := cmd.Output()
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		return nil, ctxErr
+	if boundedexec.Interrupted(err) {
+		return nil, err
 	}
 	if len(out) > 0 {
 		return out, nil

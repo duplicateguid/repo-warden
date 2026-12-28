@@ -340,7 +340,7 @@ func computeDeployDrift(releases []helmRelease, chartIndex map[string]cluster.Ch
 	for _, rel := range releases {
 		chartName := extractChartName(rel.Chart)
 		mapping, ok := chartIndex[chartName]
-		if !ok {
+		if !ok || mapping.VersionUnknown {
 			continue
 		}
 		deployedVersion := extractChartVersion(rel.Chart)

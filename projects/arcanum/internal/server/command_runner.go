@@ -1,25 +1,22 @@
 package server
 
 import (
-	"bufio"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os/exec"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
+	"udit.ca/arcanum/internal/boundedexec"
 	"udit.ca/arcanum/internal/git"
 	"udit.ca/arcanum/internal/notification"
 	"udit.ca/arcanum/internal/session"
-
 	"udit.ca/arcanum/internal/shellenv"
 )
 
@@ -35,6 +32,26 @@ var allowedCommandPrefixes = []string{
 // longCommandThreshold is the minimum duration before a command-complete
 // notification is emitted. Short commands do not generate events.
 const longCommandThreshold = 30 * time.Second
+
+// commandTimeout is how long a command may run. It is there for one that hangs,
+// which would keep its slot in the limiter, so it is far above what a build
+// takes. It is a variable only for tests.
+var commandTimeout = time.Hour
+
+const (
+	streamStdout = "stdout"
+	streamStderr = "stderr"
+
+	// maxCommandLine is long enough for a tool that prints JSON on one line.
+	maxCommandLine = 1 << 20
+	// commandBacklog is how many lines may wait for a client that reads slowly.
+	// Once the command has ended, os/exec closes the pipe after a moment, and
+	// what does not fit here or was not read by then is lost.
+	commandBacklog = 1 << 14
+	// exitCodeStopped is reported for a command that did not end by itself, as
+	// os/exec does for one that a signal ended.
+	exitCodeStopped = -1
+)
 
 // isCommandAllowed reports whether cmd may be executed by the command runner.
 //
@@ -90,7 +107,6 @@ type taggedLine struct {
 type commandRun struct {
 	w       http.ResponseWriter
 	flusher http.Flusher
-	cmd     *exec.Cmd
 	body    commandRunRequest
 	repoID  string
 	start   time.Time
@@ -114,38 +130,30 @@ func (s *Server) handleCommandRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx := r.Context()
-	cmd := buildCommandRunCmd(ctx, body)
-
-	stdout, stderrPipe, ok := openCommandPipes(w, flusher, cmd)
-	if !ok {
-		return
-	}
+	ctx, cancel := context.WithTimeout(r.Context(), commandTimeout)
+	defer cancel()
 
 	start := time.Now()
-	if err := cmd.Start(); err != nil {
+	running, err := startCommand(buildCommandRunCmd(ctx, body))
+	if err != nil {
 		sendSSEEvent(w, flusher, "error", map[string]string{"message": err.Error()})
 		return
 	}
-
-	lineCh := make(chan taggedLine, 100)
-	var scanWg sync.WaitGroup
-	scanWg.Add(2)
-	go scanIntoChannel(ctx, stdout, "stdout", lineCh, &scanWg)
-	go scanIntoChannel(ctx, stderrPipe, "stderr", lineCh, &scanWg)
-
-	doneCh := make(chan int, 1)
-	go reapCommand(cmd, stdout, stderrPipe, &scanWg, lineCh, doneCh)
+	// However this handler ends, the command ends with it, before its slot is
+	// given to another.
+	defer func() {
+		cancel()
+		running.discard()
+	}()
 
 	run := &commandRun{
 		w:       w,
 		flusher: flusher,
-		cmd:     cmd,
 		body:    body,
 		repoID:  repoID,
 		start:   start,
 	}
-	s.streamCommandOutput(ctx, run, lineCh, doneCh)
+	s.streamCommandOutput(r.Context(), run, running)
 }
 
 // decodeCommandRequest decodes and validates the command-run request body,
@@ -198,7 +206,9 @@ func setupCommandSSE(w http.ResponseWriter) (http.Flusher, bool) {
 	return flusher, true
 }
 
-// buildCommandRunCmd constructs the *exec.Cmd for the request.
+// buildCommandRunCmd constructs the command for the request. The shell and all
+// that it started end with ctx. They are asked to stop first, so that git
+// removes its lock files.
 //
 // On POSIX hosts this uses a login shell so the user's full environment
 // (.profile, .bashrc) is sourced — the daemon's env is minimal and lacks vars
@@ -209,8 +219,8 @@ func setupCommandSSE(w http.ResponseWriter) (http.Flusher, bool) {
 //
 // body.Command is a shell command line by design, so it is not escaped; see
 // isCommandAllowed for what the prefix check does and does not provide.
-func buildCommandRunCmd(ctx context.Context, body commandRunRequest) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, shellenv.Path(), shellenv.Args(body.Command)...)
+func buildCommandRunCmd(ctx context.Context, body commandRunRequest) *boundedexec.Cmd {
+	cmd := boundedexec.Command(ctx, shellenv.Path(), shellenv.Args(body.Command)...).TerminateFirst().KillGroup()
 	cmd.Dir = body.Repo
 
 	// Start from the user's login shell env; layer on extras
@@ -219,91 +229,50 @@ func buildCommandRunCmd(ctx context.Context, body commandRunRequest) *exec.Cmd {
 	return cmd
 }
 
-// openCommandPipes opens the stdout and stderr pipes for cmd, emitting an SSE
-// error event and returning ok=false on failure.
-func openCommandPipes(w http.ResponseWriter, flusher http.Flusher, cmd *exec.Cmd) (io.ReadCloser, io.ReadCloser, bool) {
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		sendSSEEvent(w, flusher, "error", map[string]string{"message": err.Error()})
-		return nil, nil, false
-	}
-	stderrPipe, err := cmd.StderrPipe()
-	if err != nil {
-		_ = stdout.Close()
-		sendSSEEvent(w, flusher, "error", map[string]string{"message": err.Error()})
-		return nil, nil, false
-	}
-	return stdout, stderrPipe, true
+// runningCommand is a command that has started. lines has its output and is
+// closed once the command has ended; result then has the error it ended with.
+type runningCommand struct {
+	lines  <-chan taggedLine
+	result <-chan error
 }
 
-// scanIntoChannel reads lines from r and forwards them, tagged with stream,
-// onto lineCh until EOF or ctx cancellation. It recovers from panics to keep
-// the daemon alive.
-func scanIntoChannel(ctx context.Context, r io.Reader, stream string, lineCh chan<- taggedLine, wg *sync.WaitGroup) {
-	defer func() {
-		if recover() != nil { /* keep daemon alive */
-		}
+// startCommand starts cmd. The caller must read lines until it is closed, or
+// call discard, since a command whose output nobody takes cannot end.
+//
+// os/exec reads the output, not this package: a pipe read here would stay open
+// for as long as anything the command left in the background holds it.
+func startCommand(cmd *boundedexec.Cmd) (*runningCommand, error) {
+	lines := make(chan taggedLine, commandBacklog)
+	tagged := func(stream string) *boundedexec.LineWriter {
+		return boundedexec.NewLineWriter(maxCommandLine, func(line string) {
+			lines <- taggedLine{text: line, stream: stream}
+		})
+	}
+	stdout, stderr := tagged(streamStdout), tagged(streamStderr)
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+
+	result := make(chan error, 1)
+	go func() {
+		err := cmd.Wait()
+		stdout.Flush()
+		stderr.Flush()
+		result <- err
+		close(lines)
 	}()
-	defer wg.Done()
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024) // 1MB max line for JSON output
-	for sc.Scan() {
-		select {
-		case lineCh <- taggedLine{text: sc.Text(), stream: stream}:
-		case <-ctx.Done():
-			return
-		}
-	}
+	return &runningCommand{lines: lines, result: result}, nil
 }
 
-// reapState carries the shared state for the command-reaping goroutine so its
-// normal and panic-recovery paths can coordinate channel closing without
-// double-closing or double-signaling.
-type reapState struct {
-	cmd          *exec.Cmd
-	stdout       io.Closer
-	stderrPipe   io.Closer
-	lineCh       chan taggedLine
-	doneCh       chan int
-	lineChClosed bool
-	doneSignaled bool
-}
-
-func (rs *reapState) closeLineCh() {
-	if !rs.lineChClosed {
-		rs.lineChClosed = true
-		close(rs.lineCh)
+// discard drops the output that is left and returns once the command has ended.
+func (c *runningCommand) discard() {
+	for range c.lines { // nobody is left to read it
 	}
-}
-
-func (rs *reapState) signalDone(code int) {
-	if !rs.doneSignaled {
-		rs.doneSignaled = true
-		rs.doneCh <- code
-	}
-}
-
-// recoverCleanup handles a panic in the reaping goroutine: it force-kills the
-// process, closes the pipes, reaps the process if needed, and ensures lineCh is
-// closed and doneCh signaled exactly once so the drain loop can exit.
-func (rs *reapState) recoverCleanup() {
-	if recover() == nil {
-		return
-	}
-	if rs.cmd.Process != nil {
-		_ = rs.cmd.Process.Kill()
-	}
-	_ = rs.stdout.Close()
-	_ = rs.stderrPipe.Close()
-	if rs.cmd.Process != nil && rs.cmd.ProcessState == nil {
-		_ = rs.cmd.Wait()
-	}
-	rs.closeLineCh()
-	rs.signalDone(-1)
 }
 
 // commandExitCode extracts the process exit code from the error returned by
-// cmd.Wait(), returning 0 on success or a non-ExitError failure.
+// Wait. Any other error means that the command was stopped.
 func commandExitCode(err error) int {
 	if err == nil {
 		return 0
@@ -312,52 +281,27 @@ func commandExitCode(err error) int {
 	if errors.As(err, &exitErr) {
 		return exitErr.ExitCode()
 	}
-	return 0
-}
-
-// reapCommand waits for both scanners to drain, reaps the process, then closes
-// lineCh and reports the exit code on doneCh.
-//
-// Wait for both scanners to finish reading all output BEFORE calling
-// cmd.Wait(). cmd.Wait() closes the stdout/stderr pipes once it sees the
-// process exit, so reading must complete first; otherwise the final buffered
-// lines can be dropped (see os/exec StdoutPipe docs). The scanners terminate on
-// EOF when the process closes its write ends, so this does not deadlock. Close
-// lineCh only immediately before sending doneCh so the main select loop does
-// not busy-spin on a closed channel while cmd.Wait() runs.
-func reapCommand(cmd *exec.Cmd, stdout, stderrPipe io.Closer, scanWg *sync.WaitGroup, lineCh chan taggedLine, doneCh chan int) {
-	rs := &reapState{cmd: cmd, stdout: stdout, stderrPipe: stderrPipe, lineCh: lineCh, doneCh: doneCh}
-	defer rs.recoverCleanup()
-	scanWg.Wait()
-	exitCode := commandExitCode(cmd.Wait())
-	rs.closeLineCh()
-	rs.signalDone(exitCode)
+	return exitCodeStopped
 }
 
 // streamCommandOutput drains output lines to the SSE response until the command
-// exits, then finalizes the response and persists the session entry.
-func (s *Server) streamCommandOutput(ctx context.Context, run *commandRun, lineCh chan taggedLine, doneCh chan int) {
+// has ended, then finalizes the response and persists the session entry. A
+// command that ended because the client left, which ends client, has nobody to
+// report to and is not recorded.
+func (s *Server) streamCommandOutput(client context.Context, run *commandRun, running *runningCommand) {
 	var outputLines []session.OutputLine
-	for {
-		select {
-		case <-ctx.Done():
-			_ = run.cmd.Process.Kill()
-			return
-		case tl, ok := <-lineCh:
-			if !ok {
-				// Channel closed — should not happen before doneCh, but handle gracefully
-				continue
-			}
-			emitOutputLine(run.w, run.flusher, tl, &outputLines)
-		case exitCode := <-doneCh:
-			// Channel is closed; drain any remaining buffered lines
-			for tl := range lineCh {
-				emitOutputLine(run.w, run.flusher, tl, &outputLines)
-			}
-			s.finishCommand(run, exitCode, outputLines)
+	for tl := range running.lines {
+		emitOutputLine(run.w, run.flusher, tl, &outputLines)
+	}
+	err := <-running.result
+	if boundedexec.Interrupted(err) {
+		if client.Err() != nil {
 			return
 		}
+		note := fmt.Sprintf("Stopped after %s", commandTimeout)
+		emitOutputLine(run.w, run.flusher, taggedLine{text: note, stream: streamStderr}, &outputLines)
 	}
+	s.finishCommand(run, commandExitCode(err), outputLines)
 }
 
 // emitOutputLine streams a single output line as an SSE event and appends it to

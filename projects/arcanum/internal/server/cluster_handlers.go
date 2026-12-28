@@ -1,12 +1,15 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
-	"os/exec"
 	"strings"
+	"time"
 
+	"udit.ca/arcanum/internal/boundedexec"
 	"udit.ca/arcanum/internal/cluster"
 	"udit.ca/arcanum/internal/shellenv"
 )
@@ -103,20 +106,45 @@ func (s *Server) activeKubeContext() (string, error) {
 	return active.KubeContext, nil
 }
 
+// Time limits of the cluster endpoints. They are variables only for tests.
+var (
+	// clusterTimeout is what all kubectl or helm calls of one request have
+	// together. Without it, a cluster that cannot be reached holds the request
+	// for as long as they go on trying.
+	clusterTimeout = 30 * time.Second
+	// repoVersionTimeout bounds one gol repo-version, which only reads files,
+	// and chartVersionsTimeout all of them for one request.
+	repoVersionTimeout   = 10 * time.Second
+	chartVersionsTimeout = time.Minute
+)
+
+// clusterContext is what the kubectl and helm calls of a request run under. It
+// also ends with the request, since they only read.
+func clusterContext(r *http.Request) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(r.Context(), clusterTimeout)
+}
+
 // runKubectl executes a kubectl command and returns its stdout.
-func runKubectl(kubeCtx string, args ...string) ([]byte, error) {
-	allArgs := append([]string{"--context", kubeCtx}, args...)
-	cmd := exec.Command(cmdKubectl, allArgs...)
-	cmd.Env = shellenv.CommandEnv(shellenv.ExpandedPath())
-	return cmd.Output()
+func runKubectl(ctx context.Context, kubeCtx string, args ...string) ([]byte, error) {
+	return runClusterTool(ctx, cmdKubectl, append([]string{"--context", kubeCtx}, args...)...)
 }
 
 // runHelm executes a helm command and returns its stdout.
-func runHelm(kubeCtx string, args ...string) ([]byte, error) {
-	allArgs := append([]string{"--kube-context", kubeCtx}, args...)
-	cmd := exec.Command("helm", allArgs...)
+func runHelm(ctx context.Context, kubeCtx string, args ...string) ([]byte, error) {
+	return runClusterTool(ctx, cmdHelm, append([]string{"--kube-context", kubeCtx}, args...)...)
+}
+
+// runClusterTool runs kubectl or helm under a clusterContext, together with the
+// credential plugin that the kube config may name. When the time ran out, the
+// error says so in words for the user.
+func runClusterTool(ctx context.Context, name string, args ...string) ([]byte, error) {
+	cmd := boundedexec.Command(ctx, name, args...).KillGroup()
 	cmd.Env = shellenv.CommandEnv(shellenv.ExpandedPath())
-	return cmd.Output()
+	out, err := cmd.Output()
+	if errors.Is(err, context.DeadlineExceeded) {
+		return nil, fmt.Errorf("no answer from the cluster within %s: %w", clusterTimeout, err)
+	}
+	return out, err
 }
 
 // toolAvailable checks whether a CLI tool can be found on the expanded PATH.
@@ -127,7 +155,7 @@ func toolAvailable(name string) bool {
 
 // --- Handlers ---
 
-func (s *Server) handleClusterHealth(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleClusterHealth(w http.ResponseWriter, r *http.Request) {
 	if !toolAvailable(cmdKubectl) {
 		writeJSON(w, http.StatusOK, clusterHealthResponse{
 			Available: false,
@@ -145,24 +173,40 @@ func (s *Server) handleClusterHealth(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 
+	ctx, cancel := clusterContext(r)
+	defer cancel()
+	resp, err := clusterHealth(ctx, kubeCtx)
+	if err != nil {
+		resp = clusterHealthResponse{Available: false, Error: err.Error()}
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// clusterHealth counts the cluster's nodes and pods. A count that kubectl fails
+// to read is zero, but one that it was stopped at is an error: a cluster that
+// does not answer would otherwise look like one with nothing wrong.
+func clusterHealth(ctx context.Context, kubeCtx string) (clusterHealthResponse, error) {
 	resp := clusterHealthResponse{Available: true}
 
-	// Node health
-	nodeData, err := runKubectl(kubeCtx, "get", jsonKeyNodes, "-o", "json")
+	nodeData, err := runKubectl(ctx, kubeCtx, "get", jsonKeyNodes, "-o", "json")
+	if boundedexec.Interrupted(err) {
+		return clusterHealthResponse{}, err
+	}
 	if err == nil {
 		resp.Nodes = parseNodeSummary(nodeData)
 	}
 
-	// Pod health
-	podData, err := runKubectl(kubeCtx, "get", "pods", "-A", "-o", "json")
+	podData, err := runKubectl(ctx, kubeCtx, "get", "pods", "-A", "-o", "json")
+	if boundedexec.Interrupted(err) {
+		return clusterHealthResponse{}, err
+	}
 	if err == nil {
 		resp.Pods = parsePodSummary(podData)
 	}
-
-	writeJSON(w, http.StatusOK, resp)
+	return resp, nil
 }
 
-func (s *Server) handleClusterPodProblems(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleClusterPodProblems(w http.ResponseWriter, r *http.Request) {
 	if !toolAvailable(cmdKubectl) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			jsonKeyAvailable: false,
@@ -178,7 +222,9 @@ func (s *Server) handleClusterPodProblems(w http.ResponseWriter, _ *http.Request
 		return
 	}
 
-	data, err := runKubectl(kubeCtx, "get", "pods", "-A", "-o", "json")
+	ctx, cancel := clusterContext(r)
+	defer cancel()
+	data, err := runKubectl(ctx, kubeCtx, "get", "pods", "-A", "-o", "json")
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody("kubectl get pods failed: "+err.Error()))
 		return
@@ -191,7 +237,7 @@ func (s *Server) handleClusterPodProblems(w http.ResponseWriter, _ *http.Request
 	})
 }
 
-func (s *Server) handleClusterNodeResources(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleClusterNodeResources(w http.ResponseWriter, r *http.Request) {
 	if !toolAvailable(cmdKubectl) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			jsonKeyAvailable: false,
@@ -207,19 +253,21 @@ func (s *Server) handleClusterNodeResources(w http.ResponseWriter, _ *http.Reque
 		return
 	}
 
+	ctx, cancel := clusterContext(r)
+	defer cancel()
 	// Get resource usage from kubectl top nodes
-	topData, err := runKubectl(kubeCtx, "top", jsonKeyNodes, "--no-headers")
+	topData, err := runKubectl(ctx, kubeCtx, "top", jsonKeyNodes, "--no-headers")
 	if err != nil {
 		writeJSON(w, http.StatusOK, map[string]any{
 			jsonKeyAvailable: true,
 			jsonKeyNodes:     []nodeResources{},
-			jsonKeyError:     "kubectl top nodes failed (metrics-server may not be installed)",
+			jsonKeyError:     topNodesFailure(err),
 		})
 		return
 	}
 
 	// Get node conditions
-	nodeData, err := runKubectl(kubeCtx, "get", jsonKeyNodes, "-o", "json")
+	nodeData, err := runKubectl(ctx, kubeCtx, "get", jsonKeyNodes, "-o", "json")
 	conditions := parseNodeConditions(nodeData, err)
 
 	nodes := parseTopNodes(topData, conditions)
@@ -229,7 +277,16 @@ func (s *Server) handleClusterNodeResources(w http.ResponseWriter, _ *http.Reque
 	})
 }
 
-func (s *Server) handleClusterEvents(w http.ResponseWriter, _ *http.Request) {
+// topNodesFailure says why there is no resource use. Metrics-server is the usual
+// cause, but not when kubectl got no answer.
+func topNodesFailure(err error) string {
+	if boundedexec.Interrupted(err) {
+		return "kubectl top nodes failed: " + err.Error()
+	}
+	return "kubectl top nodes failed (metrics-server may not be installed)"
+}
+
+func (s *Server) handleClusterEvents(w http.ResponseWriter, r *http.Request) {
 	if !toolAvailable(cmdKubectl) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			jsonKeyAvailable: false,
@@ -245,7 +302,9 @@ func (s *Server) handleClusterEvents(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 
-	data, err := runKubectl(kubeCtx, "get", jsonKeyEvents, "-A",
+	ctx, cancel := clusterContext(r)
+	defer cancel()
+	data, err := runKubectl(ctx, kubeCtx, "get", jsonKeyEvents, "-A",
 		"--field-selector", "type=Warning",
 		"--sort-by", ".lastTimestamp",
 		"-o", "json")
@@ -261,26 +320,37 @@ func (s *Server) handleClusterEvents(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
-// golemVersionResolver returns a VersionResolver that calls
-// `gol repo-version` inside each repo directory.
-// Falls back to Chart.yaml version when golem is unavailable.
-func golemVersionResolver() cluster.VersionResolver {
-	return func(repoPath string) string {
-		cmd := exec.Command(cmdGol, "repo-version")
-		cmd.Dir = repoPath
-		cmd.Env = shellenv.CommandEnv(shellenv.ExpandedPath())
-		out, err := cmd.Output()
-		if err != nil {
-			return ""
-		}
-		return strings.TrimSpace(string(out))
+// repoVersion returns what `gol repo-version` prints in repoPath, and "" when it
+// fails, as without golem. It returns an error only when it was stopped.
+func repoVersion(ctx context.Context, repoPath string) (string, error) {
+	limited, cancel := context.WithTimeout(ctx, repoVersionTimeout)
+	defer cancel()
+	cmd := boundedexec.Command(limited, cmdGol, "repo-version").KillGroup()
+	cmd.Dir = repoPath
+	cmd.Env = shellenv.CommandEnv(shellenv.ExpandedPath())
+	out, err := cmd.Output()
+	if boundedexec.Interrupted(err) {
+		return "", boundedexec.StoppedAfter(ctx, repoVersionTimeout, err)
 	}
+	if err != nil {
+		return "", nil
+	}
+	return strings.TrimSpace(string(out)), nil
 }
 
-func (s *Server) handleClusterCharts(w http.ResponseWriter, _ *http.Request) {
-	repoPaths := s.RepoPaths()
+// scanCharts finds the charts of the tracked repositories, with the versions
+// that gol gives for them. Those that it has not given when the time is up are
+// marked as unknown.
+func (s *Server) scanCharts(r *http.Request) ([]cluster.ChartMapping, error) {
+	ctx, cancel := context.WithTimeout(r.Context(), chartVersionsTimeout)
+	defer cancel()
+	return cluster.ScanCharts(s.RepoPaths(), func(repoPath string) (string, error) {
+		return repoVersion(ctx, repoPath)
+	})
+}
 
-	mappings, err := cluster.ScanCharts(repoPaths, golemVersionResolver())
+func (s *Server) handleClusterCharts(w http.ResponseWriter, r *http.Request) {
+	mappings, err := s.scanCharts(r)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
@@ -296,9 +366,9 @@ func (s *Server) handleClusterCharts(w http.ResponseWriter, _ *http.Request) {
 // `helm list -A -o json`, and unmarshals the result. On any failure it writes the
 // response and returns ok=false so the caller can simply return.
 func (s *Server) fetchHelmReleases(
-	w http.ResponseWriter, emptyKey string, emptyVal any,
+	w http.ResponseWriter, r *http.Request, emptyKey string, emptyVal any,
 ) ([]helmRelease, bool) {
-	if !toolAvailable("helm") {
+	if !toolAvailable(cmdHelm) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			jsonKeyAvailable: false,
 			jsonKeyError:     "helm not found in PATH",
@@ -313,7 +383,9 @@ func (s *Server) fetchHelmReleases(
 		return nil, false
 	}
 
-	data, err := runHelm(kubeCtx, "list", "-A", "-o", "json")
+	ctx, cancel := clusterContext(r)
+	defer cancel()
+	data, err := runHelm(ctx, kubeCtx, "list", "-A", "-o", "json")
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody("helm list failed: "+err.Error()))
 		return nil, false
@@ -328,8 +400,8 @@ func (s *Server) fetchHelmReleases(
 	return releases, true
 }
 
-func (s *Server) handleClusterHelmReleases(w http.ResponseWriter, _ *http.Request) {
-	releases, ok := s.fetchHelmReleases(w, "releases", []helmRelease{})
+func (s *Server) handleClusterHelmReleases(w http.ResponseWriter, r *http.Request) {
+	releases, ok := s.fetchHelmReleases(w, r, "releases", []helmRelease{})
 	if !ok {
 		return
 	}
@@ -340,16 +412,15 @@ func (s *Server) handleClusterHelmReleases(w http.ResponseWriter, _ *http.Reques
 	})
 }
 
-func (s *Server) handleClusterDeployDrift(w http.ResponseWriter, _ *http.Request) {
-	releases, ok := s.fetchHelmReleases(w, "drifts", []deployDrift{})
+func (s *Server) handleClusterDeployDrift(w http.ResponseWriter, r *http.Request) {
+	releases, ok := s.fetchHelmReleases(w, r, "drifts", []deployDrift{})
 	if !ok {
 		return
 	}
 
 	// Get chart mappings — resolve versions via gol repo-version so
 	// the comparison uses the real build version, not just Chart.yaml.
-	repoPaths := s.RepoPaths()
-	mappings, err := cluster.ScanCharts(repoPaths, golemVersionResolver())
+	mappings, err := s.scanCharts(r)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return

@@ -13,6 +13,7 @@ const (
 	jsonKeyStatus       = "status"
 	cmdKubectl          = "kubectl"
 	cmdGol              = "gol"
+	cmdHelm             = "helm"
 	errCantripNotFound  = "cantrip not found"
 	errInvalidReqBody   = "invalid request body"
 	errKubectlNotFound  = "kubectl not found in PATH"

@@ -155,12 +155,6 @@ func walkDir(repoPath, dir string, depth int, tagSet map[string]bool, paths map[
 	}
 }
 
-// DetectEcosystems scans the repo root and subdirectories for marker files and
-// returns the ecosystem tags that apply (e.g., "go", "node", "docker").
-func DetectEcosystems(repoPath string) []string {
-	return DetectEcosystemsDeep(repoPath).Tags
-}
-
 // taskfileNames are the file names Task itself looks for, in its own order.
 // The lowercase spellings matter: golem-generated repos use taskfile.yml.
 var taskfileNames = []string{

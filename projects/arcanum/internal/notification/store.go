@@ -224,50 +224,6 @@ func (s *Store) UnreadCount() int {
 	return count
 }
 
-// GetSince returns all notifications newer than the notification with the
-// given ID. If the ID is not found, all notifications are returned as a
-// graceful fallback for WebSocket reconnection catch-up.
-func (s *Store) GetSince(id string) ([]Notification, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	if err := s.ensureLoadedRead(); err != nil {
-		return nil, fmt.Errorf(errLoadingStoreFmt, err)
-	}
-
-	idx := s.findByID(id)
-	if idx < 0 {
-		// ID not found — return all, newest first.
-		return s.reversed(), nil
-	}
-
-	// Return items after idx, newest first.
-	after := make([]Notification, 0, len(s.items)-idx-1)
-	for i := len(s.items) - 1; i > idx; i-- {
-		after = append(after, s.items[i])
-	}
-	return after, nil
-}
-
-// findByID returns the index of the notification with the given ID, or -1.
-func (s *Store) findByID(id string) int {
-	for i, n := range s.items {
-		if n.ID == id {
-			return i
-		}
-	}
-	return -1
-}
-
-// reversed returns a copy of items in newest-first order.
-func (s *Store) reversed() []Notification {
-	out := make([]Notification, len(s.items))
-	for i, n := range s.items {
-		out[len(s.items)-1-i] = n
-	}
-	return out
-}
-
 // SubscribeToBus subscribes to all events on the bus and adds them to the
 // store. Silent notifications are internal signals and are not persisted;
 // transient ones (digest roll-ups) summarise notifications that are already

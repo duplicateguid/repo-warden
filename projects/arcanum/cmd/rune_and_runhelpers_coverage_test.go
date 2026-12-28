@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/plugin"
+	"udit.ca/arcanum/internal/plugin/plugintest"
 	"udit.ca/arcanum/internal/scheduler"
 	"udit.ca/arcanum/internal/server"
 )
@@ -473,7 +474,7 @@ func TestRuneCommandsWithTempPluginsCoverage(t *testing.T) {
 		m.Platforms = nil
 		m.Subcommands = nil
 	})
-	if err := plugin.WriteManifest(filepath.Join(runeDir, plugin.ManifestFileName), manifest); err != nil {
+	if err := plugintest.WriteManifest(filepath.Join(runeDir, plugin.ManifestFileName), manifest); err != nil {
 		t.Fatalf("write rune manifest: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(runeDir, "demo"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {

@@ -40,8 +40,8 @@ func shouldSkipDir(name string) bool {
 }
 
 // gitEntryKind classifies the `.git` entry inside a directory using a single
-// os.Stat call, avoiding the redundant stats that separate isGitRepo and
-// isWorktree checks would incur on every directory visited during a scan.
+// os.Stat call, avoiding the redundant stats that separate repository
+// and worktree checks would incur on every directory visited during a scan.
 type gitEntryKind int
 
 const (
@@ -70,11 +70,6 @@ func classifyGitEntry(path string) gitEntryKind {
 		return gitEntryWorktree
 	}
 	return gitEntryOther
-}
-
-// isGitRepo checks if the given directory contains a .git subdirectory.
-func isGitRepo(path string) bool {
-	return classifyGitEntry(path) == gitEntryRepo
 }
 
 // isWorktree reports whether path is a linked git worktree, identified by a

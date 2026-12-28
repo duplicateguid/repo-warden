@@ -11,6 +11,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"udit.ca/arcanum/internal/plugin/plugintest"
 )
 
 func TestInstall_Local(t *testing.T) {
@@ -29,7 +31,7 @@ func TestInstall_Local(t *testing.T) {
 		Command:          "my-rune",
 		Examples:         []string{"arc my-rune"},
 	}
-	if err := WriteManifest(filepath.Join(pluginDir, ManifestFileName), manifest); err != nil {
+	if err := plugintest.WriteManifest(filepath.Join(pluginDir, ManifestFileName), manifest); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(pluginDir, "my-rune"), []byte("#!/bin/sh\n"), 0755); err != nil {
@@ -265,7 +267,7 @@ func writeTestManifest(t *testing.T, dir, name, version string) {
 		Command:          name,
 		Examples:         []string{"arc " + name},
 	}
-	if err := WriteManifest(filepath.Join(dir, ManifestFileName), manifest); err != nil {
+	if err := plugintest.WriteManifest(filepath.Join(dir, ManifestFileName), manifest); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"), 0o755); err != nil {
@@ -333,7 +335,7 @@ func TestInstall_Local_AlreadyExists(t *testing.T) {
 		Command:          "my-rune",
 		Examples:         []string{"arc my-rune"},
 	}
-	if err := WriteManifest(filepath.Join(pluginDir, ManifestFileName), manifest); err != nil {
+	if err := plugintest.WriteManifest(filepath.Join(pluginDir, ManifestFileName), manifest); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(pluginDir, "my-rune"), []byte("#!/bin/sh\n"), 0755); err != nil {
@@ -376,7 +378,7 @@ func TestInstall_Local_WithHook(t *testing.T) {
 		Examples:         []string{"arc hook-rune"},
 		Hooks:            &Hooks{Install: "touch installed.marker"},
 	}
-	if err := WriteManifest(filepath.Join(pluginDir, ManifestFileName), manifest); err != nil {
+	if err := plugintest.WriteManifest(filepath.Join(pluginDir, ManifestFileName), manifest); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(pluginDir, "hook-rune"), []byte("#!/bin/sh\n"), 0755); err != nil {
@@ -517,7 +519,7 @@ func TestUpdateFromLocal(t *testing.T) {
 		Command:          "updatable",
 		Examples:         []string{"arc updatable"},
 	}
-	if err := WriteManifest(filepath.Join(pluginDir, ManifestFileName), srcManifest); err != nil {
+	if err := plugintest.WriteManifest(filepath.Join(pluginDir, ManifestFileName), srcManifest); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(pluginDir, "updatable"), []byte("#!/bin/sh\n"), 0755); err != nil {
@@ -539,7 +541,7 @@ func TestUpdateFromLocal(t *testing.T) {
 		Examples:         []string{"arc updatable"},
 		Source:           &SourceInfo{Type: sourceTypeLocal, LocalPath: pluginDir},
 	}
-	if err := WriteManifest(filepath.Join(installedDir, ManifestFileName), installedManifest); err != nil {
+	if err := plugintest.WriteManifest(filepath.Join(installedDir, ManifestFileName), installedManifest); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(installedDir, "updatable"), []byte("#!/bin/sh\n"), 0755); err != nil {

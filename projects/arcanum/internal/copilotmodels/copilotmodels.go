@@ -192,14 +192,6 @@ func (l *Lister) SetClock(now func() time.Time) {
 	l.mu.Unlock()
 }
 
-// Invalidate drops any cached model list, forcing the next List to re-query.
-func (l *Lister) Invalidate() {
-	l.mu.Lock()
-	l.cached = nil
-	l.fetchedAt = time.Time{}
-	l.mu.Unlock()
-}
-
 // Resolve maps a configured model onto the available catalogue.
 //
 // An exact match is returned untouched. An empty selection resolves to the

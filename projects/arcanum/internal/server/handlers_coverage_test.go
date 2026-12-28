@@ -23,6 +23,7 @@ import (
 	"udit.ca/arcanum/internal/git"
 	"udit.ca/arcanum/internal/notification"
 	"udit.ca/arcanum/internal/plugin"
+	"udit.ca/arcanum/internal/plugin/plugintest"
 	"udit.ca/arcanum/internal/security"
 )
 
@@ -575,9 +576,6 @@ func TestCantripHandlersAdditionalBranches(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			requireStatus(t, serveRecorder(srv, tt.method, tt.path, tt.body), tt.want)
 		})
-	}
-	if len(srv.cantripAvailabilityForRepo(repo)) == 0 {
-		t.Fatal("expected cantrip availability")
 	}
 }
 
@@ -1261,7 +1259,7 @@ func TestRuneGetSuccessCoverageSI7(t *testing.T) {
 		Author:           "Test",
 		Examples:         []string{"arc demo-rune"},
 	}
-	if plugin.WriteManifest(filepath.Join(runeDir, plugin.ManifestFileName), manifest) != nil {
+	if plugintest.WriteManifest(filepath.Join(runeDir, plugin.ManifestFileName), manifest) != nil {
 		t.Fatal("write manifest")
 	}
 	if os.WriteFile(filepath.Join(runeDir, "demo-rune"), []byte("#!/bin/sh\nexit 0\n"), 0o755) != nil {

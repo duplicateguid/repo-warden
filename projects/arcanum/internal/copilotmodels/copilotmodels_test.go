@@ -438,21 +438,6 @@ func TestListerList(t *testing.T) {
 			t.Errorf("expected 2 CLI calls after the clock advanced, got %d", calls)
 		}
 	})
-
-	t.Run("invalidate forces re-query", func(t *testing.T) {
-		calls := 0
-		l := NewLister()
-		l.run = func(context.Context) (string, error) {
-			calls++
-			return sampleACP, nil
-		}
-		_, _ = l.List(context.Background())
-		l.Invalidate()
-		_, _ = l.List(context.Background())
-		if calls != 2 {
-			t.Errorf("expected 2 CLI calls after Invalidate, got %d", calls)
-		}
-	})
 }
 
 func TestNewListerIsWired(t *testing.T) {

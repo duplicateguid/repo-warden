@@ -10,7 +10,7 @@ import { useVisibleInterval } from '../hooks/useVisibleInterval';
 import type { SortMode, StatusFilter, FilterKey } from './repoSorting';
 import { useRepoListView } from './useRepoListView';
 import { useRepoGlobalActions } from './useRepoGlobalActions';
-import { withMembership, type FreezeToggle, removePending, reconcileFrozen } from './repoFreeze';
+import { useSavedRepoSet } from './useSavedRepoSet';
 import { type RepoActionContext, pullRepoAction, openTerminalAction, syncRepoAction, switchToSSHAction } from './repoActions';
 import { errorMessage } from '../lib/errorMessage';
 
@@ -42,15 +42,8 @@ export function useRepoWorkspace(searchQuery: string) {
     (localStorage.getItem('arcanum-sort') as SortMode) || 'attention',
   );
   const [pinnedIds, setPinnedIds] = useState<Set<string>>(new Set());
-  const [frozenIds, setFrozenIds] = useState<Set<string>>(new Set());
-  const frozenRef = useRef<Set<string>>(frozenIds);
-  const confirmedFrozenRef = useRef<Set<string>>(new Set());
-  const pendingFreezeRef = useRef<FreezeToggle[]>([]);
-  const freezeQueueRef = useRef<Promise<void>>(Promise.resolve());
-  const applyFrozen = useCallback((next: Set<string>) => {
-    frozenRef.current = next;
-    setFrozenIds(next);
-  }, []);
+  const { ids: frozenIds, load: loadFrozen, toggle: toggleFreeze } =
+    useSavedRepoSet('auto_sync_excluded_repos', 'freeze', 'unfreeze');
   const [showSortMenu, setShowSortMenu] = useState(false);
   const [refreshStatus, setRefreshStatus] = useState<RefreshStatus | null>(null);
   const [fleetPaneOpen, setFleetPaneOpen] = useState(false);
@@ -127,8 +120,7 @@ export function useRepoWorkspace(searchQuery: string) {
         setPinnedIds(new Set(cfg.pinned_repos));
       }
       if (cfg.auto_sync_excluded_repos) {
-        confirmedFrozenRef.current = new Set(cfg.auto_sync_excluded_repos);
-        applyFrozen(reconcileFrozen(confirmedFrozenRef.current, pendingFreezeRef.current));
+        loadFrozen(cfg.auto_sync_excluded_repos);
       }
       if (cfg.pr_display) {
         setPrDisplayFields(cfg.pr_display);
@@ -139,7 +131,7 @@ export function useRepoWorkspace(searchQuery: string) {
     } finally {
       setLoading(false);
     }
-  }, [applyFrozen]);
+  }, [loadFrozen]);
 
   useEffect(() => {
     fetchRepos();
@@ -204,31 +196,6 @@ export function useRepoWorkspace(searchQuery: string) {
       return next;
     });
   }, []);
-
-  // Saves are serialized so the daemon applies whole-list writes in order. Each save sends the
-  // latest intended set at send time; on failure the UI falls back to the last confirmed server
-  // set plus toggles that are still pending, so it never disagrees with the server once drained.
-  const toggleFreeze = useCallback(async (repoId: string) => {
-    const wasFrozen = frozenRef.current.has(repoId);
-    const toggle: FreezeToggle = { repoId, member: !wasFrozen };
-    pendingFreezeRef.current.push(toggle);
-    applyFrozen(withMembership(frozenRef.current, repoId, toggle.member));
-    const run = async () => {
-      const payload = new Set(frozenRef.current);
-      try {
-        await api.updateConfig({ auto_sync_excluded_repos: Array.from(payload) });
-        confirmedFrozenRef.current = payload;
-        removePending(pendingFreezeRef.current, toggle);
-      } catch (err) {
-        removePending(pendingFreezeRef.current, toggle);
-        applyFrozen(reconcileFrozen(confirmedFrozenRef.current, pendingFreezeRef.current));
-        toast.error(`Failed to ${wasFrozen ? 'unfreeze' : 'freeze'} repo: ${errorMessage(err)}`);
-      }
-    };
-    const next = freezeQueueRef.current.then(run);
-    freezeQueueRef.current = next;
-    await next;
-  }, [applyFrozen]);
 
   const addLoading = useCallback((id: string) => {
     setLoadingRepos(prev => new Set(prev).add(id));

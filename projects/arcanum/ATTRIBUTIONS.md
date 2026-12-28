@@ -37,33 +37,21 @@ SOFTWARE.
 The [IM Fell English](https://fonts.google.com/specimen/IM+Fell+English) typeface by Igino Marini
 is bundled through the [`@fontsource/im-fell-english`](https://fontsource.org/fonts/im-fell-english)
 npm package, under the [SIL Open Font License 1.1](https://openfontlicense.org/). The license text
-ships in that package's `LICENSE` file. The documentation site serves its own copy of the font from
-`docs/static/fonts/`, with the license text beside it.
+ships in that package's `LICENSE` file.
 
 ## Inter
 
 The [Inter](https://github.com/rsms/inter) typeface by The Inter Project Authors is bundled through
-the [`@fontsource-variable/inter`](https://fontsource.org/fonts/inter) npm package, and copied to
-`docs/static/fonts/` for the documentation site, under the
-[SIL Open Font License 1.1](https://openfontlicense.org/). The license text ships beside the copy.
+the [`@fontsource-variable/inter`](https://fontsource.org/fonts/inter) npm package, under the
+[SIL Open Font License 1.1](https://openfontlicense.org/).
 
-## Lotus Docs
+## Documentation theme
 
-The documentation site uses the [Lotus Docs](https://github.com/colinwilson/lotusdocs) theme. These
-layouts in `docs/layouts/` are adapted from it, used under the MIT License, Copyright (c) 2023 Colin
-Wilson:
-
-- `_default/baseof.html`
-- `docs/baseof.html`
-- `docs/list.html`
-- `partials/head.html`
-- `partials/header.html`
-- `partials/docs/head.html`
-- `partials/docs/sidebar.html`
-- `partials/docs/top-header.html`
-
-The MIT permission notice and warranty disclaimer are the text reproduced under
-[shadcn/ui](#shadcnui) above, with the copyright line `Copyright (c) 2023 Colin Wilson`.
+The documentation site uses [arcane-docs](https://github.com/duplicateguid/arcane-docs), which builds on
+[Lotus Docs](https://github.com/colinwilson/lotusdocs) (MIT License, Copyright (c) 2023 Colin Wilson) and
+serves its own copies of IM Fell English and Inter. Its
+[NOTICE](https://github.com/duplicateguid/arcane-docs/blob/main/NOTICE) lists the adapted files and the
+font licenses.
 
 ## Tarot card paper
 

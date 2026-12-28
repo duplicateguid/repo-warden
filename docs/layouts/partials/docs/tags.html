@@ -1,8 +1,0 @@
-{{/* The page's tags, each linking to the page that lists everything with that tag. */}}
-{{ with .GetTerms "tags" }}
-<ul class="page-tags" aria-label="Tags">
-    {{ range . }}
-    <li><a class="page-tag" href="{{ .RelPermalink }}" rel="tag">{{ .LinkTitle | lower }}</a></li>
-    {{ end }}
-</ul>
-{{ end }}

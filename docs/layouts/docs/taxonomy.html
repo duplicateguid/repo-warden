@@ -1,8 +1,0 @@
-{{ define "main" }}
-{{/* Every tag with the number of pages that carry it. */}}
-<ul class="page-tags tag-index">
-    {{ range .Data.Terms.Alphabetical }}
-    <li><a class="page-tag" href="{{ .Page.RelPermalink }}" rel="tag">{{ .Page.LinkTitle | lower }} <span class="page-tag-count">{{ .Count }}</span></a></li>
-    {{ end }}
-</ul>
-{{ end }}

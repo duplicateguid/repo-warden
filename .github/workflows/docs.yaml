@@ -31,4 +31,6 @@ jobs:
       pages: write
       id-token: write
     with:
+      hugo-version: "0.173.2" # keep aligned with mise.toml
+      fail-on-warnings: true
       deploy: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}

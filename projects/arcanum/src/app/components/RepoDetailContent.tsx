@@ -15,7 +15,7 @@ import { RepoLabelEditor } from './RepoLabelEditor';
 import { tarotTitle } from './RepoCardTarot';
 import { GolemOpsTab } from './GolemOpsTab';
 import { SecurityTab } from './security/SecurityTab';
-import { TabErrorBoundary } from './ErrorBoundary';
+import { ErrorBoundary } from './ErrorBoundary';
 import { ACCENT_FILL, ACCENT_HOVER_FILL, ACTION_INK } from '../lib/controls';
 import { branchWebUrl } from '../lib/branchWebUrl';
 
@@ -295,15 +295,15 @@ export function RepoDetailContent({ repo, activeTab, onTabChange, initialCommand
           </TabsContent>
         )}
         <TabsContent value="security" className="flex-1 flex flex-col min-h-0 mt-0" forceMount style={{ display: activeTab === 'security' ? undefined : 'none' }}>
-          <TabErrorBoundary tabName="Security">
+          <ErrorBoundary name="Security tab" scope="tab">
             <SecurityTab key={repo.id} repo={repo} />
-          </TabErrorBoundary>
+          </ErrorBoundary>
         </TabsContent>
         {showAchievementsTab && (
           <TabsContent value={ACHIEVEMENTS_TAB} className="flex-1 overflow-y-auto mt-0">
-            <TabErrorBoundary tabName={ACHIEVEMENTS_TITLE}>
+            <ErrorBoundary name={`${ACHIEVEMENTS_TITLE} tab`} scope="tab">
               <RepoAchievementsTab key={repo.id} repoId={repo.id} />
-            </TabErrorBoundary>
+            </ErrorBoundary>
           </TabsContent>
         )}
       </div>

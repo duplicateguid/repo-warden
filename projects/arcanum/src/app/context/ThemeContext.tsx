@@ -16,11 +16,26 @@ const ThemeContext = createContext<ThemeContextValue>({
 
 const STORAGE_KEY = 'arcanum-theme';
 
-export function ThemeProvider({ children }: Readonly<{ children: React.ReactNode }>) {
-  const [themeId, setThemeId] = useState<string>(() => {
+/** The theme chosen in this browser, or the default when there is none to read. */
+function savedThemeId(): string {
+  try {
     const saved = localStorage.getItem(STORAGE_KEY);
     return saved && THEMES[saved] ? saved : DEFAULT_THEME_ID;
-  });
+  } catch {
+    return DEFAULT_THEME_ID;
+  }
+}
+
+/**
+ * Applies the saved theme before anything renders, so that the colour tokens
+ * exist even when the first render crashes and no provider effect ever runs.
+ */
+export function applySavedTheme(): void {
+  applyThemeToDOM(THEMES[savedThemeId()]);
+}
+
+export function ThemeProvider({ children }: Readonly<{ children: React.ReactNode }>) {
+  const [themeId, setThemeId] = useState<string>(savedThemeId);
 
   const theme = THEMES[themeId] ?? THEMES[DEFAULT_THEME_ID];
 

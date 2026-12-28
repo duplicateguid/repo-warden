@@ -2,8 +2,9 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import App from './app/App';
+import { ErrorBoundary } from './app/components/ErrorBoundary';
 import { SessionProvider } from './app/context/SessionContext';
-import { ThemeProvider } from './app/context/ThemeContext';
+import { applySavedTheme, ThemeProvider } from './app/context/ThemeContext';
 import { AppearanceProvider } from './app/context/AppearanceContext';
 import { NotificationProvider } from './app/context/NotificationContext';
 import './styles/index.css';
@@ -15,21 +16,24 @@ import { RepoLabelsProvider } from './app/context/RepoLabelsContext';
 import { installChunkReload } from './app/lib/chunkReload';
 
 installChunkReload();
+applySavedTheme();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <ThemeProvider>
-      <AppearanceProvider>
-        <SessionProvider>
-          <NotificationProvider>
-            <RepoLabelsProvider>
-              <BrowserRouter>
-                <App />
-              </BrowserRouter>
-            </RepoLabelsProvider>
-          </NotificationProvider>
-        </SessionProvider>
-      </AppearanceProvider>
-    </ThemeProvider>
+    <ErrorBoundary name="Arcanum" scope="app">
+      <ThemeProvider>
+        <AppearanceProvider>
+          <SessionProvider>
+            <NotificationProvider>
+              <RepoLabelsProvider>
+                <BrowserRouter>
+                  <App />
+                </BrowserRouter>
+              </RepoLabelsProvider>
+            </NotificationProvider>
+          </SessionProvider>
+        </AppearanceProvider>
+      </ThemeProvider>
+    </ErrorBoundary>
   </React.StrictMode>
 );

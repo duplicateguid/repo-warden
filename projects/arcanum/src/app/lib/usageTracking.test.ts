@@ -5,7 +5,7 @@ const reportUsage = vi.hoisted(() => vi.fn());
 vi.mock('../api/client', () => ({ reportUsage }));
 
 import {
-  formatDay, formatDuration, installErrorReporting, share, trackError, trackFeature, useTrackView, viewName,
+  formatDay, formatDuration, installErrorReporting, share, trackError, trackFeature, trackRenderError, useTrackView, viewName,
 } from './usageTracking';
 
 beforeEach(() => {
@@ -34,6 +34,15 @@ describe('tracking', () => {
       [{ kind: 'feature', name: 'Docs server started' }],
       [{ kind: 'error', source: 'UI', message: 'boom' }],
     ]);
+  });
+
+  it.each([
+    { name: 'an Error', thrown: new Error('render boom'), want: ['render boom'] },
+    { name: 'a string', thrown: 'plain', want: ['plain'] },
+    { name: 'a value without a message', thrown: null, want: [] },
+  ])('counts $name caught by a boundary', ({ thrown, want }) => {
+    trackRenderError(thrown);
+    expect(reportUsage.mock.calls.map(([event]) => event.message)).toEqual(want);
   });
 
   it('never throws when reporting does', () => {

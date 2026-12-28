@@ -14,6 +14,7 @@ import { TopbarActions, useTopbar } from '../shell/ShellContext';
 import { useAppearance } from '../context/AppearanceContext';
 import { BADGE_SKIN, TOOLBAR_ICON, TOOLBAR_PRIMARY, sectionIconButton, toolbarIconButton } from '../lib/controls';
 import { AWAITING_FIRST_REFRESH } from '../lib/refreshText';
+import { formatRelativeTime, REFRESH_AGE } from '../lib/relativeTime';
 import { SkinSlot } from '../skins/SkinSlot';
 import { useSkin } from '../skins/useSkin';
 import type { RepoWorkspace, SortMode } from './useRepoWorkspace';
@@ -33,21 +34,6 @@ function sortLabel(mode: SortMode): string {
 }
 
 const SECTION_ICON = 'h-3.5 w-3.5 shrink-0';
-
-function formatRelativeTime(isoString: string): string {
-  const date = new Date(isoString);
-  const now = new Date();
-  const diffSec = Math.floor((now.getTime() - date.getTime()) / 1000);
-
-  if (diffSec < 60) return 'just now';
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
-  const diffDays = Math.floor(diffHr / 24);
-  if (diffDays < 7) return `${diffDays}d ago`;
-  return `${Math.floor(diffDays / 7)}w ago`;
-}
 
 /** The repository grid's classes under the active skin and configured width. */
 function useRepoGridClass(): string {
@@ -248,7 +234,7 @@ function RefreshStatusLine({ ws }: Readonly<{ ws: RepoWorkspace }>) {
     <p className="mr-1 whitespace-nowrap text-xs text-[var(--arc-text-tertiary)]">
       {ws.refreshStatus.lastRefreshed ? (
         <>
-          Last refreshed: <span className="text-[var(--arc-accent-green)]" title={new Date(ws.refreshStatus.lastRefreshed).toLocaleString()}>{formatRelativeTime(ws.refreshStatus.lastRefreshed)}</span>
+          Last refreshed: <span className="text-[var(--arc-accent-green)]" title={new Date(ws.refreshStatus.lastRefreshed).toLocaleString()}>{formatRelativeTime(ws.refreshStatus.lastRefreshed, REFRESH_AGE)}</span>
         </>
       ) : (
         <span>{AWAITING_FIRST_REFRESH}</span>

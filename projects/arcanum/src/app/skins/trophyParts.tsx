@@ -6,7 +6,7 @@ import type { GolemAchievement, GolemTier } from '../api/client';
 import {
   badgeStatus, hasNextStep, hasTiers, ladder, nextTier, nowText, percentOf, statusText, TIER_NAMES,
 } from '../lib/trophyCase';
-import { formatAgo } from '../lib/usageTracking';
+import { formatRelativeTime, USAGE_AGE } from '../lib/relativeTime';
 import { AchievementMark, ProgressBar } from './golemParts';
 
 export const SECTION_LABEL = 'text-[10px] uppercase tracking-wider text-[var(--arc-text-muted)] font-medium';
@@ -109,7 +109,7 @@ export function BadgeGrid({ label, achievements, selectedId, onPick }: Readonly<
 /** When it was earned, or that it is not. Nothing for one earned at an unknown time. */
 function EarnedLine({ achievement }: Readonly<{ achievement: GolemAchievement }>) {
   if (!achievement.earned) return <p className="text-xs text-[var(--arc-text-muted)]">{NOT_EARNED_YET}</p>;
-  const ago = formatAgo(achievement.earnedAt ?? '');
+  const ago = formatRelativeTime(achievement.earnedAt ?? '', USAGE_AGE);
   if (!ago || !achievement.earnedAt) return null;
   const what = achievement.tier ? `${TIER_NAMES[achievement.tier]} earned` : 'Earned';
   return (

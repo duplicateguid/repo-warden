@@ -1,9 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import type { CategoryPreference, NotificationCategory, NotificationData } from './notification-types';
 import {
   defaultNotificationPreferences,
-  formatRelativeTime,
   getCategoryFromType,
   getCategoryLabel,
   isMutedType,
@@ -14,10 +13,6 @@ import {
   shouldDesktopNotify,
   shouldDigest,
 } from './notification-types';
-
-afterEach(() => {
-  vi.useRealTimers();
-});
 
 describe('notification type category branches', () => {
   it.each([
@@ -101,27 +96,5 @@ describe('notification preferences helpers', () => {
   it('checks muted notification types', () => {
     expect(isMutedType('refresh.completed', ['refresh.completed'])).toBe(true);
     expect(isMutedType('security.scan', ['refresh.completed'])).toBe(false);
-  });
-});
-
-describe('formatRelativeTime', () => {
-  it.each([
-    ['future timestamps', '2026-06-30T21:00:01.000Z', 'just now'],
-    ['recent timestamps', '2026-06-30T20:59:30.000Z', 'just now'],
-    ['minutes', '2026-06-30T20:55:00.000Z', '5m ago'],
-    ['hours', '2026-06-30T18:00:00.000Z', '3h ago'],
-    ['yesterday', '2026-06-29T20:00:00.000Z', 'Yesterday'],
-    ['days', '2026-06-27T21:00:00.000Z', '3d ago'],
-  ])('formats %s relatively', (_name, timestamp, expected) => {
-    vi.setSystemTime(new Date('2026-06-30T21:00:00.000Z'));
-
-    expect(formatRelativeTime(timestamp)).toBe(expected);
-  });
-
-  it('formats older timestamps with month and day', () => {
-    const timestamp = '2026-06-01T21:00:00.000Z';
-    vi.setSystemTime(new Date('2026-06-30T21:00:00.000Z'));
-
-    expect(formatRelativeTime(timestamp)).toBe(new Date(timestamp).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }));
   });
 });

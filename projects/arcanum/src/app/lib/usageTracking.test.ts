@@ -5,7 +5,7 @@ const reportUsage = vi.hoisted(() => vi.fn());
 vi.mock('../api/client', () => ({ reportUsage }));
 
 import {
-  formatAgo, formatDay, formatDuration, installErrorReporting, share, trackError, trackFeature, useTrackView, viewName,
+  formatDay, formatDuration, installErrorReporting, share, trackError, trackFeature, useTrackView, viewName,
 } from './usageTracking';
 
 beforeEach(() => {
@@ -68,19 +68,6 @@ describe('tracking', () => {
 });
 
 describe('formatting', () => {
-  const now = new Date('2026-12-24T12:00:00Z');
-
-  it.each([
-    { iso: '2026-12-24T11:59:40Z', want: 'just now' },
-    { iso: '2026-12-24T11:48:00Z', want: '12m ago' },
-    { iso: '2026-12-24T10:00:00Z', want: '2h ago' },
-    { iso: '2026-12-23T10:00:00Z', want: 'yesterday' },
-    { iso: '2026-12-19T12:00:00Z', want: '5d ago' },
-    { iso: 'not a date', want: '' },
-  ])('formats $iso as "$want"', ({ iso, want }) => {
-    expect(formatAgo(iso, now)).toBe(want);
-  });
-
   it('formats durations, shares and days', () => {
     expect(formatDuration(140)).toBe('0.1s');
     expect(formatDuration(1400)).toBe('1.4s');

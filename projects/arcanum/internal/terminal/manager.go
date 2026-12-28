@@ -1,8 +1,11 @@
 package terminal
 
 import (
+	"context"
 	"sync"
 	"time"
+
+	"udit.ca/arcanum/internal/background"
 )
 
 // Manager tracks active terminal sessions with idle cleanup.
@@ -56,15 +59,27 @@ func (m *Manager) Remove(id string) {
 	}
 }
 
-// CloseAll closes all active sessions.
+// shellGrace is how long CloseAll waits for the shells to end.
+const shellGrace = 3 * time.Second
+
+// CloseAll closes all active sessions. It gives their shells a moment to end:
+// the caller is about to exit, and systemd then kills what is left.
 func (m *Manager) CloseAll() {
 	close(m.stopCh)
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	var ended []<-chan struct{}
 	for id, sess := range m.sessions {
 		_ = sess.Close()
+		if sess.ended != nil {
+			ended = append(ended, sess.ended)
+		}
 		delete(m.sessions, id)
 	}
+	m.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), shellGrace)
+	defer cancel()
+	background.Wait(ctx, ended...)
 }
 
 // Count returns the number of active sessions.

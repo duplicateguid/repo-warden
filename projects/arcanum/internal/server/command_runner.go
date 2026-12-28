@@ -287,7 +287,8 @@ func commandExitCode(err error) int {
 // streamCommandOutput drains output lines to the SSE response until the command
 // has ended, then finalizes the response and persists the session entry. A
 // command that ended because the client left, which ends client, has nobody to
-// report to and is not recorded.
+// report to and is not recorded. One that ended because the server is stopping,
+// which ends client too, is.
 func (s *Server) streamCommandOutput(client context.Context, run *commandRun, running *runningCommand) {
 	var outputLines []session.OutputLine
 	for tl := range running.lines {
@@ -295,10 +296,13 @@ func (s *Server) streamCommandOutput(client context.Context, run *commandRun, ru
 	}
 	err := <-running.result
 	if boundedexec.Interrupted(err) {
-		if client.Err() != nil {
+		note := fmt.Sprintf("Stopped after %s", commandTimeout)
+		switch {
+		case errors.Is(context.Cause(client), errStopping):
+			note = "Stopped: " + errStopping.Error()
+		case client.Err() != nil:
 			return
 		}
-		note := fmt.Sprintf("Stopped after %s", commandTimeout)
 		emitOutputLine(run.w, run.flusher, taggedLine{text: note, stream: streamStderr}, &outputLines)
 	}
 	s.finishCommand(run, commandExitCode(err), outputLines)
@@ -357,7 +361,7 @@ func (s *Server) finishCommand(run *commandRun, exitCode int, outputLines []sess
 	// Best-effort persistence — tracked via startBG so Close can wait for it
 	// and so registration can't race shutdown; errors are intentionally
 	// ignored (fire-and-forget).
-	s.startBG(func() {
+	s.startBG(func(context.Context) {
 		_ = s.sessions.Append(run.repoID, run.body.Repo, entry)
 	})
 }

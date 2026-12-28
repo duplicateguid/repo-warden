@@ -28,19 +28,27 @@ func (s *Server) handleRepoAmend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx := changeContext(r)
-	amend := func(ctx context.Context) error { return s.git.AmendAndPush(ctx, repoPath, body.Message, body.Push) }
-	if err := s.whileHeld(r, repoPath, amend); err != nil {
+	var info *git.RepoInfo
+	var infoErr error
+	var msg string
+	err := s.whileHeld(r, repoPath, func(ctx context.Context) error {
+		if err := s.git.AmendAndPush(ctx, repoPath, body.Message, body.Push); err != nil {
+			return err
+		}
+		reading, cancel := afterChange(ctx)
+		defer cancel()
+		info, infoErr = s.git.GetRepoInfo(reading, repoPath)
+		msg, _ = s.git.GetLastCommitMessage(reading, repoPath)
+		return nil
+	})
+	if err != nil {
 		writeChangeError(w, err)
 		return
 	}
-
-	info, err := s.git.GetRepoInfo(ctx, repoPath)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errorBody("commit amended, but "+errReadRepoState+err.Error()))
+	if infoErr != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody("commit amended, but "+errReadRepoState+infoErr.Error()))
 		return
 	}
-	msg, _ := s.git.GetLastCommitMessage(ctx, repoPath)
 
 	type amendResponse struct {
 		*git.RepoInfo

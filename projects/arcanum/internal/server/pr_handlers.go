@@ -23,8 +23,9 @@ const (
 	ghReadTimeout      = 30 * time.Second
 )
 
-func ghReadContext() (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.Background(), ghReadTimeout)
+// ghReadContext does not end with a request, since what gh finds is cached.
+func (s *Server) ghReadContext() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(s.workContext(), ghReadTimeout)
 }
 
 // prListResponse is the response shape for GET /api/prs.
@@ -99,7 +100,7 @@ func (s *Server) fetchPRs() ([]prItem, error) {
 	}
 
 	env := shellenv.CommandEnv(expandedPath)
-	ctx, cancel := ghReadContext()
+	ctx, cancel := s.ghReadContext()
 	defer cancel()
 	prs, err := gh.SearchAssignedPRs(ctx, ghPath, env)
 	if err != nil {
@@ -108,7 +109,7 @@ func (s *Server) fetchPRs() ([]prItem, error) {
 
 	// The result is cached, so it does not depend on one request, nor on what
 	// the search left of its deadline.
-	trackedRepos := s.buildTrackedRepoSet(context.Background())
+	trackedRepos := s.buildTrackedRepoSet(s.workContext())
 
 	items := make([]prItem, 0, len(prs))
 	for _, pr := range prs {
@@ -136,12 +137,13 @@ func (s *Server) triggerPRRefresh() {
 	s.prRefreshing = true
 	s.prCacheMu.Unlock()
 
-	go func() {
-		defer func() {
-			s.prCacheMu.Lock()
-			s.prRefreshing = false
-			s.prCacheMu.Unlock()
-		}()
+	refreshed := func() {
+		s.prCacheMu.Lock()
+		s.prRefreshing = false
+		s.prCacheMu.Unlock()
+	}
+	started := s.startBG(func(context.Context) {
+		defer refreshed()
 		_, err := s.fetchPRs()
 		if err != nil {
 			return
@@ -154,7 +156,10 @@ func (s *Server) triggerPRRefresh() {
 			"PR list refreshed",
 			notification.AsSilent(),
 		))
-	}()
+	})
+	if !started {
+		refreshed()
+	}
 }
 
 // bulkPRActionRequest is the request body for POST /api/prs/bulk-action.
@@ -285,7 +290,7 @@ func (s *Server) handleRepoPR(w http.ResponseWriter, r *http.Request) {
 	if branch == "" {
 		branch = info.Branch
 	}
-	ctx, cancel := ghReadContext()
+	ctx, cancel := s.ghReadContext()
 	defer cancel()
 	pr, err := gh.GetPRForBranch(ctx, repoPath, branch, ghPath, env)
 	if err != nil {

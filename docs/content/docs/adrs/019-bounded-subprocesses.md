@@ -57,9 +57,9 @@ Chosen option: **a shared package**, `internal/boundedexec`, with `boundedexec/e
 - A local write that reaches its own deadline is stopped part-way. The sync repairs a stash or a rebase after that, but a fast-forward can leave files that were already written.
 - At a terminal, a rebase or commit that is stopped at its deadline can leave a hook running, since it has no session of its own.
 - One command that takes too long fails the whole read of a repository, so a worktree on a disk that does not answer makes its repository `unreadable` instead of clean.
-- The service does not wait for that when it exits, so a sync can still be cut off by a restart until [#99](https://github.com/duplicateguid/repo-warden/issues/99) is done.
+- The daemon waits for that before it exits, but not for ever: [ADR 022](../022-drain-before-stopping/) has the limits.
 - A tool that Claude Code started, and did not stop when it was asked to, runs on after the fix was cancelled or reached its time limit. It can still write to the fix worktree.
-- A scan or a fix has a session of its own too, so Ctrl-C on `arc daemon foreground` does not reach it, and it can go on after the daemon has gone, until [#99](https://github.com/duplicateguid/repo-warden/issues/99) stops it at shutdown. Under systemd it ends with the service.
+- A scan or a fix has a session of its own too, so Ctrl-C on `arc daemon foreground` does not reach it. The daemon has to stop it, which it does when it [shuts down](../022-drain-before-stopping/).
 
 ## Links
 

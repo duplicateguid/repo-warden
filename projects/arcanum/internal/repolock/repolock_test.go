@@ -153,3 +153,56 @@ func TestAcquireWithAnEndedContext(t *testing.T) {
 		t.Errorf("Acquire() of a sibling = %v, want the context's error", err)
 	}
 }
+
+func isIdle(idle <-chan struct{}) bool {
+	select {
+	case <-idle:
+		return true
+	default:
+		return false
+	}
+}
+
+func TestCloseWithNothingHeld(t *testing.T) {
+	fakeGit(t)
+	l := New()
+	acquire(t, l, "/repo/main")()
+	if l.Closed() {
+		t.Error("closed before Close")
+	}
+	if !isIdle(l.Close()) || !isIdle(l.Close()) {
+		t.Error("Close() does not say that nothing is held")
+	}
+	if release, err := l.Acquire(t.Context(), "/repo/main"); !errors.Is(err, ErrClosed) || release != nil {
+		t.Errorf("Acquire() after Close = %v, want ErrClosed", err)
+	}
+}
+
+func TestCloseWaitsForTheHolderAndRefusesTheRest(t *testing.T) {
+	fakeGit(t)
+	synctest.Test(t, func(t *testing.T) {
+		l := New()
+		release := acquire(t, l, "/repo/main")
+		waiting := make(chan error, 1)
+		go func() {
+			_, err := l.Acquire(t.Context(), "/repo/linked")
+			waiting <- err
+		}()
+		synctest.Wait()
+
+		idle := l.Close()
+		if err := <-waiting; !errors.Is(err, ErrClosed) {
+			t.Errorf("Acquire() of a sibling that waited = %v, want ErrClosed", err)
+		}
+		if _, err := l.Acquire(t.Context(), "/repo/main"); !errors.Is(err, ErrClosed) {
+			t.Errorf("Acquire() of the held checkout = %v, want ErrClosed", err)
+		}
+		if isIdle(idle) {
+			t.Fatal("idle while a checkout is held")
+		}
+		release()
+		if !isIdle(idle) {
+			t.Error("not idle after the last release")
+		}
+	})
+}

@@ -19,7 +19,7 @@ func (s *Server) availableCopilotModels() ([]copilotmodels.Model, copilotmodels.
 	if s.copilotModels == nil {
 		s.copilotModels = copilotmodels.NewLister()
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), copilotModelListTimeout)
+	ctx, cancel := context.WithTimeout(s.workContext(), copilotModelListTimeout)
 	defer cancel()
 	return s.copilotModels.List(ctx)
 }

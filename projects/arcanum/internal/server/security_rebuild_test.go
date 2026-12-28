@@ -252,7 +252,7 @@ func TestTriggerSecurityScans_RebuildOnlyForUpdatedRepos(t *testing.T) {
 	srv.securityScanner.SetEventBus(bus)
 
 	runAndWaitForScans(t, bus, 2, func() {
-		srv.triggerSecurityScans([]string{repoUpdated}, []string{repoUpdated, repoNotUpdated})
+		srv.triggerSecurityScans(t.Context(), []string{repoUpdated}, []string{repoUpdated, repoNotUpdated})
 	})
 
 	logBytes, err := os.ReadFile(logPath)

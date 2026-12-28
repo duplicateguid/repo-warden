@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"net/http"
 
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/git"
@@ -27,10 +26,8 @@ type GitService interface {
 // changeContext is what git runs under for a request that changes a repository.
 // It does not end with the request: closing the page would otherwise stop a
 // push or a sync that the user asked for, where it is hardest to say what was
-// done. A request that only reads uses its own context.
-func changeContext(r *http.Request) context.Context {
-	return context.WithoutCancel(r.Context())
-}
+// done. It ends with the server. A request that only reads uses its own context.
+func (s *Server) changeContext() context.Context { return s.workContext() }
 
 // Scanner abstracts directory scanning for testability.
 type Scanner interface {

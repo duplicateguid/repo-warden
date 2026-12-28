@@ -305,7 +305,7 @@ func TestRunScanPanicRecovery(t *testing.T) {
 	// external commands during the test.
 	s.running = nil
 
-	s.runScan(scanRequest{
+	s.runScan(t.Context(), scanRequest{
 		repoID:   repoID,
 		repoPath: repoPath,
 		branch:   "main",
@@ -333,7 +333,7 @@ func TestProcessQueueSurvivesPanic(t *testing.T) {
 	close(s.queue)
 
 	// processQueue should recover from both panics and drain the queue.
-	s.processQueue()
+	s.processQueue(t.Context())
 
 	// Both panics should have been logged.
 	panicCount := 0

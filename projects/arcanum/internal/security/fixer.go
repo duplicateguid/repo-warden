@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"udit.ca/arcanum/internal/agentcli"
+	"udit.ca/arcanum/internal/background"
 	"udit.ca/arcanum/internal/notification"
 )
 
@@ -21,6 +22,7 @@ type Fixer struct {
 	log      func(format string, args ...any)
 	eventBus *notification.EventBus
 	agentFn  func() FixAgent
+	work     *background.Group // runs the fixes; its context ends them
 }
 
 // FixAgent names the AI CLI, and the model it should use, for a fix run.
@@ -42,7 +44,16 @@ func NewFixer(scanner *Scanner, store *Store, logFn func(string, ...any)) *Fixer
 		store:   store,
 		active:  make(map[string]*FixJob),
 		log:     logFn,
+		work:    background.NewGroup(),
 	}
+}
+
+// Stop stops the fixes that are running and starts no more. It does not wait:
+// the channel it returns is closed once they have ended. A fix that was stopped
+// has failed, and can be resumed.
+func (f *Fixer) Stop() (ended <-chan struct{}) {
+	f.work.Stop(errRestarting)
+	return f.work.Close()
 }
 
 // SetAgentProvider registers the callback that supplies the agent CLI and
@@ -147,7 +158,7 @@ func (f *Fixer) RecoverStaleFixes() {
 
 		f.log("RecoverStaleFixes: marking stale fix %s (status=%s) as failed", state.RepoID, state.Status)
 		state.Status = FixFailed
-		state.Error = "interrupted by service restart"
+		state.Error = errRestarting.Error()
 		state.UpdatedAt = time.Now()
 		if err := f.store.SaveFixState(state); err != nil {
 			f.log("RecoverStaleFixes: failed to persist recovered state for %s: %v", state.RepoID, err)

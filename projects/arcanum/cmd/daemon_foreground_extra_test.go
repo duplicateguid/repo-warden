@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -124,35 +123,6 @@ func TestStartForegroundZellijReaperDisabled(t *testing.T) {
 	}
 }
 
-func TestRunForegroundHTTPServerCancelledContext(t *testing.T) {
-	t.Parallel()
-
-	var log strings.Builder
-	sched := scheduler.New(git.DefaultRunner(), &log)
-
-	updateDone := make(chan struct{})
-	close(updateDone)
-
-	httpServer := &http.Server{Addr: "127.0.0.1:0"}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel() // pre-cancelled: the shutdown goroutine fires immediately.
-
-	errCh := make(chan error, 1)
-	go func() {
-		errCh <- runForegroundHTTPServer(ctx, httpServer, sched, foregroundTLSConfig{enabled: false}, updateDone)
-	}()
-
-	select {
-	case err := <-errCh:
-		if err != nil {
-			t.Fatalf("expected nil on graceful shutdown, got %v", err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("runForegroundHTTPServer did not return after context cancellation")
-	}
-}
-
 func TestStartForegroundBackgroundWorkAllDisabled(t *testing.T) {
 	t.Parallel()
 
@@ -169,7 +139,7 @@ func TestStartForegroundBackgroundWorkAllDisabled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	updateDone := startForegroundBackgroundWork(ctx, cfg, srv, sched, &log, false)
+	updateDone := startForegroundBackgroundWork(ctx, cfg, sched, &lifecycle{srv: srv, logWriter: &log})
 
 	// With auto-update disabled, the returned channel is already closed.
 	select {

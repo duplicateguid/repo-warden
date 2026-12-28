@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"udit.ca/arcanum/internal/plugin/plugintest"
 )
 
 func TestManagerReadOperations(t *testing.T) {
@@ -150,7 +152,7 @@ func TestManagerWriteOperations(t *testing.T) {
 					t.Fatalf("ParseManifest() error: %v", err)
 				}
 				manifest.Source = &SourceInfo{Type: sourceTypeLocal, LocalPath: source}
-				if err := WriteManifest(filepath.Join(installed, ManifestFileName), manifest); err != nil {
+				if err := plugintest.WriteManifest(filepath.Join(installed, ManifestFileName), manifest); err != nil {
 					t.Fatalf("WriteManifest() error: %v", err)
 				}
 				if err := mgr.Refresh(); err != nil {

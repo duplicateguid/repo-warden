@@ -12,6 +12,7 @@ import type { SecondaryNavItem } from '../shell/SecondaryRail';
 import { ShellRail } from '../shell/skinnedNav';
 import { useTopbar } from '../shell/ShellContext';
 import { SkinSlot } from '../skins/SkinSlot';
+import { UNKNOWN_CAUSE, errorMessage } from '../lib/errorMessage';
 
 const SUBTABS: SecondaryNavItem[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -219,7 +220,7 @@ export function ClustersView() {
         },
       });
     } catch (err) {
-      setOutput(prev => [...prev, { text: `Error: ${err instanceof Error ? err.message : 'Unknown'}`, stream: 'stderr' }]);
+      setOutput(prev => [...prev, { text: `Error: ${errorMessage(err, UNKNOWN_CAUSE)}`, stream: 'stderr' }]);
     } finally {
       setRunning(false);
     }

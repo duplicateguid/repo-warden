@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { readAppStyles } from './appStylesFixture';
 import { collectSources, jsxElementAt, rendersWords, stripComments } from './jsxScan';
 import { THEMES, type ArcanumTheme } from './themes';
 import {
@@ -419,8 +420,7 @@ describe('hover surface stays a visible affordance', () => {
 });
 
 describe('focus ring survives every theme', () => {
-  // Vitest runs with the package root as cwd (see vite.config.ts `root`).
-  const themeCss = readFileSync(resolve(process.cwd(), 'src/styles/theme.css'), 'utf8');
+  const themeCss = readAppStyles();
 
   it('drives :focus-visible from the themed --ring token, not a fixed accent', () => {
     expect(themeCss).toContain('outline: 2px solid var(--ring);');

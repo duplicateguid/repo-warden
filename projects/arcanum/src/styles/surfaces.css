@@ -1,0 +1,127 @@
+/* ── Glass surfaces ──────────────────────────────────────────────────────────
+ * A translucent surface that lets the background animation show through the
+ * shell without overwhelming text. The main content card is barely frosted so
+ * the motion stays visible inside it; its border and shadow set it apart from
+ * the bare background. Tune the variables below in one place:
+ *   --arc-glass-content-blur    frosting of the main content card (higher = softer/less motion)
+ *   --arc-glass-content-opacity tint of the main content card (lower = more see-through)
+ * (The --arc-glass-* tokens themselves are defined in the single :root block of
+ * theme.css.)
+ */
+.arc-glass-content {
+  background-color: color-mix(in srgb, var(--arc-bg-deep) var(--arc-glass-content-opacity), transparent);
+  -webkit-backdrop-filter: blur(var(--arc-glass-content-blur));
+  backdrop-filter: blur(var(--arc-glass-content-blur));
+}
+
+/* ── Floating sheet (tome-page) ──────────────────────────────────────────── */
+
+[data-slot="sheet-content"][data-floating] {
+  --sheet-gap: 1rem;
+  --sheet-glow-from: var(--arc-sheet-glow-from);
+  --sheet-glow-to: var(--arc-sheet-glow-to);
+}
+
+[data-slot="sheet-content"][data-floating][data-side="right"] {
+  top: var(--sheet-gap);
+  bottom: var(--sheet-gap);
+  height: auto;
+  overflow: hidden;
+  border-top-left-radius: 0.75rem;
+  border-bottom-left-radius: 0.75rem;
+  border-left: 1px solid var(--arc-border);
+  border-top: 1px solid var(--arc-border);
+  border-bottom: 1px solid var(--arc-border);
+  box-shadow:
+    -10px 0 30px rgba(0, 0, 0, 0.45),
+    -2px 0 8px rgba(125, 207, 255, 0.06),
+    0 4px 20px rgba(0, 0, 0, 0.3);
+}
+
+/* Arcane binding edge — thin glow strip on the left border */
+[data-slot="sheet-content"][data-floating][data-side="right"]::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 10%;
+  bottom: 10%;
+  width: 2px;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    var(--sheet-glow-from) 20%,
+    var(--sheet-glow-to) 80%,
+    transparent
+  );
+  border-radius: 1px;
+  opacity: 0.5;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Corner ornament — top-left */
+[data-slot="sheet-content"][data-floating][data-side="right"]::after {
+  content: '';
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  width: 12px;
+  height: 12px;
+  border-top: 1.5px solid rgba(125, 207, 255, 0.25);
+  border-left: 1.5px solid rgba(125, 207, 255, 0.25);
+  border-top-left-radius: 3px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+[data-slot="sheet-content"][data-floating][data-side="left"] {
+  top: var(--sheet-gap);
+  bottom: var(--sheet-gap);
+  height: auto;
+  overflow: hidden;
+  border-top-right-radius: 0.75rem;
+  border-bottom-right-radius: 0.75rem;
+  border-right: 1px solid var(--arc-border);
+  border-top: 1px solid var(--arc-border);
+  border-bottom: 1px solid var(--arc-border);
+  box-shadow:
+    10px 0 30px rgba(0, 0, 0, 0.45),
+    2px 0 8px rgba(125, 207, 255, 0.06),
+    0 4px 20px rgba(0, 0, 0, 0.3);
+}
+
+/* ---------------------------------------------------------------------------
+ * Themed scrollbars (Tokyo Night). Uses the runtime-injected --arc-* tokens so
+ * the rail, content area, settings sub-rail, and panes share a consistent look.
+ * ------------------------------------------------------------------------- */
+
+/* Firefox */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--arc-bg-hover, #292e42) transparent;
+}
+
+/* WebKit / Chromium */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--arc-bg-hover, #292e42);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--arc-border, #3b4261);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}

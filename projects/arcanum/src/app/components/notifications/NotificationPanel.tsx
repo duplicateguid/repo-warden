@@ -4,7 +4,7 @@ import { Trash2, Info, AlertTriangle, XCircle, CheckCircle2, Inbox } from 'lucid
 import { useNotificationContext } from '../../context/NotificationContext';
 import { notificationDeepLink } from '../../lib/deepLinkNavigation';
 import type { NotificationData } from '../../lib/notification-types';
-import { formatRelativeTime } from '../../lib/notification-types';
+import { formatRelativeTime, NOTIFICATION_AGE } from '../../lib/relativeTime';
 
 interface NotificationPanelProps {
   onNavigate?: (repoId: string, tab?: string) => void;
@@ -187,7 +187,7 @@ const NotificationRow = memo(function NotificationRow(
           {repoId && (
             <span className="text-[10px] text-[var(--arc-accent-blue)] font-medium">{repoId}</span>
           )}
-          <span className="text-[10px] text-[var(--arc-text-tertiary)]">{formatRelativeTime(timestamp)}</span>
+          <span className="text-[10px] text-[var(--arc-text-tertiary)]">{formatRelativeTime(timestamp, NOTIFICATION_AGE)}</span>
         </div>
       </div>
     </>

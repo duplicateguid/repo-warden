@@ -111,11 +111,8 @@ const SEVERITY_ORDER: Record<string, number> = { info: 0, warning: 1, error: 2 }
  * on its own axis (CategoryPreference.includeSuccess). Listing it here would
  * make the picker claim success is more severe than info again.
  *
- * This is a client-side constant rather than being read from
- * GET /notifications/metadata, unlike the category list.
- * Those are open sets the backend genuinely owns; the severity ladder is a
- * closed three-value enum that cannot change without a coordinated change to
- * both sides anyway.
+ * This is a client-side constant: the severity ladder is a closed three-value
+ * enum that cannot change without a coordinated change to both sides anyway.
  */
 export const SEVERITY_FLOORS: Severity[] = ALL_SEVERITIES.filter(
   (s) => (SEVERITY_ORDER[s] ?? -1) >= 0,
@@ -278,29 +275,4 @@ export interface NotificationListResponse {
   notifications: NotificationData[];
   total: number;
   unreadCount: number;
-}
-
-/** Format a timestamp as a relative time string. */
-export function formatRelativeTime(ts: string): string {
-  const now = Date.now();
-  const then = new Date(ts).getTime();
-  const diffMs = now - then;
-
-  if (diffMs < 0) return 'just now';
-
-  const seconds = Math.floor(diffMs / 1000);
-  if (seconds < 60) return 'just now';
-
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-
-  const days = Math.floor(hours / 24);
-  if (days === 1) return 'Yesterday';
-  if (days < 7) return `${days}d ago`;
-
-  const date = new Date(ts);
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }

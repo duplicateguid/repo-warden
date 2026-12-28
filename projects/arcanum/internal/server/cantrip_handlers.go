@@ -8,6 +8,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"udit.ca/arcanum/internal/cantrip"
 	"udit.ca/arcanum/internal/config"
+	"udit.ca/arcanum/internal/shellenv"
 )
 
 // mergedCantrips returns all cantrips (core + user) with user taking precedence.
@@ -68,7 +69,7 @@ func (s *Server) handleCheckCantrip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	available := cantrip.MatchesRepo(c.Repos, body.Repo) && cantrip.CheckCondition(c.Condition, body.Repo, buildCmdEnv(buildExpandedPath()))
+	available := cantrip.MatchesRepo(c.Repos, body.Repo) && cantrip.CheckCondition(c.Condition, body.Repo, shellenv.CommandEnv(shellenv.ExpandedPath()))
 
 	w.Header().Set(headerContentType, mimeApplicationJSON)
 	_ = json.NewEncoder(w).Encode(map[string]bool{jsonKeyAvailable: available})
@@ -108,7 +109,7 @@ func (s *Server) handleRunCantrip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	results := cantrip.Execute(name, c, repos, buildCmdEnv(buildExpandedPath()))
+	results := cantrip.Execute(name, c, repos, shellenv.CommandEnv(shellenv.ExpandedPath()))
 	s.recordCantripRuns(name, results)
 
 	w.Header().Set(headerContentType, mimeApplicationJSON)
@@ -127,7 +128,7 @@ func (s *Server) handleCantripAvailability(w http.ResponseWriter, r *http.Reques
 	}
 
 	merged := s.mergedCantrips()
-	avail := cantrip.Available(merged, body.Repo, buildCmdEnv(buildExpandedPath()))
+	avail := cantrip.Available(merged, body.Repo, shellenv.CommandEnv(shellenv.ExpandedPath()))
 
 	w.Header().Set(headerContentType, mimeApplicationJSON)
 	_ = json.NewEncoder(w).Encode(map[string]any{"availability": avail})
@@ -238,14 +239,4 @@ func (s *Server) handleRemoveCantrip(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set(headerContentType, mimeApplicationJSON)
 	_ = json.NewEncoder(w).Encode(map[string]string{jsonKeyStatus: "removed"})
-}
-
-// cantripAvailabilityForRepo returns cantrip availability for a given repo path.
-// This is used to enrich the repos response with cantrip availability.
-func (s *Server) cantripAvailabilityForRepo(repoPath string) map[string]bool {
-	merged := s.mergedCantrips()
-	if len(merged) == 0 {
-		return nil
-	}
-	return cantrip.Available(merged, repoPath, buildCmdEnv(buildExpandedPath()))
 }

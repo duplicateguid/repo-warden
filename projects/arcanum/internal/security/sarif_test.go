@@ -247,46 +247,6 @@ func TestParseSARIFFile(t *testing.T) {
 	})
 }
 
-func TestFindSARIFFile(t *testing.T) {
-	t.Run("finds sarif file", func(t *testing.T) {
-		dir := t.TempDir()
-		sarifDir := testSarifDir(dir)
-		if err := os.MkdirAll(sarifDir, 0755); err != nil {
-			t.Fatal(err)
-		}
-		sarifFile := filepath.Join(sarifDir, "filesystem.sarif")
-		if err := os.WriteFile(sarifFile, []byte("{}"), 0644); err != nil {
-			t.Fatal(err)
-		}
-
-		got := FindSARIFFile(dir)
-		if got != sarifFile {
-			t.Errorf("FindSARIFFile = %q, want %q", got, sarifFile)
-		}
-	})
-
-	t.Run("no sarif dir", func(t *testing.T) {
-		dir := t.TempDir()
-		got := FindSARIFFile(dir)
-		if got != "" {
-			t.Errorf("FindSARIFFile = %q, want empty", got)
-		}
-	})
-
-	t.Run("empty sarif dir", func(t *testing.T) {
-		dir := t.TempDir()
-		sarifDir := testSarifDir(dir)
-		if err := os.MkdirAll(sarifDir, 0755); err != nil {
-			t.Fatal(err)
-		}
-
-		got := FindSARIFFile(dir)
-		if got != "" {
-			t.Errorf("FindSARIFFile = %q, want empty", got)
-		}
-	})
-}
-
 func TestFindSARIFFiles(t *testing.T) {
 	t.Run("multiple files newest-first", func(t *testing.T) {
 		dir := t.TempDir()

@@ -135,7 +135,7 @@ describe('skin registry', () => {
 
   it.each(SKIN_LIST)('$id is registered under its own id with a real theme', (skin) => {
     expect(SKINS[skin.id]).toBe(skin);
-    // The server treats any other id as unset: see skinIDPattern in internal/config/config.go.
+    // The server treats any other id as unset: see skinIDPattern in internal/config/appearance.go.
     expect(skin.id).toMatch(SERVER_SKIN_ID);
     expect(skin.label).not.toBe('');
     expect(skin.description).not.toBe('');

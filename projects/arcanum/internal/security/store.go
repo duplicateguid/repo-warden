@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"udit.ca/arcanum/internal/atomicfile"
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/safepath"
 )
@@ -14,6 +15,7 @@ import (
 const (
 	stateFileExt  = ".json"
 	fixFilePrefix = "fix-"
+	stateFilePerm = 0o644
 )
 
 // Store manages persistent security scan results on disk.
@@ -39,9 +41,6 @@ func (s *Store) filePath(repoID string) (string, error) {
 	return repoFilePath(s.dir, "", repoID)
 }
 
-// Dir returns the directory scan results are persisted in.
-func (s *Store) Dir() string { return s.dir }
-
 // Get reads the cached scan result for a repo.
 // Returns nil, nil if no result exists.
 func (s *Store) Get(repoID string) (*ScanResult, error) {
@@ -50,7 +49,7 @@ func (s *Store) Get(repoID string) (*ScanResult, error) {
 	return s.readResult(repoID)
 }
 
-// Save persists a scan result atomically (write to .tmp, then rename).
+// Save persists a scan result atomically.
 func (s *Store) Save(result *ScanResult) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -69,14 +68,8 @@ func (s *Store) Save(result *ScanResult) error {
 		return fmt.Errorf("marshaling security result: %w", err)
 	}
 
-	tmp := fp + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return fmt.Errorf("writing security tmp: %w", err)
-	}
-
-	if err := os.Rename(tmp, fp); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("renaming security result: %w", err)
+	if err := atomicfile.Write(fp, data, stateFilePerm); err != nil {
+		return fmt.Errorf("writing security result: %w", err)
 	}
 	return nil
 }
@@ -150,7 +143,7 @@ func repoFilePath(dir, prefix, repoID string) (string, error) {
 	return path, nil
 }
 
-// SaveFixState persists a fix job state atomically (write to .tmp, then rename).
+// SaveFixState persists a fix job state atomically.
 func (s *Store) SaveFixState(state *FixJobState) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -169,14 +162,8 @@ func (s *Store) SaveFixState(state *FixJobState) error {
 		return fmt.Errorf("marshaling fix state: %w", err)
 	}
 
-	tmp := fp + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return fmt.Errorf("writing fix state tmp: %w", err)
-	}
-
-	if err := os.Rename(tmp, fp); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("renaming fix state: %w", err)
+	if err := atomicfile.Write(fp, data, stateFilePerm); err != nil {
+		return fmt.Errorf("writing fix state: %w", err)
 	}
 	return nil
 }

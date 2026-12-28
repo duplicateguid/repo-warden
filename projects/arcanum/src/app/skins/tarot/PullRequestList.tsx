@@ -7,10 +7,11 @@ import { useState } from 'react';
 import { Bot, Check, Clock, EyeOff, GitPullRequest, Loader2, RefreshCw, X, type LucideIcon } from 'lucide-react';
 import type { SearchPRInfo } from '../../api/client';
 import { Checkbox } from '../../components/Checkbox';
-import { formatAge, isDependabotPR } from '../../components/pr/PRRows';
+import { isDependabotPR } from '../../components/pr/PRRows';
 import { PRListSkeleton } from '../../components/pr/PRListSkeleton';
 import { RepoSigil } from '../../components/RepoSigil';
 import { accentAction, TOOLBAR_ICON, toolbarIconButton, toolbarToggle } from '../../lib/controls';
+import { formatRelativeTime, PR_AGE_SHORT } from '../../lib/relativeTime';
 import type { BulkPRAction, PullRequestListProps } from '../../views/usePullRequests';
 import { GroupedDataTable, type DataColumn, type DataGroup } from '../primitives/DataTable';
 import { Surface } from '../primitives/Surface';
@@ -124,7 +125,7 @@ function prColumns({ displayFields: fields, isSelected, onToggle }: Props): Data
     { id: 'author', header: 'Author', title: (pr) => pr.author, cell: (pr) => <AuthorCell pr={pr} /> },
     { id: 'checks', header: 'Checks', shown: fields.ci_status, cell: (pr) => <ChecksCell status={pr.checkStatus} /> },
     { id: 'diff', header: 'Diff', numeric: true, shown: fields.diff_stats, cell: (pr) => <DiffCell pr={pr} /> },
-    { id: 'age', header: 'Age', numeric: true, shown: fields.age, cell: (pr) => (pr.createdAt ? formatAge(pr.createdAt) : NONE) },
+    { id: 'age', header: 'Age', numeric: true, shown: fields.age, cell: (pr) => (pr.createdAt ? formatRelativeTime(pr.createdAt, PR_AGE_SHORT) : NONE) },
     { id: 'into', header: 'Into', shown: fields.target_branch, cell: (pr) => pr.baseBranch || NONE },
   ];
   return columns.filter((column) => column.shown !== false);

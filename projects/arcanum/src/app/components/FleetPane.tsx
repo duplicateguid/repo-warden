@@ -4,6 +4,7 @@ import { Sheet, SheetContent } from '@loom/ui/sheet';
 import { SessionOutputPane } from './SessionOutputPane';
 import { type OutputLine } from '../lib/session-output';
 import { streamCommand, buildStreamCallbacks, nowTimestamp } from '../lib/command-stream';
+import { UNKNOWN_CAUSE, errorMessage } from '../lib/errorMessage';
 
 interface FleetPaneProps {
   open: boolean;
@@ -45,7 +46,7 @@ export function FleetPane({ open, onClose, pendingCommand, onCommandConsumed }: 
         ...callbacks,
       });
     } catch (err) {
-      setOutput(prev => [...prev, { text: `Error: ${err instanceof Error ? err.message : 'Unknown'}`, stream: 'stderr' }]);
+      setOutput(prev => [...prev, { text: `Error: ${errorMessage(err, UNKNOWN_CAUSE)}`, stream: 'stderr' }]);
     } finally {
       setRunning(false);
     }

@@ -7,6 +7,7 @@ import { SessionOutputPane } from './SessionOutputPane';
 import { useSessionOutput } from '../hooks/useSessionOutput';
 import { streamCommand, buildStreamCallbacks, nowTimestamp } from '../lib/command-stream';
 import { generateId } from '../lib/id';
+import { UNKNOWN_CAUSE, errorMessage } from '../lib/errorMessage';
 
 interface CommandDef {
   label: string;
@@ -100,7 +101,7 @@ export function GolemOpsTab({ repo }: Readonly<{ repo: Repository }>) {
         source,
       });
     } catch (err) {
-      setOutput(prev => [...prev, { text: `Error: ${err instanceof Error ? err.message : 'Unknown'}`, stream: 'stderr' }]);
+      setOutput(prev => [...prev, { text: `Error: ${errorMessage(err, UNKNOWN_CAUSE)}`, stream: 'stderr' }]);
     } finally {
       setRunning(false);
     }

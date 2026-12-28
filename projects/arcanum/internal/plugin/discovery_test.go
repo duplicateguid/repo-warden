@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+	"udit.ca/arcanum/internal/plugin/plugintest"
 )
 
 // createTestPlugin creates a plugin directory with a valid rune.yaml and executable script.
@@ -29,7 +30,7 @@ func createTestPlugin(t *testing.T, dir, name, command string) string {
 	}
 
 	manifestPath := filepath.Join(pluginDir, ManifestFileName)
-	if err := WriteManifest(manifestPath, manifest); err != nil {
+	if err := plugintest.WriteManifest(manifestPath, manifest); err != nil {
 		t.Fatal(err)
 	}
 
@@ -62,7 +63,7 @@ func createTestPluginDisabled(t *testing.T, dir, name, command string) string {
 	}
 
 	manifestPath := filepath.Join(pluginDir, ManifestFileName)
-	if err := WriteManifest(manifestPath, manifest); err != nil {
+	if err := plugintest.WriteManifest(manifestPath, manifest); err != nil {
 		t.Fatal(err)
 	}
 
@@ -94,7 +95,7 @@ func createTestPluginWithSubcommands(t *testing.T, dir, name, command string, su
 	}
 
 	manifestPath := filepath.Join(pluginDir, ManifestFileName)
-	if err := WriteManifest(manifestPath, manifest); err != nil {
+	if err := plugintest.WriteManifest(manifestPath, manifest); err != nil {
 		t.Fatal(err)
 	}
 
@@ -228,7 +229,7 @@ func TestDiscover(t *testing.T) {
 			Command:          "cmd",
 			Examples:         []string{"arc right-name"},
 		}
-		if err := WriteManifest(filepath.Join(pluginDir, ManifestFileName), m); err != nil {
+		if err := plugintest.WriteManifest(filepath.Join(pluginDir, ManifestFileName), m); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(pluginDir, "cmd"), []byte("#!/bin/sh\n"), 0755); err != nil {
@@ -359,7 +360,7 @@ func TestRegister(t *testing.T) {
 			Parent:           "status",
 			Examples:         []string{"arc status my-sub"},
 		}
-		if err := WriteManifest(filepath.Join(pluginDir, ManifestFileName), m); err != nil {
+		if err := plugintest.WriteManifest(filepath.Join(pluginDir, ManifestFileName), m); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(pluginDir, "my-sub"), []byte("#!/bin/sh\n"), 0755); err != nil {
@@ -406,7 +407,7 @@ func TestRegister(t *testing.T) {
 			Parent:           "nonexistent",
 			Examples:         []string{"arc nonexistent orphan"},
 		}
-		if err := WriteManifest(filepath.Join(pluginDir, ManifestFileName), m); err != nil {
+		if err := plugintest.WriteManifest(filepath.Join(pluginDir, ManifestFileName), m); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(pluginDir, "orphan"), []byte("#!/bin/sh\n"), 0755); err != nil {
@@ -447,7 +448,7 @@ func TestRegister(t *testing.T) {
 			Parent:           "parent-plug",
 			Examples:         []string{"arc parent-plug child-plug"},
 		}
-		if err := WriteManifest(filepath.Join(pluginDir, ManifestFileName), m); err != nil {
+		if err := plugintest.WriteManifest(filepath.Join(pluginDir, ManifestFileName), m); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(pluginDir, "child-plug"), []byte("#!/bin/sh\n"), 0755); err != nil {

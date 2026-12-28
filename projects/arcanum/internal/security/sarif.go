@@ -188,12 +188,10 @@ func sarifDir(repoPath string) string {
 
 // FindSARIFFiles looks for all SARIF output files in the repo's artifacts
 // directory. When SBOMs exist, grype scans each one individually and writes
-// multiple .sarif files (repo filesystem + one per container image), so
-// callers that need the full result set must use this rather than
-// FindSARIFFile. Returns paths sorted newest-first by modification time,
-// with ties broken by file name for deterministic ordering. Returns an
-// empty slice (never an error, never panics) if the directory is missing or
-// unreadable.
+// multiple .sarif files (repo filesystem + one per container image). Returns
+// paths sorted newest-first by modification time, with ties broken by file
+// name for deterministic ordering. Returns an empty slice (never an error,
+// never panics) if the directory is missing or unreadable.
 func FindSARIFFiles(repoPath string) []string {
 	dir := sarifDir(repoPath)
 	entries, err := os.ReadDir(dir)
@@ -235,20 +233,6 @@ func FindSARIFFiles(repoPath string) []string {
 		paths = append(paths, f.path)
 	}
 	return paths
-}
-
-// FindSARIFFile looks for the SARIF output file in the repo's artifacts directory.
-// Returns the path to the most recent .sarif file, or empty string if none found.
-//
-// When SBOMs are scanned individually, multiple .sarif files may exist;
-// prefer FindSARIFFiles and ParseSARIFFiles when the full set of reports is
-// needed instead of silently discarding all but the newest.
-func FindSARIFFile(repoPath string) string {
-	paths := FindSARIFFiles(repoPath)
-	if len(paths) == 0 {
-		return ""
-	}
-	return paths[0]
 }
 
 // vulnKey uniquely identifies a vulnerability for dedupe purposes across

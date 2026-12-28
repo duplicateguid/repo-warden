@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"udit.ca/arcanum/internal/atomicfile"
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/safepath"
 )
@@ -84,9 +85,6 @@ func (s *Store) SetMaxSizeMB(maxSizeMB float64) {
 	s.maxSizeMB = maxSizeMB
 }
 
-// Dir returns the directory sessions are persisted in.
-func (s *Store) Dir() string { return s.dir }
-
 // Load reads the session for a repo. Returns an empty session if none exists.
 // Legacy tab and source names are translated in the returned value only.
 func (s *Store) Load(repoID string) (*RepoSession, error) {
@@ -113,11 +111,7 @@ func (s *Store) Recent(repoID string, n int) (*RepoSession, error) {
 //
 // repoPath is recorded in the session file. It is not used to locate the
 // session -- repoID still does that -- but it makes the file self-identifying,
-// which the repository ID migration relies on to tell a live session from a
-// legacy one. The scan and fix stores already record it; without it here, a
-// session written after an upgrade is indistinguishable from state left by an
-// older version, and where the legacy and current ID namespaces overlap the
-// migration can carry it off to the wrong repository.
+// as the scan and fix state files are.
 func (s *Store) Append(repoID, repoPath string, entry SessionEntry) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -131,8 +125,8 @@ func (s *Store) Append(repoID, repoPath string, entry SessionEntry) error {
 		return err
 	}
 
-	// Stamp on every append, not just on creation, so a session written by an
-	// earlier version becomes self-identifying as soon as it is next used.
+	// Stamp on every append, not just on creation, so a session file without a
+	// path gets one as soon as it is next used.
 	sess.RepoID = repoID
 	if repoPath != "" {
 		sess.RepoPath = repoPath
@@ -206,14 +200,8 @@ func (s *Store) saveUnlocked(repoID string, sess *RepoSession) error {
 		return fmt.Errorf("marshaling session: %w", err)
 	}
 
-	tmp := fp + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return fmt.Errorf("writing session tmp: %w", err)
-	}
-
-	if err := os.Rename(tmp, fp); err != nil {
-		os.Remove(tmp)
-		return fmt.Errorf("renaming session: %w", err)
+	if err := atomicfile.Write(fp, data, 0o644); err != nil {
+		return fmt.Errorf("writing session: %w", err)
 	}
 	return nil
 }

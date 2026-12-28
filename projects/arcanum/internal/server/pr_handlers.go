@@ -5,13 +5,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strings"
+	"strconv"
 	"time"
+
+	"github.com/go-chi/chi/v5"
 
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/git"
 	gh "udit.ca/arcanum/internal/github"
 	"udit.ca/arcanum/internal/notification"
+	"udit.ca/arcanum/internal/shellenv"
 )
 
 const (
@@ -89,13 +92,13 @@ func (s *Server) handleListPRs(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) fetchPRs() ([]prItem, error) {
-	expandedPath := buildExpandedPath()
+	expandedPath := shellenv.ExpandedPath()
 	ghPath, err := lookPathFn("gh", expandedPath)
 	if err != nil {
 		return nil, fmt.Errorf(errGHNotFound)
 	}
 
-	env := buildCmdEnv(expandedPath)
+	env := shellenv.CommandEnv(expandedPath)
 	ctx, cancel := ghReadContext()
 	defer cancel()
 	prs, err := gh.SearchAssignedPRs(ctx, ghPath, env)
@@ -187,14 +190,14 @@ func (s *Server) handleBulkPRAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	expandedPath := buildExpandedPath()
+	expandedPath := shellenv.ExpandedPath()
 	ghPath, err := lookPathFn("gh", expandedPath)
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, errorBody(errGHNotFound))
 		return
 	}
 
-	env := buildCmdEnv(expandedPath)
+	env := shellenv.CommandEnv(expandedPath)
 
 	// The request's own context, so a client that gives up stops the bulk run
 	// rather than leaving it to finish approving PRs nobody is waiting on.
@@ -210,7 +213,7 @@ func (s *Server) handleBulkPRAction(w http.ResponseWriter, r *http.Request) {
 
 	results := make([]bulkResult, 0, len(req.PRs))
 	for _, pr := range req.PRs {
-		key := pr.Repo + "#" + itoa(pr.Number)
+		key := pr.Repo + "#" + strconv.Itoa(pr.Number)
 		err := resultMap[key]
 		br := bulkResult{
 			Repo:   pr.Repo,
@@ -230,9 +233,6 @@ func (s *Server) handleBulkPRAction(w http.ResponseWriter, r *http.Request) {
 func (s *Server) buildTrackedRepoSet() map[string]bool {
 	tracked := make(map[string]bool)
 	for _, repoPath := range s.RepoPaths() {
-		if !git.IsGitHubRemote(repoPath) {
-			continue
-		}
 		fullName := git.GetRepoFullName(repoPath)
 		if fullName != "" {
 			tracked[fullName] = true
@@ -249,38 +249,52 @@ func mapKeys(m map[string]bool) []string {
 	return keys
 }
 
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	s := ""
-	neg := n < 0
-	if neg {
-		n = -n
-	}
-	for n > 0 {
-		s = string(rune('0'+n%10)) + s
-		n /= 10
-	}
-	if neg {
-		s = "-" + s
-	}
-	return s
-}
-
 // extractRepoFullName extracts "owner/repo" from a GitHub remote URL.
-func extractRepoFullName(remoteURL string) string {
-	// Handle SSH format: git@github.com:owner/repo.git
-	if idx := strings.Index(remoteURL, "github.com:"); idx >= 0 {
-		name := remoteURL[idx+len("github.com:"):]
-		name = strings.TrimSuffix(name, ".git")
-		return name
+func extractRepoFullName(remoteURL string) string { return git.GitHubFullName(remoteURL) }
+
+func (s *Server) handleRepoPR(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	repoPath := s.findRepoByID(id)
+	if repoPath == "" {
+		writeJSON(w, http.StatusNotFound, errorBody(errRepoNotFound))
+		return
 	}
-	// Handle HTTPS format: https://github.com/owner/repo.git
-	if idx := strings.Index(remoteURL, "github.com/"); idx >= 0 {
-		name := remoteURL[idx+len("github.com/"):]
-		name = strings.TrimSuffix(name, ".git")
-		return name
+
+	info, err := s.git.GetRepoInfo(repoPath)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+		return
 	}
-	return ""
+
+	if !info.IsGitHub {
+		writeJSON(w, http.StatusOK, map[string]interface{}{"pr": nil})
+		return
+	}
+
+	expandedPath := shellenv.ExpandedPath()
+	ghPath, err := lookPathFn("gh", expandedPath)
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, errorBody(errGHNotFound))
+		return
+	}
+
+	env := shellenv.CommandEnv(expandedPath)
+	branch := r.URL.Query().Get("branch")
+	if branch == "" {
+		branch = info.Branch
+	}
+	ctx, cancel := ghReadContext()
+	defer cancel()
+	pr, err := gh.GetPRForBranch(ctx, repoPath, branch, ghPath, env)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+		return
+	}
+
+	if pr == nil {
+		writeJSON(w, http.StatusOK, map[string]interface{}{"pr": nil})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]interface{}{"pr": pr})
 }

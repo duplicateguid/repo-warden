@@ -1,0 +1,174 @@
+package server
+
+import (
+	"net/http"
+	"os"
+	"path/filepath"
+
+	"github.com/go-chi/chi/v5"
+
+	"udit.ca/arcanum/internal/git"
+	"udit.ca/arcanum/internal/parallel"
+	"udit.ca/arcanum/internal/refresh"
+)
+
+func (s *Server) handleListRepos(w http.ResponseWriter, r *http.Request) {
+	s.reloadConfigIfChanged()
+	repoPaths, ecoIndex := s.repoSnapshot()
+
+	// Gather per-repo git info concurrently: each GetRepoInfo shells out to
+	// several git subprocesses, so a serial loop makes latency the sum of every
+	// repo. The fan-out is order-preserving, so results stay in config order.
+	repos := parallel.Map(repoPaths, func(_ int, repoPath string) *git.RepoInfo {
+		return s.repoInfoForList(repoPath)
+	})
+
+	// Post-process serially: attaching security summaries touches shared stores,
+	// and this work is cheap relative to the git fan-out above.
+	for i, repoPath := range repoPaths {
+		info := repos[i]
+		eco := ecoIndex[repoPath]
+		info.Ecosystems = eco.Ecosystems
+		info.EcosystemPaths = eco.Paths
+		s.attachSecurityInfo(info)
+	}
+	writeJSON(w, http.StatusOK, s.summariseRepos(repoPaths, repos))
+}
+
+// repoInfoForList returns the git.RepoInfo for a repo path, synthesizing a
+// placeholder record when the repo is missing or cannot be inspected. It only
+// touches per-repo state, so it is safe to call concurrently across repos.
+func (s *Server) repoInfoForList(repoPath string) *git.RepoInfo {
+	info, err := s.readRepoInfo(repoPath)
+	if err != nil {
+		status := git.StatusClean
+		if _, statErr := os.Stat(repoPath); os.IsNotExist(statErr) {
+			status = git.StatusMissing
+		}
+		info = &git.RepoInfo{
+			ID:     git.PathToID(repoPath),
+			Name:   filepath.Base(repoPath),
+			Path:   repoPath,
+			Branch: "unknown",
+			Status: status,
+		}
+	}
+	return info
+}
+
+// writeRepoInfo responds with the current state of a repo, or with an error when
+// it cannot be read.
+func (s *Server) writeRepoInfo(w http.ResponseWriter, repoPath string) {
+	info, err := s.readRepoInfo(repoPath)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+		return
+	}
+
+	info.Ecosystems, info.EcosystemPaths = s.repoEcosystems(repoPath)
+
+	s.attachSecurityInfo(info)
+	writeJSON(w, http.StatusOK, info)
+}
+
+func (s *Server) handleRepoStatus(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	repoPath := s.findRepoByID(id)
+	if repoPath == "" {
+		writeJSON(w, http.StatusNotFound, errorBody(errRepoNotFound))
+		return
+	}
+
+	s.writeRepoInfo(w, repoPath)
+}
+
+func (s *Server) handleRepoFetch(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	repoPath := s.findRepoByID(id)
+	if repoPath == "" {
+		writeJSON(w, http.StatusNotFound, errorBody(errRepoNotFound))
+		return
+	}
+
+	if err := s.git.Fetch(repoPath); err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+		return
+	}
+
+	s.writeRepoInfo(w, repoPath)
+}
+
+func (s *Server) handleRepoPull(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	repoPath := s.findRepoByID(id)
+	if repoPath == "" {
+		writeJSON(w, http.StatusNotFound, errorBody(errRepoNotFound))
+		return
+	}
+
+	if err := s.git.Pull(repoPath); err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+		return
+	}
+
+	s.writeRepoInfo(w, repoPath)
+}
+
+func (s *Server) handleSwitchToSSH(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	repoPath := s.findRepoByID(id)
+	if repoPath == "" {
+		writeJSON(w, http.StatusNotFound, errorBody(errRepoNotFound))
+		return
+	}
+
+	if _, err := git.SwitchOriginToSSH(repoPath); err != nil {
+		writeJSON(w, http.StatusBadRequest, errorBody(err.Error()))
+		return
+	}
+
+	s.writeRepoInfo(w, repoPath)
+}
+
+func (s *Server) handleRepoRefreshBranches(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	repoPath := s.findRepoByID(id)
+	if repoPath == "" {
+		writeJSON(w, http.StatusNotFound, errorBody(errRepoNotFound))
+		return
+	}
+
+	runner := git.DefaultRunner()
+	result := refresh.RefreshRepo(repoPath, runner)
+	writeJSON(w, http.StatusOK, result)
+}
+
+func (s *Server) findRepoByID(id string) string {
+	for _, repoPath := range s.RepoPaths() {
+		if git.PathToID(repoPath) == id {
+			return repoPath
+		}
+	}
+	return ""
+}
+
+func (s *Server) handleDeleteRepo(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	repoPath := s.findRepoByID(id)
+	if repoPath == "" {
+		writeJSON(w, http.StatusNotFound, errorBody(errRepoNotFound))
+		return
+	}
+
+	if err := os.RemoveAll(repoPath); err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody("failed to delete directory: "+err.Error()))
+		return
+	}
+
+	if s.updateConfig(func() { s.cfg.RemoveRepo(repoPath) }) != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody(errSaveFailed))
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{"deleted": repoPath})
+}

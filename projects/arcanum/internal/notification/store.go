@@ -7,12 +7,15 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"udit.ca/arcanum/internal/atomicfile"
 )
 
 const (
 	defaultMaxItems = 500
 	defaultMaxAge   = 30 * 24 * time.Hour // 30 days
 	defaultLimit    = 50
+	storeFilePerm   = 0o600
 
 	errLoadingStoreFmt = "loading store: %w"
 )
@@ -205,44 +208,6 @@ func (s *Store) Delete(ids []string) error {
 	return s.save()
 }
 
-// MigrateRepoIDs rewrites persisted repository IDs through byLegacy, reporting
-// whether anything changed.
-//
-// RepoID is a durable reference to a repository, not display text: the panel
-// hands it straight to repo navigation. Changing the ID alphabet therefore
-// leaves every stored notification pointing at a repository that no longer
-// resolves, so the history has to be migrated alongside the state files.
-//
-// Only IDs the caller could map unambiguously are rewritten. An unknown ID may
-// belong to a repository the user has not re-added yet, and a contested one
-// names no single repository, so both are preserved as they are rather than
-// repointed at a guess.
-func (s *Store) MigrateRepoIDs(byLegacy map[string]string) (bool, error) {
-	if len(byLegacy) == 0 {
-		return false, nil
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if err := s.ensureLoaded(); err != nil {
-		return false, fmt.Errorf(errLoadingStoreFmt, err)
-	}
-
-	changed := false
-	for i := range s.items {
-		current, ok := byLegacy[s.items[i].RepoID]
-		if !ok {
-			continue
-		}
-		s.items[i].RepoID = current
-		changed = true
-	}
-	if !changed {
-		return false, nil
-	}
-	return true, s.save()
-}
-
 // UnreadCount returns the number of unread notifications.
 func (s *Store) UnreadCount() int {
 	s.mu.RLock()
@@ -260,50 +225,6 @@ func (s *Store) UnreadCount() int {
 		}
 	}
 	return count
-}
-
-// GetSince returns all notifications newer than the notification with the
-// given ID. If the ID is not found, all notifications are returned as a
-// graceful fallback for WebSocket reconnection catch-up.
-func (s *Store) GetSince(id string) ([]Notification, error) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	if err := s.ensureLoadedRead(); err != nil {
-		return nil, fmt.Errorf(errLoadingStoreFmt, err)
-	}
-
-	idx := s.findByID(id)
-	if idx < 0 {
-		// ID not found — return all, newest first.
-		return s.reversed(), nil
-	}
-
-	// Return items after idx, newest first.
-	after := make([]Notification, 0, len(s.items)-idx-1)
-	for i := len(s.items) - 1; i > idx; i-- {
-		after = append(after, s.items[i])
-	}
-	return after, nil
-}
-
-// findByID returns the index of the notification with the given ID, or -1.
-func (s *Store) findByID(id string) int {
-	for i, n := range s.items {
-		if n.ID == id {
-			return i
-		}
-	}
-	return -1
-}
-
-// reversed returns a copy of items in newest-first order.
-func (s *Store) reversed() []Notification {
-	out := make([]Notification, len(s.items))
-	for i, n := range s.items {
-		out[len(s.items)-1-i] = n
-	}
-	return out
 }
 
 // SubscribeToBus subscribes to all events on the bus and adds them to the
@@ -379,31 +300,8 @@ func (s *Store) save() error {
 		return fmt.Errorf("creating directory %s: %w", dir, err)
 	}
 
-	return atomicWrite(s.path, data)
-}
-
-// atomicWrite writes data to a temp file in the same directory as path,
-// then renames it into place.
-func atomicWrite(path string, data []byte) error {
-	dir := filepath.Dir(path)
-	f, err := os.CreateTemp(dir, ".notifications-*.tmp")
-	if err != nil {
-		return fmt.Errorf("creating temp file: %w", err)
-	}
-	tmpPath := f.Name()
-
-	if _, err := f.Write(data); err != nil {
-		_ = f.Close()
-		_ = os.Remove(tmpPath)
-		return fmt.Errorf("writing temp file: %w", err)
-	}
-	if err := f.Close(); err != nil {
-		_ = os.Remove(tmpPath)
-		return fmt.Errorf("closing temp file: %w", err)
-	}
-	if err := os.Rename(tmpPath, path); err != nil {
-		_ = os.Remove(tmpPath)
-		return fmt.Errorf("renaming temp file: %w", err)
+	if err := atomicfile.Write(s.path, data, storeFilePerm); err != nil {
+		return fmt.Errorf("writing notifications: %w", err)
 	}
 	return nil
 }

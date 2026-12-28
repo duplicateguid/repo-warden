@@ -3,7 +3,7 @@ import { cn } from '@loom/utils';
 import type { ReactNode } from 'react';
 import type { GolemAchievement } from '../api/client';
 import { almostThere, completion, nowText, percentOf, TIER_NAMES, tierCounts, type Completion } from '../lib/trophyCase';
-import { formatAgo } from '../lib/usageTracking';
+import { formatRelativeTime, USAGE_AGE } from '../lib/relativeTime';
 import { EARNED, ProgressBar, recentAchievements } from './golemParts';
 import { BadgeArt, CARD, SECTION_LABEL, TIER_DOT } from './trophyParts';
 
@@ -81,7 +81,7 @@ function LatestCard({ achievements, onPick }: Readonly<HeroProps>) {
             <span className={PRIMARY_NAME}>{achievement.title}</span>
             {achievement.tier && <span className="shrink-0 text-[var(--arc-text-secondary)]">{TIER_NAMES[achievement.tier]}</span>}
             <time dateTime={achievement.earnedAt} title={new Date(achievement.earnedAt).toLocaleString()} className="shrink-0 text-[var(--arc-text-muted)]">
-              {formatAgo(achievement.earnedAt)}
+              {formatRelativeTime(achievement.earnedAt, USAGE_AGE)}
             </time>
           </button>
         </li>

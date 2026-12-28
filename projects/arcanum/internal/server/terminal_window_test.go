@@ -1,6 +1,8 @@
 package server
 
 import (
+	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,25 +11,8 @@ import (
 	"time"
 
 	"udit.ca/arcanum/internal/config"
+	"udit.ca/arcanum/internal/git"
 )
-
-const staleZellijSession = "ZELLIJ_SESSION_NAME=long-gone"
-
-func TestWithoutZellijEnv(t *testing.T) {
-	got := withoutZellijEnv([]string{"HOME=/home/u", "ZELLIJ=0", staleZellijSession, "ZELLIJ_PANE_ID=3", "SHELL=/bin/sh"})
-	if want := "HOME=/home/u,SHELL=/bin/sh"; strings.Join(got, ",") != want {
-		t.Errorf("withoutZellijEnv() = %v, want %s", got, want)
-	}
-}
-
-func TestBuildCmdEnv_DropsInheritedZellijSession(t *testing.T) {
-	t.Setenv("ZELLIJ_SESSION_NAME", "long-gone")
-	for _, entry := range buildCmdEnv("/usr/bin") {
-		if entry == staleZellijSession {
-			t.Fatalf("buildCmdEnv kept %q", entry)
-		}
-	}
-}
 
 // fakeTerminal writes a terminal emulator stand-in that records the directory it
 // starts in and its arguments, one per line, and then runs after.
@@ -170,4 +155,129 @@ func writeScript(t *testing.T, path, body string) string {
 		t.Fatal(err)
 	}
 	return path
+}
+
+func TestHandleRepoTerminal(t *testing.T) {
+	repoPath := "/home/user/my-project"
+	id := git.PathToID(repoPath)
+
+	t.Run("not_found", func(t *testing.T) {
+		cfg := &config.Config{Repos: []config.RepoEntry{}}
+		ts := newTestServer(cfg, &mockGit{
+			getRepoInfo: func(string) (*git.RepoInfo, error) { return nil, nil },
+		}, &mockScanner{}, nil)
+		defer ts.Close()
+
+		resp, err := http.Post(ts.URL+"/api/repos/nonexistent/terminal", "application/json", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("want 404, got %d", resp.StatusCode)
+		}
+	})
+
+	t.Run("nothing_found", func(t *testing.T) {
+		saved := lookPathFn
+		lookPathFn = func(name, pathEnv string) (string, error) {
+			return "", fmt.Errorf("%s not found", name)
+		}
+		t.Cleanup(func() { lookPathFn = saved })
+
+		cfg := &config.Config{Repos: []config.RepoEntry{{Path: repoPath}}}
+		ts := newTestServer(cfg, &mockGit{
+			getRepoInfo: func(string) (*git.RepoInfo, error) { return nil, nil },
+		}, &mockScanner{}, nil)
+		defer ts.Close()
+
+		resp, err := http.Post(ts.URL+"/api/repos/"+id+"/terminal", "application/json", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+
+		// Terminal emulator not found → 500 with terminal error
+		if resp.StatusCode != http.StatusInternalServerError {
+			t.Fatalf("want 500, got %d", resp.StatusCode)
+		}
+		var b map[string]string
+		decodeJSON(t, resp, &b)
+		if !strings.Contains(b[jsonKeyError], "not found in PATH") {
+			t.Fatalf("want 'not found in PATH' error, got %q", b[jsonKeyError])
+		}
+	})
+}
+
+func TestHandleRepoTerminal_Paths(t *testing.T) {
+	repoPath := t.TempDir()
+	id := git.PathToID(repoPath)
+
+	t.Run("terminal_found_but_fails", func(t *testing.T) {
+		saved := lookPathFn
+		lookPathFn = func(name, pathEnv string) (string, error) {
+			return "/nonexistent/fake-" + name, nil
+		}
+		t.Cleanup(func() { lookPathFn = saved })
+
+		cfg := &config.Config{Repos: []config.RepoEntry{{Path: repoPath}}}
+		ts := newTestServer(cfg, &mockGit{
+			getRepoInfo: func(string) (*git.RepoInfo, error) { return nil, nil },
+		}, &mockScanner{}, nil)
+		defer ts.Close()
+
+		resp, err := http.Post(ts.URL+"/api/repos/"+id+"/terminal", "application/json", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+
+		// fake ghostty → exec.Start fails → 500
+		if resp.StatusCode != http.StatusInternalServerError {
+			t.Fatalf("want 500, got %d", resp.StatusCode)
+		}
+	})
+
+	t.Run("terminal_found", func(t *testing.T) {
+		// Create a real executable so exec.Start succeeds.
+		tmpDir := t.TempDir()
+		fakeTerm := filepath.Join(tmpDir, "ghostty")
+		if err := os.WriteFile(fakeTerm, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+
+		saved := lookPathFn
+		lookPathFn = func(name, pathEnv string) (string, error) {
+			if name == "ghostty" {
+				return fakeTerm, nil
+			}
+			return "", fmt.Errorf("%s not found", name)
+		}
+		t.Cleanup(func() { lookPathFn = saved })
+
+		cfg := &config.Config{Repos: []config.RepoEntry{{Path: repoPath}}}
+		ts := newTestServer(cfg, &mockGit{
+			getRepoInfo: func(string) (*git.RepoInfo, error) { return nil, nil },
+		}, &mockScanner{}, nil)
+		defer ts.Close()
+
+		resp, err := http.Post(ts.URL+"/api/repos/"+id+"/terminal", "application/json", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("want 200, got %d", resp.StatusCode)
+		}
+		var b map[string]string
+		decodeJSON(t, resp, &b)
+		if b["method"] != "terminal-emulator" {
+			t.Fatalf("want method=terminal-emulator, got %q", b["method"])
+		}
+		if b["terminal"] != "ghostty" {
+			t.Fatalf("want terminal=ghostty, got %q", b["terminal"])
+		}
+	})
 }

@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import * as client from '../api/client';
+import { errorMessage } from './errorMessage';
 
 const VIEW_NAMES: Record<string, string> = {
   '': 'Repositories view',
@@ -48,8 +49,7 @@ export function useTrackView(pathname: string): void {
 }
 
 function reasonText(reason: unknown): string {
-  if (reason instanceof Error) return reason.message;
-  return typeof reason === 'string' ? reason : '';
+  return errorMessage(reason, typeof reason === 'string' ? reason : '');
 }
 
 /** Records uncaught errors and unhandled rejections. Returns the uninstaller. */
@@ -66,20 +66,6 @@ export function installErrorReporting(target: Window = window): () => void {
 
 const MS_PER_SECOND = 1000;
 const MINUTE = 60;
-const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
-
-/** "just now", "12m ago", "2h ago", "yesterday", "5d ago". */
-export function formatAgo(iso: string, now: Date = new Date()): string {
-  const then = new Date(iso).getTime();
-  if (Number.isNaN(then)) return '';
-  const seconds = Math.max(0, Math.round((now.getTime() - then) / MS_PER_SECOND));
-  if (seconds < MINUTE) return 'just now';
-  if (seconds < HOUR) return `${Math.floor(seconds / MINUTE)}m ago`;
-  if (seconds < DAY) return `${Math.floor(seconds / HOUR)}h ago`;
-  const days = Math.floor(seconds / DAY);
-  return days === 1 ? 'yesterday' : `${days}d ago`;
-}
 
 /** A duration in milliseconds as "0.4s" or "1m 5s". */
 export function formatDuration(ms: number): string {

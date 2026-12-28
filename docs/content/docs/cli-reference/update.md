@@ -19,7 +19,7 @@ When a new version is installed, `arc` prints `✓ Updated to <version>` and run
 - The [GitHub CLI](https://cli.github.com) (`gh`) must be installed. Without it nothing is updated, although the command still reports `Already up to date`. Development builds (version `dev`) are never updated.
 - [Releases](../../releases/) are built for Linux/amd64 only; other platforms keep the installed binary.
 - The download's SHA-256 is checked against the release's `SHA256SUMS`. If that file is missing, does not list `arc` exactly once or does not match, nothing is installed.
-- A failed download leaves the current binary in place.
+- A failed download leaves the current binary in place. So does one that takes longer than 10 minutes, or that you stop with Ctrl-C.
 - Install `arc` somewhere you can write (for example `~/bin`) so the dashboard can update it. Under `/usr`, the updater needs `sudo -n` for `install`, `mv` and `rm`; if that is not available, run `sudo arc update` from a terminal.
 
 ## Installing a specific release

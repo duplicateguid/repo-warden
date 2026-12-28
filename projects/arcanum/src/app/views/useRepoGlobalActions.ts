@@ -4,6 +4,7 @@ import { api, type RefreshStatus } from '../api/client';
 import type { Repository } from '../components/RepoCard';
 import { type RepoActionContext, replaceRepoById } from './repoActions';
 import { showSyncFailures, type SyncFailure } from './repoSyncToast';
+import { errorMessage } from '../lib/errorMessage';
 
 interface GlobalActionInputs extends Omit<RepoActionContext, 'repo'> {
   repositories: Repository[];
@@ -62,7 +63,7 @@ export function useRepoGlobalActions({
         }
       } catch (err) {
         counts.failed++;
-        const msg = err instanceof Error ? err.message : 'Unknown error';
+        const msg = errorMessage(err);
         setSyncErrors(prev => new Map(prev).set(repo.id, msg));
         failures.push({ name: repo.name, detail: msg });
       } finally {
@@ -103,7 +104,7 @@ export function useRepoGlobalActions({
       }
       await fetchRepos();
     } catch (err) {
-      toast.error(`Scan failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
+      toast.error(`Scan failed: ${errorMessage(err)}`);
     } finally {
       removeLoading('scan');
     }

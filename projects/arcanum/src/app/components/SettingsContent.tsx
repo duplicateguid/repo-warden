@@ -16,6 +16,7 @@ import { GeneralSettings } from './settings/GeneralSettings';
 import { RepositoriesSettings } from './settings/RepositoriesSettings';
 import { AppearanceSettings } from './settings/AppearanceSettings';
 import { PullRequestSettings } from './settings/PullRequestSettings';
+import { errorMessage } from '../lib/errorMessage';
 
 export { type SettingsConfigSnapshot, pluralize, formatClusterPollInterval, formatRefreshInterval, DEFAULT_COPILOT_MODEL, DEFAULT_AGENT_CLI, DEFAULT_CLAUDE_MODEL, AGENT_CLI_OPTIONS, CLAUDE_MODEL_OPTIONS, getAgentCli, buildClaudeModelOptions, buildCopilotModelOptions, isCopilotModelStale, getCopilotSourceNotice, type DerivedSettingsState, deriveSettingsState } from './settings/settingsValues';
 export { PREVIEW_PRS } from './settings/PRLayoutPreview';
@@ -94,7 +95,7 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
       onConfigChanged?.();
       return updated;
     } catch (err) {
-      toast.error(`Failed to save: ${err instanceof Error ? err.message : 'Unknown error'}`);
+      toast.error(`Failed to save: ${errorMessage(err)}`);
       return null;
     }
   }, [onConfigChanged]);

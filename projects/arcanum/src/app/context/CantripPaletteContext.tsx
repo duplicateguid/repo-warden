@@ -14,6 +14,7 @@ import {
   type PaletteEntry,
   fleetRunCommand,
 } from '../lib/cantripPalette';
+import { errorMessage } from '../lib/errorMessage';
 
 const PALETTE_KEY = 'k';
 const CARD_ATTRIBUTE = 'data-repo-card';
@@ -41,7 +42,7 @@ export function useCantripPalette(): CantripPaletteApi {
 }
 
 function toastRunFailure(label: string, err: unknown): void {
-  toast.error(`Failed to run "${label}": ${err instanceof Error ? err.message : 'Unknown error'}`);
+  toast.error(`Failed to run "${label}": ${errorMessage(err)}`);
 }
 
 /**

@@ -2,6 +2,7 @@ import { openedWindow } from '../lib/openedWindow';
 import { toast } from 'sonner';
 import { api } from '../api/client';
 import type { Repository } from '../components/RepoCard';
+import { errorMessage } from '../lib/errorMessage';
 
 /** Dependencies a repo action needs to mutate dashboard state. */
 export interface RepoActionContext {
@@ -10,11 +11,6 @@ export interface RepoActionContext {
   setSyncErrors: React.Dispatch<React.SetStateAction<Map<string, string>>>;
   addLoading: (id: string) => void;
   removeLoading: (id: string) => void;
-}
-
-/** Human-readable message for an unknown thrown value. */
-export function actionErrorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : 'Unknown error';
 }
 
 /** Returns the repo list with the entry whose id matches `id` replaced by `updated`. */
@@ -31,7 +27,7 @@ export async function pullRepoAction(ctx: RepoActionContext): Promise<void> {
     setRepositories(prev => replaceRepoById(prev, repo.id, updated));
     toast.success(`Pulled ${repo.name}`);
   } catch (err) {
-    toast.error(`Failed to pull ${repo.name}: ${actionErrorMessage(err)}`);
+    toast.error(`Failed to pull ${repo.name}: ${errorMessage(err)}`);
   } finally {
     removeLoading(repo.id);
   }
@@ -43,7 +39,7 @@ export async function openTerminalAction(repo: Repository): Promise<void> {
     const { terminal } = await api.openTerminal(repo.id);
     toast.success(openedWindow(terminal));
   } catch (err) {
-    toast.error(`Failed to open terminal: ${actionErrorMessage(err)}`);
+    toast.error(`Failed to open terminal: ${errorMessage(err)}`);
   }
 }
 
@@ -74,7 +70,7 @@ export async function syncRepoAction(ctx: RepoActionContext): Promise<void> {
     const succeeded = result.status === 'synced' || result.status === 'cleaned';
     api.postSync(succeeded ? [repo.id] : []).catch(() => {});
   } catch (err) {
-    const msg = actionErrorMessage(err);
+    const msg = errorMessage(err);
     setSyncErrors(prev => new Map(prev).set(repo.id, msg));
     toast.error(`Failed to sync ${repo.name}: ${msg}`, { duration: Infinity });
   } finally {
@@ -91,7 +87,7 @@ export async function switchToSSHAction(ctx: RepoActionContext): Promise<void> {
     setRepositories(prev => replaceRepoById(prev, repo.id, updated));
     toast.success(`Switched ${repo.name} to SSH`);
   } catch (err) {
-    toast.error(`Failed to switch ${repo.name} to SSH: ${actionErrorMessage(err)}`);
+    toast.error(`Failed to switch ${repo.name} to SSH: ${errorMessage(err)}`);
   } finally {
     removeLoading(repo.id);
   }

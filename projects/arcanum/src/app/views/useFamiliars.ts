@@ -4,6 +4,7 @@ import type { FamiliarGroupBy } from '../components/familiar/familiarRows';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { FAMILIAR_LIVE_EVENTS } from '../lib/familiar-constants';
 import type { FamiliarActions } from './useFamiliarActions';
+import { errorMessage } from '../lib/errorMessage';
 
 const DEBOUNCE_MS = 300;
 const LOAD_FAILED = 'Failed to load familiars';
@@ -85,7 +86,7 @@ export function useFamiliars(enabled = true): FamiliarsState {
       setError('');
     } catch (err) {
       if (request !== latest.current) return;
-      setError(err instanceof Error ? err.message : LOAD_FAILED);
+      setError(errorMessage(err, LOAD_FAILED));
     }
     setLoading(false);
   }, []);

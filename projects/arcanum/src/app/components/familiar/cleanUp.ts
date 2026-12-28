@@ -4,6 +4,7 @@
  */
 import { api, type Familiar, type PruneSkip } from '../../api/client';
 import { familiarGroups, isPrunable } from './familiarRows';
+import { UNKNOWN_ERROR_MID_SENTENCE, errorMessage } from '../../lib/errorMessage';
 
 export interface CleanUpTarget {
   repoId: string;
@@ -54,7 +55,7 @@ export async function runCleanUp(targets: ReadonlyArray<CleanUpTarget>, includeP
       result.removed += removed.length;
       result.kept.push(...skipped.map((skip) => ({ ...skip, repo: name })));
     } catch (err) {
-      result.failed.push({ repo: name, why: err instanceof Error ? err.message : 'unknown error' });
+      result.failed.push({ repo: name, why: errorMessage(err, UNKNOWN_ERROR_MID_SENTENCE) });
     }
   }
   return result;

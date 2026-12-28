@@ -9,6 +9,8 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"udit.ca/arcanum/internal/atomicfile"
 )
 
 const (
@@ -162,11 +164,7 @@ func (s *Store) saveLocked() {
 	if os.MkdirAll(filepath.Dir(s.path), dirPerm) != nil {
 		return
 	}
-	tmp := s.path + ".tmp"
-	if os.WriteFile(tmp, raw, filePerm) != nil {
-		return
-	}
-	_ = os.Rename(tmp, s.path)
+	_ = atomicfile.Write(s.path, raw, filePerm)
 }
 
 // countDayLocked adds one action to today and drops days past the limit.

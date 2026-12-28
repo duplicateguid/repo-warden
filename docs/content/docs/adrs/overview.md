@@ -40,7 +40,7 @@ All paths are under `projects/arcanum/`.
 | `internal/security/` | Vulnerability scans and fixes |
 | `internal/cluster/`, `internal/golemstats/`, `internal/docserver/` | Cluster view, golem run history, a repository's docs server |
 | `internal/repolabel/`, `internal/usage/` | Card labels, local usage records |
-| `internal/updater/`, `internal/ui/`, `internal/parallel/`, `internal/safepath/` | Self-update, CLI styling, bounded concurrency, path safety |
+| `internal/updater/`, `internal/ui/`, `internal/parallel/`, `internal/safepath/`, `internal/atomicfile/` | Self-update, CLI styling, bounded concurrency, path safety, crash-safe file writes |
 | `src/` | React dashboard: views, shell, skins and themes |
 | `packages/` | Shared frontend packages `@loom/ui` and `@loom/utils` |
 

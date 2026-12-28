@@ -1,8 +1,11 @@
 package atomicfile
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
@@ -37,16 +40,90 @@ func assertNoLeftovers(t *testing.T, dir string, want int) {
 	}
 }
 
-func TestUpdate_RemovesTempOnFailure(t *testing.T) {
+// Write puts a file of its own in place: nothing of the old one carries over.
+func TestWrite(t *testing.T) {
+	const updated = "updated\n"
+	tests := []struct {
+		name    string
+		prepare func(t *testing.T, path string)
+	}{
+		{"new file", func(*testing.T, string) {}},
+		{"existing file with looser permissions", func(t *testing.T, path string) { writeOld(t, path, 0o644) }},
+		{"existing read-only file", func(t *testing.T, path string) { writeOld(t, path, 0o400) }},
+		{"symlink", func(t *testing.T, path string) {
+			target := filepath.Join(t.TempDir(), "real.yaml")
+			writeOld(t, target, 0o644)
+			if err := os.Symlink(target, path); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { assertContents(t, target, testOldContents) })
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, testConfigName)
+			tc.prepare(t, path)
+
+			if err := Write(path, []byte(updated), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			assertContents(t, path, updated)
+			assertNoLeftovers(t, dir, 1)
+			info, err := os.Lstat(path)
+			if err != nil || info.Mode() != 0o600 {
+				t.Errorf("mode = %v, %v; want a regular file with 0600", info.Mode(), err)
+			}
+		})
+	}
+}
+
+// Writers of one path must each use a temporary file of their own, or one
+// renames the other's away.
+func TestWrite_Concurrent(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, testConfigName)
-	if err := os.Mkdir(path, 0o755); err != nil {
-		t.Fatal(err)
+	var group sync.WaitGroup
+	for range 20 {
+		group.Go(func() {
+			if err := Write(path, []byte(testOldContents), 0o600); err != nil {
+				t.Errorf("Write() = %v", err)
+			}
+		})
 	}
-	if err := Update(path, []byte("x"), 0o644); err == nil {
-		t.Fatal("renaming a file over a directory succeeded")
-	}
+	group.Wait()
+	assertContents(t, path, testOldContents)
 	assertNoLeftovers(t, dir, 1)
+}
+
+func TestFailureLeavesNoTemp(t *testing.T) {
+	writers := map[string]func(string, []byte, os.FileMode) error{"Write": Write, "Update": Update}
+	for name, write := range writers {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, testConfigName)
+			if err := os.Mkdir(path, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := write(path, []byte("x"), 0o644); err == nil {
+				t.Fatal("renaming a file over a directory succeeded")
+			}
+			assertNoLeftovers(t, dir, 1)
+
+			if err := write(filepath.Join(dir, "missing", testConfigName), nil, 0o644); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("writing into a missing directory = %v, want not-exist", err)
+			}
+		})
+	}
+}
+
+func TestUpdate_StatError(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "file")
+	writeOld(t, file, 0o600)
+	if err := Update(filepath.Join(file, testConfigName), nil, 0o600); err == nil {
+		t.Error("updating a path below a file succeeded")
+	}
 }
 
 func TestUpdate_KeepsModeAndLinks(t *testing.T) {

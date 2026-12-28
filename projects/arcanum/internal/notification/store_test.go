@@ -714,20 +714,13 @@ func TestStorePersistenceErrorBranches(t *testing.T) {
 		}
 	})
 
-	t.Run("atomic write create temp error", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "missing", "notifications.json")
-		if atomicWrite(path, []byte("[]")) == nil {
-			t.Fatal("expected error, got nil")
-		}
-	})
-
-	t.Run("atomic write rename error", func(t *testing.T) {
-		dir := t.TempDir()
-		target := filepath.Join(dir, "target")
-		if err := os.MkdirAll(filepath.Join(target, "child"), 0o755); err != nil {
+	t.Run("write error", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "notifications.json")
+		if err := os.Mkdir(path, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if atomicWrite(target, []byte("[]")) == nil {
+		s := &Store{path: path, loaded: true}
+		if s.Add(New(EventSystemUpdate, SeverityInfo, "title")) == nil {
 			t.Fatal("expected error, got nil")
 		}
 	})

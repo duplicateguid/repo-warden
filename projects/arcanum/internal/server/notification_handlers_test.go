@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -722,5 +723,27 @@ func TestServerCloseStopsNotificationPersistence(t *testing.T) {
 	}
 	if len(items) != 1 || items[0].Title != "before close" {
 		t.Errorf("persisted = %+v, want only the notification published before Close", items)
+	}
+}
+
+func TestNotificationAdditionalBranches(t *testing.T) {
+	srv := NewWithDeps(&config.Config{NotificationPrefs: notification.DefaultPreferences()}, &mockGit{}, &mockScanner{}, func(*config.Config) error { return errors.New("save prefs") }, WithPluginDirs(t.TempDir(), t.TempDir()))
+	t.Cleanup(func() { srv.Close() })
+	tests := []struct {
+		name   string
+		method string
+		path   string
+		body   string
+		want   int
+	}{
+		{name: "delete invalid json", method: http.MethodDelete, path: "/api/notifications", body: `{`, want: http.StatusBadRequest},
+		{name: "delete empty ids", method: http.MethodDelete, path: "/api/notifications", body: `{"ids":[]}`, want: http.StatusBadRequest},
+		{name: "prefs invalid json", method: http.MethodPut, path: "/api/notifications/preferences", body: `{`, want: http.StatusBadRequest},
+		{name: "prefs save error", method: http.MethodPut, path: "/api/notifications/preferences", body: `{"enabled":true}`, want: http.StatusInternalServerError},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			requireStatus(t, serveRecorder(srv, tt.method, tt.path, tt.body), tt.want)
+		})
 	}
 }

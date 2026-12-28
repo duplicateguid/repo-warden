@@ -3,11 +3,16 @@ package server
 import (
 	"cmp"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"udit.ca/arcanum/internal/familiar"
 )
 
 const (
@@ -90,4 +95,28 @@ func startWindow(cmd *exec.Cmd) error {
 	case <-time.After(terminalStartGrace):
 		return nil
 	}
+}
+
+// handleRepoTerminal opens a terminal in a repository, or in the worktree of
+// it that the request names.
+func (s *Server) handleRepoTerminal(w http.ResponseWriter, r *http.Request) {
+	repo := s.findRepoByID(chi.URLParam(r, "id"))
+	if repo == "" {
+		writeJSON(w, http.StatusNotFound, errorBody(errRepoNotFound))
+		return
+	}
+	// From here on repoPath is the directory to open: the repository, or a
+	// worktree out of its own list.
+	repoPath, status, msg := s.terminalDir(repo, r)
+	if msg != "" {
+		writeJSON(w, status, errorBody(msg))
+		return
+	}
+
+	terminal, err := s.openTerminalWindow(repoPath)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+		return
+	}
+	writeJSON(w, http.StatusOK, familiar.TerminalResponse{Method: familiar.MethodTerminal, Terminal: terminal})
 }

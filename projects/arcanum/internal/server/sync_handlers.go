@@ -1,0 +1,263 @@
+package server
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"path/filepath"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"udit.ca/arcanum/internal/config"
+	"udit.ca/arcanum/internal/git"
+	"udit.ca/arcanum/internal/notification"
+	"udit.ca/arcanum/internal/refresh"
+)
+
+func (s *Server) handleRefreshStatus(w http.ResponseWriter, r *http.Request) {
+	var interval int
+	s.readConfig(func() { interval = s.cfg.RefreshInterval })
+	resp := map[string]any{
+		"enabled":  interval > 0,
+		"interval": interval,
+	}
+
+	if s.scheduler != nil {
+		last := s.scheduler.LastRefreshed()
+		resp["running"] = s.scheduler.IsRunning()
+		if !last.IsZero() {
+			resp["lastRefreshed"] = last.Format(time.RFC3339)
+		}
+		if result := s.scheduler.LastResult(); result != nil {
+			resp["lastResult"] = result
+		}
+	} else {
+		resp["running"] = false
+	}
+
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
+	repoPaths := s.RepoPaths()
+	if len(repoPaths) == 0 {
+		writeJSON(w, http.StatusBadRequest, errorBody("no repos tracked"))
+		return
+	}
+
+	type repoSyncEntry struct {
+		RepoID string          `json:"repoId"`
+		Name   string          `json:"name"`
+		Result *git.SyncResult `json:"result"`
+		Error  string          `json:"error,omitempty"`
+	}
+
+	results := make([]repoSyncEntry, 0, len(repoPaths))
+	var updatedPaths []string
+	totalSynced, totalCleaned, totalSkipped, totalErrors := 0, 0, 0, 0
+
+	for _, repoPath := range repoPaths {
+		entry := repoSyncEntry{
+			RepoID: git.PathToID(repoPath),
+			Name:   filepath.Base(repoPath),
+		}
+		if s.IsAutoSyncExcluded(entry.RepoID) {
+			entry.Result = excludedSyncResult()
+			totalSkipped++
+			results = append(results, entry)
+			continue
+		}
+		result, err := s.git.SyncRepo(repoPath)
+		entry.Result = result
+		if err != nil {
+			entry.Error = err.Error()
+			totalErrors++
+		} else if result != nil {
+			switch result.Status {
+			case git.SyncStatusSynced:
+				totalSynced++
+				updatedPaths = append(updatedPaths, repoPath)
+			case git.SyncStatusCleaned:
+				totalCleaned++
+				updatedPaths = append(updatedPaths, repoPath)
+			case git.SyncStatusSkipped:
+				totalSkipped++
+			case git.SyncStatusFailed:
+				totalErrors++
+			}
+		}
+		results = append(results, entry)
+	}
+
+	// Update scheduler state so the UI reflects the manual trigger.
+	if s.scheduler != nil {
+		summary := &refresh.Summary{
+			TotalRepos:    len(repoPaths),
+			TotalUpdated:  totalSynced + totalCleaned,
+			TotalSkipped:  totalSkipped,
+			TotalErrors:   totalErrors,
+			TotalUpToDate: len(repoPaths) - totalSynced - totalCleaned - totalSkipped - totalErrors,
+			FinishedAt:    time.Now(),
+		}
+		s.scheduler.SetLastResult(summary)
+	}
+
+	// Emit notification for manual sync completion.
+	sev := notification.SeveritySuccess
+	if totalErrors > 0 {
+		sev = notification.SeverityWarning
+	}
+	notification.PublishIfBus(s.eventBus, notification.New(
+		notification.EventRefreshComplete,
+		sev,
+		fmt.Sprintf("Sync complete: %d synced, %d cleaned, %d skipped, %d errors across %d repos",
+			totalSynced, totalCleaned, totalSkipped, totalErrors, len(repoPaths)),
+	))
+
+	writeJSON(w, http.StatusOK, results)
+
+	// Re-detect ecosystems after sync; only security-scan repos that changed.
+	s.detectEcosystemsAsync(repoPaths, updatedPaths)
+}
+
+func (s *Server) handleRepoSync(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	repoPath := s.findRepoByID(id)
+	if repoPath == "" {
+		writeJSON(w, http.StatusNotFound, errorBody(errRepoNotFound))
+		return
+	}
+
+	result, err := s.git.SyncRepo(repoPath)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+		return
+	}
+
+	type syncResponse struct {
+		Result *git.SyncResult `json:"result"`
+		Repo   *git.RepoInfo   `json:"repo"`
+	}
+	// The sync itself is done either way, so a failure here must not skip the
+	// follow-up detection below.
+	if info, infoErr := s.git.GetRepoInfo(repoPath); infoErr != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody("sync finished, but "+errReadRepoState+infoErr.Error()))
+	} else {
+		writeJSON(w, http.StatusOK, syncResponse{Result: result, Repo: info})
+	}
+
+	// Only run ecosystem detection + security scans for this single repo if it changed.
+	if result != nil && (result.Status == git.SyncStatusSynced || result.Status == git.SyncStatusCleaned) {
+		s.detectEcosystemsAsync([]string{repoPath}, []string{repoPath})
+	}
+}
+
+// excludedSyncResult is the result reported for a repo skipped by a bulk sync
+// because it is excluded from auto-sync.
+func excludedSyncResult() *git.SyncResult {
+	return &git.SyncResult{Status: git.SyncStatusSkipped, Detail: config.AutoSyncExcludedDetail}
+}
+
+type repoSyncResult struct {
+	RepoID string          `json:"repoId"`
+	Name   string          `json:"name"`
+	Result *git.SyncResult `json:"result"`
+	Error  string          `json:"error,omitempty"`
+}
+
+func (s *Server) handleSyncAll(w http.ResponseWriter, r *http.Request) {
+	syncPaths := s.RepoPaths()
+	results := s.syncAllRepos(syncPaths)
+
+	writeJSON(w, http.StatusOK, results)
+
+	// Re-detect ecosystems after sync; only security-scan repos that changed.
+	s.detectEcosystemsAsync(syncPaths, changedSyncPaths(results, syncPaths))
+}
+
+// syncAllRepos syncs every configured repo and returns a per-repo result,
+// capturing any error inline rather than aborting the whole batch.
+func (s *Server) syncAllRepos(syncPaths []string) []repoSyncResult {
+	results := make([]repoSyncResult, 0, len(syncPaths))
+	for _, repoPath := range syncPaths {
+		if id := git.PathToID(repoPath); s.IsAutoSyncExcluded(id) {
+			results = append(results, repoSyncResult{
+				RepoID: id,
+				Name:   filepath.Base(repoPath),
+				Result: excludedSyncResult(),
+			})
+			continue
+		}
+		info, err := s.git.GetRepoInfo(repoPath)
+		if err != nil {
+			results = append(results, repoSyncResult{
+				RepoID: git.PathToID(repoPath),
+				Name:   filepath.Base(repoPath),
+				Error:  err.Error(),
+			})
+			continue
+		}
+
+		result, err := s.git.SyncRepo(repoPath)
+		entry := repoSyncResult{
+			RepoID: info.ID,
+			Name:   info.Name,
+			Result: result,
+		}
+		if err != nil {
+			entry.Error = err.Error()
+		}
+		results = append(results, entry)
+	}
+	return results
+}
+
+// changedSyncPaths returns the repo paths whose sync actually changed the
+// working tree (synced or cleaned), for triggering follow-up security scans.
+func changedSyncPaths(results []repoSyncResult, syncPaths []string) []string {
+	var updatedPaths []string
+	for _, entry := range results {
+		if entry.Result == nil {
+			continue
+		}
+		if entry.Result.Status != git.SyncStatusSynced && entry.Result.Status != git.SyncStatusCleaned {
+			continue
+		}
+		for _, rp := range syncPaths {
+			if git.PathToID(rp) == entry.RepoID {
+				updatedPaths = append(updatedPaths, rp)
+				break
+			}
+		}
+	}
+	return updatedPaths
+}
+
+func (s *Server) handlePostSync(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		UpdatedRepoIDs []string `json:"updatedRepoIds"`
+	}
+	if json.NewDecoder(r.Body).Decode(&req) != nil {
+		writeJSON(w, http.StatusBadRequest, errorBody("invalid body"))
+		return
+	}
+
+	// Resolve updated repo IDs to paths.
+	updatedPaths := make([]string, 0, len(req.UpdatedRepoIDs))
+	for _, id := range req.UpdatedRepoIDs {
+		if p := s.findRepoByID(id); p != "" {
+			updatedPaths = append(updatedPaths, p)
+		}
+	}
+
+	if len(updatedPaths) == 0 {
+		writeJSON(w, http.StatusAccepted, map[string]string{"status": "accepted"})
+		return
+	}
+
+	// Detect ecosystems and trigger security scans only for updated repos.
+	s.detectEcosystemsAsync(updatedPaths, updatedPaths)
+
+	writeJSON(w, http.StatusAccepted, map[string]string{"status": "accepted"})
+}

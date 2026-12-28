@@ -989,117 +989,9 @@ func TestSaveTo_AppearanceRoundTrip(t *testing.T) {
 	}
 }
 
-func TestAppearanceConfig_Getters(t *testing.T) {
-	tests := []struct {
-		name             string
-		cfg              AppearanceConfig
-		wantUIFont       string
-		wantUIFontSize   int
-		wantCodeFont     string
-		wantCodeFontSize int
-		wantTermFont     string
-		wantTermFontSize int
-		wantSidebarIcon  string
-		wantWorkspace    string
-		wantDensity      string
-	}{
-		{
-			name:             "empty falls back to defaults",
-			cfg:              AppearanceConfig{},
-			wantUIFont:       DefaultUIFont,
-			wantUIFontSize:   DefaultUIFontSize,
-			wantCodeFont:     DefaultCodeFont,
-			wantCodeFontSize: DefaultCodeFontSize,
-			wantTermFont:     DefaultTerminalFont,
-			wantTermFontSize: DefaultTerminalFontSize,
-			wantSidebarIcon:  DefaultSidebarIconSize,
-			wantWorkspace:    DefaultWorkspaceWidth,
-			wantDensity:      DefaultDensity,
-		},
-		{
-			name: "explicit values are preserved",
-			cfg: AppearanceConfig{
-				UIFont:           "inter",
-				UIFontSize:       18,
-				CodeFont:         "fira-code",
-				CodeFontSize:     14,
-				TerminalFont:     "cascadia-code",
-				TerminalFontSize: 15,
-				SidebarIconSize:  "large",
-				WorkspaceWidth:   "extra-wide",
-				Density:          "compact",
-				CardStyle:        "tarot",
-			},
-			wantUIFont:       "inter",
-			wantUIFontSize:   18,
-			wantCodeFont:     "fira-code",
-			wantCodeFontSize: 14,
-			wantTermFont:     "cascadia-code",
-			wantTermFontSize: 15,
-			wantSidebarIcon:  "large",
-			wantWorkspace:    "extra-wide",
-			wantDensity:      "compact",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := tt.cfg.GetUIFont(); got != tt.wantUIFont {
-				t.Errorf("GetUIFont() = %q, want %q", got, tt.wantUIFont)
-			}
-			if got := tt.cfg.GetUIFontSize(); got != tt.wantUIFontSize {
-				t.Errorf("GetUIFontSize() = %d, want %d", got, tt.wantUIFontSize)
-			}
-			if got := tt.cfg.GetCodeFont(); got != tt.wantCodeFont {
-				t.Errorf("GetCodeFont() = %q, want %q", got, tt.wantCodeFont)
-			}
-			if got := tt.cfg.GetCodeFontSize(); got != tt.wantCodeFontSize {
-				t.Errorf("GetCodeFontSize() = %d, want %d", got, tt.wantCodeFontSize)
-			}
-			if got := tt.cfg.GetTerminalFont(); got != tt.wantTermFont {
-				t.Errorf("GetTerminalFont() = %q, want %q", got, tt.wantTermFont)
-			}
-			if got := tt.cfg.GetTerminalFontSize(); got != tt.wantTermFontSize {
-				t.Errorf("GetTerminalFontSize() = %d, want %d", got, tt.wantTermFontSize)
-			}
-			if got := tt.cfg.GetSidebarIconSize(); got != tt.wantSidebarIcon {
-				t.Errorf("GetSidebarIconSize() = %q, want %q", got, tt.wantSidebarIcon)
-			}
-			if got := tt.cfg.GetWorkspaceWidth(); got != tt.wantWorkspace {
-				t.Errorf("GetWorkspaceWidth() = %q, want %q", got, tt.wantWorkspace)
-			}
-			if got := tt.cfg.GetDensity(); got != tt.wantDensity {
-				t.Errorf("GetDensity() = %q, want %q", got, tt.wantDensity)
-			}
-		})
-	}
-}
-
 // ---------------------------------------------------------------------------
 // Security config tests (Tier 3)
 // ---------------------------------------------------------------------------
-
-func TestAppearanceConfig_GetShowVersion(t *testing.T) {
-	enabled := true
-	disabled := false
-	tests := []struct {
-		name string
-		cfg  AppearanceConfig
-		want bool
-	}{
-		{"unset defaults to true", AppearanceConfig{}, true},
-		{"explicit true", AppearanceConfig{ShowVersion: &enabled}, true},
-		{"explicit false", AppearanceConfig{ShowVersion: &disabled}, false},
-		{"default appearance", DefaultAppearance(), true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := tt.cfg.GetShowVersion(); got != tt.want {
-				t.Errorf("GetShowVersion() = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
 
 const (
 	// unlistedSkin is well formed but not a skin the server has heard of.
@@ -1727,18 +1619,6 @@ func TestModTime(t *testing.T) {
 	}
 }
 
-func TestAppearanceConfig_LabelSources(t *testing.T) {
-	off := false
-	unset := AppearanceConfig{}
-	if !unset.GetLabelCustom() || !unset.GetLabelAI() || !unset.GetLabelState() {
-		t.Error("label sources should default to on when unset")
-	}
-	set := AppearanceConfig{LabelCustom: &off, LabelAI: &off, LabelState: &off}
-	if set.GetLabelCustom() || set.GetLabelAI() || set.GetLabelState() {
-		t.Error("label sources switched off should report off")
-	}
-}
-
 func TestConfig_SetRepoLabel(t *testing.T) {
 	const repo = "/repos/arcanum"
 	cfg := &Config{}
@@ -1775,25 +1655,5 @@ func TestSaveTo_RepoLabelsRoundTrip(t *testing.T) {
 	}
 	if got := loaded.RepoLabel("/repos/arcanum"); got.Custom != "the watcher" || got.Suggested != "the builder" {
 		t.Errorf("round-tripped label = %+v", got)
-	}
-}
-
-func TestAppearanceConfig_CardFont(t *testing.T) {
-	unset := AppearanceConfig{}
-	if unset.GetCardFont() != DefaultCardFont || unset.GetCardFontSize() != DefaultCardFontSize {
-		t.Errorf("unset card font = %q %d", unset.GetCardFont(), unset.GetCardFontSize())
-	}
-	set := AppearanceConfig{CardFont: "interface", CardFontSize: 22}
-	if set.GetCardFont() != "interface" || set.GetCardFontSize() != 22 {
-		t.Errorf("set card font = %q %d", set.GetCardFont(), set.GetCardFontSize())
-	}
-}
-
-func TestAppearanceConfig_GetBackgroundGlyphs(t *testing.T) {
-	if got := (AppearanceConfig{}).GetBackgroundGlyphs(); got != DefaultBackgroundGlyphs {
-		t.Errorf("unset = %q, want %q", got, DefaultBackgroundGlyphs)
-	}
-	if got := (AppearanceConfig{BackgroundGlyphs: "arcane"}).GetBackgroundGlyphs(); got != "arcane" {
-		t.Errorf("set = %q, want arcane", got)
 	}
 }

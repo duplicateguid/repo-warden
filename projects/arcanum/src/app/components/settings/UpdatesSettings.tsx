@@ -9,6 +9,7 @@ import { searchGroup, searchable } from '../settingsSearch';
 import { Surface } from '../../skins/primitives/Surface';
 import { toast } from 'sonner';
 import { isAutoReloadEnabled, setAutoReloadEnabled } from '../../hooks/useAutoReloadOnUpdate';
+import { errorMessage } from '../../lib/errorMessage';
 
 const SOFTWARE_UPDATES_TITLE = 'Software Updates';
 
@@ -116,7 +117,7 @@ export function UpdatesSettings({
         toast.info('Already up to date');
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Update failed';
+      const message = errorMessage(err, 'Update failed');
       setUpdateResult(message);
       toast.error(message);
     } finally {

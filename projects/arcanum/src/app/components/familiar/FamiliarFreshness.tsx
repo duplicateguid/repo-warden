@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { api } from '../../api/client';
 import { useVisibleInterval } from '../../hooks/useVisibleInterval';
 import { TOOLBAR_ICON, toolbarIconButton } from '../../lib/controls';
+import { errorMessage } from '../../lib/errorMessage';
 
 const CLOCK_MS = 1000;
 /**
@@ -74,7 +75,7 @@ export function FamiliarFreshness({ sessionsCheckedAt, worktreesReadAt, onReload
     try {
       await api.refreshFamiliars();
     } catch (err) {
-      toast.error(`${REFRESH_FAILED}: ${err instanceof Error ? err.message : String(err)}`);
+      toast.error(`${REFRESH_FAILED}: ${errorMessage(err, String(err))}`);
     }
     setRefreshing(false);
     // Even a failed refresh may have listed the worktrees again.

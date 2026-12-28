@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { pluralize } from './settingsValues';
 import { SettingsPanel } from './SettingsSections';
 import type { SaveConfig, Setter } from './useSettingsConfig';
+import { errorMessage } from '../../lib/errorMessage';
 
 function invokeOnEnter(event: React.KeyboardEvent, action: () => void): void {
   if (event.key === 'Enter') action();
@@ -101,7 +102,7 @@ export function RepositoriesSettings({
       toast.success(`Scan root added — found ${result.found} ${pluralize(result.found, 'repo')} (${result.added} new)`);
       onConfigChanged?.();
     } catch (err) {
-      toast.error(`Failed to add scan root: ${err instanceof Error ? err.message : 'Unknown error'}`);
+      toast.error(`Failed to add scan root: ${errorMessage(err)}`);
     } finally {
       setScanningRoot(false);
     }

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { api, type AppConfig, type CopilotModels, type PRDisplayFields, type PRLayout } from '../../api/client';
 import { toast } from 'sonner';
 import { type SettingsConfigSnapshot, deriveSettingsState } from './settingsValues';
+import { errorMessage } from '../../lib/errorMessage';
 
 export function useDebounce<T>(value: T, delay: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -59,7 +60,7 @@ export function useLoadSettings(actions: SettingsLoadActions): void {
         setTimeout(() => { actions.initialLoadRef.current = false; }, 100);
       })
       .catch((err) => {
-        toast.error(`Failed to load settings: ${err instanceof Error ? err.message : 'Unknown error'}`);
+        toast.error(`Failed to load settings: ${errorMessage(err)}`);
       })
       .finally(() => actions.setLoading(false));
   }, []);

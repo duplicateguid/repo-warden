@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import * as client from '../api/client';
+import { errorMessage } from './errorMessage';
 
 const VIEW_NAMES: Record<string, string> = {
   '': 'Repositories view',
@@ -48,8 +49,7 @@ export function useTrackView(pathname: string): void {
 }
 
 function reasonText(reason: unknown): string {
-  if (reason instanceof Error) return reason.message;
-  return typeof reason === 'string' ? reason : '';
+  return errorMessage(reason, typeof reason === 'string' ? reason : '');
 }
 
 /** Records uncaught errors and unhandled rejections. Returns the uninstaller. */

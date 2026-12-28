@@ -12,6 +12,7 @@ import {
 import { SessionOutputPane } from '../SessionOutputPane';
 import { type OutputLine } from '../../lib/session-output';
 import { streamCommand, buildStreamCallbacks, nowTimestamp } from '../../lib/command-stream';
+import { UNKNOWN_CAUSE, errorMessage } from '../../lib/errorMessage';
 
 type Props = Readonly<{
   cache: ClusterDataCache;
@@ -63,7 +64,7 @@ export function ClusterHealth({ cache, expanded }: Props) {
         ...callbacks,
       });
     } catch (err) {
-      setActionOutput(prev => [...prev, { text: `Error: ${err instanceof Error ? err.message : 'Unknown'}`, stream: 'stderr' }]);
+      setActionOutput(prev => [...prev, { text: `Error: ${errorMessage(err, UNKNOWN_CAUSE)}`, stream: 'stderr' }]);
     } finally {
       setActionRunning(false);
     }

@@ -274,19 +274,3 @@ func LoadRune(pluginDir, name string) (*PluginManifest, string, error) {
 
 // manifestFileMode is the permission mode for rune.yaml files.
 const manifestFileMode = 0644
-
-// WriteManifest marshals a PluginManifest to YAML and writes it to the given path.
-func WriteManifest(path string, m *PluginManifest) error {
-	data, err := yaml.Marshal(m)
-	if err != nil {
-		return fmt.Errorf("marshaling manifest: %w", err)
-	}
-
-	if err := os.WriteFile(path, data, manifestFileMode); err != nil {
-		return fmt.Errorf("writing manifest %s: %w", path, err)
-	}
-
-	_ = os.Chmod(path, manifestFileMode)
-
-	return nil
-}

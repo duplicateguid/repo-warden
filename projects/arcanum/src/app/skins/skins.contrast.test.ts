@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { WORKTREE_STATES } from '../api/client';
 import { STATE_META } from '../components/familiar/stateMeta';
+import { readAppStyles } from '../lib/appStylesFixture';
 import { contrastRatio, formatHexColor, fromOklab, parseHexColor, toOklab } from '../lib/contrast';
 import { TEXT_MIN, NON_TEXT_MIN } from '../lib/stateContrast';
 import { stripComments } from '../lib/jsxScan';
@@ -92,7 +93,7 @@ function computed(element: Declarations, root: Declarations): (name: string) => 
 // Vitest runs with the package root as cwd (see vitest.config.ts).
 const readRules = (file: string) => parseRules(readFileSync(resolve(process.cwd(), 'src/styles', file), 'utf8'));
 
-const appRules = readRules('theme.css');
+const appRules = parseRules(readAppStyles());
 
 /** One element on paper: its extra card rules, and whether it has hover rows. */
 interface PaperElement {

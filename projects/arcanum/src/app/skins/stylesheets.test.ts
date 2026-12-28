@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { readAppStyles } from '../lib/appStylesFixture';
 import { stripComments } from '../lib/jsxScan';
 import { SKINS } from './registry';
 
@@ -58,8 +59,8 @@ describe('paper ground and card finish', () => {
     expect(tarot).toContain("[data-skin='tarot'] .arc-surface:not(.p-0) {\n  padding: 0.875rem 1.125rem;\n}");
   });
 
-  it('leaves no Tarot rule behind in the theme stylesheet', () => {
-    expect(read('theme.css')).not.toContain(PAPER);
+  it('leaves no Tarot rule behind in the app stylesheets', () => {
+    expect(readAppStyles()).not.toContain(PAPER);
   });
 });
 

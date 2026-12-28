@@ -142,7 +142,7 @@ func runUpdateLoop(ctx context.Context, srv *server.Server, logWriter io.Writer,
 // performUpdateCheck runs a single update check. Returns true if an update
 // was applied and the daemon should restart.
 func performUpdateCheck(ctx context.Context, srv *server.Server, logWriter io.Writer, isService bool) bool {
-	tag, err := updater.CheckAndUpdate(Version)
+	tag, err := updater.CheckAndUpdate(ctx, Version)
 	if err == nil || !errors.Is(err, updater.ErrUpdateApplied) {
 		return false
 	}

@@ -1,6 +1,7 @@
 package updater
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -9,9 +10,11 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+
+	"udit.ca/arcanum/internal/boundedexec"
 )
 
-func downloadRelease(tag string) error {
+func downloadRelease(ctx context.Context, tag string) error {
 	execPath, err := executablePath()
 	if err != nil {
 		return fmt.Errorf("determining executable path: %w", err)
@@ -24,20 +27,20 @@ func downloadRelease(tag string) error {
 
 	targetDir := filepath.Dir(execPath)
 	if needsSudo(targetDir) && currentOS != windowsOSName {
-		return downloadReleaseWithSudo(tag, execPath, binary)
+		return downloadReleaseWithSudo(ctx, tag, execPath, binary)
 	}
 
-	return downloadReleaseToUserDir(tag, execPath, binary)
+	return downloadReleaseToUserDir(ctx, tag, execPath, binary)
 }
 
-func downloadReleaseToUserDir(tag, execPath, binary string) error {
+func downloadReleaseToUserDir(ctx context.Context, tag, execPath, binary string) error {
 	tempDir, cleanup, err := makeTempDownloadDir()
 	if err != nil {
 		return err
 	}
 	defer cleanup()
 
-	sourcePath, err := downloadVerifiedAsset(tag, binary, tempDir)
+	sourcePath, err := downloadVerifiedAsset(ctx, tag, binary, tempDir)
 	if err != nil {
 		return err
 	}
@@ -95,31 +98,35 @@ func swapBinary(stagePath, execPath string) error {
 	return nil
 }
 
-func downloadReleaseWithSudo(tag, execPath, binary string) error {
+func downloadReleaseWithSudo(ctx context.Context, tag, execPath, binary string) error {
 	tempDir, cleanup, err := makeTempDownloadDir()
 	if err != nil {
 		return err
 	}
 	defer cleanup()
 
-	sourcePath, err := downloadVerifiedAsset(tag, binary, tempDir)
+	sourcePath, err := downloadVerifiedAsset(ctx, tag, binary, tempDir)
 	if err != nil {
 		return err
 	}
-	return installWithSudo(sourcePath, execPath)
+	// The end of ctx does not stop this: only its own deadline does.
+	return installWithSudo(context.WithoutCancel(ctx), sourcePath, execPath)
 }
 
 // installWithSudo writes the new binary next to execPath and renames it into
 // place, so a failed write (a full disk, say) cannot truncate the old binary.
-func installWithSudo(sourcePath, execPath string) error {
+func installWithSudo(ctx context.Context, sourcePath, execPath string) error {
 	stagePath := execPath + stagedBinarySuffix
-	err := runSudo(installCommand, "-m", installMode, sourcePath, stagePath)
+	err := runSudo(ctx, installCommand, "-m", installMode, sourcePath, stagePath)
 	if err == nil {
-		err = runSudo(moveCommand, forceFlag, stagePath, execPath)
+		err = runSudo(ctx, moveCommand, forceFlag, stagePath, execPath)
 	}
 	if err != nil {
-		if removeErr := runSudo(removeCommand, forceFlag, stagePath); removeErr != nil {
+		if removeErr := runSudo(ctx, removeCommand, forceFlag, stagePath); removeErr != nil {
 			log.Printf("%s failed to remove %s: %v", logPrefix, stagePath, removeErr)
+		}
+		if boundedexec.Interrupted(err) {
+			return fmt.Errorf("replacing %s: %w", execPath, err)
 		}
 		return fmt.Errorf("%w: %w", errElevatedPrivileges, err)
 	}
@@ -150,8 +157,8 @@ func makeTempDownloadDir() (string, func(), error) {
 
 // downloadVerifiedAsset downloads the asset and the release's checksum file into
 // dir and returns the asset's path once its checksum has been confirmed.
-func downloadVerifiedAsset(tag, binary, dir string) (string, error) {
-	if err := downloadReleaseAsset(tag, binary, dir); err != nil {
+func downloadVerifiedAsset(ctx context.Context, tag, binary, dir string) (string, error) {
+	if err := downloadReleaseAsset(ctx, tag, binary, dir); err != nil {
 		return "", err
 	}
 
@@ -167,8 +174,8 @@ func downloadVerifiedAsset(tag, binary, dir string) (string, error) {
 // checksum file and, on failure, includes the captured combined output in the
 // returned error so callers (and the UI) get the real cause instead of a bare
 // "exit status 1".
-func downloadReleaseAsset(tag, binary, dir string) error {
-	output, err := runCommand(ghBinary, downloadArgs(tag, binary, dir)...)
+func downloadReleaseAsset(ctx context.Context, tag, binary, dir string) error {
+	output, err := runCommand(ctx, downloadTimeout, ghBinary, downloadArgs(tag, binary, dir)...)
 	if err != nil {
 		return newDownloadError(err, output)
 	}

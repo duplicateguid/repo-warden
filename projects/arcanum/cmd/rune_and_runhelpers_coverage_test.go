@@ -231,7 +231,7 @@ func TestRunUpdateCoverage(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			out := captureStdout(t, func() {
-				if err := runUpdate(tc.target); err != nil {
+				if err := runUpdate(t.Context(), tc.target); err != nil {
 					t.Fatalf("runUpdate() error: %v", err)
 				}
 			})

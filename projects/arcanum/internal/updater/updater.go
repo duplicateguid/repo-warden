@@ -1,6 +1,7 @@
 package updater
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"udit.ca/arcanum/internal/boundedexec"
 	"udit.ca/arcanum/internal/config"
 )
 
@@ -81,19 +83,26 @@ var (
 	currentArch           = runtime.GOARCH
 )
 
-func CheckAndUpdate(currentVersion string) (string, error) {
-	return updateToLatest(currentVersion, false, true)
+// CheckAndUpdate installs the latest release if it is newer than currentVersion,
+// automatic updates are on and the last check was long enough ago. It returns
+// the tag with ErrUpdateApplied after installing, and logs any other error. If
+// ctx ends first, the check or the download is stopped and does not count as a
+// check.
+func CheckAndUpdate(ctx context.Context, currentVersion string) (string, error) {
+	return updateToLatest(ctx, currentVersion, false, true)
 }
 
-func ForceUpdate(currentVersion string) (string, error) {
-	return updateToLatest(currentVersion, true, false)
+// ForceUpdate installs the latest release if it is newer than currentVersion. It
+// returns the tag with ErrUpdateApplied after installing.
+func ForceUpdate(ctx context.Context, currentVersion string) (string, error) {
+	return updateToLatest(ctx, currentVersion, true, false)
 }
 
 // ForceUpdateToVersion installs the release targetTag, which may be newer or
 // older than currentVersion. A leading "v" is ignored on both, because release
 // tags carry none. It returns the tag without the prefix, with ErrUpdateApplied
 // after installing or ErrAlreadyInstalled when there is nothing to do.
-func ForceUpdateToVersion(currentVersion, targetTag string) (string, error) {
+func ForceUpdateToVersion(ctx context.Context, currentVersion, targetTag string) (string, error) {
 	if shouldSkipVersion(currentVersion) {
 		return "", nil
 	}
@@ -108,25 +117,26 @@ func ForceUpdateToVersion(currentVersion, targetTag string) (string, error) {
 	if !ghAvailable() {
 		return "", nil
 	}
-	if err := releaseExists(cleanTag); err != nil {
+	if err := releaseExists(ctx, cleanTag); err != nil {
 		return "", err
 	}
 
 	recordCheckTime()
-	if err := downloadRelease(cleanTag); err != nil {
+	if err := downloadRelease(ctx, cleanTag); err != nil {
 		return "", err
 	}
 
 	return cleanTag, ErrUpdateApplied
 }
 
-func FetchReleaseBody(tag string) (string, error) {
+// FetchReleaseBody returns the notes of the release tag.
+func FetchReleaseBody(ctx context.Context, tag string) (string, error) {
 	cleanTag := strings.TrimSpace(tag)
 	if cleanTag == "" {
 		return "", fmt.Errorf(tagRequiredMessage)
 	}
 
-	return ghReleaseField(releaseTagPath(cleanTag), jqBody)
+	return ghReleaseField(ctx, releaseTagPath(cleanTag), jqBody)
 }
 
 func lastCheckTime() time.Time {
@@ -156,7 +166,7 @@ func recordCheckTime() {
 	}
 }
 
-func updateToLatest(currentVersion string, force bool, swallowErrors bool) (string, error) {
+func updateToLatest(ctx context.Context, currentVersion string, force bool, swallowErrors bool) (string, error) {
 	if shouldSkipVersion(currentVersion) {
 		return "", nil
 	}
@@ -173,16 +183,21 @@ func updateToLatest(currentVersion string, force bool, swallowErrors bool) (stri
 		}
 	}
 
-	defer recordCheckTime()
+	defer func() {
+		// A check cut short by the daemon stopping is made again when it is back.
+		if ctx.Err() == nil {
+			recordCheckTime()
+		}
+	}()
 
-	latest, err := latestReleaseTag()
+	latest, err := latestReleaseTag(ctx)
 	if err != nil {
 		return handleUpdateError(swallowErrors, "checking latest release: %w", err)
 	}
 	if !isNewer(currentVersion, latest) {
 		return "", nil
 	}
-	if err := downloadRelease(latest); err != nil {
+	if err := downloadRelease(ctx, latest); err != nil {
 		return handleUpdateError(swallowErrors, "downloading release %s: %w", latest, err)
 	}
 
@@ -220,8 +235,8 @@ func ghAvailable() bool {
 	return true
 }
 
-func latestReleaseTag() (string, error) {
-	tag, err := ghReleaseField(latestReleasePath(), jqTagName)
+func latestReleaseTag(ctx context.Context) (string, error) {
+	tag, err := ghReleaseField(ctx, latestReleasePath(), jqTagName)
 	if err != nil {
 		return "", err
 	}
@@ -232,8 +247,11 @@ func latestReleaseTag() (string, error) {
 	return tag, nil
 }
 
-func releaseExists(tag string) error {
-	value, err := ghReleaseField(releaseTagPath(tag), jqTagName)
+func releaseExists(ctx context.Context, tag string) error {
+	value, err := ghReleaseField(ctx, releaseTagPath(tag), jqTagName)
+	if boundedexec.Interrupted(err) {
+		return fmt.Errorf("looking up release %s: %w", tag, err)
+	}
 	if err != nil {
 		return fmt.Errorf(releaseNotFoundFormat+": %w", tag, err)
 	}

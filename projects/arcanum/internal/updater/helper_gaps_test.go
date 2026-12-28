@@ -1,11 +1,13 @@
 package updater
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"udit.ca/arcanum/internal/config"
 )
@@ -55,10 +57,10 @@ func TestUpdaterHelperGaps(t *testing.T) {
 	t.Run("gh release field includes stderr", func(t *testing.T) {
 		restore := captureUpdaterState()
 		defer restore()
-		runCommand = func(string, ...string) ([]byte, error) {
+		runCommand = func(context.Context, time.Duration, string, ...string) ([]byte, error) {
 			return []byte("not found\n"), errors.New("exit status 1")
 		}
-		_, err := ghReleaseField("repos/o/r/releases/latest", jqTagName)
+		_, err := ghReleaseField(t.Context(), "repos/o/r/releases/latest", jqTagName)
 		if err == nil {
 			t.Fatalf("ghReleaseField() error = nil")
 		}
@@ -70,11 +72,11 @@ func TestUpdaterHelperGaps(t *testing.T) {
 	t.Run("latest and release empty tags", func(t *testing.T) {
 		restore := captureUpdaterState()
 		defer restore()
-		runCommand = func(string, ...string) ([]byte, error) { return []byte("null\n"), nil }
-		if _, err := latestReleaseTag(); err == nil {
-			t.Fatalf("latestReleaseTag() error = nil")
+		runCommand = func(context.Context, time.Duration, string, ...string) ([]byte, error) { return []byte("null\n"), nil }
+		if _, err := latestReleaseTag(t.Context()); err == nil {
+			t.Fatalf("latestReleaseTag(t.Context()) error = nil")
 		}
-		if releaseExists("v9.9.9") == nil {
+		if releaseExists(t.Context(), "v9.9.9") == nil {
 			t.Fatalf("releaseExists() error = nil")
 		}
 	})

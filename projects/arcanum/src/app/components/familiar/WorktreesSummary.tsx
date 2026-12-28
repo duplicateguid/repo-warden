@@ -3,7 +3,7 @@
  * and links to the Familiars page, where they are managed. With the Familiars
  * aspect off it only counts them.
  */
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { GitMerge, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -14,7 +14,7 @@ import { FAMILIAR_LIVE_EVENTS, WORKTREE_STATES, type WorktreeState } from '../..
 import { codexAspectLink } from '../../views/codexTypes';
 import type { FamiliarsState } from '../../views/useFamiliars';
 import { FAMILIARS_ASPECT } from '../../shell/destinations';
-import { isPrunable } from './familiarRows';
+import { cleanUpTargets, totalParked, totalStale } from './cleanUp';
 import { COUNTED_GROUP, familiarsLink } from './familiarsLink';
 import { FAMILIAR_TEXT } from './FamiliarTable';
 import { StateGlyph } from './StateGlyph';
@@ -82,11 +82,15 @@ function StateChip({ repoId, state, count }: Readonly<{ repoId: string; state: W
   );
 }
 
-function CleanUpLine({ repoId, stale }: Readonly<{ repoId: string; stale: number }>) {
-  if (stale === 0) return <>{SUMMARY_TEXT.noCleanUp}</>;
+/** What a clean-up could remove: the landed and orphaned worktrees or, with none, the spare parked ones. */
+function CleanUpLine({ repoId, rows }: Readonly<{ repoId: string; rows: ReadonlyArray<Familiar> }>) {
+  const targets = cleanUpTargets(rows);
+  const stale = totalStale(targets);
+  const parked = totalParked(targets);
+  if (stale + parked === 0) return <>{SUMMARY_TEXT.noCleanUp}</>;
   return (
     <Link to={familiarsLink({ repo: repoId, group: COUNTED_GROUP })} className={LINK}>
-      {counted(stale, 'worktree')} can be cleaned up
+      {stale > 0 ? counted(stale, 'worktree') : counted(parked, 'parked worktree')} can be cleaned up
     </Link>
   );
 }
@@ -97,23 +101,37 @@ const linkedPaths = (rows: ReadonlyArray<Familiar>) =>
 
 function LiveSummary({ repoId, rows }: Readonly<{ repoId: string; rows: ReadonlyArray<Familiar> }>) {
   const sessions = rows.filter((row) => row.session).length;
+  const linked = linkedPaths(rows).size;
+  const rowCountId = useId();
+  // The chips count rows, which the heading's worktrees are not when they differ.
+  const showRowCount = rows.length !== linked;
   return (
     <Section
-      total={linkedPaths(rows).size}
+      total={linked}
       action={
         <Link to={familiarsLink({ repo: repoId })} className={`text-xs text-[var(--arc-text-secondary)] ${LINK}`}>
           {SUMMARY_TEXT.open}
         </Link>
       }
     >
-      <div role="group" aria-label={SUMMARY_TEXT.states} className="flex flex-wrap gap-1">
+      {showRowCount && (
+        <p id={rowCountId} className="text-[11px] text-[var(--arc-text-muted)]">
+          {counted(rows.length, 'row')} in Familiars
+        </p>
+      )}
+      <div
+        role="group"
+        aria-label={SUMMARY_TEXT.states}
+        aria-describedby={showRowCount ? rowCountId : undefined}
+        className="flex flex-wrap gap-1"
+      >
         {WORKTREE_STATES.map((state) => {
           const count = rows.filter((row) => row.state === state).length;
           return count > 0 && <StateChip key={state} repoId={repoId} state={state} count={count} />;
         })}
       </div>
       <p className="text-xs text-[var(--arc-text-secondary)]">
-        {counted(sessions, 'live session')} · <CleanUpLine repoId={repoId} stale={rows.filter(isPrunable).length} />
+        {counted(sessions, 'live session')} · <CleanUpLine repoId={repoId} rows={rows} />
       </p>
     </Section>
   );

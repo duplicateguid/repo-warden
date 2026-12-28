@@ -26,10 +26,13 @@ export const LINEAGE_TEXT = {
 
 const LINE = 'absolute border-[var(--arc-border)]';
 
+/** A connector column is as wide as the collapse button, and narrower where the name cell is short of room. */
+const GUIDE_WIDTH = 'w-[22px] @max-[16.5rem]/name:w-[12px]';
+
 /** One connector column, its lines reaching the rows above and below. */
 function TreeGuide({ kind }: Readonly<{ kind: Guide }>) {
   return (
-    <span aria-hidden="true" data-guide={kind} className="arc-tree-guide relative block w-[22px] shrink-0 self-stretch">
+    <span aria-hidden="true" data-guide={kind} className={`arc-tree-guide relative block ${GUIDE_WIDTH} shrink-0 self-stretch`}>
       <span className="absolute inset-x-0">
         {kind !== 'blank' && <span className={`${LINE} left-[9px] top-0 border-l-[1.5px] ${kind === 'elbow' ? 'h-1/2' : 'h-full'}`} />}
         {(kind === 'tee' || kind === 'elbow') && <span className={`${LINE} left-[9px] right-px top-1/2 border-t-[1.5px]`} />}

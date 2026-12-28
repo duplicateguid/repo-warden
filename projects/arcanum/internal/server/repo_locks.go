@@ -31,11 +31,15 @@ const readGrace = 10 * time.Second
 // afterChange is what the outcome of a change is read under. The change is made
 // by then, so the server being stopped must not turn it into an error: the read
 // gets readGrace from that moment on. Use it while the repository is still held,
-// since Drain stops everything once none is.
+// since Drain stops everything once none is, and cancel it when the read is done:
+// that also lets go of ctx.
 func afterChange(ctx context.Context) (context.Context, context.CancelFunc) {
 	reading, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	context.AfterFunc(ctx, func() { time.AfterFunc(readGrace, cancel) })
-	return reading, cancel
+	stop := context.AfterFunc(ctx, func() { time.AfterFunc(readGrace, cancel) })
+	return reading, func() {
+		stop()
+		cancel()
+	}
 }
 
 // writeChangeError answers a change to a repository that failed, or that did not

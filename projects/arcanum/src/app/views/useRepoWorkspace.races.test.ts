@@ -177,3 +177,36 @@ describe('useRepoWorkspace pin saves', () => {
     expect(pins(result)).toEqual(['r1', 'r2']);
   });
 });
+
+describe.each([
+  { action: 'pin', key: 'pinned_repos', ids: (result: Workspace) => result.current.pinnedIds },
+  { action: 'freeze', key: 'auto_sync_excluded_repos', ids: (result: Workspace) => result.current.frozenIds },
+])('useRepoWorkspace $action list from the config', ({ action, key, ids }) => {
+  it('is ignored when a save was confirmed after the load began', async () => {
+    apiMock.getConfig.mockResolvedValue({ [key]: ['r2'] });
+    const { result } = await loadedWorkspace();
+    const repos = deferred<Repository[]>();
+    apiMock.listRepos.mockReturnValueOnce(repos.promise);
+    act(() => {
+      void result.current.fetchRepos();
+    });
+
+    await act(() => result.current.handleRepoAction('r1', action));
+    await act(async () => repos.resolve([repo('r1'), repo('r2')]));
+    expect([...ids(result)]).toEqual(['r2', 'r1']);
+
+    await act(() => result.current.handleRepoAction('r2', action));
+    expect(apiMock.updateConfig).toHaveBeenLastCalledWith({ [key]: ['r1'] });
+  });
+
+  // The server sends null for a list that the config file does not have.
+  it.each([{ emptied: [] }, { emptied: null }])('is loaded when it was emptied ($emptied)', async ({ emptied }) => {
+    apiMock.getConfig.mockResolvedValue({ [key]: ['r1'] });
+    const { result } = await loadedWorkspace();
+    expect([...ids(result)]).toEqual(['r1']);
+
+    apiMock.getConfig.mockResolvedValue({ [key]: emptied });
+    await act(() => result.current.fetchRepos());
+    expect([...ids(result)]).toEqual([]);
+  });
+});

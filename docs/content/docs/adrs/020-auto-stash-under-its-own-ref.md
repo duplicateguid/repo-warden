@@ -51,6 +51,8 @@ Chosen option: **a ref of our own**, `refs/arcanum/autostash/<token>`. It is cre
 - The stash is still held during the push of a rebased branch, since a failed push has to put the branch back.
 - While a sync runs, or after it was killed and until the next one, its stash is not in `git stash list`.
 - Where the file system has no advisory locks, a stash in use can be taken for one left behind. It is then restored and also kept in `refs/stash`.
+- The checks before the reset run only when there is something to stash. An edit of an assume-unchanged file that is the only change is lost when a rebase is aborted.
+- The look for ignored files compares `HEAD` with the new base, so it misses what the replayed commits themselves write and what a directory rename moves. A rebase can overwrite such a file.
 
 ## Links
 

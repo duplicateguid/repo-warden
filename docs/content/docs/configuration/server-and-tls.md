@@ -89,6 +89,8 @@ When an update is applied while the dashboard is open, it shows a notification a
 | `zellij_reap_interval_minutes` | integer | `5` | How often abandoned Zellij sessions are removed; `0` or negative turns this off |
 | `zellij_reap_min_age_minutes` | integer | `2` | How old an abandoned session must be before it is removed; `0` means the default |
 
+A sweep of Zellij sessions is stopped after a minute, and each command in it after 10 seconds. Several sessions that do not answer can therefore keep a sweep from reaching the others.
+
 ## Logs
 
 The daemon logs to `~/.local/state/arcanum/logs/arcanum.log` (under `XDG_STATE_HOME` if set). `arc daemon foreground` also prints to the terminal. The log is rotated when it passes 10 MB, keeping four gzipped archives; no `logrotate` setup is needed.

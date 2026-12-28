@@ -36,9 +36,11 @@ All paths begin `/api/repos/:id/security`.
 
 An empty `cves` fixes every finding of the last scan. `restart` discards the previous attempt; a failed attempt is otherwise resumed. Returns `{ "status": "started" }` or `"resumed"`.
 
-A restart that follows a cancellation waits for the cancelled run to end before it removes the worktree and starts. `DELETE …/security/fix-state` waits too, and returns `{ "status": "cleared" }`. If the run has not ended after 20 seconds it returns `202` with `{ "status": "clearing" }`: the state and the worktree are removed as soon as the run ends, and no fix can be started before that.
+A restart that follows a cancellation waits for the cancelled run to end before it removes the worktree and starts. `DELETE …/security/fix-state` waits too, and returns `{ "status": "cleared" }`. If the run has not ended after 20 seconds it returns `202` with `{ "status": "clearing" }`: the state and the worktree are removed as soon as the run ends, and no fix can be started before that. Until then `GET …/security/fix/state` reports `idle`. It also returns `202` when a fix was started between the cancellation and the clear; nothing is cleared then, and `detail` says so.
 
-A resume goes on in the saved worktree at the step that failed. If git cannot say whether the worktree is still the fix's own, the resume fails at that step and can be tried again; it starts over only when the worktree is known to be somebody else's.
+Cancelling a restart while it waits for the run before it does not stop the removal of the worktree.
+
+A resume goes on in the saved worktree at the step that failed. If git cannot say whether the worktree is still the fix's own, the resume fails at that step and can be tried again; it starts over when git answers that the worktree is somebody else's. Some failures of git are read as that answer too. If the check then succeeds on the fresh start, the worktree is removed, with what was not committed there.
 
 A fix works in the worktree `<repo>-security-fix` next to the repository, and leaves anything else already at that path untouched.
 

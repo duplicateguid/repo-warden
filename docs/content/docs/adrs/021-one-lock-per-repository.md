@@ -43,7 +43,7 @@ Chosen option: **refuse per checkout, wait per repository**, in `internal/repolo
 
 - A request for one worktree can take as long as the syncs of its siblings that go first.
 - The lock is in memory. An `arc` command run beside the daemon is not held off by it.
-- Code that changes a repository has to take the lock itself; nothing enforces it. Commands run from the dashboard, cantrips and worktree removal do not.
+- Code that changes a repository has to take the lock itself; nothing enforces it. Commands run from the dashboard, cantrips and worktree removal and prune do not. A removal during a sync of that worktree can see it as clean while its changes are stashed.
 
 ## Links
 

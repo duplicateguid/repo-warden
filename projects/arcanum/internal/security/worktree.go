@@ -18,8 +18,7 @@ const (
 	// Together with git's own worktree list it identifies a worktree as ours.
 	fixBranchPrefix = "security/fix-cves-"
 
-	fixBranchRef           = "refs/heads/" + fixBranchPrefix
-	worktreeCommandTimeout = 30 * time.Second
+	fixBranchRef = "refs/heads/" + fixBranchPrefix
 
 	// fixLockReason is the reason of the lock a fix run holds on its worktree.
 	// It also tells that lock from one the user made.
@@ -28,6 +27,10 @@ const (
 	// --porcelain` that names a worktree.
 	porcelainWorktreePrefix = "worktree "
 )
+
+// worktreeCommandTimeout bounds a git command that reads or changes the list of
+// worktrees. It is a variable only for tests, which cannot wait that long.
+var worktreeCommandTimeout = 30 * time.Second
 
 // errForeignWorktree marks a path the fix workflow must not delete.
 var errForeignWorktree = errors.New("not a security-fix worktree of this repository created by Arcanum")

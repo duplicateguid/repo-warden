@@ -29,8 +29,13 @@ func shellQuote(s string) string { return shellenv.Quote(s) }
 // It is the one place this package starts a process, which execguard checks.
 //
 // The work is done by what the command starts (a build, grype, an agent's
-// tools), so all of it is stopped, and has ended before the caller goes on. It
-// is asked to stop first, so that git removes its lock files.
+// tools), so its whole process group is stopped, and has ended before the
+// caller goes on. It is asked to stop first, so that git removes its lock files.
+//
+// That reaches what stays in the group and no more. Claude Code starts the
+// shell of each tool in a session of its own, which is outside it: such a tool
+// is stopped only by the agent, when the agent is asked to stop, and one the
+// agent leaves behind runs on. agentCommand gives the agent longer for that.
 func boundedCommand(ctx context.Context, dir, name string, args ...string) *boundedexec.Cmd {
 	cmd := boundedexec.Command(ctx, name, args...).TerminateFirst().KillGroup()
 	cmd.Dir = dir

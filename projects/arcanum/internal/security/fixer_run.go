@@ -310,11 +310,6 @@ func (f *Fixer) failJob(job *FixJob, repoID string, step int, err error) {
 	f.emitFixFailedEvent(repoID, err.Error())
 }
 
-// CleanupWorktree is the exported wrapper for removing a git worktree.
-func (f *Fixer) CleanupWorktree(repoPath, worktreePath string) {
-	f.cleanupWorktree(repoPath, worktreePath)
-}
-
 // cleanupWorktree removes a worktree created by the fix workflow, logging any
 // errors. Any other path is left alone.
 func (f *Fixer) cleanupWorktree(repoPath, worktreePath string) {

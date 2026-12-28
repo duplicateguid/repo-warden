@@ -16,51 +16,24 @@ func (f *Fixer) ResumeFixAsync(
 	repoID, repoPath, branch string,
 	cves []Vulnerability,
 ) {
-	state, err := f.store.GetFixState(repoID)
-	if err != nil || state == nil || state.Status != FixFailed {
-		// No resumable state — start fresh.
+	state := f.resumableState(repoID)
+	if state == nil {
 		f.FixAsync(repoID, repoPath, branch, cves)
 		return
 	}
-
-	// Use persisted worktree/branch if available.
-	worktreePath := state.WorktreePath
-	branchName := state.BranchName
-	savedCVEs := state.CVEs
-
-	if worktreePath == "" || branchName == "" {
-		// State doesn't have resume info — start fresh.
-		f.FixAsync(repoID, repoPath, branch, cves)
-		return
-	}
-
-	// Check worktree still exists on disk.
-	_, statErr := os.Stat(worktreePath)
-	if os.IsNotExist(statErr) {
-		f.log("resume: worktree %s no longer exists, starting fresh", worktreePath)
-		f.FixAsync(repoID, repoPath, branch, cves)
-		return
-	}
-
 	// Use saved CVEs if the caller didn't provide new ones.
-	if len(cves) == 0 && len(savedCVEs) > 0 {
-		cves = savedCVEs
+	if len(cves) == 0 {
+		cves = state.CVEs
 	}
-
-	// Later steps commit whatever is at the path, so it must still be ours.
-	if !f.ownsResumeWorktree(repoPath, worktreePath) {
-		state.WorktreePath = ""
-		if err := f.store.SaveFixState(state); err != nil {
-			f.log("resume: clearing saved worktree for %s: %v", repoID, err)
-		}
-		f.FixAsync(repoID, repoPath, branch, cves)
-		return
-	}
-
-	// Determine which step to resume from (the one that failed).
-	resumeStep := state.Step
-	if resumeStep < 1 {
-		resumeStep = 1
+	params := fixResumeParams{
+		repoID:       repoID,
+		repoPath:     repoPath,
+		branch:       branch,
+		worktreePath: state.WorktreePath,
+		branchName:   state.BranchName,
+		cves:         cves,
+		// The step that failed.
+		resumeStep: max(state.Step, 1),
 	}
 
 	job, ok := f.claimFixSlot(repoID, "skipping resume")
@@ -70,39 +43,73 @@ func (f *Fixer) ResumeFixAsync(
 
 	job.mu.Lock()
 	job.repoPath = repoPath
-	job.worktree = worktreePath
-	job.branchName = branchName
+	job.worktree = params.worktreePath
+	job.branchName = params.branchName
 	job.cves = cves
 	job.agentCLI = agentcli.CLI(state.AgentCLI)
+	// Whatever saves the job before its run gets to that step, such as a
+	// cancellation while it waits for the run before it, must say where to
+	// resume. Saved at step 1, the next resume would replace the worktree.
+	job.step = params.resumeStep
 	// Restore previous output so the user sees the full history.
-	job.output = append(state.Output, fmt.Sprintf("[%s] ▶ Resuming from step %d", time.Now().Format("15:04:05"), resumeStep))
+	job.output = append(state.Output, fmt.Sprintf("[%s] ▶ Resuming from step %d", time.Now().Format("15:04:05"), params.resumeStep))
 	job.mu.Unlock()
 
 	f.startRun(job, repoID, "security fix resume", func(ctx context.Context) {
-		f.fixResume(ctx, job, fixResumeParams{
-			repoID:       repoID,
-			repoPath:     repoPath,
-			branch:       branch,
-			worktreePath: worktreePath,
-			branchName:   branchName,
-			cves:         cves,
-			resumeStep:   resumeStep,
-		})
+		f.resumeOrStartFresh(ctx, job, params)
 	})
 }
 
+// resumableState returns the saved state of a failed fix whose worktree is
+// still there, or nil when there is nothing to resume.
+func (f *Fixer) resumableState(repoID string) *FixJobState {
+	state, err := f.store.GetFixState(repoID)
+	if err != nil || state == nil || state.Status != FixFailed {
+		return nil
+	}
+	if state.WorktreePath == "" || state.BranchName == "" {
+		return nil
+	}
+	if _, err := os.Stat(state.WorktreePath); os.IsNotExist(err) {
+		f.log("resume: worktree %s no longer exists, starting fresh", state.WorktreePath)
+		return nil
+	}
+	return state
+}
+
+// resumeOrStartFresh resumes in the saved worktree if it is still a fix
+// worktree of the repository: later steps commit whatever is at the path. If it
+// is somebody else's by now, the fix starts from its first step, which leaves
+// the path alone.
+//
+// When git cannot say which, the resume fails at the step it was to start with
+// and keeps the path, so that it can be tried again. A fresh start would remove
+// the worktree, and with it what the agent did not commit.
+func (f *Fixer) resumeOrStartFresh(ctx context.Context, job *FixJob, params fixResumeParams) {
+	owned, err := f.ownsResumeWorktree(ctx, params.repoPath, params.worktreePath)
+	switch {
+	case err != nil:
+		defer f.scheduleActiveJobCleanup(params.repoID, job)
+		f.failJob(job, params.repoID, params.resumeStep, err)
+	case !owned:
+		job.startOver()
+		f.fix(ctx, job, params.repoID, params.repoPath, params.branch, params.cves)
+	default:
+		f.fixResume(ctx, job, params)
+	}
+}
+
 // ownsResumeWorktree reports whether a saved worktree path is still a fix
-// worktree of the repository.
-func (f *Fixer) ownsResumeWorktree(repoPath, worktreePath string) bool {
-	owned, err := isFixWorktree(context.Background(), repoPath, worktreePath)
+// worktree of the repository. The error is that git did not say.
+func (f *Fixer) ownsResumeWorktree(ctx context.Context, repoPath, worktreePath string) (bool, error) {
+	owned, err := isFixWorktree(ctx, repoPath, worktreePath)
 	if err != nil {
-		f.log("resume: cannot verify worktree %s, starting fresh: %v", worktreePath, err)
-		return false
+		return false, fmt.Errorf("cannot tell whether %s is still the worktree of this fix: %w", worktreePath, err)
 	}
 	if !owned {
 		f.log("resume: %s is %v, starting fresh", worktreePath, errForeignWorktree)
 	}
-	return owned
+	return owned, nil
 }
 
 // fixResumeParams bundles the repository coordinates and workflow inputs for a

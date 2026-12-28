@@ -54,7 +54,7 @@ arc daemon restart
 
 If the `arc` you are running is older than 1.9.1, follow [Install a release](../install/#install-a-release) instead, naming the release after `download`: its `--version` keeps reinstalling until interrupted.
 
-**From a release older than 1.0.0.** Repository IDs changed in 1.0.0, and only releases 1.0.0 to 1.9.6 move saved history, scan results, pins and auto-sync exclusions onto the new ones. Turn off automatic updates first, as under **Automatically** above. Then install 1.9.6, as [Install a release](../install/#install-a-release) shows, naming it after `download`, and start the daemon once before upgrading further. If the daemon is already running, restart it instead with `arc daemon restart`.
+**From a release older than 1.0.0.** Repository IDs changed in 1.0.0, and only releases 1.0.0 to 1.9.8 move saved history, scan results, pins and auto-sync exclusions onto the new ones. Turn off automatic updates first, as under **Automatically** above. Then install 1.9.8, as [Install a release](../install/#install-a-release) shows, naming it after `download`, and start the daemon once before upgrading further. If the daemon is already running, restart it instead with `arc daemon restart`.
 
 ## Upgrading from a system-wide service
 

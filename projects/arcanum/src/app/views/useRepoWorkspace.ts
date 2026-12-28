@@ -1,40 +1,20 @@
 import { trackFeature } from '../lib/usageTracking';
-import { openedWindow } from '../lib/openedWindow';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
-import {
-  api,
-  type RefreshStatus,
-  type PRDisplayFields,
-  type PRInfo,
-  type Cantrip,
-  type InstalledPlugin,
-  type RepoEntry,
-} from '../api/client';
-import type { Repository, RepoStatus } from '../components/RepoCard';
+import { api, type RefreshStatus, type PRDisplayFields, type PRInfo, type Cantrip, type InstalledPlugin, type RepoEntry } from '../api/client';
+import type { Repository } from '../components/RepoCard';
 import { DEFAULT_LAYERS, type AnimationLayers } from '../components/BackgroundAnimation';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { useVisibleInterval } from '../hooks/useVisibleInterval';
-import { showSyncFailures, type SyncFailure } from './repoSyncToast';
+import type { SortMode, StatusFilter, FilterKey } from './repoSorting';
+import { useRepoListView } from './useRepoListView';
+import { useRepoGlobalActions } from './useRepoGlobalActions';
+import { withMembership, type FreezeToggle, removePending, reconcileFrozen } from './repoFreeze';
+import { type RepoActionContext, actionErrorMessage, pullRepoAction, openTerminalAction, syncRepoAction, switchToSSHAction } from './repoActions';
 
-export type SortMode =
-  | 'attention'
-  | 'name'
-  | 'name-desc'
-  | 'status'
-  | 'uncommitted'
-  | 'behind'
-  | 'manual';
-
-export type StatusFilter = RepoStatus | 'all' | 'needs-attention' | 'pending-prs';
-
-export type FilterKey =
-  | 'all'
-  | 'needs-attention'
-  | 'pending-prs'
-  | 'clean'
-  | 'uncommitted';
+export { type SortMode, type StatusFilter, type FilterKey, attentionScore } from './repoSorting';
+export { actionErrorMessage } from './repoActions';
 
 const REFRESH_STATUS_POLL_MS = 30_000;
 /** How often to check whether the tracked repo set changed outside the UI. */
@@ -43,134 +23,6 @@ const TRACKED_REPOS_POLL_MS = 30_000;
 /** Order-insensitive identity of the tracked repo set. */
 export function trackedReposKey(repos: ReadonlyArray<{ path: string }> | undefined): string {
   return (repos ?? []).map((r) => r.path).sort((a, b) => a.localeCompare(b)).join('\n');
-}
-
-const STATUS_SCORE: Record<string, number> = {
-  conflict: 100,
-  diverged: 80,
-  uncommitted: 60,
-  behind: 40,
-  ahead: 20,
-  missing: 10,
-  clean: 0,
-};
-
-export function attentionScore(repo: Repository, syncErrors?: Map<string, string>): number {
-  const hasSyncError = syncErrors?.has(repo.id) ? 90 : 0;
-  return hasSyncError + (STATUS_SCORE[repo.status] ?? 0) + repo.uncommittedChanges * 0.1 + repo.behind * 0.01;
-}
-
-/** Dependencies a repo action needs to mutate dashboard state. */
-interface RepoActionContext {
-  repo: Repository;
-  setRepositories: React.Dispatch<React.SetStateAction<Repository[]>>;
-  setSyncErrors: React.Dispatch<React.SetStateAction<Map<string, string>>>;
-  addLoading: (id: string) => void;
-  removeLoading: (id: string) => void;
-}
-
-/** Human-readable message for an unknown thrown value. */
-export function actionErrorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : 'Unknown error';
-}
-
-function withMembership(set: Set<string>, id: string, member: boolean): Set<string> {
-  const next = new Set(set);
-  if (member) next.add(id);
-  else next.delete(id);
-  return next;
-}
-
-interface FreezeToggle { repoId: string; member: boolean }
-
-function removePending(pending: FreezeToggle[], toggle: FreezeToggle): void {
-  const idx = pending.indexOf(toggle);
-  if (idx >= 0) pending.splice(idx, 1);
-}
-
-/** Confirmed server set with the still-pending toggles re-applied in order. */
-function reconcileFrozen(confirmed: Set<string>, pending: FreezeToggle[]): Set<string> {
-  return pending.reduce((acc, t) => withMembership(acc, t.repoId, t.member), new Set(confirmed));
-}
-
-/** Returns the repo list with the entry whose id matches `id` replaced by `updated`. */
-function replaceRepoById(list: Repository[], id: string, updated: Repository): Repository[] {
-  return list.map(r => (r.id === id ? updated : r));
-}
-
-/** Pull (fetch + fast-forward) a single repository, replacing it on success. */
-async function pullRepoAction(ctx: RepoActionContext): Promise<void> {
-  const { repo, setRepositories, addLoading, removeLoading } = ctx;
-  addLoading(repo.id);
-  try {
-    const updated = await api.pullRepo(repo.id);
-    setRepositories(prev => replaceRepoById(prev, repo.id, updated));
-    toast.success(`Pulled ${repo.name}`);
-  } catch (err) {
-    toast.error(`Failed to pull ${repo.name}: ${actionErrorMessage(err)}`);
-  } finally {
-    removeLoading(repo.id);
-  }
-}
-
-/** Opens a terminal for the repo, surfacing any failure as a toast. */
-async function openTerminalAction(repo: Repository): Promise<void> {
-  try {
-    const { terminal } = await api.openTerminal(repo.id);
-    toast.success(openedWindow(terminal));
-  } catch (err) {
-    toast.error(`Failed to open terminal: ${actionErrorMessage(err)}`);
-  }
-}
-
-/** Records the toast + sync-error state for a completed sync result. */
-function reportSyncResult(ctx: RepoActionContext, result: { status: string; detail: string }): void {
-  const { repo, setSyncErrors } = ctx;
-  if (result.status === 'synced') {
-    toast.success(`Synced ${repo.name}: ${result.detail}`);
-  } else if (result.status === 'cleaned') {
-    toast.success(`${repo.name}: ${result.detail}`);
-  } else if (result.status === 'skipped') {
-    toast.info(`${repo.name}: ${result.detail}`);
-  } else {
-    setSyncErrors(prev => new Map(prev).set(repo.id, result.detail));
-    toast.error(`${repo.name}: ${result.detail}`, { duration: Infinity });
-  }
-}
-
-/** Sync (fetch, rebase & push) a single repo and reflect the outcome in state. */
-async function syncRepoAction(ctx: RepoActionContext): Promise<void> {
-  const { repo, setRepositories, setSyncErrors, addLoading, removeLoading } = ctx;
-  addLoading(repo.id);
-  try {
-    const { result, repo: updated } = await api.syncRepo(repo.id);
-    if (updated) setRepositories(prev => replaceRepoById(prev, repo.id, updated));
-    setSyncErrors(prev => { const next = new Map(prev); next.delete(repo.id); return next; });
-    reportSyncResult(ctx, result);
-    const succeeded = result.status === 'synced' || result.status === 'cleaned';
-    api.postSync(succeeded ? [repo.id] : []).catch(() => {});
-  } catch (err) {
-    const msg = actionErrorMessage(err);
-    setSyncErrors(prev => new Map(prev).set(repo.id, msg));
-    toast.error(`Failed to sync ${repo.name}: ${msg}`, { duration: Infinity });
-  } finally {
-    removeLoading(repo.id);
-  }
-}
-
-/** Rewrite a repo's remote to SSH, replacing it on success. */
-async function switchToSSHAction(ctx: RepoActionContext): Promise<void> {
-  const { repo, setRepositories, addLoading, removeLoading } = ctx;
-  addLoading(repo.id);
-  try {
-    const updated = await api.switchToSSH(repo.id);
-    setRepositories(prev => replaceRepoById(prev, repo.id, updated));
-    toast.success(`Switched ${repo.name} to SSH`);
-  } catch (err) {
-    toast.error(`Failed to switch ${repo.name} to SSH: ${actionErrorMessage(err)}`);
-  } finally {
-    removeLoading(repo.id);
-  }
 }
 
 /**
@@ -398,67 +250,15 @@ export function useRepoWorkspace(searchQuery: string) {
     { debounceMs: 800, visibilityGated: true },
   );
 
-  const needsAttention = useCallback((repo: Repository) => {
-    return repo.status === 'conflict' || repo.status === 'diverged' ||
-           (repo.status as string) === 'missing' || syncErrors.has(repo.id);
-  }, [syncErrors]);
-
-  const sortedAndFilteredRepos = useMemo(() => {
-    const filtered = repositories.filter(repo => {
-      const matchesSearch = repo.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                           repo.path.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                           repo.branch.toLowerCase().includes(searchQuery.toLowerCase());
-      let matchesStatus: boolean;
-      if (statusFilter === 'all') {
-        matchesStatus = true;
-      } else if (statusFilter === 'needs-attention') {
-        matchesStatus = needsAttention(repo);
-      } else if (statusFilter === 'pending-prs') {
-        matchesStatus = reposWithPR.has(repo.id);
-      } else {
-        matchesStatus = repo.status === statusFilter;
-      }
-      return matchesSearch && matchesStatus;
-    });
-
-    if (sortMode === 'manual') {
-      const pinned = filtered.filter(r => pinnedIds.has(r.id));
-      const unpinned = filtered.filter(r => !pinnedIds.has(r.id));
-      return [...pinned, ...unpinned];
-    }
-
-    const sorted = [...filtered].sort((a, b) => {
-      switch (sortMode) {
-        case 'attention':
-          return attentionScore(b, syncErrors) - attentionScore(a, syncErrors) || a.name.localeCompare(b.name);
-        case 'name':
-          return a.name.localeCompare(b.name);
-        case 'name-desc':
-          return b.name.localeCompare(a.name);
-        case 'status':
-          return (STATUS_SCORE[b.status] ?? 0) - (STATUS_SCORE[a.status] ?? 0) || a.name.localeCompare(b.name);
-        case 'uncommitted':
-          return b.uncommittedChanges - a.uncommittedChanges || a.name.localeCompare(b.name);
-        case 'behind':
-          return b.behind - a.behind || a.name.localeCompare(b.name);
-        default:
-          return 0;
-      }
-    });
-
-    const pinned = sorted.filter(r => pinnedIds.has(r.id));
-    const unpinned = sorted.filter(r => !pinnedIds.has(r.id));
-    return [...pinned, ...unpinned];
-  }, [repositories, searchQuery, statusFilter, sortMode, pinnedIds, syncErrors, needsAttention, reposWithPR]);
-
-  const pinnedRepos = useMemo(
-    () => sortedAndFilteredRepos.filter(r => pinnedIds.has(r.id)),
-    [sortedAndFilteredRepos, pinnedIds],
-  );
-  const unpinnedRepos = useMemo(
-    () => sortedAndFilteredRepos.filter(r => !pinnedIds.has(r.id)),
-    [sortedAndFilteredRepos, pinnedIds],
-  );
+  const { sortedAndFilteredRepos, pinnedRepos, unpinnedRepos, statusCounts } = useRepoListView({
+    repositories,
+    searchQuery,
+    statusFilter,
+    sortMode,
+    pinnedIds,
+    syncErrors,
+    reposWithPR,
+  });
 
   const openDetailFromNotification = useCallback((repoId: string, tab?: string) => {
     const query = tab ? `?tab=${tab}` : '';
@@ -517,97 +317,17 @@ export function useRepoWorkspace(searchQuery: string) {
     setFleetPaneOpen(true);
   };
 
-  const syncAll = useCallback(async () => {
-    const repoIds = repositories.filter(r => !frozenIds.has(r.id)).map(r => r.id);
-    setLoadingRepos(new Set(repoIds));
-
-    const total = repositories.length;
-    let done = 0;
-    const failures: SyncFailure[] = [];
-    const counts = { synced: 0, cleaned: 0, skipped: 0, failed: 0 };
-    const updatedRepoIds: string[] = [];
-
-    const progressId = toast.loading(`Syncing 0/${total} complete…`);
-
-    const syncOne = async (repo: Repository) => {
-      if (frozenIds.has(repo.id)) {
-        counts.skipped++;
-        done++;
-        toast.loading(`Syncing ${done}/${total} complete…`, { id: progressId });
-        return;
-      }
-      try {
-        const { result, repo: updated } = await api.syncRepo(repo.id);
-        if (updated) setRepositories(prev => replaceRepoById(prev, repo.id, updated));
-        setSyncErrors(prev => { const next = new Map(prev); next.delete(repo.id); return next; });
-
-        if (result.status === 'synced') counts.synced++;
-        else if (result.status === 'cleaned') counts.cleaned++;
-        else if (result.status === 'skipped') counts.skipped++;
-        else {
-          counts.failed++;
-          setSyncErrors(prev => new Map(prev).set(repo.id, result.detail));
-          failures.push({ name: repo.name, detail: result.detail });
-        }
-        if (result.status === 'synced' || result.status === 'cleaned') {
-          updatedRepoIds.push(repo.id);
-        }
-      } catch (err) {
-        counts.failed++;
-        const msg = err instanceof Error ? err.message : 'Unknown error';
-        setSyncErrors(prev => new Map(prev).set(repo.id, msg));
-        failures.push({ name: repo.name, detail: msg });
-      } finally {
-        removeLoading(repo.id);
-        done++;
-        toast.loading(`Syncing ${done}/${total} complete…`, { id: progressId });
-      }
-    };
-
-    await Promise.allSettled(repositories.map(syncOne));
-
-    api.postSync(updatedRepoIds).catch(() => {});
-
-    const parts: string[] = [];
-    if (counts.synced > 0) parts.push(`${counts.synced} synced`);
-    if (counts.cleaned > 0) parts.push(`${counts.cleaned} cleaned`);
-    if (counts.skipped > 0) parts.push(`${counts.skipped} skipped`);
-    if (counts.failed > 0) parts.push(`${counts.failed} failed`);
-    const summary = parts.join(', ');
-
-    if (failures.length > 0) {
-      toast.warning(`Sync complete: ${summary}`, { id: progressId });
-      showSyncFailures(failures);
-    } else {
-      toast.success(`Sync complete: ${summary}`, { id: progressId });
-    }
-
-    api.getRefreshStatus().then(setRefreshStatus).catch(() => {});
-  }, [repositories, frozenIds, removeLoading]);
-
-  const scanRepos = useCallback(async () => {
-    addLoading('scan');
-    try {
-      const result = await api.scan();
-      toast.success(`Found ${result.found} repos (${result.added} new, ${result.removed} removed)`);
-      if (result.missing?.length) {
-        toast.warning(`Skipped scan ${result.missing.length === 1 ? 'root that no longer exists' : 'roots that no longer exist'}: ${result.missing.join(', ')}`);
-      }
-      await fetchRepos();
-    } catch (err) {
-      toast.error(`Scan failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
-    } finally {
-      removeLoading('scan');
-    }
-  }, [addLoading, removeLoading, fetchRepos]);
-
-  const handleGlobalAction = useCallback(async (action: string) => {
-    if (action === 'syncAll') {
-      await syncAll();
-    } else if (action === 'scan') {
-      await scanRepos();
-    }
-  }, [syncAll, scanRepos]);
+  const handleGlobalAction = useRepoGlobalActions({
+    repositories,
+    frozenIds,
+    setRepositories,
+    setSyncErrors,
+    setLoadingRepos,
+    setRefreshStatus,
+    addLoading,
+    removeLoading,
+    fetchRepos,
+  });
 
   const moveRepo = useCallback((dragIndex: number, hoverIndex: number) => {
     setRepositories(prevRepos => {
@@ -652,22 +372,6 @@ export function useRepoWorkspace(searchQuery: string) {
     'clean': 'Clean',
     'uncommitted': 'Uncommitted',
   };
-
-  const statusCounts = useMemo(() => {
-    const counts: Record<FilterKey, number> = {
-      'all': repositories.length,
-      'needs-attention': 0,
-      'pending-prs': reposWithPR.size,
-      'clean': 0,
-      'uncommitted': 0,
-    };
-    repositories.forEach(repo => {
-      const status = repo.status as string;
-      if (status in counts) (counts as Record<string, number>)[status]++;
-      if (needsAttention(repo)) counts['needs-attention']++;
-    });
-    return counts;
-  }, [repositories, reposWithPR, needsAttention]);
 
   // Safe auto-reload after an arc update should defer while a dialog/pane is
   // open or an action is in flight. Settings open-state lives in the shell, so

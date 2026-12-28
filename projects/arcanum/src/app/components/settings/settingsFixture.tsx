@@ -104,11 +104,6 @@ export function setupMocks(config: typeof baseConfig = baseConfig) {
   apiMock.scan.mockResolvedValue({ found: 0, added: 0 });
   notificationMock.getNotificationPreferences.mockResolvedValue(defaultNotificationPreferences());
   notificationMock.updateNotificationPreferences.mockImplementation((prefs) => Promise.resolve(prefs));
-  notificationMock.getNotificationMetadata.mockResolvedValue({
-    categories: ['refresh', 'security', 'command', 'system'],
-    digestWindows: ['30s', '2m', '5m', '15m'],
-    severities: ['info', 'success', 'warning', 'error'],
-  });
   autoReloadMock.isAutoReloadEnabled.mockReturnValue(true);
 }
 

@@ -4,9 +4,7 @@ import { defaultNotificationPreferences } from '../lib/notification-types';
 import {
   deleteNotifications,
   emitNotificationMessage,
-  getNotificationMetadata,
   getNotificationPreferences,
-  getUnreadCount,
   listNotifications,
   markAllNotificationsRead,
   markNotificationsRead,
@@ -144,19 +142,12 @@ describe('notification REST endpoints', () => {
     });
   });
 
-  it('returns unread counts and preferences payloads', async () => {
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce(jsonResponse({ count: 7 }))
-      .mockResolvedValueOnce(jsonResponse(prefs));
-    vi.stubGlobal('fetch', fetchMock);
+  it('returns the preferences payload', async () => {
+    const fetchMock = stubFetch(jsonResponse(prefs));
 
-    await expect(getUnreadCount()).resolves.toBe(7);
     await expect(getNotificationPreferences()).resolves.toBe(prefs);
 
-    expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/notifications/unread-count', {
-      headers: { 'Content-Type': 'application/json' },
-    });
-    expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/notifications/preferences', {
+    expect(fetchMock).toHaveBeenCalledWith('/api/notifications/preferences', {
       headers: { 'Content-Type': 'application/json' },
     });
   });
@@ -174,25 +165,10 @@ describe('notification REST endpoints', () => {
     });
   });
 
-  it('fetches notification metadata for the settings surfaces', async () => {
-    const metadata = {
-      categories: ['refresh', 'security', 'command', 'system'],
-      digestWindows: ['30s', '2m', '5m', '15m'],
-      severities: ['info', 'success', 'warning', 'error'],
-    };
-    const fetchMock = stubFetch(jsonResponse(metadata));
-
-    await expect(getNotificationMetadata()).resolves.toBe(metadata);
-
-    expect(fetchMock).toHaveBeenCalledWith('/api/notifications/metadata', {
-      headers: { 'Content-Type': 'application/json' },
-    });
-  });
-
   it('throws the response body when a request fails', async () => {
     stubFetch(errorResponse(403, 'forbidden'));
 
-    await expect(getUnreadCount()).rejects.toThrow('forbidden');
+    await expect(getNotificationPreferences()).rejects.toThrow('forbidden');
   });
 
   it('falls back to the status when an error body cannot be read', async () => {

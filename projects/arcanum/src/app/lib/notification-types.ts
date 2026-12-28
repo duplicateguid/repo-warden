@@ -111,11 +111,8 @@ const SEVERITY_ORDER: Record<string, number> = { info: 0, warning: 1, error: 2 }
  * on its own axis (CategoryPreference.includeSuccess). Listing it here would
  * make the picker claim success is more severe than info again.
  *
- * This is a client-side constant rather than being read from
- * GET /notifications/metadata, unlike the category list.
- * Those are open sets the backend genuinely owns; the severity ladder is a
- * closed three-value enum that cannot change without a coordinated change to
- * both sides anyway.
+ * This is a client-side constant: the severity ladder is a closed three-value
+ * enum that cannot change without a coordinated change to both sides anyway.
  */
 export const SEVERITY_FLOORS: Severity[] = ALL_SEVERITIES.filter(
   (s) => (SEVERITY_ORDER[s] ?? -1) >= 0,

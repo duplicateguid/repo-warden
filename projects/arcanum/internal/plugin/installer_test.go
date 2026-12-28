@@ -3,6 +3,7 @@ package plugin
 import (
 	"archive/tar"
 	"compress/gzip"
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"udit.ca/arcanum/internal/plugin/plugintest"
 )
@@ -40,7 +42,7 @@ func TestInstall_Local(t *testing.T) {
 
 	// Install
 	destDir := t.TempDir()
-	got, err := Install(pluginDir, destDir, InstallOpts{})
+	got, err := Install(t.Context(), pluginDir, destDir, InstallOpts{})
 	if err != nil {
 		t.Fatalf("Install error: %v", err)
 	}
@@ -79,11 +81,11 @@ func TestCloneRepoUsesInjectedGit(t *testing.T) {
 			orig := runGitFn
 			t.Cleanup(func() { runGitFn = orig })
 			var got string
-			runGitFn = func(args ...string) (string, error) {
+			runGitFn = func(_ context.Context, args ...string) (string, error) {
 				got = strings.Join(args, " ")
 				return "", tc.runErr
 			}
-			err := cloneRepo("https://github.com/o/r", tc.ref, "dest")
+			err := cloneRepo(t.Context(), "https://github.com/o/r", tc.ref, "dest")
 			if tc.wantErr && err == nil {
 				t.Fatal("expected error, got nil")
 			}
@@ -120,13 +122,13 @@ func TestFetchReleaseAssetUsesGitHubCLIOutput(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			orig := runCommandFn
 			t.Cleanup(func() { runCommandFn = orig })
-			runCommandFn = func(name string, args ...string) ([]byte, error) {
+			runCommandFn = func(_ context.Context, _ time.Duration, name string, args ...string) ([]byte, error) {
 				if name != "gh" {
 					t.Fatalf("command = %q, want gh", name)
 				}
 				return []byte(tc.output), tc.runErr
 			}
-			url, asset, err := fetchReleaseAsset(runeKind, "owner", "repo", tc.tag, tc.pluginName)
+			url, asset, err := fetchReleaseAsset(t.Context(), runeKind, "owner", "repo", tc.tag, tc.pluginName)
 			if tc.wantErr && err == nil {
 				t.Fatal("expected error, got nil")
 			}
@@ -156,7 +158,7 @@ func TestDownloadFileUsesCurl(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			orig := runCommandFn
 			t.Cleanup(func() { runCommandFn = orig })
-			runCommandFn = func(name string, args ...string) ([]byte, error) {
+			runCommandFn = func(_ context.Context, _ time.Duration, name string, args ...string) ([]byte, error) {
 				if name != "curl" {
 					t.Fatalf("command = %q, want curl", name)
 				}
@@ -166,7 +168,7 @@ func TestDownloadFileUsesCurl(t *testing.T) {
 				}
 				return []byte("curl output"), tc.runErr
 			}
-			err := downloadFile("https://example.test/a.tgz", filepath.Join(t.TempDir(), "a.tgz"))
+			err := downloadFile(t.Context(), "https://example.test/a.tgz", filepath.Join(t.TempDir(), "a.tgz"))
 			if tc.wantErr && err == nil {
 				t.Fatal("expected error, got nil")
 			}
@@ -220,8 +222,8 @@ func TestInstallerHelperErrorBranches(t *testing.T) {
 		writeTestManifest(t, dir, "hooked", "1.0.0")
 		orig := runShellFn
 		t.Cleanup(func() { runShellFn = orig })
-		runShellFn = func(string, string) error { return fmt.Errorf("hook failed") }
-		err := activate(runeKind, dir, activation{source: SourceInfo{Type: sourceTypeLocal}, hook: "exit 1", hookName: "install"})
+		runShellFn = func(context.Context, string, string) error { return fmt.Errorf("hook failed") }
+		err := activate(t.Context(), runeKind, dir, activation{source: SourceInfo{Type: sourceTypeLocal}, hook: "exit 1", hookName: "install"})
 		if err == nil || !strings.Contains(err.Error(), "running install hook") {
 			t.Fatalf("error = %v, want install hook failure", err)
 		}
@@ -345,18 +347,18 @@ func TestInstall_Local_AlreadyExists(t *testing.T) {
 	destDir := t.TempDir()
 
 	// First install
-	if _, err := Install(pluginDir, destDir, InstallOpts{}); err != nil {
+	if _, err := Install(t.Context(), pluginDir, destDir, InstallOpts{}); err != nil {
 		t.Fatalf("first install error: %v", err)
 	}
 
 	// Second install without force should fail
-	_, err := Install(pluginDir, destDir, InstallOpts{})
+	_, err := Install(t.Context(), pluginDir, destDir, InstallOpts{})
 	if err == nil {
 		t.Fatal("expected error for duplicate install")
 	}
 
 	// With force should succeed
-	_, err = Install(pluginDir, destDir, InstallOpts{Force: true})
+	_, err = Install(t.Context(), pluginDir, destDir, InstallOpts{Force: true})
 	if err != nil {
 		t.Fatalf("force install error: %v", err)
 	}
@@ -386,7 +388,7 @@ func TestInstall_Local_WithHook(t *testing.T) {
 	}
 
 	destDir := t.TempDir()
-	_, err := Install(pluginDir, destDir, InstallOpts{})
+	_, err := Install(t.Context(), pluginDir, destDir, InstallOpts{})
 	if err != nil {
 		t.Fatalf("Install error: %v", err)
 	}
@@ -548,7 +550,7 @@ func TestUpdateFromLocal(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, err := Update("updatable", destDir)
+	result, err := Update(t.Context(), "updatable", destDir)
 	if err != nil {
 		t.Fatalf("Update error: %v", err)
 	}
@@ -568,7 +570,7 @@ func TestUpdate_NoSource(t *testing.T) {
 	dir := t.TempDir()
 	createTestPlugin(t, dir, "no-source", "no-source")
 
-	result, err := Update("no-source", dir)
+	result, err := Update(t.Context(), "no-source", dir)
 	if err != nil {
 		t.Fatalf("Update error: %v", err)
 	}
@@ -670,7 +672,7 @@ func TestInstallHelperRemainingErrorEdges(t *testing.T) {
 		t.Cleanup(func() { osMkdirAll = orig })
 		osMkdirAll = func(string, os.FileMode) error { return fmt.Errorf("mkdir failed") }
 
-		_, err := Install(filepath.Join(dir, "source"), filepath.Join(dir, "plugins"), InstallOpts{})
+		_, err := Install(t.Context(), filepath.Join(dir, "source"), filepath.Join(dir, "plugins"), InstallOpts{})
 		if err == nil {
 			t.Fatal("expected error, got nil")
 		}
@@ -678,7 +680,7 @@ func TestInstallHelperRemainingErrorEdges(t *testing.T) {
 
 	t.Run("install invalid release source", func(t *testing.T) {
 		dir := t.TempDir()
-		_, err := Install("not a valid source", filepath.Join(dir, "plugins"), InstallOpts{})
+		_, err := Install(t.Context(), "not a valid source", filepath.Join(dir, "plugins"), InstallOpts{})
 		if err == nil {
 			t.Fatal("expected error, got nil")
 		}
@@ -692,7 +694,7 @@ func TestInstallHelperRemainingErrorEdges(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		_, err = Install(src, filepath.Join(dir, "plugins"), InstallOpts{})
+		_, err = Install(t.Context(), src, filepath.Join(dir, "plugins"), InstallOpts{})
 		if err == nil {
 			t.Fatal("expected error, got nil")
 		}
@@ -712,7 +714,7 @@ func TestInstallHelperRemainingErrorEdges(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		_, err = Install(src, pluginDirFile, InstallOpts{})
+		_, err = Install(t.Context(), src, pluginDirFile, InstallOpts{})
 		if err == nil {
 			t.Fatal("expected error, got nil")
 		}

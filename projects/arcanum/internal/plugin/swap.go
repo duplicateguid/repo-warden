@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -33,7 +34,10 @@ func pathExists(path string) bool {
 
 // swapIn installs staged at destDir. The new copy is assembled and checked
 // beside destDir first, and whatever was there is restored if anything fails.
-func swapIn(kind pluginKind, destDir string, staged *stagedPlugin, a activation) error {
+func swapIn(ctx context.Context, kind pluginKind, destDir string, staged *stagedPlugin, a activation) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	holding, err := os.MkdirTemp(filepath.Dir(destDir), holdingNamePrefix(destDir)+"*")
 	if err != nil {
 		return fmt.Errorf(errFmtCreatingTempDir, err)
@@ -53,7 +57,7 @@ func swapIn(kind pluginKind, destDir string, staged *stagedPlugin, a activation)
 
 	err = osRename(next, destDir)
 	if err == nil {
-		err = activate(kind, destDir, a)
+		err = activate(ctx, kind, destDir, a)
 	}
 	if err != nil {
 		return rollback(holding, destDir, err)

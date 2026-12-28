@@ -73,7 +73,7 @@ Examples:
 				FromSource: fromSource,
 				Branch:     branch,
 			}
-			manifest, err := plugin.Install(args[0], config.RunesDir(), opts)
+			manifest, err := plugin.Install(cmd.Context(), args[0], config.RunesDir(), opts)
 			if err != nil {
 				return err
 			}
@@ -361,7 +361,7 @@ func newRuneUpdateCmd() *cobra.Command {
 }
 
 func runUpdateSingle(cmd *cobra.Command, name string) error {
-	result, err := plugin.Update(name, config.RunesDir())
+	result, err := plugin.Update(cmd.Context(), name, config.RunesDir())
 	if err != nil {
 		return err
 	}
@@ -382,7 +382,7 @@ func runUpdateAll(cmd *cobra.Command) error {
 
 	var hadError bool
 	for _, p := range plugins {
-		result, updateErr := plugin.Update(p.Manifest.Name, config.RunesDir())
+		result, updateErr := plugin.Update(cmd.Context(), p.Manifest.Name, config.RunesDir())
 		if updateErr != nil {
 			_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "✗ %s: %v\n", p.Manifest.Name, updateErr)
 			hadError = true

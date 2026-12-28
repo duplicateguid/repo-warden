@@ -52,7 +52,16 @@ func divergedResult(branch string, restoreErr error) *SyncResult {
 	if restoreErr != nil {
 		detail += fmt.Sprintf(restoreHeadFailedFmt, restoreErr)
 	}
-	return &SyncResult{Status: SyncStatusSkipped, Detail: detail, DivergedBranch: branch}
+	return &SyncResult{Status: SyncStatusSkipped, Detail: detail}
+}
+
+// onRemoteBranch names branch as diverged when savedHead has commits that
+// origin/<branch> lacks. A sync can also stop for a branch that is only behind.
+func onRemoteBranch(ctx context.Context, repoPath, branch, savedHead string, res *SyncResult) *SyncResult {
+	if _, err := run(ctx, repoPath, "merge-base", "--is-ancestor", savedHead, remoteOriginPrefix+branch); err != nil {
+		res.DivergedBranch = branch
+	}
+	return res
 }
 
 // integrateRemoteBranch rebases the local branch onto origin/<branch> (the
@@ -67,7 +76,7 @@ func integrateRemoteBranch(ctx context.Context, tree *workTree, branch, remoteSH
 		return nil, false, nil
 	}
 	if remoteHoldsRewrittenCommit(ctx, repoPath, branch, savedHead) {
-		return divergedResult(branch, nil), false, nil
+		return onRemoteBranch(ctx, repoPath, branch, savedHead, divergedResult(branch, nil)), false, nil
 	}
 	if hasLocalMergeCommits(ctx, repoPath, branch, savedHead) {
 		res := localMergesResult(branch)
@@ -81,10 +90,12 @@ func integrateRemoteBranch(ctx context.Context, tree *workTree, branch, remoteSH
 		return nil, false, err
 	}
 	if Rebase(ctx, repoPath, remoteOriginPrefix+branch) != nil {
-		return divergedResult(branch, abortAndRestore(ctx, repoPath, savedHead)), true, nil
+		res := divergedResult(branch, abortAndRestore(ctx, repoPath, savedHead))
+		return onRemoteBranch(ctx, repoPath, branch, savedHead, res), true, nil
 	}
 	if !localCommitsSurvived(ctx, repoPath, branch, remoteSHA, savedHead) {
-		return divergedResult(branch, restoreHead(ctx, repoPath, savedHead)), true, nil
+		res := divergedResult(branch, restoreHead(ctx, repoPath, savedHead))
+		return onRemoteBranch(ctx, repoPath, branch, savedHead, res), true, nil
 	}
 	return nil, true, nil
 }

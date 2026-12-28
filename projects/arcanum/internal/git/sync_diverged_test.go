@@ -45,6 +45,25 @@ func TestSyncRepoNamesTheDivergedBranch(t *testing.T) {
 			want:       sharedBranch,
 		},
 		{
+			name: "only behind, with an untracked file where the remote adds one",
+			setup: func(e *sharedBranchEnv) {
+				e.collaboratorPushes(fileTheirs, "theirs\n")
+				if err := os.WriteFile(filepath.Join(e.mine, fileTheirs), []byte("untracked\n"), 0o644); err != nil {
+					e.t.Fatalf("write: %v", err)
+				}
+			},
+			wantStatus: SyncStatusSkipped,
+		},
+		{
+			name: "only behind, after pulled commits were reset away",
+			setup: func(e *sharedBranchEnv) {
+				e.collaboratorPushes(fileTheirs, "theirs\n")
+				gitRun(e.t, e.mine, "pull", "--ff-only")
+				gitRun(e.t, e.mine, "reset", "--hard", "HEAD~1")
+			},
+			wantStatus: SyncStatusSkipped,
+		},
+		{
 			name: "local merge and commits on the remote branch",
 			setup: func(e *sharedBranchEnv) {
 				localMerge(e)

@@ -21,7 +21,7 @@ func (s *Server) handleVersionChangelog(w http.ResponseWriter, r *http.Request) 
 	if tag == "" {
 		tag = s.version
 	}
-	body, err := fetchReleaseBody(tag)
+	body, err := fetchReleaseBody(r.Context(), tag)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
@@ -29,8 +29,8 @@ func (s *Server) handleVersionChangelog(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, map[string]string{"body": body})
 }
 
-func (s *Server) handleForceUpdate(w http.ResponseWriter, _ *http.Request) {
-	newTag, err := forceUpdate(s.version)
+func (s *Server) handleForceUpdate(w http.ResponseWriter, r *http.Request) {
+	newTag, err := forceUpdate(changeContext(r), s.version)
 	if err != nil && !errors.Is(err, updater.ErrUpdateApplied) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return

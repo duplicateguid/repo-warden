@@ -4,6 +4,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestDefaultRunCommand(t *testing.T) {
@@ -11,7 +12,7 @@ func TestDefaultRunCommand(t *testing.T) {
 		t.Skip("test requires sh, skipping on Windows")
 	}
 
-	out, err := defaultRunCommand("sh", "-c", "printf arcanum")
+	out, err := defaultRunCommand(t.Context(), time.Minute, "sh", "-c", "printf arcanum")
 	if err != nil {
 		t.Fatalf("defaultRunCommand() error = %v", err)
 	}
@@ -35,7 +36,7 @@ func TestDefaultRunCommandPassthrough(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := defaultRunCommandPassthrough("sh", tt.args...)
+			err := defaultRunCommandPassthrough(t.Context(), "sh", tt.args...)
 			if tt.wantErr == "" {
 				if err != nil {
 					t.Fatalf("defaultRunCommandPassthrough() error = %v", err)

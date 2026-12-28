@@ -1,6 +1,7 @@
 package updater
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -82,16 +83,16 @@ func TestDownloadRelease(t *testing.T) {
 				cleanedUp = path
 				return nil
 			}
-			runCommand = func(name string, args ...string) ([]byte, error) {
+			runCommand = func(_ context.Context, _ time.Duration, name string, args ...string) ([]byte, error) {
 				calls = append(calls, commandCall{name: name, args: append([]string(nil), args...)})
-				return fakeReleaseDownload(name, args...)
+				return fakeReleaseDownload(t.Context(), time.Minute, name, args...)
 			}
-			runCommandPassthrough = func(name string, args ...string) error {
+			runCommandPassthrough = func(_ context.Context, name string, args ...string) error {
 				calls = append(calls, commandCall{name: name, args: append([]string(nil), args...)})
 				return nil
 			}
 
-			if err := downloadRelease(testTargetVersion); err != nil {
+			if err := downloadRelease(t.Context(), testTargetVersion); err != nil {
 				t.Fatalf("downloadRelease() error = %v", err)
 			}
 
@@ -176,14 +177,14 @@ func TestDownloadReleaseUserDirPreservesBinaryOnFailure(t *testing.T) {
 		moved = true
 		return nil
 	}
-	runCommand = func(name string, args ...string) ([]byte, error) {
+	runCommand = func(_ context.Context, _ time.Duration, name string, args ...string) ([]byte, error) {
 		if len(args) > 0 && args[0] == ghReleaseCommand {
 			return []byte("release v0.40.0 not found"), errors.New("exit status 1")
 		}
 		return nil, nil
 	}
 
-	err := downloadRelease(testTargetVersion)
+	err := downloadRelease(t.Context(), testTargetVersion)
 	if err == nil {
 		t.Fatal("downloadRelease() error = nil, want download failure")
 	}
@@ -216,7 +217,7 @@ func TestDownloadReleaseUserDirMissingBinaryAfterDownload(t *testing.T) {
 	osMkdirTemp = func(dir, pattern string) (string, error) {
 		return filepath.Join(dir, "temp-download"), nil
 	}
-	runCommand = func(string, ...string) ([]byte, error) {
+	runCommand = func(context.Context, time.Duration, string, ...string) ([]byte, error) {
 		return nil, nil
 	}
 	removeFile = func(string) error {
@@ -224,7 +225,7 @@ func TestDownloadReleaseUserDirMissingBinaryAfterDownload(t *testing.T) {
 		return nil
 	}
 
-	err := downloadRelease(testTargetVersion)
+	err := downloadRelease(t.Context(), testTargetVersion)
 	if err == nil {
 		t.Fatal("downloadRelease() error = nil, want missing-binary error")
 	}
@@ -245,14 +246,14 @@ func TestDownloadReleaseSudoFailureReturnsActionableError(t *testing.T) {
 	osMkdirTemp = func(dir, pattern string) (string, error) {
 		return filepath.Join(dir, "temp-download"), nil
 	}
-	runCommandPassthrough = func(name string, _ ...string) error {
+	runCommandPassthrough = func(_ context.Context, name string, _ ...string) error {
 		if name == sudoBinary {
 			return errors.New("sudo: a password is required")
 		}
 		return nil
 	}
 
-	err := downloadRelease(testTargetVersion)
+	err := downloadRelease(t.Context(), testTargetVersion)
 	if err == nil {
 		t.Fatal("downloadRelease() error = nil, want elevated privileges error")
 	}
@@ -511,7 +512,7 @@ func TestDownloadReleaseUserDirInstallFailures(t *testing.T) {
 				return nil
 			}
 
-			err := downloadRelease(testTargetVersion)
+			err := downloadRelease(t.Context(), testTargetVersion)
 			if err == nil {
 				t.Fatal("downloadRelease() error = nil, want failure")
 			}
@@ -620,7 +621,7 @@ func TestInstallWithSudo(t *testing.T) {
 			defer restore()
 
 			var calls [][]string
-			runCommandPassthrough = func(_ string, args ...string) error {
+			runCommandPassthrough = func(_ context.Context, _ string, args ...string) error {
 				calls = append(calls, args)
 				if testCase.failing[args[1]] {
 					return errors.New(args[1] + " failed")
@@ -628,7 +629,7 @@ func TestInstallWithSudo(t *testing.T) {
 				return nil
 			}
 
-			if err := installWithSudo(sourcePath, execPath); !errors.Is(err, testCase.wantErr) {
+			if err := installWithSudo(t.Context(), sourcePath, execPath); !errors.Is(err, testCase.wantErr) {
 				t.Fatalf("installWithSudo() error = %v, want %v", err, testCase.wantErr)
 			}
 			if !reflect.DeepEqual(calls, testCase.want) {

@@ -1,6 +1,7 @@
 package updater
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -36,16 +37,16 @@ func TestForceUpdateToVersionTarget(t *testing.T) {
 
 			downloads := 0
 			lookPath = func(file string) (string, error) { return file, nil }
-			runCommand = func(name string, args ...string) ([]byte, error) {
+			runCommand = func(_ context.Context, _ time.Duration, name string, args ...string) ([]byte, error) {
 				if args[0] == ghReleaseCommand {
 					downloads++
-					return fakeReleaseDownload(name, args...)
+					return fakeReleaseDownload(t.Context(), time.Minute, name, args...)
 				}
 				assertSpecificReleaseQuery(t, name, args, testCase.wantTag)
 				return []byte(testCase.wantTag), nil
 			}
 
-			gotTag, err := ForceUpdateToVersion(testCase.current, testCase.target)
+			gotTag, err := ForceUpdateToVersion(t.Context(), testCase.current, testCase.target)
 			if !errors.Is(err, testCase.wantErr) {
 				t.Fatalf("error = %v, want %v", err, testCase.wantErr)
 			}
@@ -87,14 +88,14 @@ func TestForceUpdateToVersionNothingInstalled(t *testing.T) {
 			configureTestUpdater(t, time.Unix(1_700_000_000, 0))
 
 			lookPath = func(file string) (string, error) { return file, testCase.lookErr }
-			runCommand = func(_ string, args ...string) ([]byte, error) {
+			runCommand = func(_ context.Context, _ time.Duration, _ string, args ...string) ([]byte, error) {
 				if args[0] == ghReleaseCommand {
 					return nil, testCase.assetErr
 				}
 				return []byte(testCase.target), testCase.releaseErr
 			}
 
-			tag, err := ForceUpdateToVersion(testCase.current, testCase.target)
+			tag, err := ForceUpdateToVersion(t.Context(), testCase.current, testCase.target)
 			if (err != nil) != testCase.wantErr || errors.Is(err, ErrUpdateApplied) {
 				t.Fatalf("error = %v, want error %t", err, testCase.wantErr)
 			}

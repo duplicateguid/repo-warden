@@ -15,7 +15,7 @@ POST /api/sync
 POST /api/refresh
 ```
 
-Both sync every tracked repository as [Sync Repository](../repositories/#sync-repository) does. Those in `auto_sync_excluded_repos` are reported as `skipped`. `/api/refresh` also records the outcome as the last refresh, and returns `400` when no repository is tracked.
+Both sync every tracked repository as [Sync Repository](../repositories/#sync-repository) does. Those in `auto_sync_excluded_repos` are reported as `skipped`, and so are those that are [being changed already](../repositories/#one-change-at-a-time). `/api/refresh` also records the outcome as the last refresh, and returns `400` when no repository is tracked.
 
 ```json
 [{ "repoId": "home-user-Git-my-project", "name": "my-project", "result": { "status": "synced", "detail": "fast-forwarded main" } }]

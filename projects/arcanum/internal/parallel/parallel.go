@@ -10,40 +10,6 @@ package parallel
 
 import "sync"
 
-// KeyedMutex serializes work that shares the same key while letting work with
-// distinct keys proceed concurrently. It is used to keep mutating git
-// operations on aliases of the same repository (symlinks, duplicate config
-// entries, linked worktrees) from racing on the same lock files, without
-// serializing genuinely distinct repositories.
-type KeyedMutex struct {
-	mu sync.Mutex
-	m  map[string]*sync.Mutex
-}
-
-// NewKeyedMutex returns a ready-to-use KeyedMutex.
-func NewKeyedMutex() *KeyedMutex {
-	return &KeyedMutex{m: make(map[string]*sync.Mutex)}
-}
-
-// Lock acquires the mutex for key and returns a function that releases it.
-// Callers with the same key run one at a time; callers with different keys do
-// not block each other.
-func (k *KeyedMutex) Lock(key string) func() {
-	k.mu.Lock()
-	if k.m == nil {
-		k.m = make(map[string]*sync.Mutex)
-	}
-	mu, ok := k.m[key]
-	if !ok {
-		mu = &sync.Mutex{}
-		k.m[key] = mu
-	}
-	k.mu.Unlock()
-
-	mu.Lock()
-	return mu.Unlock
-}
-
 // DefaultLimit is a sensible default worker count for I/O-bound per-repo work.
 // The work spends most of its time waiting on git subprocesses, so modest
 // oversubscription of CPUs keeps the pipeline saturated.

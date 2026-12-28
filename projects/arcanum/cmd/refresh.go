@@ -9,6 +9,7 @@ import (
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/git"
 	"udit.ca/arcanum/internal/refresh"
+	"udit.ca/arcanum/internal/repolock"
 	"udit.ca/arcanum/internal/ui"
 )
 
@@ -74,11 +75,10 @@ func printRefreshHeader(dryRun bool) {
 
 func refreshRepos(ctx context.Context, repos []string) {
 	runner := git.DefaultRunner()
-	// Delegate the concurrent fan-out (and the keyed serialization of aliased
-	// repositories) to refresh.RefreshAll so the CLI shares one implementation
-	// with the dashboard/scheduler and its tests. Summary.Repos is in input
-	// order, so printing stays deterministic.
-	summary := refresh.RefreshAll(ctx, repos, runner)
+	// Delegate the concurrent fan-out to refresh.RefreshAll, which keeps
+	// worktrees of one repository from running at once. Summary.Repos is in
+	// input order, so printing stays deterministic.
+	summary := refresh.RefreshAll(ctx, repos, runner, repolock.New())
 	for i := range summary.Repos {
 		result := summary.Repos[i]
 		printRefreshResult(filepath.Base(result.Path), &result)

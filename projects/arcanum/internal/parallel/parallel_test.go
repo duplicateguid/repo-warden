@@ -1,12 +1,10 @@
 package parallel
 
 import (
-	"fmt"
 	"sort"
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 )
 
 func TestMapLimit_PreservesOrder(t *testing.T) {
@@ -130,57 +128,4 @@ func TestMapLimit_ConcurrentWritesAreOrdered(t *testing.T) {
 			t.Fatalf("ordering broken at %d: got %d", i, got[i])
 		}
 	}
-}
-
-func TestKeyedMutex_SerializesSameKey(t *testing.T) {
-	km := NewKeyedMutex()
-	const key = "repo-a"
-	var active, maxActive int64
-	var wg sync.WaitGroup
-	for i := 0; i < 8; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			unlock := km.Lock(key)
-			defer unlock()
-			n := atomic.AddInt64(&active, 1)
-			for {
-				m := atomic.LoadInt64(&maxActive)
-				if n <= m || atomic.CompareAndSwapInt64(&maxActive, m, n) {
-					break
-				}
-			}
-			time.Sleep(time.Millisecond)
-			atomic.AddInt64(&active, -1)
-		}()
-	}
-	wg.Wait()
-	if maxActive != 1 {
-		t.Fatalf("same key ran concurrently: max active = %d, want 1", maxActive)
-	}
-}
-
-func TestKeyedMutex_DistinctKeysDoNotBlock(t *testing.T) {
-	km := NewKeyedMutex()
-	const n = 6
-	release := make(chan struct{})
-	started := make(chan struct{}, n)
-	var wg sync.WaitGroup
-	for i := 0; i < n; i++ {
-		wg.Add(1)
-		go func(id int) {
-			defer wg.Done()
-			unlock := km.Lock(fmt.Sprintf("repo-%d", id))
-			defer unlock()
-			started <- struct{}{}
-			<-release
-		}(i)
-	}
-	// All distinct-key holders must be able to enter simultaneously; if they
-	// blocked each other this would deadlock waiting for the n-th start.
-	for i := 0; i < n; i++ {
-		<-started
-	}
-	close(release)
-	wg.Wait()
 }

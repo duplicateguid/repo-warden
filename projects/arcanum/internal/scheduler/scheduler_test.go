@@ -101,7 +101,7 @@ func TestScheduler_DisabledWithZeroInterval(t *testing.T) {
 	}
 }
 
-func TestScheduler_RunNow(t *testing.T) {
+func TestScheduler_DoRefresh(t *testing.T) {
 	installMockRunner(t)
 	w := &syncWriter{}
 	s := New(mockRunner{}, w)
@@ -113,14 +113,13 @@ func TestScheduler_RunNow(t *testing.T) {
 	s.Start(ctx, 1*time.Hour, repos) // Long interval — won't tick naturally
 	defer s.Stop()
 
-	s.RunNow()
-	time.Sleep(200 * time.Millisecond)
+	s.doRefresh()
 
 	if s.LastRefreshed().IsZero() {
-		t.Fatal("expected LastRefreshed to be set after RunNow")
+		t.Fatal("expected LastRefreshed to be set after a refresh")
 	}
 	if s.LastResult() == nil {
-		t.Fatal("expected LastResult to be set after RunNow")
+		t.Fatal("expected LastResult to be set after a refresh")
 	}
 	if !strings.Contains(w.String(), "Auto-sync") {
 		t.Errorf("expected log output, got: %s", w.String())

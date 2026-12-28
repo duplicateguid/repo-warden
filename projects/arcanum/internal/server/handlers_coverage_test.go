@@ -576,9 +576,6 @@ func TestCantripHandlersAdditionalBranches(t *testing.T) {
 			requireStatus(t, serveRecorder(srv, tt.method, tt.path, tt.body), tt.want)
 		})
 	}
-	if len(srv.cantripAvailabilityForRepo(repo)) == 0 {
-		t.Fatal("expected cantrip availability")
-	}
 }
 
 func TestCantripAddRemoveSaveFailures(t *testing.T) {

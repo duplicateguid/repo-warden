@@ -37,8 +37,8 @@ func TestScheduler_EmitsRefreshCompleteEvent(t *testing.T) {
 	s.Start(ctx, 1*time.Hour, func() []string { return []string{"/test/repo"} })
 	defer s.Stop()
 
-	s.RunNow()
-	time.Sleep(300 * time.Millisecond)
+	s.doRefresh()
+	time.Sleep(300 * time.Millisecond) // subscribers are delivered asynchronously
 
 	mu.Lock()
 	defer mu.Unlock()
@@ -188,8 +188,7 @@ func TestScheduler_NilEventBusNoPanic(t *testing.T) {
 	s.Start(ctx, 1*time.Hour, func() []string { return []string{"/test/repo"} })
 	defer s.Stop()
 
-	s.RunNow()
-	time.Sleep(300 * time.Millisecond)
+	s.doRefresh()
 
 	if s.LastResult() == nil {
 		t.Fatal("expected refresh to have completed")

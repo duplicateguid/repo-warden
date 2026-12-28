@@ -29,7 +29,6 @@ type Scheduler struct {
 	lastResult    *refresh.Summary
 	running       bool
 	cancel        context.CancelFunc
-	triggerCh     chan struct{}
 	eventBus      *notification.EventBus
 }
 
@@ -41,7 +40,6 @@ func New(runner git.Runner, logWriter io.Writer) *Scheduler {
 	return &Scheduler{
 		runner:    runner,
 		logWriter: logWriter,
-		triggerCh: make(chan struct{}, 1),
 	}
 }
 
@@ -76,14 +74,6 @@ func (s *Scheduler) Stop() {
 		s.cancel = nil
 	}
 	s.running = false
-}
-
-// RunNow triggers an immediate refresh, resetting the timer.
-func (s *Scheduler) RunNow() {
-	select {
-	case s.triggerCh <- struct{}{}:
-	default:
-	}
 }
 
 // LastRefreshed returns the time of the last completed refresh.
@@ -161,9 +151,6 @@ func (s *Scheduler) loop(ctx context.Context, interval time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			s.doRefresh()
-			ticker.Reset(interval)
-		case <-s.triggerCh:
 			s.doRefresh()
 			ticker.Reset(interval)
 		}

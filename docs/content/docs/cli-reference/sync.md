@@ -44,7 +44,7 @@ A branch counts as merged when it was pushed before and its remote branch no lon
 
 When git's [`submodule.recurse`](https://git-scm.com/docs/git-config#Documentation/git-config.txt-submodulerecurse) is on, submodules are checked out at the commits the updated branch records, as `git pull` does. This also holds for `arc pull` and for the checked-out branch in `arc refresh`.
 
-- A submodule that you moved to another commit, or never checked out, is left as it is. One that the update adds is not cloned: run `git submodule update --init` for that.
+- A submodule that you moved to another commit, staged or not, or never checked out, is left as it is. One that the update adds is not cloned: run `git submodule update --init` for that.
 - Uncommitted edits in a submodule are kept. If they are in the way, or a commit cannot be fetched, the repository is updated but reported as failed, with the reason. Run `git submodule update --recursive` once that is solved: the next sync takes the submodule for one you moved. Until then every sync ends with `not at the recorded commit, left as is:` and its path.
 
 With the setting off, which is git's default, submodules are not touched.
@@ -52,12 +52,12 @@ With the setting off, which is git's default, submodules are not touched.
 ## Safety checks
 
 - [Uncommitted changes](#uncommitted-changes) are never overwritten.
-- Repositories with a rebase or merge in progress are skipped, as are task branches with no upstream.
+- Repositories with a rebase, merge, cherry-pick or revert in progress are skipped, as are task branches with no upstream.
 - Branches whose push target is not `origin/<branch>` (for example through `pushRemote` or `remote.pushDefault`) are skipped before anything changes.
 - Commits that others pushed to your branch are rebased in first. On a conflict the repository is skipped as `diverged from origin/<branch>; resolve manually` and nothing is pushed. A remote tip that this clone pushed itself (for example after `arc amend --no-push`) counts as your own rewrite and is pushed over.
 - A remote commit that looks like an older version of your own work (once in this clone's history, or with the same author and author date as a local commit) is never rebased onto; the repository is skipped with the same message.
 - A local merge commit that carries its own changes (conflict resolution, `--no-commit` edits) is not rebased away; the repository is skipped.
-- A conflicting rebase is aborted and the original state restored. A failed push also reverts to the pre-rebase state.
+- A conflicting rebase is aborted and the original state restored. A failed push also reverts to the pre-rebase state, unless you committed on the branch while it was pushed: the branch then stays rebased, with your commit on top, and the result says so.
 - A sync that is interrupted, or that meets a [time limit](../../cli-reference/#time-limits-and-interrupts), aborts its rebase and restores your changes like any other failure. The next sync starts over. If they cannot be restored then, the result names the stash that holds them.
 - Nothing is pushed if the branch already matches the remote.
 - If a push times out after the remote accepted it, the next sync reports the branch as diverged. Once you have confirmed the remote tip is yours, reset the local branch to `origin/<branch>`.
@@ -66,7 +66,11 @@ With the setting off, which is git's default, submodules are not touched.
 
 A sync fetches first. Only when the branch has to move, by a fast-forward, a rebase or a checkout, are your changes to tracked files stashed, and they are restored at the end, staged again where they were staged. If there is nothing to bring in, or only something to push, your files are not touched.
 
-Untracked files stay in place throughout. When the update adds a file that you already have untracked, git refuses it, and the sync reports the file instead of updating the branch. (A file that git ignores is replaced, as in a pull.) The same goes for an untracked file in the place of a tracked one, for example after `git rm --cached`. Edits inside submodules are not stashed either.
+Untracked files stay in place throughout, and so do files that git ignores, such as a local `.env`. When the update adds a file at a path where you already have one, the sync reports the file instead of updating the branch: move it away and sync again. A plain `git pull` would replace an ignored file there. The same goes for an untracked file in the place of a tracked one, for example after `git rm --cached`.
+
+A stash leaves out edits to a file that you marked with `git update-index --assume-unchanged`. A sync that would have to stash is skipped while such a file has edits, and names it.
+
+Edits inside submodules are not stashed either. A submodule commit that you staged in the repository comes back staged, and the submodule stays at it.
 
 If your changes conflict with what the sync brought in, its result starts with `⚠` and names a stash, and the dashboard raises a `refresh.unrestored` [notification](../../configuration/notifications/#categories). The update itself is done. Then:
 

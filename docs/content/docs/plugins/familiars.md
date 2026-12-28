@@ -140,7 +140,7 @@ Only a linked worktree without a live session can be added. Hover the name of an
 With two or more rows selected, the pane beside the table lists them in place of the details, with these buttons:
 
 - **Remove N** removes the worktrees after you confirm. Those with uncommitted changes, conflicts or a lock are not removed.
-- **Force remove N** appears when a selected worktree needs it. It discards that work.
+- **Force remove N** appears when a selected worktree needs it. It discards that work, and removes a locked worktree despite its lock.
 
 The worktrees of each repository are removed one at a time and branches are kept. Those that could not be removed stay selected, to be retried or forced. The address of the page holds one selected row, never a selection of several.
 

@@ -111,3 +111,23 @@ func TestRemoveCleanWorktreeInRealRepository(t *testing.T) {
 		t.Errorf("the worktree is still there: %v", err)
 	}
 }
+
+func TestRemoveLockedWorktreeInRealRepository(t *testing.T) {
+	repo, tree := realRepoWithWorktree(t)
+	realGit(t, repo, gitSubcmdWorktree, "lock", "--reason", "in use", tree)
+	if err := os.WriteFile(filepath.Join(tree, "notes.txt"), []byte("draft"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveWorktree(repo, tree, false); err == nil {
+		t.Fatal("a locked worktree was removed without force")
+	}
+	if _, err := os.Stat(tree); err != nil {
+		t.Fatalf("the refused removal touched the worktree: %v", err)
+	}
+	if err := RemoveWorktree(repo, tree, true); err != nil {
+		t.Fatalf("RemoveWorktree with force: %v", err)
+	}
+	if _, err := os.Stat(tree); !os.IsNotExist(err) {
+		t.Errorf("the worktree is still there: %v", err)
+	}
+}

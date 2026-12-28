@@ -251,10 +251,14 @@ func resolveDefaultRef(wtPath, defaultBranch string) string {
 	return ""
 }
 
+// worktreeForce, given once, lets git remove a dirty worktree; given twice, a
+// locked one too.
+const worktreeForce = "--force"
+
 // RemoveWorktree removes the worktree at worktreePath from the repository at
 // repoPath. When force is true, removal proceeds even if the worktree is dirty
-// or locked; without it git refuses both, whatever the caller last saw of the
-// worktree. A worktree whose directory is gone loses its administrative entry.
+// or locked, which git allows only when --force is given twice; without it git
+// refuses both, whatever the caller last saw of the worktree. A worktree whose directory is gone loses its administrative entry.
 // The path follows "--" so git can never read it as an option.
 //
 // Git decides whether the worktree is dirty with its own status call, which
@@ -263,7 +267,7 @@ func resolveDefaultRef(wtPath, defaultBranch string) string {
 func RemoveWorktree(repoPath, worktreePath string, force bool) error {
 	args := []string{"-c", showUntrackedFiles + "=" + untrackedFilesNormal, gitSubcmdWorktree, "remove"}
 	if force {
-		args = append(args, "--force")
+		args = append(args, worktreeForce, worktreeForce)
 	}
 	args = append(args, endOfOptions, worktreePath)
 	if out, err := runner.Run(repoPath, args...); err != nil {

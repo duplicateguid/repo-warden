@@ -1,0 +1,34 @@
+import { renderHook } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import type { Repository, RepoStatus } from '../components/RepoCard';
+import { useRepoListView } from './useRepoListView';
+import type { StatusFilter } from './repoSorting';
+
+function repo(name: string, status: RepoStatus): Repository {
+  return {
+    id: name, name, path: `/repos/${name}`, branch: 'main', status, lastCommit: '', lastPull: '',
+    ahead: 0, behind: 0, uncommittedChanges: 0, isGitHub: false, hasGolem: false, remoteUrl: '', remoteProtocol: 'ssh',
+  };
+}
+
+function view(statusFilter: StatusFilter) {
+  const repositories = [repo('a-clean', 'clean'), repo('b-diverged', 'diverged'), repo('c-unreadable', 'unreadable')];
+  return renderHook(() => useRepoListView({
+    repositories, statusFilter, searchQuery: '', sortMode: 'attention',
+    pinnedIds: new Set(), syncErrors: new Map(), reposWithPR: new Set(),
+  })).result.current;
+}
+
+describe('useRepoListView with a repository that cannot be read', () => {
+  it('counts it as needing attention and not as clean', () => {
+    expect(view('all').statusCounts).toMatchObject({ all: 3, clean: 1, 'needs-attention': 2 });
+  });
+
+  it.each<[StatusFilter, string[]]>([
+    ['all', ['c-unreadable', 'b-diverged', 'a-clean']],
+    ['needs-attention', ['c-unreadable', 'b-diverged']],
+    ['clean', ['a-clean']],
+  ])('filter %s shows %j', (filter, names) => {
+    expect(view(filter).sortedAndFilteredRepos.map((r) => r.name)).toEqual(names);
+  });
+});

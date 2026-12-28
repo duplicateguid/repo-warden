@@ -13,17 +13,16 @@ import {
   RepoActions,
   RepoCardHandle,
   RepoCountChips,
-  SyncErrorNote,
+  RepoErrorNotes,
   VersionChip,
   WorktreeBadge,
   FROZEN_LABEL_OFF,
   FROZEN_LABEL_ON,
-  defaultStatus,
-  statusConfig,
   useRepoCardDnd,
   type RepoCardProps,
   type RepoStatus,
 } from './RepoCard';
+import { defaultStatus, statusConfig } from './repoStatus';
 import { romanNumeral } from '../lib/sigil';
 import { resolveCardLabel } from '../lib/repoLabel';
 import { useAppearance } from '../context/AppearanceContext';
@@ -44,6 +43,7 @@ const STATUS_TITLES: Record<RepoStatus, string> = {
   behind: 'The Wanderer',
   diverged: 'The Crossroads',
   conflict: 'The Tower',
+  unreadable: 'The Silent',
 };
 
 /**
@@ -190,7 +190,7 @@ function RepoCardTarotComponent({ repo, index, onAction, moveRepo, onDrop, isLoa
         <WorktreeBadge repo={repo} />
         <HttpsBadge repo={repo} isLoading={isLoading} onAction={onAction} />
         <RepoCountChips repo={repo} onAction={onAction} />
-        <SyncErrorNote syncError={syncError} />
+        <RepoErrorNotes repo={repo} syncError={syncError} />
       </div>
 
       <div className="flex-1" />

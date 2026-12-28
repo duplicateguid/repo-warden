@@ -58,6 +58,13 @@ function renderCard(repo: Repository, props: Partial<RepoCardProps> = {}) {
   return { ...view, onAction };
 }
 
+describe('RepoCardTarot for a repository that cannot be read', () => {
+  it('says why', () => {
+    renderCard(makeRepo({ status: 'unreadable', error: 'git status: stopped after 30s' }));
+    expect(screen.getByText('cannot be read').closest('[title]')).toHaveAttribute('title', 'git status: stopped after 30s');
+  });
+});
+
 describe('tarotTitle', () => {
   it.each<[string, boolean, boolean, string]>([
     ['clean', false, false, 'The Still'],
@@ -66,6 +73,7 @@ describe('tarotTitle', () => {
     ['behind', false, false, 'The Wanderer'],
     ['diverged', false, false, 'The Crossroads'],
     ['conflict', false, false, 'The Tower'],
+    ['unreadable', false, false, 'The Silent'],
     ['mystery', false, false, 'The Veiled'],
     ['behind', true, false, 'The Sleeper'],
     ['behind', true, true, 'The Wheel'],

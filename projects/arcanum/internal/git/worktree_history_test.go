@@ -55,13 +55,13 @@ func TestWorktreeHistoryHelpers(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.responses))
-			if got := lastCommit(wt); got != tt.wantCommit {
+			if got := lastCommit(t.Context(), wt); got != tt.wantCommit {
 				t.Errorf("lastCommit = %+v, want %+v", got, tt.wantCommit)
 			}
-			if got := upstreamGone(wt, "feat"); got != tt.wantGone {
+			if got := upstreamGone(t.Context(), wt, "feat"); got != tt.wantGone {
 				t.Errorf("upstreamGone = %v, want %v", got, tt.wantGone)
 			}
-			if got := hasUnpushedCommits(wt); got != tt.wantUnpushed {
+			if got := hasUnpushedCommits(t.Context(), wt); got != tt.wantUnpushed {
 				t.Errorf("hasUnpushedCommits = %v, want %v", got, tt.wantUnpushed)
 			}
 		})
@@ -70,7 +70,7 @@ func TestWorktreeHistoryHelpers(t *testing.T) {
 
 func TestUpstreamGoneDetached(t *testing.T) {
 	useMock(t, newMock(nil))
-	if upstreamGone("/wt", "") {
+	if upstreamGone(t.Context(), "/wt", "") {
 		t.Error("a detached worktree has no upstream to lose")
 	}
 }
@@ -107,7 +107,7 @@ func TestListWorktreesHistory(t *testing.T) {
 
 	listLinked := func() WorktreeInfo {
 		t.Helper()
-		got, err := ListWorktrees(repo)
+		got, err := ListWorktrees(t.Context(), repo)
 		if err != nil || len(got) != 2 {
 			t.Fatalf("ListWorktrees = %+v, %v", got, err)
 		}

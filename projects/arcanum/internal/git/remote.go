@@ -1,6 +1,7 @@
 package git
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"strings"
@@ -32,8 +33,8 @@ func GitHubFullName(remoteURL string) string {
 
 // GetRepoFullName returns the "owner/repo" from the GitHub origin remote URL.
 // Returns empty string if the repo is not a GitHub repo.
-func GetRepoFullName(repoPath string) string {
-	remoteURL, err := GetRemoteURL(repoPath)
+func GetRepoFullName(ctx context.Context, repoPath string) string {
+	remoteURL, err := GetRemoteURL(ctx, repoPath)
 	if err != nil {
 		return ""
 	}
@@ -41,8 +42,8 @@ func GetRepoFullName(repoPath string) string {
 }
 
 // GetRemoteURL returns the origin remote URL for the repository.
-func GetRemoteURL(repoPath string) (string, error) {
-	out, err := runner.Run(repoPath, gitSubcmdRemote, gitSubcmdRemoteGetURL, remoteOrigin)
+func GetRemoteURL(ctx context.Context, repoPath string) (string, error) {
+	out, err := run(ctx, repoPath, gitSubcmdRemote, gitSubcmdRemoteGetURL, remoteOrigin)
 	if err != nil {
 		return "", fmt.Errorf("getting remote URL: %w", err)
 	}
@@ -82,17 +83,17 @@ func ConvertHTTPSToSSH(httpsURL string) (string, error) {
 }
 
 // SetRemoteURL updates the URL of the named remote.
-func SetRemoteURL(repoPath, remoteName, newURL string) error {
-	out, err := runner.Run(repoPath, gitSubcmdRemote, "set-url", remoteName, newURL)
+func SetRemoteURL(ctx context.Context, repoPath, remoteName, newURL string) error {
+	out, err := run(ctx, repoPath, gitSubcmdRemote, "set-url", remoteName, newURL)
 	if err != nil {
-		return fmt.Errorf("setting remote URL: %s: %s", err, out)
+		return fmt.Errorf("setting remote URL: %w: %s", err, out)
 	}
 	return nil
 }
 
 // SwitchOriginToSSH converts the origin remote from HTTPS to SSH and returns the new URL.
-func SwitchOriginToSSH(repoPath string) (string, error) {
-	currentURL, err := GetRemoteURL(repoPath)
+func SwitchOriginToSSH(ctx context.Context, repoPath string) (string, error) {
+	currentURL, err := GetRemoteURL(ctx, repoPath)
 	if err != nil {
 		return "", err
 	}
@@ -112,7 +113,7 @@ func SwitchOriginToSSH(repoPath string) (string, error) {
 		return "", err
 	}
 
-	if err := SetRemoteURL(repoPath, remoteOrigin, sshURL); err != nil {
+	if err := SetRemoteURL(ctx, repoPath, remoteOrigin, sshURL); err != nil {
 		return "", err
 	}
 

@@ -23,7 +23,7 @@ func prCmd() *cobra.Command {
 		Long: `Show the GitHub pull request associated with the current branch of each
 tracked repository. Requires the gh CLI to be installed and authenticated.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runPRCommand(cmd.Context(), args, all)
+			return runPRCommand(commandContext(cmd), args, all)
 		},
 	}
 
@@ -102,7 +102,7 @@ func runPRCommand(ctx context.Context, args []string, all bool) error {
 	}
 
 	printAllRepoPRs(ctx, cfg, ghPath, all)
-	return nil
+	return interruption(ctx)
 }
 
 func printNoRepos() {
@@ -125,20 +125,20 @@ func printAllRepoPRs(ctx context.Context, cfg *config.Config, ghPath string, all
 	fmt.Println()
 
 	found := 0
-	for _, repoPath := range cfg.RepoPaths() {
+	for repoPath := range untilDone(ctx, cfg.RepoPaths()) {
 		if printRepoPR(ctx, repoPath, ghPath, all) {
 			found++
 		}
 	}
 
-	if found == 0 && !all {
+	if found == 0 && !all && ctx.Err() == nil {
 		fmt.Printf(singleLineFormat, ui.Dim.Render("No open pull requests found. Use --all to show all repos."))
 	}
 	fmt.Println()
 }
 
 func printRepoPR(ctx context.Context, repoPath, ghPath string, all bool) bool {
-	info, err := git.GetRepoInfo(repoPath)
+	info, err := git.GetRepoInfo(ctx, repoPath)
 	if err != nil {
 		return false
 	}
@@ -173,7 +173,7 @@ func printRepoPRStatus(show bool, name, status string, render func(...string) st
 }
 
 func showRepoPR(ctx context.Context, repoPath, name, ghPath string) error {
-	info, err := git.GetRepoInfo(repoPath)
+	info, err := git.GetRepoInfo(ctx, repoPath)
 	if err != nil {
 		return fmt.Errorf("getting repo info: %w", err)
 	}

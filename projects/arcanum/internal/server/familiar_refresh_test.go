@@ -97,7 +97,7 @@ func TestHandleRefreshFamiliars(t *testing.T) {
 func TestRefreshListsAgain(t *testing.T) {
 	g := newFamGit()
 	s := newFamServer(t, g, &fakeSource{})
-	s.loadMissingWorktrees(s.RepoPaths())
+	s.loadMissingWorktrees(t.Context(), s.RepoPaths())
 	first, _ := s.familiars.cache.OldestRead(s.RepoPaths())
 
 	if status := serve(t, s, http.MethodPost, routeRefreshFamiliars, "", nil); status != http.StatusNoContent {

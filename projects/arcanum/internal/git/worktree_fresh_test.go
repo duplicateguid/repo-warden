@@ -126,7 +126,7 @@ func TestFreshBranchInDoubt(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(map[string]resp{reflogKey: tt.reflog, refKey: tt.upstream}))
-			if got := freshBranch(wt, tt.branch); got != tt.want {
+			if got := freshBranch(t.Context(), wt, tt.branch); got != tt.want {
 				t.Errorf("freshBranch = %t, want %t", got, tt.want)
 			}
 		})

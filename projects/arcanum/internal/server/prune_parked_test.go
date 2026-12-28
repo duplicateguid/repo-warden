@@ -58,7 +58,7 @@ func TestScheduledPruneLeavesParkedWorktrees(t *testing.T) {
 	s.logWriter = io.Discard
 	s.cfg.WorktreeAutoPrune = true
 
-	s.autoPruneWorktrees([]string{famRepo}, nil)
+	s.autoPruneWorktrees(t.Context(), []string{famRepo}, nil)
 
 	if len(g.removals) != 0 {
 		t.Errorf("removals = %v", g.removals)

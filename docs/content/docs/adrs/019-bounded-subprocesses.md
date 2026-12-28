@@ -1,0 +1,61 @@
+---
+date: '2026-12-28'
+title: 'Bound Every Subprocess Through One Package'
+draft: false
+icon: "timer"
+description: 'Start subprocesses through a shared package that ties them to a context, and give each kind of git command its own deadline.'
+weight: 19
+tags: ["architecture", "git", "reliability"]
+params:
+  status: "Accepted"
+  deciders: "udit"
+---
+
+| Status | Deciders | Date |
+|--------|----------|------|
+| Accepted | udit | 2026-12-28 |
+
+## Context and Problem Statement
+
+Git ran without a deadline, so one fetch from a remote that had stopped answering held the scheduler until the service was restarted. A context alone does not fix that: Go kills only the process it started, then keeps reading until every child that inherited the output has closed it. `internal/github` had a fix of its own for `gh`. How should every subprocess be bounded, and what may be interrupted?
+
+## Considered Options
+
+1. **A shared package that builds bounded commands**, with a test that fails code going around it
+2. **The same few lines in each package** that starts a process
+3. **One fixed timeout for every command**, applied by the shared package
+
+## Decision Outcome
+
+Chosen option: **a shared package**, `internal/boundedexec`, with `boundedexec/execguard` as the test. The bound is easy to leave out and nothing shows that it is missing until something hangs.
+
+- The package ties a command to a context and closes its output shortly after the end of either. It sets no deadline, because only the caller knows what is slow and what is stuck.
+- `internal/git` sets the deadline by the kind of command: 30 seconds for a local read, 5 minutes for a network call, 5 minutes for a local write.
+- When the caller's context ends, reads and network calls are stopped. A local write that has started is left to finish, and nothing after it starts. What a sync still owes the repository, such as restoring stashed changes, is done regardless.
+- A pull is two commands: a fetch, which may be stopped, and a fast-forward, rebase or merge from what was fetched, which is a local write.
+- What `git pull` did besides is done explicitly: a tracked remote that `fetch --all` passes over is fetched by name, and with `submodule.recurse` on the submodules follow. Commits that are already here are checked out as a local write; a further command that may be stopped fetches the rest. No other command recurses into submodules, because git overwrites uncommitted edits there.
+- An auto-stash is found by a token in its message and restored by its SHA, since all worktrees share one stash. When the push fails, the working tree is reset only if that entry exists and holds every tracked change. An advisory lock on the git directory keeps one `arc` from dropping an entry, which git does by position, while another pushes.
+- Git runs in a session of its own, and all of it has ended before the caller goes on, so nothing left over writes to the repository during a repair. That takes the terminal away, so at a terminal the commands that may ask for a passphrase (network calls, commits, rebases and merges that make commits) share the caller's session instead. Ctrl-C reaches those directly and stops them.
+- In the server, a request that changes a repository goes on after its page is closed. A request that only reads ends with it.
+
+### Positive Consequences
+
+- A remote that does not answer costs one repository one sync, and stopping the scheduler stops a sync under way.
+- An interrupted sync does not leave half a checkout behind. It gives stashed changes back, or its error names the stash.
+- A command that was stopped is told apart from one that answered "no", so a timeout is never read as "this branch is gone".
+
+### Negative Consequences
+
+- Every function that runs git takes a context.
+- A fetch, or a hook, that really needs more than 5 minutes is stopped each time. It has to be run in a terminal.
+- Git cannot ask for a user name or a password: `GIT_TERMINAL_PROMPT=0` is always set, so an HTTPS remote needs a credential helper.
+- A stop can take as long as the local write under way.
+- A local write that reaches its own deadline is stopped part-way. The sync repairs a stash or a rebase after that, but a fast-forward can leave files that were already written.
+- At a terminal, a rebase or commit that is stopped at its deadline can leave a hook running, since it has no session of its own.
+- One command that takes too long fails the whole read of a repository, so a worktree on a disk that does not answer makes its repository `unreadable` instead of clean.
+- The lock on the stash binds only `arc`. If the user pushes to the stash in the instant in which git drops an entry, git can drop theirs; `arc` puts back what git says it dropped, but cannot see a mix-up within that one git command.
+- The service does not wait for that when it exits, so a sync can still be cut off by a restart until [#99](https://github.com/duplicateguid/repo-warden/issues/99) is done.
+
+## Links
+
+- Refines [ADR 002](../002-git-cli-over-git-library/)

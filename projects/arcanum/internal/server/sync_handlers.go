@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -57,6 +58,7 @@ func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
 	var updatedPaths []string
 	totalSynced, totalCleaned, totalSkipped, totalErrors := 0, 0, 0, 0
 
+	ctx := changeContext(r)
 	for _, repoPath := range repoPaths {
 		entry := repoSyncEntry{
 			RepoID: git.PathToID(repoPath),
@@ -68,7 +70,7 @@ func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
 			results = append(results, entry)
 			continue
 		}
-		result, err := s.git.SyncRepo(repoPath)
+		result, err := s.git.SyncRepo(ctx, repoPath)
 		entry.Result = result
 		if err != nil {
 			entry.Error = err.Error()
@@ -129,7 +131,8 @@ func (s *Server) handleRepoSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := s.git.SyncRepo(repoPath)
+	ctx := changeContext(r)
+	result, err := s.git.SyncRepo(ctx, repoPath)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
@@ -141,7 +144,7 @@ func (s *Server) handleRepoSync(w http.ResponseWriter, r *http.Request) {
 	}
 	// The sync itself is done either way, so a failure here must not skip the
 	// follow-up detection below.
-	if info, infoErr := s.git.GetRepoInfo(repoPath); infoErr != nil {
+	if info, infoErr := s.git.GetRepoInfo(ctx, repoPath); infoErr != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody("sync finished, but "+errReadRepoState+infoErr.Error()))
 	} else {
 		writeJSON(w, http.StatusOK, syncResponse{Result: result, Repo: info})
@@ -168,7 +171,7 @@ type repoSyncResult struct {
 
 func (s *Server) handleSyncAll(w http.ResponseWriter, r *http.Request) {
 	syncPaths := s.RepoPaths()
-	results := s.syncAllRepos(syncPaths)
+	results := s.syncAllRepos(changeContext(r), syncPaths)
 
 	writeJSON(w, http.StatusOK, results)
 
@@ -178,7 +181,7 @@ func (s *Server) handleSyncAll(w http.ResponseWriter, r *http.Request) {
 
 // syncAllRepos syncs every configured repo and returns a per-repo result,
 // capturing any error inline rather than aborting the whole batch.
-func (s *Server) syncAllRepos(syncPaths []string) []repoSyncResult {
+func (s *Server) syncAllRepos(ctx context.Context, syncPaths []string) []repoSyncResult {
 	results := make([]repoSyncResult, 0, len(syncPaths))
 	for _, repoPath := range syncPaths {
 		if id := git.PathToID(repoPath); s.IsAutoSyncExcluded(id) {
@@ -189,7 +192,7 @@ func (s *Server) syncAllRepos(syncPaths []string) []repoSyncResult {
 			})
 			continue
 		}
-		info, err := s.git.GetRepoInfo(repoPath)
+		info, err := s.git.GetRepoInfo(ctx, repoPath)
 		if err != nil {
 			results = append(results, repoSyncResult{
 				RepoID: git.PathToID(repoPath),
@@ -199,7 +202,7 @@ func (s *Server) syncAllRepos(syncPaths []string) []repoSyncResult {
 			continue
 		}
 
-		result, err := s.git.SyncRepo(repoPath)
+		result, err := s.git.SyncRepo(ctx, repoPath)
 		entry := repoSyncResult{
 			RepoID: info.ID,
 			Name:   info.Name,

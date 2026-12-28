@@ -56,7 +56,7 @@ func useRunner(t *testing.T, r Runner) {
 
 func linkedWorktree(t *testing.T, repo, tree string) WorktreeInfo {
 	t.Helper()
-	worktrees, err := ListWorktrees(repo)
+	worktrees, err := ListWorktrees(t.Context(), repo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,14 +84,14 @@ func TestUntrackedFilesCountDespiteUserConfig(t *testing.T) {
 		t.Errorf("untracked file not counted: changes %d, status %q", wt.UncommittedChanges, wt.Status)
 	}
 
-	if err := RemoveWorktree(repo, tree, false); err == nil {
+	if err := RemoveWorktree(t.Context(), repo, tree, false); err == nil {
 		t.Error("a worktree with an untracked file was removed without force")
 	}
 	if _, err := os.Stat(file); err != nil {
 		t.Fatalf("the untracked file is gone: %v", err)
 	}
 
-	if err := RemoveWorktree(repo, tree, true); err != nil {
+	if err := RemoveWorktree(t.Context(), repo, tree, true); err != nil {
 		t.Fatalf("forced removal: %v", err)
 	}
 	if _, err := os.Stat(tree); !os.IsNotExist(err) {
@@ -104,7 +104,7 @@ func TestRemoveCleanWorktreeInRealRepository(t *testing.T) {
 	if wt := linkedWorktree(t, repo, tree); wt.UncommittedChanges != 0 {
 		t.Fatalf("a fresh worktree is dirty: %+v", wt)
 	}
-	if err := RemoveWorktree(repo, tree, false); err != nil {
+	if err := RemoveWorktree(t.Context(), repo, tree, false); err != nil {
 		t.Fatalf("RemoveWorktree: %v", err)
 	}
 	if _, err := os.Stat(tree); !os.IsNotExist(err) {
@@ -118,13 +118,13 @@ func TestRemoveLockedWorktreeInRealRepository(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(tree, "notes.txt"), []byte("draft"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := RemoveWorktree(repo, tree, false); err == nil {
+	if err := RemoveWorktree(t.Context(), repo, tree, false); err == nil {
 		t.Fatal("a locked worktree was removed without force")
 	}
 	if _, err := os.Stat(tree); err != nil {
 		t.Fatalf("the refused removal touched the worktree: %v", err)
 	}
-	if err := RemoveWorktree(repo, tree, true); err != nil {
+	if err := RemoveWorktree(t.Context(), repo, tree, true); err != nil {
 		t.Fatalf("RemoveWorktree with force: %v", err)
 	}
 	if _, err := os.Stat(tree); !os.IsNotExist(err) {

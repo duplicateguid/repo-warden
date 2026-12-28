@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -38,13 +39,14 @@ orphaned worktrees removed, along with their git-ignored files.`,
 				return err
 			}
 
+			ctx := commandContext(cmd)
 			if all {
 				fmt.Println(ui.Banner())
 				fmt.Println()
 				printBanner(ui.Dim.Render("Syncing all tracked repositories..."))
-				synced, failed := syncAllRepos(cfg.RepoPaths(), dryRun)
-				autoPruneAfterSync(cfg, synced, failed, dryRun)
-				return nil
+				synced, failed := syncAllRepos(ctx, cfg.RepoPaths(), dryRun)
+				autoPruneAfterSync(ctx, cfg, synced, failed, dryRun)
+				return interruption(ctx)
 			}
 
 			if len(args) == 0 {
@@ -57,16 +59,16 @@ orphaned worktrees removed, along with their git-ignored files.`,
 				return fmt.Errorf(errRepoNotTracked, repoName)
 			}
 
-			ok, err := syncOneRepo(repoPath, repoName, dryRun)
+			ok, err := syncOneRepo(ctx, repoPath, repoName, dryRun)
 			if err != nil {
-				autoPruneAfterSync(cfg, nil, []string{repoPath}, dryRun)
+				autoPruneAfterSync(ctx, cfg, nil, []string{repoPath}, dryRun)
 				return err
 			}
 			synced, failed := []string{repoPath}, []string(nil)
 			if !ok {
 				synced, failed = nil, synced
 			}
-			autoPruneAfterSync(cfg, synced, failed, dryRun)
+			autoPruneAfterSync(ctx, cfg, synced, failed, dryRun)
 			return nil
 		},
 	}
@@ -77,13 +79,13 @@ orphaned worktrees removed, along with their git-ignored files.`,
 }
 
 // syncOneRepo syncs one repository. ok is false when the sync failed.
-func syncOneRepo(repoPath, name string, dryRun bool) (ok bool, err error) {
+func syncOneRepo(ctx context.Context, repoPath, name string, dryRun bool) (ok bool, err error) {
 	if dryRun {
-		return true, dryRunSync(repoPath, name)
+		return true, dryRunSync(ctx, repoPath, name)
 	}
 
 	fmt.Printf(inlineProgressFormat, ui.Dim.Render("⟳"), ui.Bold.Render(name))
-	result, err := git.SyncRepo(repoPath)
+	result, err := git.SyncRepo(ctx, repoPath)
 	if err != nil {
 		fmt.Println(ui.Error.Render("✗ ERROR"))
 		return false, err
@@ -102,19 +104,19 @@ func syncOneRepo(repoPath, name string, dryRun bool) (ok bool, err error) {
 	return result.Status != git.SyncStatusFailed, nil
 }
 
-func dryRunSync(repoPath, name string) error {
+func dryRunSync(ctx context.Context, repoPath, name string) error {
 	fmt.Printf(inlineProgressFormat, ui.Dim.Render("⟳"), ui.Bold.Render(name))
 
-	if git.IsRebaseInProgress(repoPath) {
+	if git.IsRebaseInProgress(ctx, repoPath) {
 		fmt.Println(ui.Warning.Render("⏭ would skip: rebase in progress"))
 		return nil
 	}
 
-	defaultBranch, defaultErr := git.GetDefaultBranch(repoPath)
-	currentBranch, currentErr := git.GetCurrentBranch(repoPath)
+	defaultBranch, defaultErr := git.GetDefaultBranch(ctx, repoPath)
+	currentBranch, currentErr := git.GetCurrentBranch(ctx, repoPath)
 	onDefault := defaultErr == nil && currentErr == nil && currentBranch == defaultBranch
 	// A real sync fast-forwards the default branch without asking for an upstream.
-	if !onDefault && !git.HasUpstream(repoPath) {
+	if !onDefault && !git.HasUpstream(ctx, repoPath) {
 		fmt.Println(ui.Warning.Render("⏭ would skip: no upstream"))
 		return nil
 	}
@@ -126,7 +128,7 @@ func dryRunSync(repoPath, name string) error {
 	if onDefault {
 		detail = fmt.Sprintf("✓ would fast-forward %s", defaultBranch)
 	}
-	if git.HasUncommittedChanges(repoPath) {
+	if git.HasUncommittedChanges(ctx, repoPath) {
 		detail += " (will auto-stash)"
 	}
 	fmt.Println(ui.Success.Render(detail))
@@ -135,10 +137,10 @@ func dryRunSync(repoPath, name string) error {
 
 // syncAllRepos syncs every repository and returns the paths of those synced and
 // of those that failed. Both are empty on a dry run.
-func syncAllRepos(repos []string, dryRun bool) (ok, notOK []string) {
+func syncAllRepos(ctx context.Context, repos []string, dryRun bool) (ok, notOK []string) {
 	synced, cleaned, skipped, failed := 0, 0, 0, 0
-	for _, repoPath := range repos {
-		info, err := git.GetRepoInfo(repoPath)
+	for repoPath := range untilDone(ctx, repos) {
+		info, err := git.GetRepoInfo(ctx, repoPath)
 		if err != nil {
 			skipped++
 			notOK = append(notOK, repoPath)
@@ -146,12 +148,12 @@ func syncAllRepos(repos []string, dryRun bool) (ok, notOK []string) {
 		}
 
 		if dryRun {
-			dryRunSync(repoPath, info.Name)
+			dryRunSync(ctx, repoPath, info.Name)
 			continue
 		}
 
 		fmt.Printf(inlineProgressFormat, ui.Dim.Render("⟳"), ui.Bold.Render(info.Name))
-		result, err := git.SyncRepo(repoPath)
+		result, err := git.SyncRepo(ctx, repoPath)
 		if err != nil {
 			fmt.Println(ui.Error.Render("✗ ERROR: " + err.Error()))
 			failed++

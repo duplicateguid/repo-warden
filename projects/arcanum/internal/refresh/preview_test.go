@@ -1,6 +1,7 @@
 package refresh
 
 import (
+	"context"
 	"errors"
 	"testing"
 )
@@ -10,7 +11,7 @@ type fixedRunner struct {
 	err error
 }
 
-func (r fixedRunner) Run(string, ...string) (string, error) { return r.out, r.err }
+func (r fixedRunner) Run(context.Context, string, ...string) (string, error) { return r.out, r.err }
 
 func TestPreviewRepo(t *testing.T) {
 	tests := []struct {
@@ -28,7 +29,7 @@ func TestPreviewRepo(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := PreviewRepo("/repo", tc.runner)
+			got := PreviewRepo(t.Context(), "/repo", tc.runner)
 
 			if tc.wantError {
 				if got.Error == "" {

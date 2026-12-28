@@ -1,6 +1,7 @@
 package familiar
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -51,15 +52,17 @@ func TestPruneAFreshWorktree(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			repo, tree := newWorktreeRepo(t)
 			pruner := Pruner{
-				ListWorktrees:  git.ListWorktrees,
-				RemoveWorktree: func(repoPath, path string) error { return git.RemoveWorktree(repoPath, path, false) },
-				Sessions:       func() (Snapshot, error) { return Snapshot{}, nil },
-				Protected:      func(string) []string { return nil },
-				StaleAfter:     time.Nanosecond,
-				IncludeParked:  tt.includeParked,
+				ListWorktrees: git.ListWorktrees,
+				RemoveWorktree: func(ctx context.Context, repoPath, path string) error {
+					return git.RemoveWorktree(ctx, repoPath, path, false)
+				},
+				Sessions:      func() (Snapshot, error) { return Snapshot{}, nil },
+				Protected:     func(string) ([]string, error) { return nil, nil },
+				StaleAfter:    time.Nanosecond,
+				IncludeParked: tt.includeParked,
 			}
 
-			removed, skipped, err := pruner.Prune(repo)
+			removed, skipped, err := pruner.Prune(t.Context(), repo)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -40,7 +40,7 @@ All paths are under `projects/arcanum/`.
 | `internal/security/` | Vulnerability scans and fixes |
 | `internal/cluster/`, `internal/golemstats/`, `internal/docserver/` | Cluster view, golem run history, a repository's docs server |
 | `internal/repolabel/`, `internal/usage/` | Card labels, local usage records |
-| `internal/updater/`, `internal/ui/`, `internal/parallel/`, `internal/safepath/`, `internal/atomicfile/` | Self-update, CLI styling, bounded concurrency, path safety, crash-safe file writes |
+| `internal/updater/`, `internal/ui/`, `internal/parallel/`, `internal/boundedexec/`, `internal/safepath/`, `internal/atomicfile/` | Self-update, CLI styling, bounded concurrency, subprocesses that cannot hang, path safety, crash-safe file writes |
 | `src/` | React dashboard: views, shell, skins and themes |
 | `packages/` | Shared frontend packages `@loom/ui` and `@loom/utils` |
 
@@ -66,5 +66,6 @@ The dashboard is React and TypeScript, styled with Tailwind CSS and built with V
 | [008](../../adrs/008-separate-plugin-tiers/) | Separate plugin tiers |
 | [011](../../adrs/011-per-category-notifications-with-digest/) | Per-category notifications with a digest |
 | [017](../../adrs/017-app-skins/) | App skins |
+| [019](../../adrs/019-bounded-subprocesses/) | Bounded subprocesses |
 
 The [full list](../../adrs/) has the rest.

@@ -101,7 +101,7 @@ func TestFamiliarsEnabledAndDisabled(t *testing.T) {
 			if views[1].State != tt.wantState || (views[1].Session != nil) != tt.enabled {
 				t.Errorf("view = %+v", views[1])
 			}
-			s.loadMissingWorktrees(s.RepoPaths())
+			s.loadMissingWorktrees(t.Context(), s.RepoPaths())
 			if got := s.worktreeStates(s.RepoPaths())[famTree]; got != tt.wantState {
 				t.Errorf("card state = %q, want %q", got, tt.wantState)
 			}

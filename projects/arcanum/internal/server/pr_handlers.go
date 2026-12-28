@@ -65,7 +65,7 @@ func (s *Server) handleListPRs(w http.ResponseWriter, r *http.Request) {
 		if isStale {
 			s.triggerPRRefresh()
 		}
-		trackedRepos := s.buildTrackedRepoSet()
+		trackedRepos := s.buildTrackedRepoSet(r.Context())
 		writeJSON(w, http.StatusOK, prListResponse{
 			PRs:          cached,
 			TrackedRepos: mapKeys(trackedRepos),
@@ -84,7 +84,7 @@ func (s *Server) handleListPRs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	trackedRepos := s.buildTrackedRepoSet()
+	trackedRepos := s.buildTrackedRepoSet(r.Context())
 	writeJSON(w, http.StatusOK, prListResponse{
 		PRs:          items,
 		TrackedRepos: mapKeys(trackedRepos),
@@ -106,7 +106,9 @@ func (s *Server) fetchPRs() ([]prItem, error) {
 		return nil, err
 	}
 
-	trackedRepos := s.buildTrackedRepoSet()
+	// The result is cached, so it does not depend on one request, nor on what
+	// the search left of its deadline.
+	trackedRepos := s.buildTrackedRepoSet(context.Background())
 
 	items := make([]prItem, 0, len(prs))
 	for _, pr := range prs {
@@ -230,10 +232,10 @@ func (s *Server) handleBulkPRAction(w http.ResponseWriter, r *http.Request) {
 }
 
 // buildTrackedRepoSet returns a map of "owner/repo" → true for all tracked GitHub repos.
-func (s *Server) buildTrackedRepoSet() map[string]bool {
+func (s *Server) buildTrackedRepoSet(ctx context.Context) map[string]bool {
 	tracked := make(map[string]bool)
 	for _, repoPath := range s.RepoPaths() {
-		fullName := git.GetRepoFullName(repoPath)
+		fullName := git.GetRepoFullName(ctx, repoPath)
 		if fullName != "" {
 			tracked[fullName] = true
 		}
@@ -260,7 +262,7 @@ func (s *Server) handleRepoPR(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	info, err := s.git.GetRepoInfo(repoPath)
+	info, err := s.git.GetRepoInfo(r.Context(), repoPath)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return

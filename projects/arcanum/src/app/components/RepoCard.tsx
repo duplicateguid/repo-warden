@@ -1,4 +1,4 @@
-import { GitBranch, GitCommit, GitPullRequest, Terminal, Upload, Download, AlertCircle, CheckCircle, Clock, GripVertical, Loader2, Pin, PinOff, GitMerge, RotateCcw, AlertTriangle, Globe, Tag, Snowflake } from 'lucide-react';
+import { GitBranch, GitCommit, Terminal, Upload, Download, AlertCircle, Clock, GripVertical, Loader2, Pin, PinOff, GitMerge, RotateCcw, AlertTriangle, Globe, Tag, Snowflake } from 'lucide-react';
 import { SecurityShieldBadge } from './security/SecurityShieldBadge';
 import { memo, useRef } from 'react';
 import { useDrag, useDrop, type ConnectDragSource } from 'react-dnd';
@@ -9,8 +9,9 @@ import { useAppearance } from '../context/AppearanceContext';
 import type { PRDisplayFields, PRInfo, Repository as ApiRepository } from '../api/client';
 import { StateGlyph } from './familiar/StateGlyph';
 import { STATE_META } from './familiar/stateMeta';
+import { defaultStatus, statusConfig } from './repoStatus';
 
-export type RepoStatus = 'clean' | 'uncommitted' | 'ahead' | 'behind' | 'diverged' | 'conflict';
+export type RepoStatus = 'clean' | 'uncommitted' | 'ahead' | 'behind' | 'diverged' | 'conflict' | 'unreadable';
 
 export interface WorktreeInfo {
   path: string;
@@ -24,11 +25,11 @@ export interface WorktreeInfo {
   prunable: boolean;
   prunableReason?: string;
   merged: boolean;
-  status: RepoStatus | '';
+  status: Exclude<RepoStatus, 'unreadable'> | '';
   uncommittedChanges: number;
 }
 
-export interface Repository extends Pick<ApiRepository, 'worktreeState' | 'worktreeCount'> {
+export interface Repository extends Pick<ApiRepository, 'worktreeState' | 'worktreeCount' | 'error'> {
   id: string;
   name: string;
   path: string;
@@ -79,59 +80,6 @@ export interface RepoCardProps {
   /** 1-based position in its grid. Only the Tarot style draws it. */
   ordinal?: number;
 }
-
-export const statusConfig: Record<string, { label: string; icon: typeof CheckCircle; color: string; bgColor: string; borderColor: string }> = {
-  clean: {
-    label: 'Clean',
-    icon: CheckCircle,
-    color: 'text-[var(--arc-accent-green)]',
-    bgColor: 'bg-[var(--arc-accent-green)]/15',
-    borderColor: 'border-[var(--arc-accent-green)]/50'
-  },
-  uncommitted: {
-    label: 'Uncommitted',
-    icon: AlertCircle,
-    color: 'text-[var(--arc-accent-gold)]',
-    bgColor: 'bg-[var(--arc-accent-gold)]/15',
-    borderColor: 'border-[var(--arc-accent-gold)]/50'
-  },
-  ahead: {
-    label: 'Ahead of Remote',
-    icon: Upload,
-    color: 'text-[var(--arc-accent-cyan)]',
-    bgColor: 'bg-[var(--arc-accent-cyan)]/15',
-    borderColor: 'border-[var(--arc-accent-cyan)]/50'
-  },
-  behind: {
-    label: 'Behind Remote',
-    icon: Download,
-    color: 'text-[var(--arc-accent-blue)]',
-    bgColor: 'bg-[var(--arc-accent-blue)]/15',
-    borderColor: 'border-[var(--arc-accent-blue)]/50'
-  },
-  diverged: {
-    label: 'Diverged',
-    icon: GitPullRequest,
-    color: 'text-[var(--arc-accent-purple)]',
-    bgColor: 'bg-[var(--arc-accent-purple)]/15',
-    borderColor: 'border-[var(--arc-accent-purple)]/50'
-  },
-  conflict: {
-    label: 'Conflict',
-    icon: AlertCircle,
-    color: 'text-[var(--arc-accent-red)]',
-    bgColor: 'bg-[var(--arc-accent-red)]/15',
-    borderColor: 'border-[var(--arc-accent-red)]/50'
-  }
-};
-
-export const defaultStatus = {
-  label: 'Unknown',
-  icon: AlertCircle,
-  color: 'text-[var(--arc-text-secondary)]',
-  bgColor: 'bg-[var(--arc-text-muted)]/15',
-  borderColor: 'border-[var(--arc-text-muted)]/50'
-};
 
 /**
  * Shared geometry for the compact metadata pills in row 3 and for the worktree /
@@ -334,13 +282,23 @@ export function HttpsBadge({ repo, isLoading, onAction }: Readonly<{ repo: Repos
   );
 }
 
-export function SyncErrorNote({ syncError }: Readonly<{ syncError?: string }>) {
-  if (!syncError) return null;
+function ErrorNote({ text, detail }: Readonly<{ text: string; detail?: string }>) {
+  if (!detail) return null;
   return (
-    <div className="flex items-center gap-1 text-[var(--arc-accent-red)]" title={syncError}>
+    <div className="flex items-center gap-1 text-[var(--arc-accent-red)]" title={detail}>
       <AlertTriangle className="w-3 h-3" />
-      <span className={CHIP_TEXT}>sync failed</span>
+      <span className={CHIP_TEXT}>{text}</span>
     </div>
+  );
+}
+
+/** What went wrong with the repository, with git's message as the tooltip. */
+export function RepoErrorNotes({ repo, syncError }: Readonly<{ repo: Repository; syncError?: string }>) {
+  return (
+    <>
+      <ErrorNote text="cannot be read" detail={repo.error} />
+      <ErrorNote text="sync failed" detail={syncError} />
+    </>
   );
 }
 
@@ -466,7 +424,7 @@ function RepoCardComponent({ repo, index, onAction, moveRepo, onDrop, isLoading,
         </div>
         <WorktreeBadge repo={repo} />
         <HttpsBadge repo={repo} isLoading={isLoading} onAction={onAction} />
-        <SyncErrorNote syncError={syncError} />
+        <RepoErrorNotes repo={repo} syncError={syncError} />
       </div>
 
       {/* Row 3: compact info pills */}

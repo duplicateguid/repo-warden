@@ -75,4 +75,4 @@ Optional body:
 
 A worktree is skipped, with the reason, when a live session is in it (or a session's directory is unknown), it is locked, has uncommitted or untracked files or conflicts, contains another worktree or tracked repository, is no longer recognised by git, is in another state, or git refuses. A Claude subagent worktree is also kept while any session is live in the repository.
 
-`400` for an invalid body. `409` when the live sessions cannot all be read: nothing is removed.
+`400` for an invalid body. `409` when the live sessions, or the worktrees of another tracked repository, cannot all be read: nothing is removed.

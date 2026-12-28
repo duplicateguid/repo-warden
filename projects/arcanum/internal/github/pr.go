@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"udit.ca/arcanum/internal/boundedexec"
 )
 
 // PRInfo holds the key fields from a GitHub pull request.
@@ -53,16 +55,10 @@ func GetPRForBranch(ctx context.Context, repoPath, branch, ghPath string, env []
 	// a non-zero exit with its explanation on stderr, and parsePROutput needs
 	// both halves to tell that apart from a real failure.
 	out, err := cmd.CombinedOutput()
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		return nil, fmt.Errorf("gh pr view %s: %w", branch, ctxErr)
+	if boundedexec.Interrupted(err) {
+		return nil, fmt.Errorf("gh pr view %s: %w", branch, err)
 	}
-	// The exemption above must not also exempt this call from the chokepoint's
-	// clean-exit rule. A successful gh whose credential helper is still holding
-	// the pipe yields valid JSON *and* exec.ErrWaitDelay, and handing that pair
-	// to parsePROutput reports a PR that was found perfectly well as an error —
-	// so the branch shows "error:" where its open PR should be. See
-	// discardWaitDelay for why that pair reads as success.
-	return parsePROutput(string(out), discardWaitDelay(err))
+	return parsePROutput(string(out), err)
 }
 
 // parsePROutput interprets the raw output from `gh pr view`.

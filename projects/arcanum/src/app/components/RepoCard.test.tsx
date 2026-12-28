@@ -253,3 +253,17 @@ describe('RepoCard', () => {
     });
   });
 });
+
+describe('RepoCard for a repository that cannot be read', () => {
+  it('says so instead of showing it as clean', () => {
+    renderCard(makeRepo({ status: 'unreadable', branch: 'unknown', error: 'git status: stopped after 30s' }));
+    expect(screen.getByTitle('Cannot be read')).toBeInTheDocument();
+    expect(screen.getByText('cannot be read').closest('[title]')).toHaveAttribute('title', 'git status: stopped after 30s');
+    expect(screen.queryByTitle('Clean')).not.toBeInTheDocument();
+  });
+
+  it('has no note when nothing is wrong', () => {
+    renderCard(makeRepo());
+    expect(screen.queryByText('cannot be read')).not.toBeInTheDocument();
+  });
+});

@@ -27,17 +27,18 @@ func (s *Server) handleRepoAmend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := s.git.AmendAndPush(repoPath, body.Message, body.Push); err != nil {
+	ctx := changeContext(r)
+	if err := s.git.AmendAndPush(ctx, repoPath, body.Message, body.Push); err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
 
-	info, err := s.git.GetRepoInfo(repoPath)
+	info, err := s.git.GetRepoInfo(ctx, repoPath)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody("commit amended, but "+errReadRepoState+err.Error()))
 		return
 	}
-	msg, _ := s.git.GetLastCommitMessage(repoPath)
+	msg, _ := s.git.GetLastCommitMessage(ctx, repoPath)
 
 	type amendResponse struct {
 		*git.RepoInfo
@@ -59,7 +60,7 @@ func (s *Server) handleRepoLastCommit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	msg, err := s.git.GetLastCommitMessage(repoPath)
+	msg, err := s.git.GetLastCommitMessage(r.Context(), repoPath)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return

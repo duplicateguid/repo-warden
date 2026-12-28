@@ -44,7 +44,7 @@ func TestAutoPruneWorktrees(t *testing.T) {
 			defer s.eventBus.Subscribe(filter, func(notification.Event) { events <- struct{}{} })()
 			s.cfg.WorktreeAutoPrune = tt.enabled
 
-			s.autoPruneWorktrees([]string{famRepo}, nil)
+			s.autoPruneWorktrees(t.Context(), []string{famRepo}, nil)
 
 			if !slices.Equal(g.removals, tt.removals) {
 				t.Errorf("removals = %v, want %v", g.removals, tt.removals)
@@ -87,7 +87,7 @@ func TestAutoPruneWorktreesLeavesFailedSyncsAlone(t *testing.T) {
 	s.logWriter = &log
 	s.cfg.WorktreeAutoPrune = true
 
-	s.autoPruneWorktrees(nil, []string{famRepo})
+	s.autoPruneWorktrees(t.Context(), nil, []string{famRepo})
 
 	if len(g.removals) != 0 {
 		t.Errorf("removals = %v", g.removals)

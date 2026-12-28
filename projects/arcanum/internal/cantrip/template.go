@@ -5,9 +5,10 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
+
+	"udit.ca/arcanum/internal/shellenv"
 )
 
 const (
@@ -30,24 +31,6 @@ type TemplateVars struct {
 	RepoBranch string // current branch, empty on a detached HEAD
 }
 
-// shellSafeWord matches values no shell gives a special meaning to.
-var shellSafeWord = regexp.MustCompile(`^[A-Za-z0-9_@+:,./-]+$`)
-
-// shellQuoteEscaper moves single quotes and backslashes outside the quoted
-// text. POSIX only needs that for the quote, but fish also treats a backslash
-// as an escape inside single quotes.
-var shellQuoteEscaper = strings.NewReplacer(`'`, `'\''`, `\`, `'\\'`)
-
-// shellQuote returns value as one literal shell word. Values made only of safe
-// characters are returned unchanged. Keep it in step with shellQuote in
-// src/app/lib/cantripPalette.ts, which expands terminal cantrips.
-func shellQuote(value string) string {
-	if shellSafeWord.MatchString(value) {
-		return value
-	}
-	return "'" + shellQuoteEscaper.Replace(value) + "'"
-}
-
 // Expand replaces template variables in a cantrip run string.
 //
 // The {repo}, {repo.name} and {repo.branch} values are already shell-quoted, so
@@ -66,9 +49,9 @@ func shellQuote(value string) string {
 // {clipboard} and {open} expand to trusted commands and are not quoted.
 func Expand(run string, v TemplateVars) string {
 	r := strings.NewReplacer(
-		repoPathVar, shellQuote(v.RepoPath),
-		repoNameVar, shellQuote(v.RepoName),
-		repoBranchVar, shellQuote(v.RepoBranch),
+		repoPathVar, shellenv.Quote(v.RepoPath),
+		repoNameVar, shellenv.Quote(v.RepoName),
+		repoBranchVar, shellenv.Quote(v.RepoBranch),
 		clipboardVar, ClipboardCommand(),
 		openVar, OpenCommand(),
 	)

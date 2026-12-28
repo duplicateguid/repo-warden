@@ -7,12 +7,15 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"udit.ca/arcanum/internal/atomicfile"
 )
 
 const (
 	defaultMaxItems = 500
 	defaultMaxAge   = 30 * 24 * time.Hour // 30 days
 	defaultLimit    = 50
+	storeFilePerm   = 0o600
 
 	errLoadingStoreFmt = "loading store: %w"
 )
@@ -297,31 +300,8 @@ func (s *Store) save() error {
 		return fmt.Errorf("creating directory %s: %w", dir, err)
 	}
 
-	return atomicWrite(s.path, data)
-}
-
-// atomicWrite writes data to a temp file in the same directory as path,
-// then renames it into place.
-func atomicWrite(path string, data []byte) error {
-	dir := filepath.Dir(path)
-	f, err := os.CreateTemp(dir, ".notifications-*.tmp")
-	if err != nil {
-		return fmt.Errorf("creating temp file: %w", err)
-	}
-	tmpPath := f.Name()
-
-	if _, err := f.Write(data); err != nil {
-		_ = f.Close()
-		_ = os.Remove(tmpPath)
-		return fmt.Errorf("writing temp file: %w", err)
-	}
-	if err := f.Close(); err != nil {
-		_ = os.Remove(tmpPath)
-		return fmt.Errorf("closing temp file: %w", err)
-	}
-	if err := os.Rename(tmpPath, path); err != nil {
-		_ = os.Remove(tmpPath)
-		return fmt.Errorf("renaming temp file: %w", err)
+	if err := atomicfile.Write(s.path, data, storeFilePerm); err != nil {
+		return fmt.Errorf("writing notifications: %w", err)
 	}
 	return nil
 }

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strings"
+	"strconv"
 	"time"
 
 	"udit.ca/arcanum/internal/config"
@@ -210,7 +210,7 @@ func (s *Server) handleBulkPRAction(w http.ResponseWriter, r *http.Request) {
 
 	results := make([]bulkResult, 0, len(req.PRs))
 	for _, pr := range req.PRs {
-		key := pr.Repo + "#" + itoa(pr.Number)
+		key := pr.Repo + "#" + strconv.Itoa(pr.Number)
 		err := resultMap[key]
 		br := bulkResult{
 			Repo:   pr.Repo,
@@ -230,9 +230,6 @@ func (s *Server) handleBulkPRAction(w http.ResponseWriter, r *http.Request) {
 func (s *Server) buildTrackedRepoSet() map[string]bool {
 	tracked := make(map[string]bool)
 	for _, repoPath := range s.RepoPaths() {
-		if !git.IsGitHubRemote(repoPath) {
-			continue
-		}
 		fullName := git.GetRepoFullName(repoPath)
 		if fullName != "" {
 			tracked[fullName] = true
@@ -249,38 +246,5 @@ func mapKeys(m map[string]bool) []string {
 	return keys
 }
 
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	s := ""
-	neg := n < 0
-	if neg {
-		n = -n
-	}
-	for n > 0 {
-		s = string(rune('0'+n%10)) + s
-		n /= 10
-	}
-	if neg {
-		s = "-" + s
-	}
-	return s
-}
-
 // extractRepoFullName extracts "owner/repo" from a GitHub remote URL.
-func extractRepoFullName(remoteURL string) string {
-	// Handle SSH format: git@github.com:owner/repo.git
-	if idx := strings.Index(remoteURL, "github.com:"); idx >= 0 {
-		name := remoteURL[idx+len("github.com:"):]
-		name = strings.TrimSuffix(name, ".git")
-		return name
-	}
-	// Handle HTTPS format: https://github.com/owner/repo.git
-	if idx := strings.Index(remoteURL, "github.com/"); idx >= 0 {
-		name := remoteURL[idx+len("github.com/"):]
-		name = strings.TrimSuffix(name, ".git")
-		return name
-	}
-	return ""
-}
+func extractRepoFullName(remoteURL string) string { return git.GitHubFullName(remoteURL) }

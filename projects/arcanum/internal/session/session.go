@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"udit.ca/arcanum/internal/atomicfile"
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/safepath"
 )
@@ -199,14 +200,8 @@ func (s *Store) saveUnlocked(repoID string, sess *RepoSession) error {
 		return fmt.Errorf("marshaling session: %w", err)
 	}
 
-	tmp := fp + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return fmt.Errorf("writing session tmp: %w", err)
-	}
-
-	if err := os.Rename(tmp, fp); err != nil {
-		os.Remove(tmp)
-		return fmt.Errorf("renaming session: %w", err)
+	if err := atomicfile.Write(fp, data, 0o644); err != nil {
+		return fmt.Errorf("writing session: %w", err)
 	}
 	return nil
 }

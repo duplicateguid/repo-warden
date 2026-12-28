@@ -30,7 +30,9 @@ func startForegroundBackgroundWork(
 	return updateDone
 }
 
-// startForegroundAutoRefresh schedules the periodic refresh. livePaths is the
+// startForegroundAutoRefresh schedules the periodic refresh. The scheduler is
+// started even when the refresh is off, so that the server can turn it on when
+// refresh_interval changes (see server.Server.SetScheduler). livePaths is the
 // server's locked view of the tracked repositories, which a reload or a request
 // may rewrite while the scheduler runs; without it cfg is read directly, which
 // is only safe for a config nothing else writes.
@@ -39,12 +41,11 @@ func startForegroundBackgroundWork(
 // way: the server stops the scheduler once that had its time (see
 // server.Server.Drain).
 func startForegroundAutoRefresh(ctx context.Context, cfg *config.Config, sched *scheduler.Scheduler, isExcluded func(id string) bool, logWriter io.Writer, livePaths ...func() []string) {
+	sched.SetExcludeFunc(func(repoPath string) bool {
+		return isExcluded(git.PathToID(repoPath))
+	})
+	sched.Start(context.WithoutCancel(ctx), cfg.RefreshEvery(), repoPathsSource(cfg, livePaths))
 	if cfg.RefreshInterval > 0 {
-		interval := time.Duration(cfg.RefreshInterval) * time.Minute
-		sched.SetExcludeFunc(func(repoPath string) bool {
-			return isExcluded(git.PathToID(repoPath))
-		})
-		sched.Start(context.WithoutCancel(ctx), interval, repoPathsSource(cfg, livePaths))
 		_, _ = fmt.Fprintf(logWriter, twoColumnRowFormat,
 			ui.Dim.Render("Auto-refresh:"),
 			ui.Success.Render(fmt.Sprintf("every %d minutes", cfg.RefreshInterval)))

@@ -67,6 +67,6 @@ func (s *Server) reloadConfigIfChangedLocked() {
 	}
 	*s.cfg = *loaded
 	s.cfgSource.seen = stamp
-	s.applySessionLimitLocked()
+	s.applyRunningConfigLocked()
 	_, _ = fmt.Fprintf(s.logWriter, "config: reloaded after an external change\n")
 }

@@ -39,9 +39,6 @@ func (s *Store) filePath(repoID string) (string, error) {
 	return repoFilePath(s.dir, "", repoID)
 }
 
-// Dir returns the directory scan results are persisted in.
-func (s *Store) Dir() string { return s.dir }
-
 // Get reads the cached scan result for a repo.
 // Returns nil, nil if no result exists.
 func (s *Store) Get(repoID string) (*ScanResult, error) {

@@ -275,9 +275,6 @@ func New(cfg *config.Config, logWriter io.Writer, version string, opts ...Server
 		_, _ = fmt.Fprintf(logWriter, "security-fix: "+format+"\n", args...)
 	})
 	s.notifStore = notification.NewStore(config.ConfigDir())
-	// Must precede migrateRepoState: notifications carry repository IDs that
-	// the migration rewrites, and the store has to exist for that to happen.
-	s.migrateRepoState()
 	s.copilotModels = copilotmodels.NewLister()
 	s.securityFixer.SetAgentProvider(s.resolveFixAgent)
 	s.securityFixer.RecoverStaleFixes()
@@ -305,10 +302,6 @@ func NewWithDeps(cfg *config.Config, gitSvc GitService, scanSvc Scanner, saver C
 	for _, o := range opts {
 		o(&to)
 	}
-	// Recorded before the defaults are filled in below: once runeDir falls back
-	// to the real runes directory it is indistinguishable from an override, and
-	// the migration gate further down depends on telling those apart.
-	isolated := to.sessionDir != "" && to.securityDir != "" && to.runeDir != ""
 	if to.runeDir == "" {
 		to.runeDir = config.RunesDir()
 	}
@@ -347,21 +340,6 @@ func NewWithDeps(cfg *config.Config, gitSvc GitService, scanSvc Scanner, saver C
 	s.securityFixer = security.NewFixer(s.securityScanner, secStore, nil)
 	s.securityFixer.RecoverStaleFixes()
 	s.notifStore = notification.NewStore(to.runeDir) // reuse temp dir in tests
-	// Must precede migrateRepoState, as in NewServer.
-	//
-	// The migration renames and deletes state files, and this constructor
-	// defaults every store it touches to the developer's real config
-	// directory. Running it unconditionally would let `go test` mutate live
-	// state and couple tests to a shared filesystem.
-	//
-	// migrateRepoState is one transaction over all three stores, so every one
-	// of them has to be isolated before it may run: a partial override would
-	// simply relocate the damage to whichever store still points at the real
-	// config directory. Production goes through NewServer, which always
-	// migrates.
-	if isolated {
-		s.migrateRepoState()
-	}
 
 	// Notification system for tests
 	bus := s.startNotifications()

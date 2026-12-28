@@ -54,6 +54,7 @@ main.go                   # CLI entry point (cobra)
 cmd/                      # CLI commands (scan, status, pull, sync, daemon, ...)
 internal/
   agentcli/               # AI CLI (claude | copilot) invocation
+  atomicfile/             # Crash-safe file replacement
   auth/                   # Auth token, Host and Origin checks
   cantrip/                # Cantrip plugin execution
   cluster/                # Kubernetes cluster aspect

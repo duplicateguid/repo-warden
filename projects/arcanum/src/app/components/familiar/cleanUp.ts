@@ -1,6 +1,6 @@
 /**
- * The page-wide clean-up: which repositories have stale worktrees, and the runs
- * of the per-repository prune that remove them.
+ * The page-wide clean-up: which repositories have stale or spare parked
+ * worktrees, and the runs of the per-repository prune that remove them.
  */
 import { api, type Familiar, type PruneSkip } from '../../api/client';
 import { familiarGroups, isPrunable } from './familiarRows';

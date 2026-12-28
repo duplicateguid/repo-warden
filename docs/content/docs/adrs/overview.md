@@ -67,5 +67,6 @@ The dashboard is React and TypeScript, styled with Tailwind CSS and built with V
 | [011](../../adrs/011-per-category-notifications-with-digest/) | Per-category notifications with a digest |
 | [017](../../adrs/017-app-skins/) | App skins |
 | [019](../../adrs/019-bounded-subprocesses/) | Bounded subprocesses |
+| [020](../../adrs/020-auto-stash-under-its-own-ref/) | Auto-stash under its own ref |
 
 The [full list](../../adrs/) has the rest.

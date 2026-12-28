@@ -51,7 +51,7 @@ Frozen repositories. The scheduled sync and **Sync all** skip them and report th
 
 How often the daemon syncs every tracked repository; `0` turns it off. It is on by default.
 
-Each run does what [`arc sync --all`](../../cli-reference/sync/) does, which is more than a fetch: it stashes uncommitted changes, fast-forwards the default branch, rebases a checked-out task branch onto it and pushes with `--force-with-lease`, and removes a checked-out branch whose remote was deleted after merging. To keep a repository out of it, freeze it.
+Each run does what [`arc sync --all`](../../cli-reference/sync/) does, which is more than a fetch: it stashes [uncommitted changes](../../cli-reference/sync/#uncommitted-changes) when the branch has to move, fast-forwards the default branch, rebases a checked-out task branch onto it and pushes with `--force-with-lease`, and removes a checked-out branch whose remote was deleted after merging. To keep a repository out of it, freeze it.
 
 A remote that does not answer fails its repository after 5 minutes, and the run goes on with the others. Nobody is there to answer a prompt, so a remote needs an SSH key or a credential helper that works without one. Stopping the daemon stops a run under way.
 

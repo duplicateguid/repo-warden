@@ -17,7 +17,7 @@ All paths begin `/api/repos/:id/security`.
 | `POST …/security/scan` | Starts a scan. Optional `{ "rebuild": false }` skips the build (default `true`) |
 | `POST …/security/fix` | Starts or resumes an AI fix |
 | `POST …/security/fix/cancel` | `{ "status": "cancelled" }` or `"no_active_fix"` |
-| `GET …/security/fix/status` | Server-sent events: `output`, `step`, `done` |
+| `GET …/security/fix/status` | Server-sent events: `output`, `step`, `done`. See [Following a fix](#following-a-fix) |
 | `GET …/security/fix/state` | The running or saved fix, or `{ "status": "idle" }` |
 | `DELETE …/security/fix-state` | Removes the saved state and its worktree |
 
@@ -37,3 +37,7 @@ All paths begin `/api/repos/:id/security`.
 An empty `cves` fixes every finding of the last scan. `restart` discards the previous attempt; a failed attempt is otherwise resumed. Returns `{ "status": "started" }` or `"resumed"`.
 
 A fix works in the worktree `<repo>-security-fix` next to the repository, and leaves anything else already at that path untouched.
+
+### Following a fix
+
+The event stream ends with a `done` event. If it ends without one, for example because the daemon restarted, connect again; the fix may still be running. Each connection sends the output from its first line, so replace what you have instead of adding to it.

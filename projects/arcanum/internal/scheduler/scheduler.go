@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -232,6 +233,9 @@ func (s *Scheduler) syncAllRepos(ctx context.Context, repos []string, excluded f
 	// A keyed lock serializes aliases of the same repository so their mutating
 	// git ops never race on shared lock files, while distinct repos stay parallel.
 	km := parallel.NewKeyedMutex()
+	s.mu.RLock()
+	bus := s.eventBus
+	s.mu.RUnlock()
 	results := parallel.Map(repos, func(_ int, repoPath string) refresh.RepoResult {
 		if excluded != nil && excluded(repoPath) {
 			return syncResultToRepoResult(repoPath, &git.SyncResult{
@@ -242,6 +246,10 @@ func (s *Scheduler) syncAllRepos(ctx context.Context, repos []string, excluded f
 		unlock := km.Lock(git.CanonicalRepoKey(ctx, repoPath))
 		defer unlock()
 		result, err := git.SyncRepo(ctx, repoPath)
+		if err == nil && result.Status == git.SyncStatusUnrestored {
+			// Now, since a run that is stopped reports nothing at its end.
+			notification.PublishIfBus(bus, notification.Unrestored(git.PathToID(repoPath), filepath.Base(repoPath), result.Detail))
+		}
 		return syncResultToRepoResult(repoPath, result, err)
 	})
 
@@ -264,6 +272,8 @@ func (s *Scheduler) syncAllRepos(ctx context.Context, repos []string, excluded f
 				summary.TotalNoUpstream++
 			case refresh.StatusError:
 				summary.TotalErrors++
+			case refresh.StatusUnrestored:
+				// Counted by the error of the repository.
 			}
 		}
 	}
@@ -297,6 +307,9 @@ func syncResultToRepoResult(repoPath string, result *git.SyncResult, err error) 
 	case git.SyncStatusFailed:
 		br.Status = refresh.StatusError
 		rr.Error = result.Detail
+	case git.SyncStatusUnrestored:
+		br.Status = refresh.StatusUnrestored
+		rr.Error = result.Detail
 	}
 	rr.Branches = append(rr.Branches, br)
 	return rr
@@ -326,8 +339,12 @@ func (s *Scheduler) emitRefreshEvents(bus *notification.EventBus, summary *refre
 }
 
 // emitRepoEvents publishes error and diverged events for a single repo result.
+// Uncommitted changes left in a stash have had their own event already.
 func (s *Scheduler) emitRepoEvents(bus *notification.EventBus, repo *refresh.RepoResult) {
-	if repo.Error != "" {
+	unrestored := slices.ContainsFunc(repo.Branches, func(branch refresh.BranchResult) bool {
+		return branch.Status == refresh.StatusUnrestored
+	})
+	if repo.Error != "" && !unrestored {
 		notification.PublishIfBus(bus, notification.New(
 			notification.EventRefreshError,
 			notification.SeverityError,

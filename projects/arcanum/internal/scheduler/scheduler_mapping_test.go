@@ -39,6 +39,7 @@ func TestSyncResultToRepoResult(t *testing.T) {
 		{name: "synced", result: &git.SyncResult{Status: git.SyncStatusSynced}, wantStatus: refresh.StatusUpdated},
 		{name: "cleaned", result: &git.SyncResult{Status: git.SyncStatusCleaned}, wantStatus: refresh.StatusUpdated},
 		{name: "skipped", result: &git.SyncResult{Status: git.SyncStatusSkipped}, wantStatus: refresh.StatusSkipped},
+		{name: "unrestored", result: &git.SyncResult{Status: git.SyncStatusUnrestored, Detail: "in stash 5a5"}, wantStatus: refresh.StatusUnrestored, wantError: true},
 		{name: "failed", result: &git.SyncResult{Status: git.SyncStatusFailed, Detail: "bad"}, wantStatus: refresh.StatusError, wantError: true},
 	}
 	for _, tt := range tests {

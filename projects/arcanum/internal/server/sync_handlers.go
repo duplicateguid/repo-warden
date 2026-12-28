@@ -40,6 +40,17 @@ func (s *Server) handleRefreshStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
+// syncRepo syncs one repository, and notifies the user when it leaves their
+// uncommitted changes in a stash. Every sync the server is asked for goes
+// through it; the scheduler does the same for its own.
+func (s *Server) syncRepo(ctx context.Context, repoPath string) (*git.SyncResult, error) {
+	result, err := s.git.SyncRepo(ctx, repoPath)
+	if err == nil && result != nil && result.Status == git.SyncStatusUnrestored {
+		notification.PublishIfBus(s.eventBus, notification.Unrestored(git.PathToID(repoPath), filepath.Base(repoPath), result.Detail))
+	}
+	return result, err
+}
+
 func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
 	repoPaths := s.RepoPaths()
 	if len(repoPaths) == 0 {
@@ -70,7 +81,7 @@ func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
 			results = append(results, entry)
 			continue
 		}
-		result, err := s.git.SyncRepo(ctx, repoPath)
+		result, err := s.syncRepo(ctx, repoPath)
 		entry.Result = result
 		if err != nil {
 			entry.Error = err.Error()
@@ -85,7 +96,7 @@ func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
 				updatedPaths = append(updatedPaths, repoPath)
 			case git.SyncStatusSkipped:
 				totalSkipped++
-			case git.SyncStatusFailed:
+			case git.SyncStatusFailed, git.SyncStatusUnrestored:
 				totalErrors++
 			}
 		}
@@ -132,7 +143,7 @@ func (s *Server) handleRepoSync(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := changeContext(r)
-	result, err := s.git.SyncRepo(ctx, repoPath)
+	result, err := s.syncRepo(ctx, repoPath)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
@@ -202,7 +213,7 @@ func (s *Server) syncAllRepos(ctx context.Context, syncPaths []string) []repoSyn
 			continue
 		}
 
-		result, err := s.git.SyncRepo(ctx, repoPath)
+		result, err := s.syncRepo(ctx, repoPath)
 		entry := repoSyncResult{
 			RepoID: info.ID,
 			Name:   info.Name,

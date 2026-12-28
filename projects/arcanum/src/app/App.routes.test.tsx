@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, renderHook, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useEffect } from 'react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { Link, MemoryRouter } from 'react-router';
 import App, { RouteFallback, SPLIT_VIEW_LOADERS, useIdlePrefetch, useOnToggle } from './App';
 
 const apiMock = vi.hoisted(() => ({ getConfig: vi.fn() }));
@@ -9,6 +10,7 @@ const achievementsAspect = { name: 'achievements', type: 'aspect' as const, shor
 const familiarsAspect = { name: 'familiars', type: 'aspect' as const, shortDescription: 'Agent sessions' };
 const useFamiliarsMock = vi.hoisted(() => vi.fn(() => ({ available: false })));
 const fetchRepos = vi.hoisted(() => vi.fn());
+const viewState = vi.hoisted(() => ({ settingsError: null as Error | null, codexError: null as Error | null, repoDetailMounts: 0 }));
 const workspaceState = vi.hoisted(() => ({
   installedPlugins: [] as { name: string; type: 'rune' | 'aspect'; shortDescription: string }[],
 }));
@@ -26,7 +28,14 @@ vi.mock('./shell/ShellContext', () => ({
   useShell: () => ({ searchQuery: '' }),
 }));
 vi.mock('./shell/AppShell', () => ({
-  AppShell: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  AppShell: ({ children }: { children: React.ReactNode }) => (
+    <>
+      <nav>
+        {['/settings', '/codex', '/codex?tab=runes', '/repo/a', '/repo/b'].map((to) => <Link key={to} to={to}>{to}</Link>)}
+      </nav>
+      {children}
+    </>
+  ),
 }));
 vi.mock('./views/useRepoWorkspace', () => ({
   useRepoWorkspace: () => ({ installedPlugins: workspaceState.installedPlugins, fetchRepos, busy: false, repositories: [], cantrips: {}, animationEnabled: false }),
@@ -39,14 +48,29 @@ vi.mock('react-dnd', () => ({ DndProvider: ({ children }: { children: React.Reac
 vi.mock('react-dnd-html5-backend', () => ({ HTML5Backend: {} }));
 vi.mock('sonner', () => ({ Toaster: () => null, toast: {} }));
 vi.mock('./views/RepositoriesView', () => ({ RepositoriesView: () => <div>repositories-view</div> }));
-vi.mock('./views/RepoDetailView', () => ({ RepoDetailView: () => <div>repo-detail-view</div> }));
+vi.mock('./views/RepoDetailView', () => ({
+  RepoDetailView: () => {
+    useEffect(() => { viewState.repoDetailMounts += 1; }, []);
+    return <div>repo-detail-view</div>;
+  },
+}));
 vi.mock('./views/PullRequestsView', () => ({ PullRequestsView: () => <div>pull-requests-view</div> }));
 vi.mock('./views/useFamiliars', () => ({ useFamiliars: useFamiliarsMock }));
 vi.mock('./views/FamiliarsView', () => ({ FamiliarsView: () => <div>familiars-view</div> }));
 vi.mock('./views/ClustersView', () => ({ ClustersView: () => <div>clusters-view</div> }));
-vi.mock('./views/CodexView', () => ({ CodexView: () => <div>codex-view</div> }));
+vi.mock('./views/CodexView', () => ({
+  CodexView: () => {
+    if (viewState.codexError) throw viewState.codexError;
+    return <div>codex-view</div>;
+  },
+}));
 vi.mock('./views/AchievementsView', () => ({ AchievementsView: () => <div>achievements-view</div> }));
-vi.mock('./views/SettingsView', () => ({ SettingsView: () => <div>settings-view</div> }));
+vi.mock('./views/SettingsView', () => ({
+  SettingsView: () => {
+    if (viewState.settingsError) throw viewState.settingsError;
+    return <div>settings-view</div>;
+  },
+}));
 
 function renderAt(path: string) {
   return render(
@@ -133,6 +157,69 @@ describe('App code-split routes', () => {
 
     // <output> carries implicit role=status with polite live-region semantics.
     expect(screen.getByRole('status').tagName).toBe('OUTPUT');
+  });
+});
+
+describe('App route error boundary', () => {
+  const go = (to: string) => fireEvent.click(screen.getByRole('link', { name: to }));
+
+  beforeEach(() => {
+    viewState.settingsError = new Error('settings boom');
+    viewState.codexError = null;
+    viewState.repoDetailMounts = 0;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    viewState.settingsError = null;
+    viewState.codexError = null;
+    vi.restoreAllMocks();
+  });
+
+  it('keeps the shell when a view crashes, and recovers on navigation', async () => {
+    renderAt('/settings');
+    expect(await screen.findByText('This view crashed')).toBeInTheDocument();
+    expect(screen.getByText('settings boom')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument();
+
+    go('/codex');
+
+    expect(await screen.findByText('codex-view')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('catches a view that crashes when navigated to, from a healthy or a crashed one', async () => {
+    renderAt('/repo/a');
+    await screen.findByText('repo-detail-view');
+
+    go('/settings');
+    expect(await screen.findByText('settings boom')).toBeInTheDocument();
+
+    viewState.codexError = new Error('codex boom');
+    go('/codex');
+    expect(await screen.findByText('codex boom')).toBeInTheDocument();
+    expect(screen.getByRole('navigation')).toBeInTheDocument();
+  });
+
+  it('recovers when only the query changes, such as the tab', async () => {
+    viewState.codexError = new Error('codex boom');
+    renderAt('/codex');
+    expect(await screen.findByText('codex boom')).toBeInTheDocument();
+
+    viewState.codexError = null;
+    go('/codex?tab=runes');
+
+    expect(await screen.findByText('codex-view')).toBeInTheDocument();
+  });
+
+  it('does not remount a healthy view when only the repository changes', async () => {
+    renderAt('/repo/a');
+    await screen.findByText('repo-detail-view');
+
+    go('/repo/b');
+
+    expect(await screen.findByText('repo-detail-view')).toBeInTheDocument();
+    expect(viewState.repoDetailMounts).toBe(1);
   });
 });
 

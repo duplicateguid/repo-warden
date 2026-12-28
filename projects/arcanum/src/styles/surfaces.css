@@ -12,8 +12,8 @@
  * the content card, which already applies its frosting once for the whole shell.
  * The floating dock is the exception — it floats *outside* the content card in
  * the zen layout, so it frosts the background itself (see .arc-glass-dock).
- * (The --arc-glass-* tokens themselves are defined in the single :root block at
- * the top of this file.)
+ * (The --arc-glass-* tokens themselves are defined in the single :root block of
+ * theme.css.)
  */
 .arc-glass-content {
   background-color: color-mix(in srgb, var(--arc-bg-deep) var(--arc-glass-content-opacity), transparent);

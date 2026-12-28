@@ -40,11 +40,12 @@ func (s *Server) refuseWhileDraining(next http.Handler) http.Handler {
 // Drain prepares the server for the end of the process. It takes no more
 // changes, and gives the changes to repositories that are under way, such as a
 // sync, until patience is over or hurry ends to finish. Then it stops everything
-// that still runs: those changes, the scheduler, scans, fixes, commands and
-// requests. Last, it waits up to grace for all of it to have ended, which for a
-// sync includes giving stashed changes back.
+// that still runs. Last, it waits up to grace for those changes, the scheduler,
+// scans and fixes to have ended, which for a sync includes giving stashed changes
+// back, and reports whether they did.
 //
-// It reports whether everything ended in time. The server still answers
+// Requests, the commands they run and other background work are stopped too, but
+// not waited for: http.Server.Shutdown and Close do that. The server still answers
 // requests that need no more than its own memory; Close is the end of it.
 func (s *Server) Drain(hurry context.Context, patience, grace time.Duration) bool {
 	s.draining.Store(true)

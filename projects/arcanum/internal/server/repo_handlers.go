@@ -62,6 +62,11 @@ func (s *Server) repoInfoForList(ctx context.Context, repoPath string) *git.Repo
 // it cannot be read.
 func (s *Server) writeRepoInfo(ctx context.Context, w http.ResponseWriter, repoPath string) {
 	info, err := s.readRepoInfo(ctx, repoPath)
+	s.writeReadRepoInfo(w, repoPath, info, err)
+}
+
+// writeReadRepoInfo is writeRepoInfo for what readRepoInfo returned.
+func (s *Server) writeReadRepoInfo(w http.ResponseWriter, repoPath string, info *git.RepoInfo, err error) {
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
@@ -109,14 +114,23 @@ func (s *Server) handleRepoPull(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx := s.changeContext()
-	pull := func(ctx context.Context) error { return s.git.Pull(ctx, repoPath) }
-	if err := s.whileHeld(r, repoPath, pull); err != nil {
+	var info *git.RepoInfo
+	var infoErr error
+	err := s.whileHeld(r, repoPath, func(ctx context.Context) error {
+		if err := s.git.Pull(ctx, repoPath); err != nil {
+			return err
+		}
+		reading, cancel := afterChange(ctx)
+		defer cancel()
+		info, infoErr = s.readRepoInfo(reading, repoPath)
+		return nil
+	})
+	if err != nil {
 		writeChangeError(w, err)
 		return
 	}
 
-	s.writeRepoInfo(ctx, w, repoPath)
+	s.writeReadRepoInfo(w, repoPath, info, infoErr)
 }
 
 func (s *Server) handleSwitchToSSH(w http.ResponseWriter, r *http.Request) {

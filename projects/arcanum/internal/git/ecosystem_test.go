@@ -47,7 +47,7 @@ func assertStringSlice(t *testing.T, label string, got, want []string) {
 	}
 }
 
-func TestDetectEcosystems(t *testing.T) {
+func TestDetectEcosystemsDeep_Tags(t *testing.T) {
 	tests := []struct {
 		name  string
 		files map[string]string
@@ -149,7 +149,7 @@ func TestDetectEcosystems(t *testing.T) {
 			},
 		},
 		{
-			name: "subdirectory detection via DetectEcosystems",
+			name: "subdirectory detection",
 			files: map[string]string{
 				"sub/go.mod": "",
 			},
@@ -164,7 +164,7 @@ func TestDetectEcosystems(t *testing.T) {
 				setupFiles(t, dir, tt.files)
 			}
 
-			got := DetectEcosystems(dir)
+			got := DetectEcosystemsDeep(dir).Tags
 			assertStringSlice(t, "tags", got, tt.want)
 		})
 	}

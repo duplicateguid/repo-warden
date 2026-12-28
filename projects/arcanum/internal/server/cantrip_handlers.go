@@ -239,13 +239,3 @@ func (s *Server) handleRemoveCantrip(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set(headerContentType, mimeApplicationJSON)
 	_ = json.NewEncoder(w).Encode(map[string]string{jsonKeyStatus: "removed"})
 }
-
-// cantripAvailabilityForRepo returns cantrip availability for a given repo path.
-// This is used to enrich the repos response with cantrip availability.
-func (s *Server) cantripAvailabilityForRepo(repoPath string) map[string]bool {
-	merged := s.mergedCantrips()
-	if len(merged) == 0 {
-		return nil
-	}
-	return cantrip.Available(merged, repoPath, buildCmdEnv(buildExpandedPath()))
-}

@@ -35,33 +35,30 @@ func TestShouldSkipDir(t *testing.T) {
 	}
 }
 
-func TestIsGitRepo(t *testing.T) {
-	t.Run("dir with .git subdir", func(t *testing.T) {
-		dir := t.TempDir()
-		if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if !isGitRepo(dir) {
-			t.Error("expected true for dir with .git subdir")
-		}
-	})
+func TestClassifyGitEntry(t *testing.T) {
+	const gitlink = "gitdir: ../other"
+	tests := []struct {
+		name  string
+		setup func(gitPath string) error
+		want  gitEntryKind
+	}{
+		{"dir with .git subdir", func(p string) error { return os.MkdirAll(p, 0o755) }, gitEntryRepo},
+		{"dir without .git", func(string) error { return nil }, gitEntryNone},
+		{".git is a gitlink file", func(p string) error { return os.WriteFile(p, []byte(gitlink), 0o644) }, gitEntryWorktree},
+		{".git is a plain file", func(p string) error { return os.WriteFile(p, []byte("other"), 0o644) }, gitEntryOther},
+	}
 
-	t.Run("dir without .git", func(t *testing.T) {
-		dir := t.TempDir()
-		if isGitRepo(dir) {
-			t.Error("expected false for dir without .git")
-		}
-	})
-
-	t.Run(".git is a file not dir", func(t *testing.T) {
-		dir := t.TempDir()
-		if err := os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: ../other"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if isGitRepo(dir) {
-			t.Error("expected false when .git is a file")
-		}
-	})
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := tt.setup(filepath.Join(dir, ".git")); err != nil {
+				t.Fatal(err)
+			}
+			if got := classifyGitEntry(dir); got != tt.want {
+				t.Errorf("classifyGitEntry = %v, want %v", got, tt.want)
+			}
+		})
+	}
 }
 
 // mkGitRepo creates a directory with a .git subdirectory inside root.

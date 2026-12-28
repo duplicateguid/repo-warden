@@ -4,10 +4,8 @@ import { Tabs, TabsContent } from '@loom/ui/tabs';
 import type { SecondaryNavItem } from '../shell/SecondaryRail';
 import { ShellRail } from '../shell/skinnedNav';
 import type { Repository } from './RepoCard';
-import { api } from '../api/client';
 import { WorktreesSummary } from './familiar/WorktreesSummary';
 import type { FamiliarsState } from '../views/useFamiliars';
-import { toast } from 'sonner';
 import { ACHIEVEMENTS_TAB } from '../lib/achievements';
 import { GolemStatsPanel } from './GolemStatsPanel';
 import { RepoAchievementsTab } from './RepoAchievementsTab';
@@ -33,6 +31,10 @@ interface RepoDetailContentProps {
   achievementsEnabled?: boolean;
   /** Null while the Familiars aspect is off, undefined while that is not known. */
   familiars?: FamiliarsState | null;
+  /** Whether an action is running on the repository. */
+  busy: boolean;
+  /** The workspace's repository action, which reports the outcome and updates the repository. */
+  onRepoAction: (repoId: string, action: string) => Promise<void>;
 }
 
 function CopyButton({ text }: Readonly<{ text: string }>) {
@@ -130,7 +132,9 @@ function hasPendingWork(repo: Repository): boolean {
   return repo.ahead > 0 || repo.behind > 0 || repo.uncommittedChanges > 0;
 }
 
-export function OverviewTab({ repo, achievementsEnabled = false, familiars }: Readonly<Pick<RepoDetailContentProps, 'repo' | 'achievementsEnabled' | 'familiars'>>) {
+type OverviewTabProps = Pick<RepoDetailContentProps, 'repo' | 'achievementsEnabled' | 'familiars' | 'busy' | 'onRepoAction'>;
+
+export function OverviewTab({ repo, achievementsEnabled = false, familiars, busy, onRepoAction }: Readonly<OverviewTabProps>) {
   const { cardStyle } = useSkin();
   return (
     <div className="space-y-4 p-4">
@@ -171,13 +175,15 @@ export function OverviewTab({ repo, achievementsEnabled = false, familiars }: Re
           <QuickActionButton
             label="Pull"
             icon={<Download className="w-3.5 h-3.5" />}
-            onClick={() => { void api.pullRepo(repo.id).then(() => toast.success(`Pulled ${repo.name}`)).catch(e => toast.error(`Pull failed: ${e.message}`)); }}
+            disabled={busy}
+            onClick={() => onRepoAction(repo.id, 'pull')}
             className="bg-[var(--arc-bg-hover)] text-[var(--arc-text-primary)] hover:bg-[var(--arc-border)]"
           />
           <QuickActionButton
             label="Sync"
             icon={<RotateCcw className="w-3.5 h-3.5" />}
-            onClick={() => { void api.syncRepo(repo.id).then(({ result }) => toast.success(`${repo.name}: ${result.detail}`)).catch(e => toast.error(`Sync failed: ${e.message}`)); }}
+            disabled={busy}
+            onClick={() => onRepoAction(repo.id, 'sync')}
             className={`${ACCENT_FILL.cyan} ${ACCENT_HOVER_FILL.cyan} ${ACTION_INK}`}
           />
         </div>
@@ -190,7 +196,7 @@ export function OverviewTab({ repo, achievementsEnabled = false, familiars }: Re
   );
 }
 
-function QuickActionButton({ label, icon, onClick, className }: Readonly<{ label: string; icon: React.ReactNode; onClick: () => void | Promise<void>; className: string }>) {
+function QuickActionButton({ label, icon, onClick, className, disabled }: Readonly<{ label: string; icon: React.ReactNode; onClick: () => Promise<void>; className: string; disabled: boolean }>) {
   const [loading, setLoading] = useState(false);
 
   const handle = async () => {
@@ -205,7 +211,7 @@ function QuickActionButton({ label, icon, onClick, className }: Readonly<{ label
   return (
     <button
       onClick={handle}
-      disabled={loading}
+      disabled={loading || disabled}
       className={`flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-xs transition-all disabled:opacity-50 ${className}`}
     >
       {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : icon}
@@ -294,7 +300,7 @@ class TabErrorBoundary extends Component<TabErrorBoundaryProps, TabErrorBoundary
   }
 }
 
-export function RepoDetailContent({ repo, activeTab, onTabChange, initialCommand, commandKey, achievementsEnabled = false, familiars }: Readonly<RepoDetailContentProps>) {
+export function RepoDetailContent({ repo, activeTab, onTabChange, initialCommand, commandKey, achievementsEnabled = false, familiars, busy, onRepoAction }: Readonly<RepoDetailContentProps>) {
   const showAchievementsTab = hasAchievementsTab(repo, achievementsEnabled);
   const navItems: SecondaryNavItem[] = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard, accent: 'var(--arc-accent-cyan)' },
@@ -314,7 +320,7 @@ export function RepoDetailContent({ repo, activeTab, onTabChange, initialCommand
       <ShellRail items={navItems} aria-label="Repository sections" />
       <div className="flex-1 min-w-0 min-h-0 overflow-hidden flex flex-col">
         <TabsContent value="overview" className="flex-1 overflow-y-auto mt-0">
-          <OverviewTab repo={repo} achievementsEnabled={achievementsEnabled} familiars={familiars} />
+          <OverviewTab repo={repo} achievementsEnabled={achievementsEnabled} familiars={familiars} busy={busy} onRepoAction={onRepoAction} />
         </TabsContent>
         <TabsContent value="terminal" className="flex-1 flex flex-col min-h-0 mt-0" forceMount style={{ display: activeTab === 'terminal' ? undefined : 'none' }}>
           <Suspense fallback={<div className="flex-1 flex items-center justify-center" style={{ color: 'var(--arc-text-secondary)' }}>Loading terminal...</div>}>

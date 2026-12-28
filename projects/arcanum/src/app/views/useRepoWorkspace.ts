@@ -10,7 +10,7 @@ import { useVisibleInterval } from '../hooks/useVisibleInterval';
 import type { SortMode, StatusFilter, FilterKey } from './repoSorting';
 import { useRepoListView } from './useRepoListView';
 import { useRepoGlobalActions } from './useRepoGlobalActions';
-import { withMembership, type FreezeToggle, removePending, reconcileFrozen } from './repoFreeze';
+import { useSavedRepoSet } from './useSavedRepoSet';
 import { type RepoActionContext, pullRepoAction, openTerminalAction, syncRepoAction, switchToSSHAction } from './repoActions';
 import { errorMessage } from '../lib/errorMessage';
 
@@ -41,16 +41,10 @@ export function useRepoWorkspace(searchQuery: string) {
   const [sortMode, setSortMode] = useState<SortMode>(() =>
     (localStorage.getItem('arcanum-sort') as SortMode) || 'attention',
   );
-  const [pinnedIds, setPinnedIds] = useState<Set<string>>(new Set());
-  const [frozenIds, setFrozenIds] = useState<Set<string>>(new Set());
-  const frozenRef = useRef<Set<string>>(frozenIds);
-  const confirmedFrozenRef = useRef<Set<string>>(new Set());
-  const pendingFreezeRef = useRef<FreezeToggle[]>([]);
-  const freezeQueueRef = useRef<Promise<void>>(Promise.resolve());
-  const applyFrozen = useCallback((next: Set<string>) => {
-    frozenRef.current = next;
-    setFrozenIds(next);
-  }, []);
+  const { ids: pinnedIds, beginLoad: beginPinnedLoad, toggle: togglePin } =
+    useSavedRepoSet('pinned_repos', 'pin', 'unpin');
+  const { ids: frozenIds, beginLoad: beginFrozenLoad, toggle: toggleFreeze } =
+    useSavedRepoSet('auto_sync_excluded_repos', 'freeze', 'unfreeze');
   const [showSortMenu, setShowSortMenu] = useState(false);
   const [refreshStatus, setRefreshStatus] = useState<RefreshStatus | null>(null);
   const [fleetPaneOpen, setFleetPaneOpen] = useState(false);
@@ -110,10 +104,16 @@ export function useRepoWorkspace(searchQuery: string) {
   // removed outside the UI (`arc scan` in a terminal) without re-running the
   // expensive per-repo git status on every poll.
   const trackedReposKeyRef = useRef<string | null>(null);
+  // Only the newest load may publish, so a slow one cannot undo a later one.
+  const latestLoad = useRef(0);
 
   const fetchRepos = useCallback(async () => {
+    const request = ++latestLoad.current;
+    const loadPinned = beginPinnedLoad();
+    const loadFrozen = beginFrozenLoad();
     try {
       const [repos, cfg, mergedCantrips] = await Promise.all([api.listRepos(), api.getConfig(), api.getCantrips()]);
+      if (request !== latestLoad.current) return;
       trackedReposKeyRef.current = trackedReposKey(cfg.repos);
       // Preserve the local (optimistic) copy of any repo that has an action
       // in flight so a background refresh doesn't clobber pending UI state.
@@ -123,23 +123,19 @@ export function useRepoWorkspace(searchQuery: string) {
         const prevById = new Map(prev.map(r => [r.id, r]));
         return repos.map(r => (inFlight.has(r.id) && prevById.has(r.id) ? prevById.get(r.id)! : r));
       });
-      if (cfg.pinned_repos?.length) {
-        setPinnedIds(new Set(cfg.pinned_repos));
-      }
-      if (cfg.auto_sync_excluded_repos) {
-        confirmedFrozenRef.current = new Set(cfg.auto_sync_excluded_repos);
-        applyFrozen(reconcileFrozen(confirmedFrozenRef.current, pendingFreezeRef.current));
-      }
+      // The server sends null for a list that the config file does not have.
+      loadPinned(cfg.pinned_repos ?? []);
+      loadFrozen(cfg.auto_sync_excluded_repos ?? []);
       if (cfg.pr_display) {
         setPrDisplayFields(cfg.pr_display);
       }
       setCantrips(mergedCantrips);
     } catch (err) {
+      if (request !== latestLoad.current) return;
       toast.error(`Failed to load repositories: ${errorMessage(err)}`);
-    } finally {
-      setLoading(false);
     }
-  }, [applyFrozen]);
+    setLoading(false);
+  }, [beginPinnedLoad, beginFrozenLoad]);
 
   useEffect(() => {
     fetchRepos();
@@ -190,45 +186,6 @@ export function useRepoWorkspace(searchQuery: string) {
     fetchRefreshStatus();
   }, [fetchRefreshStatus]);
   useVisibleInterval(fetchRefreshStatus, REFRESH_STATUS_POLL_MS);
-
-  const togglePin = useCallback(async (repoId: string) => {
-    setPinnedIds(prev => {
-      const next = new Set(prev);
-      if (next.has(repoId)) {
-        next.delete(repoId);
-      } else {
-        next.add(repoId);
-      }
-      // Fire-and-forget persist to config.
-      api.updateConfig({ pinned_repos: Array.from(next) }).catch(() => {});
-      return next;
-    });
-  }, []);
-
-  // Saves are serialized so the daemon applies whole-list writes in order. Each save sends the
-  // latest intended set at send time; on failure the UI falls back to the last confirmed server
-  // set plus toggles that are still pending, so it never disagrees with the server once drained.
-  const toggleFreeze = useCallback(async (repoId: string) => {
-    const wasFrozen = frozenRef.current.has(repoId);
-    const toggle: FreezeToggle = { repoId, member: !wasFrozen };
-    pendingFreezeRef.current.push(toggle);
-    applyFrozen(withMembership(frozenRef.current, repoId, toggle.member));
-    const run = async () => {
-      const payload = new Set(frozenRef.current);
-      try {
-        await api.updateConfig({ auto_sync_excluded_repos: Array.from(payload) });
-        confirmedFrozenRef.current = payload;
-        removePending(pendingFreezeRef.current, toggle);
-      } catch (err) {
-        removePending(pendingFreezeRef.current, toggle);
-        applyFrozen(reconcileFrozen(confirmedFrozenRef.current, pendingFreezeRef.current));
-        toast.error(`Failed to ${wasFrozen ? 'unfreeze' : 'freeze'} repo: ${errorMessage(err)}`);
-      }
-    };
-    const next = freezeQueueRef.current.then(run);
-    freezeQueueRef.current = next;
-    await next;
-  }, [applyFrozen]);
 
   const addLoading = useCallback((id: string) => {
     setLoadingRepos(prev => new Set(prev).add(id));

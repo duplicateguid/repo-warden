@@ -1,0 +1,103 @@
+# Agent guide
+
+Arcanum is one Go binary, `arc`: a CLI, and a server with an embedded React dashboard, for watching and managing every git repository cloned on this machine.
+It runs as a systemd user service at `https://arcanum/`, keeps its state in files, and has no database.
+Users scan it at a glance, so legibility and density come before decoration. [PRODUCT.md](PRODUCT.md) has the design principles.
+
+This file is the one source of instructions for agents; `CLAUDE.md` and `.github/copilot-instructions.md` only point here.
+
+## Commands
+
+Run these from the repository root, after `task setup` has provisioned the toolchain once.
+
+| Command | When |
+|---|---|
+| `task check-go PKG=./internal/git/...` | After each Go change: vets and tests those packages |
+| `task check-ui FILES=src/app/hooks` | After each frontend change: typechecks everything, runs vitest on that path |
+| `task check` | After a change that spans both: the two checks on the whole tree |
+| `task build-arcanum` | The gate: it must pass before you open a pull request. CI runs the same build |
+
+- `PKG` and `FILES` are relative to `projects/arcanum`; quote several values together.
+- **Never run `task dev` unless the user tells you to.** It stops, reinstalls and restarts the service the user is working with. `task install-arcanum`, `task host-setup` and `task clean-dev-certs` (which uses `sudo` to edit the system trust store) also change the machine: the same rule applies.
+- Go tests run with a temporary home directory however you start them, so they leave the real `~/.config/arcanum` alone. `internal/testenv` does this, and replaces `gh`, `copilot`, `claude`, `codex` and `xdg-open` with stand-ins that fail.
+- Cite only these tasks in a pull request's testing section. More: [Build and Test](docs/content/docs/contributing/build-and-test.md), [Troubleshooting](docs/content/docs/contributing/troubleshooting.md).
+
+## Map
+
+Outside the application: `plugins/` (published copies of the bundled plugins), `codex.yaml` (their index), `docs/` (the Hugo site), `scripts/` (what the tasks call).
+
+In `projects/arcanum`, Go:
+
+| Path | What it holds |
+|---|---|
+| `main.go`, `cmd/` | Entry point; CLI commands (Cobra) |
+| `internal/server/` | HTTP and WebSocket handlers (`routes.go` lists the routes); embeds the built dashboard from `dist/` |
+| `internal/auth/`, `internal/tls/` | Token, `Host` and `Origin` checks; local certificate authority and certificates |
+| `internal/config/` | `config.yaml`: types, defaults, load, save, paths |
+| `internal/git/` | Git operations: status, branches, sync, worktrees |
+| `internal/github/` | Pull requests, through the `gh` CLI |
+| `internal/scanner/`, `internal/refresh/`, `internal/scheduler/` | Finding repositories; fetch and fast-forward; periodic refresh |
+| `internal/notification/` | Event bus, preferences, digest, stored history |
+| `internal/familiar/`, `internal/agentcli/`, `internal/copilotmodels/` | Agent sessions and their worktrees; AI CLI command lines; Copilot's models |
+| `internal/plugin/`, `internal/codex/`, `internal/cantrip/` | Installing and running runes and aspects; the registry of bundled plugins; cantrip scripts |
+| `internal/security/` | Vulnerability scans and fixes |
+| `internal/terminal/`, `internal/session/`, `internal/shellenv/` | Browser terminal; saved command output; the shell and environment commands run in |
+| `internal/daemon/`, `internal/health/`, `internal/hostsetup/`, `internal/updater/` | systemd service; health probe; host setup report; self-update |
+| `internal/cluster/`, `internal/golemstats/`, `internal/docserver/` | Helm chart lookup; golem run history; a repository's docs server |
+| `internal/repolabel/`, `internal/usage/`, `internal/ui/` | Card labels; local usage records; terminal styling |
+| `internal/atomicfile/`, `internal/safepath/`, `internal/parallel/` | Crash-safe writes; paths from untrusted names; bounded concurrency |
+| `internal/testenv/` | Test only: keeps test runs out of the real home directory |
+
+Frontend, in the same directory:
+
+| Path | What it holds |
+|---|---|
+| `src/app/views/`, `src/app/shell/` | One view per tab, with its hooks; the frame around them |
+| `src/app/components/` | Shared components, with a folder each for clusters, familiars, notifications, pull requests, security and settings |
+| `src/app/api/` | Typed API calls, one file per domain, types in `types/`; import from `client.ts` |
+| `src/app/skins/` | Skin registry, slots, shared primitives, and the `ledger/` and `tarot/` presenters |
+| `src/app/lib/`, `src/app/hooks/`, `src/app/context/` | Helpers, themes and control classes; shared hooks; React contexts |
+| `src/styles/` | Global CSS, and one stylesheet or more per skin |
+| `packages/ui/`, `packages/utils/` | `@loom/ui` (Radix components) and `@loom/utils` (`cn()`) |
+
+## Invariants
+
+Where no test is named, nothing stops you breaking the rule: check it yourself.
+
+| Rule | Enforced by |
+|---|---|
+| Git runs through the `git` binary, never a Git library. New git operations go in `internal/git`, through its `Runner`. `Runner` has no deadline yet; do not work around it by starting `git` another way | No test yet; some older code outside `internal/git` runs `git` itself |
+| Any other subprocess that a request or a background job waits for has a deadline and a `WaitDelay`, so it cannot hang its caller. For `gh`, use `runGH` or `ghCommand` in `internal/github/run.go`: they set the `WaitDelay` only, so pass a context that has a deadline | In `internal/github` only: `TestNoFileReachesForExecDirectly` (calls go through those helpers) and `TestGHCallsHonourTheDeadline` (a deadline that is passed takes effect). No test checks that callers pass one. Elsewhere there is no shared package and no test yet (#124 adds a repository-wide one), and many older calls are unbounded |
+| Every Go package with tests has `func TestMain(m *testing.M) { testenv.Run(m) }`; one that needs its own set-up calls `testenv.Isolate` in `TestMain` | `TestEveryPackageIsIsolated` in `internal/testenv` |
+| Dashboard colours come from theme tokens (`--arc-*`), never literals | `src/app/lib/themeTokenCoverage.test.ts` fails on a token no theme emits and on a hex fallback in `var()`, in TypeScript sources only. Stylesheets and other literal colours are not checked |
+| Text and accents stay readable in every theme; build accent buttons and badges with `lib/controls.ts` | `themes.contrast`, `controls.contrast` and `accent-ink.guard` tests in `src/app/lib/`; `src/app/skins/skins.contrast.test.ts` |
+| Code outside `src/app/skins/` never compares the active skin's id; use a slot, a primitive or a field of the skin | `src/app/skins/skinIdComparison.guard.test.ts` |
+| `plugins/` and `codex.yaml` match `internal/codex/registry/`; change both | `TestPluginsMirrorRegistry`, `TestRootIndexMatchesEmbeddedIndex` |
+| Notification rules written in both Go and TypeScript agree | `TestEligibilityRulesMatchTheSharedFixture` and `src/app/lib/notification-types.symmetry.test.ts`, on one shared fixture, for delivery eligibility only. Category mapping, labels and default preferences have no cross-language test: change both sides by hand |
+| REST calls go through `src/app/api/`. The one exception is `src/app/lib/command-stream.ts`, which streams `/api/command/run` through `fetchWithAuth`; do not add another | No test yet (#124) |
+| Source files stay under 500 lines, test files under 800. Split a larger file before editing it, in a commit that only moves code | No test yet (#124); several files are still over |
+
+## Writing code
+
+- Unit-test every new or changed function, with at least 85% coverage of new code. Use table-driven tests when several inputs are checked.
+- Keep the cognitive complexity of a function under 15; split it into named helpers instead.
+- **Tests write only under `t.TempDir()`.** Containerized builds (`LOCAL_BUILD_ARG=`) may run them in a read-only container at `/app/`. Point every path field that defaults to the working directory when empty at the temporary directory too; otherwise the test fails in that container with "permission denied".
+- Handle every return value; discard one on purpose with the blank identifier: `_, _ = fmt.Fprintf(...)`.
+- A `switch` on a typed constant, `iota` enums above all, has a case for every constant, even if it only holds a comment.
+- After `if err == nil` in a test, use `t.Fatal`, or `return` after `t.Error`, so later lines cannot dereference a nil value.
+- Update the documentation a change affects (READMEs, `docs/`, godoc) in the same pull request. Every plan has a todo for this and one for tests.
+- [Conventions](docs/content/docs/contributing/conventions.md) has the libraries, contrast rules and how to write a guard test; [Adding a skin](docs/content/docs/contributing/adding-a-skin.md) covers skins.
+
+## Decision records
+
+They are in `docs/content/docs/adrs/`, one decision per file. Before changing a subject, list that directory, pick the records on it by file name and read them; the table in `overview.md` is only a selection.
+
+Add one when you choose between real alternatives and the choice constrains later work: a dependency, a protocol, a storage format, a security boundary, a cross-cutting pattern. A bug fix or a local refactor needs none. Take the next number and copy the front matter and headings of the latest record. If your change makes an existing record untrue, correct it in the same pull request.
+
+## Branches, versions and parallel work
+
+- Branch from `main`, or from the integration branch you were given, and target the same one. Use [Conventional Commits](https://www.conventionalcommits.org/).
+- When a plan has independent tasks, run them as parallel sub-agents.
+- **Only the primary agent bumps the version, never a sub-agent**: sub-agents cannot see each other's bumps and would conflict.
+- `version.yaml` follows semver, counted from the version on `main`: a feature bumps minor (0.14.1 to 0.15.0), a fix to something on `main` bumps patch (0.14.1 to 0.14.2).
+- Bump once per branch, on the first meaningful change. Later fixes on the branch do not bump again, since its version is not released yet. Skip the bump if the user has already changed `version.yaml`.

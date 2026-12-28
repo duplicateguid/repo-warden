@@ -48,6 +48,31 @@ tasks:
       - cmd: cd artifacts/projects/arcanum && sha256sum arc > SHA256SUMS
         silent: true
 
+  # ─── Fast Checks ────────────────────────────────────────────
+  # The inner loop. None of these builds the bundle or the binary, or touches
+  # the service, ~/bin or system setup. build-arcanum stays the gate before a PR.
+  check-go:
+    desc: "Vet and test Go packages, e.g. task check-go PKG=./internal/git/..."
+    requires:
+      vars: [PKG]
+    cmds:
+      - cmd: ./scripts/check.sh go {{shellQuote .PKG}}
+        silent: true
+
+  check-ui:
+    desc: "Typecheck the frontend and run vitest on a path, e.g. task check-ui FILES=src/app/hooks"
+    requires:
+      vars: [FILES]
+    cmds:
+      - cmd: ./scripts/check.sh ui {{shellQuote .FILES}}
+        silent: true
+
+  check:
+    desc: "Run both checks on the whole tree, without building the bundle or the binary"
+    cmds:
+      - cmd: ./scripts/check.sh all
+        silent: true
+
   # ─── Prerequisite Tooling ───────────────────────────────────
   # Provisions the toolchain pinned in mise.toml (go, node, pnpm, jq) so that
   # `task dev` / `task build-projects` work from a fresh clone. Requires mise

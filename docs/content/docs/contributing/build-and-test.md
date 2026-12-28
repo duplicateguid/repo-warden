@@ -38,7 +38,7 @@ task check                             # both, on the whole tree
 
 They work in a fresh checkout once `task setup` has provisioned the toolchain. The frontend checks install the locked dependencies into `node_modules` if they are missing. If no UI bundle is built, the Go checks compile against a temporary placeholder and leave `internal/server/dist` as it is.
 
-The Go tests run with a temporary home directory, which is removed afterwards, because some of them write Arcanum's configuration or start `gh` and `copilot`. Only the tools' own caches and state, such as the Go build cache and the pnpm store, are written outside the checkout. `task build-arcanum` has no such isolation: its Go tests write to your real `~/.config/arcanum`.
+The Go tests run with a temporary home directory, which is removed afterwards, because some of them write Arcanum's configuration. The test packages set one up themselves too (see [Conventions](../conventions/#tests)), so `task build-arcanum` and a plain `go test` also leave your real `~/.config/arcanum` alone. Outside the checkout, the fast checks write only the tools' own caches and state, such as the Go build cache and the pnpm store.
 
 Like every task in this repository, they first run `gol repo-version`, and Golem may update itself when it starts.
 

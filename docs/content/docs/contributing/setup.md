@@ -87,6 +87,7 @@ go run . scan ~/Git
 ├── plugins/            # aspects/, cantrips/, runes/
 ├── docs/               # Hugo documentation site (this site)
 ├── scripts/            # Host setup, environment checks and other helpers
+├── AGENTS.md           # Instructions for coding agents, with a map of the code
 ├── codex.yaml          # Plugin registry
 ├── mise.toml           # Pinned toolchain
 ├── taskfile.yml        # Build tasks

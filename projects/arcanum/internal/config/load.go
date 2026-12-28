@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+	"udit.ca/arcanum/internal/atomicfile"
 )
 
 // ErrLoadFmt is the format string used when config loading fails.
@@ -111,7 +112,7 @@ func SaveTo(cfg *Config, path string) error {
 		return err
 	}
 
-	return writeFileAtomic(path, data, 0o644)
+	return atomicfile.Update(path, data, 0o644)
 }
 
 // ModTime reports when the config file was last written, or the zero time

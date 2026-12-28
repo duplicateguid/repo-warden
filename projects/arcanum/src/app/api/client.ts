@@ -636,16 +636,6 @@ export interface RefreshStatus {
   };
 }
 
-export interface RefreshSummary {
-  totalRepos: number;
-  totalUpdated: number;
-  totalUpToDate: number;
-  totalSkipped: number;
-  totalNoUpstream: number;
-  totalErrors: number;
-  finishedAt: string;
-}
-
 export class ApiError extends Error {
   /**
    * `code` is the server's stable machine-readable reason, when it sent one.

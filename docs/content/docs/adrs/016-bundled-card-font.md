@@ -29,7 +29,7 @@ Tarot cards depend on their typeface for their look, and few machines have a sui
 
 Chosen option: **bundle it**, because the card then looks the same on every machine, offline included, and opening a local tool does not contact a third party.
 
-- `src/main.tsx` imports the upright and italic Latin files of IM Fell English from the `@fontsource/im-fell-english` package. Vite emits them as assets, and they are embedded in the binary with everything else.
+- `src/styles/fonts.css`, imported by `src/main.tsx`, declares the upright and italic Latin faces of IM Fell English from the WOFF2 files in the `@fontsource/im-fell-english` package. Vite emits them as assets, and they are embedded in the binary with everything else.
 - `src/app/lib/fonts.ts` makes it the default card font, ahead of a serif fallback stack.
 - The server's content security policy has `font-src 'self'`, so the browser would refuse a font from another host.
 - The font is under the SIL Open Font License 1.1 and is credited in `ATTRIBUTIONS.md`.
@@ -45,7 +45,7 @@ Only this font is bundled. Every other choice in Settings names an installed fam
 
 ### Negative
 
-- The font files add about 250 kB to the binary, counting both WOFF2 and WOFF.
+- The font files add about 120 kB to the binary. Only WOFF2 is bundled, which every supported browser reads.
 - Only the Latin subset is included; other scripts fall back to the serif stack.
 - Updating the font means updating a package and releasing.
 - Other fonts offered in Settings may look different, or have no effect, where they are not installed.

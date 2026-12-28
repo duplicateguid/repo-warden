@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { DEFAULT_THEME_ID, THEMES, applyThemeToDOM, clearThemeFromDOM } from './themes';
+import { DEFAULT_THEME_ID, THEMES, applyThemeToDOM } from './themes';
 import { DEFAULT_APPEARANCE, applyAppearanceToDOM } from './fonts';
 
 /**
@@ -53,7 +53,7 @@ function matchAll(source: string, pattern: RegExp): string[] {
 
 /** Every token the runtime appliers set on `<html>`, read back from the DOM. */
 function appliedTokens(): Set<string> {
-  clearThemeFromDOM();
+  document.documentElement.removeAttribute('style');
   applyThemeToDOM(THEMES[DEFAULT_THEME_ID]);
   applyAppearanceToDOM(DEFAULT_APPEARANCE);
   const style = document.documentElement.style;

@@ -296,12 +296,3 @@ export function applyThemeToDOM(theme: ArcanumTheme): void {
     root.classList.add('dark');
   }
 }
-
-/** Remove theme custom properties from the document root. */
-export function clearThemeFromDOM(): void {
-  const root = document.documentElement;
-  for (const [varName] of CSS_VAR_MAP) {
-    root.style.removeProperty(varName);
-  }
-  delete root.dataset.theme;
-}

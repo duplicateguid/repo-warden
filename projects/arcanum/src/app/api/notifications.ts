@@ -1,22 +1,9 @@
 import type {
-  DigestWindow,
   NotificationCategory,
   NotificationListResponse,
   NotificationPreferences,
-  Severity,
 } from '../lib/notification-types';
 import { authHeaders, fetchWithAuth } from '../lib/authToken';
-
-/**
- * Server-driven metadata for the notification settings surfaces. Sourcing the
- * category and window lists from the backend keeps the UI from carrying
- * a hand-maintained copy that can drift from notification.AllCategories etc.
- */
-export interface NotificationMetadata {
-  categories: NotificationCategory[];
-  digestWindows: DigestWindow[];
-  severities: Severity[];
-}
 
 const NOTIFICATION_MESSAGE_EVENT = 'arcanum:notification-message';
 
@@ -95,17 +82,8 @@ export async function deleteNotifications(ids: string[]): Promise<void> {
   });
 }
 
-export async function getUnreadCount(): Promise<number> {
-  const data = await request<{ count: number }>('/notifications/unread-count');
-  return data.count;
-}
-
 export async function getNotificationPreferences(): Promise<NotificationPreferences> {
   return request<NotificationPreferences>('/notifications/preferences');
-}
-
-export async function getNotificationMetadata(): Promise<NotificationMetadata> {
-  return request<NotificationMetadata>('/notifications/metadata');
 }
 
 export async function updateNotificationPreferences(

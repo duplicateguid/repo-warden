@@ -90,11 +90,6 @@ export function groupOutputBlocks(output: OutputLine[]): OutputBlock[] {
   return blocks;
 }
 
-/** Get the block a given line index belongs to. */
-export function getBlockForLine(blocks: OutputBlock[], lineIndex: number): OutputBlock | undefined {
-  return blocks.find(b => lineIndex >= b.startIndex && lineIndex <= b.endIndex);
-}
-
 export function sourceBadge(source?: string): string {
   return source && source !== 'manual' ? `  [${source}]` : '';
 }

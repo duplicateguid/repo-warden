@@ -13,7 +13,6 @@ export const apiMock = {
 export const notificationMock = {
   getNotificationPreferences: vi.fn(),
   updateNotificationPreferences: vi.fn(),
-  getNotificationMetadata: vi.fn(),
   syncPreferences: vi.fn(),
 };
 

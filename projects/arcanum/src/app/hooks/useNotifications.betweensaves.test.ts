@@ -34,7 +34,6 @@ const apiMock = vi.hoisted(() => ({
   updateNotificationPreferences: vi.fn(),
   emitNotificationMessage: vi.fn(),
   subscribeToNotificationMessages: vi.fn(() => () => undefined),
-  getNotificationMetadata: vi.fn(),
   sendTestNotification: vi.fn(),
 }));
 vi.mock('../api/notifications', () => apiMock);

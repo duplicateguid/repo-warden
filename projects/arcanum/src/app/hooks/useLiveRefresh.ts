@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { subscribeToNotificationMessages } from '../api/notifications';
-import type { NotificationData } from '../lib/notification-types';
+import { NOTIFICATIONS_RECONNECTED, type NotificationData } from '../lib/notification-types';
 
 export interface LiveRefreshOptions {
   /** Debounce window in milliseconds for collapsing bursts of events. Default 500. */
@@ -15,7 +15,8 @@ export interface LiveRefreshOptions {
   /**
    * Optional predicate applied to each matching notification *before* debouncing.
    * Non-matching events are dropped so they cannot overwrite a relevant pending
-   * event (e.g. filter by repoId). Defaults to accepting all.
+   * event (e.g. filter by repoId). Defaults to accepting all. A reconnect is
+   * never filtered.
    */
   filter?: (notification: NotificationData) => boolean;
 }
@@ -36,13 +37,17 @@ function isNotificationMessage(
  * notification whose type is in `eventTypes` arrives. Bursts are debounced and the
  * handler receives the most recent matching notification payload.
  *
+ * It is also invoked, with `null`, after the WebSocket reconnects: events sent
+ * while it was down are lost, so any of them may have been missed. A handler
+ * must not take `null` to mean that a particular event happened.
+ *
  * This is the shared foundation for event-driven UI refresh: data views subscribe
  * to the relevant backend event types and re-run their existing fetch functions
  * instead of waiting for a manual browser reload.
  */
 export function useLiveRefresh(
   eventTypes: string[],
-  handler: (notification: NotificationData) => void,
+  handler: (notification: NotificationData | null) => void,
   options: LiveRefreshOptions = {},
 ): void {
   const { debounceMs = 500, visibilityGated = false, enabled = true, filter } = options;
@@ -63,13 +68,14 @@ export function useLiveRefresh(
     if (types.size === 0) return;
 
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let pending: NotificationData | null = null;
+    // The refresh to run next; a null notification stands for a reconnect.
+    let pending: { notification: NotificationData | null } | null = null;
 
     const flush = () => {
       timer = undefined;
-      const notif = pending;
+      const due = pending;
       pending = null;
-      if (notif) handlerRef.current(notif);
+      if (due) handlerRef.current(due.notification);
     };
 
     const scheduleFlush = () => {
@@ -88,10 +94,16 @@ export function useLiveRefresh(
     };
 
     const unsubscribe = subscribeToNotificationMessages((message) => {
+      if (message.type === NOTIFICATIONS_RECONNECTED) {
+        pending = { notification: null };
+        scheduleFlush();
+        return;
+      }
       if (!isNotificationMessage(message)) return;
       if (!types.has(message.data.type)) return;
       if (filterRef.current && !filterRef.current(message.data)) return;
-      pending = message.data;
+      // A pending reconnect already covers this event, and more.
+      if (pending?.notification !== null) pending = { notification: message.data };
       scheduleFlush();
     });
 

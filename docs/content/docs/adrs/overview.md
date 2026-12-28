@@ -46,7 +46,7 @@ All paths are under `projects/arcanum/`.
 
 ## A dashboard request
 
-The browser loads the embedded page from the server, which puts a token, generated at each start, into it. Every request must pass a `Host` check, and calls to `/api` (except `/api/health` and `/api/version`) and `/ws/*` must carry the token. The router hands the call to a handler in `internal/server`, which reads the configuration and calls the package that does the work, usually `internal/git`, and returns JSON. Changes made in the background, such as a scheduled sync, are published on the notification bus and pushed over `/ws/notifications`, so open views refetch. The terminal is a separate WebSocket, `/ws/terminal`, bridged to a login shell in the repository.
+The browser loads the embedded page from the server, which puts a token, generated at each start, into it. Every request must pass a `Host` check, and calls to `/api` (except `/api/health` and `/api/version`) and `/ws/*` must carry the token. The router hands the call to a handler in `internal/server`, which reads the configuration and calls the package that does the work, usually `internal/git`, and returns JSON. Changes made in the background, such as a scheduled sync, are published on the notification bus and pushed over `/ws/notifications`, so open views refetch. Events sent while that socket is down are lost, so when it reconnects every open view that updates live, and the notification list, refetches once. The terminal is a separate WebSocket, `/ws/terminal`, bridged to a login shell in the repository.
 
 The CLI takes the shorter path: `arc status` loads the configuration, calls `internal/git` for each repository and prints a table.
 

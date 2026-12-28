@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useState } from 'react';
 import { emitNotificationMessage } from '../api/notifications';
-import { getAuthToken } from '../lib/authToken';
-import type { NotificationData } from '../lib/notification-types';
+import { getAuthToken, refreshAuthToken } from '../lib/authToken';
+import { reconnectDelay } from '../lib/backoff';
+import { NOTIFICATIONS_RECONNECTED, type NotificationData } from '../lib/notification-types';
 
 export interface NotificationSocketMessage {
   type: string;
@@ -47,86 +48,107 @@ export function visibleNotificationFromMessage(msg: NotificationSocketMessage): 
   return notif.silent ? null : notif;
 }
 
-// --- WebSocket backoff ---
-
-const BACKOFF_BASE = 1000;
-const BACKOFF_MAX = 30_000;
-
-function getBackoff(attempt: number): number {
-  return Math.min(BACKOFF_BASE * Math.pow(2, attempt), BACKOFF_MAX);
-}
-
-// --- Hook ---
+// --- Connection ---
 
 /** What the server decided about one notification; absent means no opinion. */
 export type DeliveryDecisions = Pick<NotificationSocketMessage, 'push' | 'inbox'>;
 
-/**
- * Holds the notifications WebSocket open, reconnecting with backoff, and passes
- * on every visible notification. Every message, silent ones included, is also
- * broadcast through `emitNotificationMessage`. Returns whether it is connected.
- */
-export function useNotificationSocket(
-  mountedRef: RefObject<boolean>,
-  handleIncomingNotification: (notif: NotificationData, decisions: DeliveryDecisions) => void,
-): boolean {
-  const [isConnected, setIsConnected] = useState(false);
-  const wsRef = useRef<WebSocket | null>(null);
-  const reconnectAttempt = useRef(0);
-  const reconnectTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+interface SocketHandlers {
+  onNotification: (notif: NotificationData, decisions: DeliveryDecisions) => void;
+  onConnectedChange: (connected: boolean) => void;
+  /** Connected again after a failure: anything sent in between was missed. */
+  onReconnected: () => void;
+}
 
-  const connectWS = useCallback(() => {
-    const token = getAuthToken() ?? '';
-    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const tokenQuery = token ? `?token=${token}` : '';
-    const url = `${proto}//${location.host}/ws/notifications${tokenQuery}`;
+function socketURL(): string {
+  const token = getAuthToken() ?? '';
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const tokenQuery = token ? `?token=${token}` : '';
+  return `${proto}//${location.host}/ws/notifications${tokenQuery}`;
+}
 
-    const ws = new WebSocket(url);
-    wsRef.current = ws;
+function handleSocketMessage(data: string, handlers: SocketHandlers): void {
+  const msg = parseNotificationSocketMessage(data);
+  if (!msg) return;
+
+  emitNotificationMessage(msg);
+  const notif = visibleNotificationFromMessage(msg);
+  if (notif) handlers.onNotification(notif, { push: msg.push, inbox: msg.inbox });
+}
+
+/** Keeps a socket open until the returned function is called. */
+function keepSocketOpen(handlers: SocketHandlers): () => void {
+  // Browsers report a close after `close()` has returned, when a remounted hook
+  // already has its next socket. So each run has its own flag.
+  let stopped = false;
+  let attempt = 0;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let socket: WebSocket;
+
+  const connect = () => {
+    let opened = false;
+    const ws = new WebSocket(socketURL());
+    socket = ws;
 
     ws.onopen = () => {
-      if (!mountedRef.current) return;
-      setIsConnected(true);
-      reconnectAttempt.current = 0;
+      if (stopped) return;
+      opened = true;
+      handlers.onConnectedChange(true);
+      const recovered = attempt > 0;
+      attempt = 0;
+      if (recovered) handlers.onReconnected();
     };
 
     ws.onmessage = (event) => {
-      if (!mountedRef.current) return;
-      const msg = parseNotificationSocketMessage(event.data);
-      if (!msg) return;
-
-      emitNotificationMessage(msg);
-      const notif = visibleNotificationFromMessage(msg);
-      if (!notif) return;
-
-      handleIncomingNotification(notif, { push: msg.push, inbox: msg.inbox });
+      if (!stopped) handleSocketMessage(event.data, handlers);
     };
 
     ws.onclose = () => {
-      if (!mountedRef.current) return;
-      setIsConnected(false);
-      wsRef.current = null;
-      const delay = getBackoff(reconnectAttempt.current);
-      reconnectAttempt.current++;
-      reconnectTimer.current = setTimeout(() => {
-        if (mountedRef.current) connectWS();
-      }, delay);
+      if (stopped) return;
+      handlers.onConnectedChange(false);
+      // A restarted daemon refuses the token of the previous one, and an idle
+      // page makes no other request that would replace it.
+      if (!opened) void refreshAuthToken();
+      retryTimer = setTimeout(connect, reconnectDelay(attempt));
+      attempt += 1;
     };
 
     ws.onerror = () => {
       // onclose will fire after onerror — reconnect handled there
       ws.close();
     };
-  }, [mountedRef, handleIncomingNotification]);
+  };
 
-  useEffect(() => {
-    connectWS();
-    return () => {
-      mountedRef.current = false;
-      clearTimeout(reconnectTimer.current);
-      wsRef.current?.close();
-    };
-  }, [mountedRef, connectWS]);
+  connect();
+  return () => {
+    stopped = true;
+    clearTimeout(retryTimer);
+    socket.close();
+  };
+}
+
+// --- Hook ---
+
+/**
+ * Holds the notifications WebSocket open, reconnecting with backoff, and passes
+ * on every visible notification. Every message, silent ones included, is also
+ * broadcast through `emitNotificationMessage`, and so is a reconnect, for which
+ * `onReconnected` is called too. Returns whether it is connected.
+ */
+export function useNotificationSocket(
+  onNotification: SocketHandlers['onNotification'],
+  onReconnected: SocketHandlers['onReconnected'],
+): boolean {
+  const [isConnected, setIsConnected] = useState(false);
+
+  useEffect(() => keepSocketOpen({
+    onNotification,
+    onConnectedChange: setIsConnected,
+    onReconnected: () => {
+      onReconnected();
+      emitNotificationMessage({ type: NOTIFICATIONS_RECONNECTED, data: null });
+    },
+  }), [onNotification, onReconnected]);
 
   return isConnected;
 }

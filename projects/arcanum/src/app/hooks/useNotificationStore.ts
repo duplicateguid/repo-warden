@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, type RefObject } from 'react';
+import { useCallback, useEffect, useReducer, useRef } from 'react';
 import {
   listNotifications,
   markNotificationsRead,
@@ -95,39 +95,56 @@ export interface NotificationStore {
   isLoading: boolean;
   append: (notification: NotificationData) => void;
   refresh: () => Promise<void>;
+  /** Like `refresh`, but leaves the current list on screen meanwhile. */
+  refreshInBackground: () => Promise<void>;
   markRead: (ids: string[]) => Promise<void>;
   markAllRead: () => Promise<void>;
   deleteNotifications: (ids: string[]) => Promise<void>;
 }
 
 /** The archived notifications behind the bell, and the actions on them. */
-export function useNotificationStore(mountedRef: RefObject<boolean>): NotificationStore {
+export function useNotificationStore(): NotificationStore {
   const [state, dispatch] = useReducer(reducer, {
     notifications: [],
     unreadCount: 0,
     isLoading: true,
   });
 
-  // --- Initial data fetch ---
-  const refresh = useCallback(async () => {
-    dispatch({ type: 'SET_LOADING', value: true });
+  // Only the newest load may publish, so a slow one cannot undo a later one.
+  const latestLoadRef = useRef(0);
+  // What arrived over the socket during a load, whose answer may predate it;
+  // null while nothing is loading.
+  const arrivedRef = useRef<NotificationData[] | null>(null);
+
+  const refreshInBackground = useCallback(async () => {
+    const load = ++latestLoadRef.current;
+    arrivedRef.current = [];
     try {
       const data = await listNotifications({ limit: 50 });
-      if (mountedRef.current) {
-        dispatch({
-          type: 'SET_ALL',
-          notifications: data.notifications ?? [],
-          unreadCount: data.unreadCount ?? 0,
-        });
-      }
+      if (load !== latestLoadRef.current) return;
+      dispatch({
+        type: 'SET_ALL',
+        notifications: data.notifications ?? [],
+        unreadCount: data.unreadCount ?? 0,
+      });
+      // APPEND skips the ones that the answer already has.
+      arrivedRef.current.forEach(notification => dispatch({ type: 'APPEND', notification }));
     } catch {
-      if (mountedRef.current) dispatch({ type: 'SET_LOADING', value: false });
+      if (load !== latestLoadRef.current) return;
+      dispatch({ type: 'SET_LOADING', value: false });
     }
-  }, [mountedRef]);
+    arrivedRef.current = null;
+  }, []);
+
+  const refresh = useCallback(() => {
+    dispatch({ type: 'SET_LOADING', value: true });
+    return refreshInBackground();
+  }, [refreshInBackground]);
 
   useEffect(() => { refresh(); }, [refresh]);
 
   const append = useCallback((notification: NotificationData) => {
+    arrivedRef.current?.push(notification);
     dispatch({ type: 'APPEND', notification });
   }, []);
 
@@ -168,6 +185,7 @@ export function useNotificationStore(mountedRef: RefObject<boolean>): Notificati
     isLoading: state.isLoading,
     append,
     refresh,
+    refreshInBackground,
     markRead,
     markAllRead,
     deleteNotifications: deleteNotifs,

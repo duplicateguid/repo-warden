@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -10,14 +11,14 @@ import (
 )
 
 // stageInstall routes to the fetch strategy selected by opts and source.
-func stageInstall(kind pluginKind, source, tmpDir string, opts InstallOpts) (*stagedPlugin, error) {
+func stageInstall(ctx context.Context, kind pluginKind, source, tmpDir string, opts InstallOpts) (*stagedPlugin, error) {
 	if opts.FromSource != "" {
-		return stageFromSource(source, tmpDir, opts)
+		return stageFromSource(ctx, source, tmpDir, opts)
 	}
 	if isLocalPath(source) {
 		return stageLocal(source)
 	}
-	return stageRelease(kind, source, tmpDir, opts)
+	return stageRelease(ctx, kind, source, tmpDir, opts)
 }
 
 func expandTilde(path string) string {
@@ -60,7 +61,7 @@ func stageLocal(source string) (*stagedPlugin, error) {
 	return &stagedPlugin{dir: dir, source: SourceInfo{Type: sourceTypeLocal, LocalPath: absSource}}, nil
 }
 
-func stageFromSource(pluginName, tmpDir string, opts InstallOpts) (*stagedPlugin, error) {
+func stageFromSource(ctx context.Context, pluginName, tmpDir string, opts InstallOpts) (*stagedPlugin, error) {
 	if err := validatePluginName(pluginName); err != nil {
 		return nil, err
 	}
@@ -75,7 +76,7 @@ func stageFromSource(pluginName, tmpDir string, opts InstallOpts) (*stagedPlugin
 		branch = "main"
 	}
 
-	return stageRepo(url, branch, projectSubdir(pluginName), tmpDir)
+	return stageRepo(ctx, url, branch, projectSubdir(pluginName), tmpDir)
 }
 
 // projectSubdir is where a monorepo keeps the named plugin.
@@ -84,14 +85,14 @@ func projectSubdir(name string) string {
 }
 
 // stageRepo clones url at ref into tmpDir and stages subdir of the clone.
-func stageRepo(url, ref, subdir, tmpDir string) (*stagedPlugin, error) {
+func stageRepo(ctx context.Context, url, ref, subdir, tmpDir string) (*stagedPlugin, error) {
 	if subdir != repoRootSubdir {
 		if err := checkLocalPath(subdir); err != nil {
 			return nil, fmt.Errorf(errFmtInvalidSubdir, subdir, err)
 		}
 	}
 	cloneDir := filepath.Join(tmpDir, "repo")
-	if err := cloneRepo(url, ref, cloneDir); err != nil {
+	if err := cloneRepo(ctx, url, ref, cloneDir); err != nil {
 		return nil, err
 	}
 
@@ -123,7 +124,7 @@ func repoSubdir(cloneDir, subdir string) (string, error) {
 	return dir, nil
 }
 
-func stageRelease(kind pluginKind, source, tmpDir string, opts InstallOpts) (*stagedPlugin, error) {
+func stageRelease(ctx context.Context, kind pluginKind, source, tmpDir string, opts InstallOpts) (*stagedPlugin, error) {
 	url, ref, err := parseSource(source)
 	if err != nil {
 		return nil, fmt.Errorf("parsing source: %w", err)
@@ -133,23 +134,23 @@ func stageRelease(kind pluginKind, source, tmpDir string, opts InstallOpts) (*st
 	}
 
 	if org, repo, ok := githubRepo(url); ok {
-		assetURL, assetName, err := fetchReleaseAsset(kind, org, repo, ref, opts.Name)
+		assetURL, assetName, err := fetchReleaseAsset(ctx, kind, org, repo, ref, opts.Name)
 		if err == nil {
-			return stageAsset(assetURL, assetName, SourceInfo{Type: sourceTypeRelease, URL: url, Ref: ref}, tmpDir)
+			return stageAsset(ctx, assetURL, assetName, SourceInfo{Type: sourceTypeRelease, URL: url, Ref: ref}, tmpDir)
 		}
-		if errors.Is(err, errAmbiguousAsset) {
+		if !isNoRelease(err) {
 			return nil, err
 		}
 	}
 
 	// No GitHub release asset for this platform: install from the repository itself.
-	return stageRepo(url, ref, repoRootSubdir, tmpDir)
+	return stageRepo(ctx, url, ref, repoRootSubdir, tmpDir)
 }
 
 // stageAsset downloads a release tarball into tmpDir and extracts it.
-func stageAsset(assetURL, assetName string, source SourceInfo, tmpDir string) (*stagedPlugin, error) {
+func stageAsset(ctx context.Context, assetURL, assetName string, source SourceInfo, tmpDir string) (*stagedPlugin, error) {
 	tarPath := filepath.Join(tmpDir, filepath.Base(assetName))
-	if err := downloadFile(assetURL, tarPath); err != nil {
+	if err := downloadFile(ctx, assetURL, tarPath); err != nil {
 		return nil, fmt.Errorf("downloading release asset: %w", err)
 	}
 

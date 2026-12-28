@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -40,7 +42,7 @@ func installLinked(t *testing.T, sourceKind, target, root string) error {
 	case fromSubdirectory:
 		source, opts = updName, InstallOpts{FromSource: source}
 	}
-	_, err := Install(source, root, opts)
+	_, err := Install(t.Context(), source, root, opts)
 	return err
 }
 
@@ -82,7 +84,7 @@ func stubClone(t *testing.T, build func(dest string)) *[][]string {
 	var calls [][]string
 	orig := runGitFn
 	t.Cleanup(func() { runGitFn = orig })
-	runGitFn = func(args ...string) (string, error) {
+	runGitFn = func(_ context.Context, args ...string) (string, error) {
 		calls = append(calls, args)
 		if args[0] == "clone" {
 			build(args[len(args)-1])
@@ -96,7 +98,7 @@ func TestRepositorySubdirectoryMayNotLeaveTheClone(t *testing.T) {
 	outside := t.TempDir()
 	writeRune(t, filepath.Join(outside, updName), updName, oldVersion, "")
 	stubClone(t, func(dest string) { symlink(t, outside, filepath.Join(dest, "projects")) })
-	_, err := Install(updName, t.TempDir(), InstallOpts{FromSource: "o/r"})
+	_, err := Install(t.Context(), updName, t.TempDir(), InstallOpts{FromSource: "o/r"})
 	if err == nil || !strings.Contains(err.Error(), "invalid repository subdirectory") {
 		t.Fatalf("error = %v", err)
 	}
@@ -108,7 +110,7 @@ func TestRecordedSubdirectoryIsChecked(t *testing.T) {
 			root := t.TempDir()
 			installedWithSource(t, root, SourceInfo{Type: sourceTypeGit, URL: testRepoURL, Path: path}, "")
 			calls := stubClone(t, func(string) {})
-			_, err := Update(updName, root)
+			_, err := Update(t.Context(), updName, root)
 			if err == nil || !strings.Contains(err.Error(), "invalid repository subdirectory") || len(*calls) != 0 {
 				t.Fatalf("error = %v, git calls = %v", err, *calls)
 			}
@@ -128,7 +130,7 @@ func TestCloneRepoValidatesBeforeRunningGit(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := stubClone(t, func(string) {})
-			if err := cloneRepo(tc.url, tc.ref, destName); err == nil || len(*calls) != 0 {
+			if err := cloneRepo(t.Context(), tc.url, tc.ref, destName); err == nil || len(*calls) != 0 {
 				t.Fatalf("error = %v, git calls = %v", err, *calls)
 			}
 		})
@@ -138,18 +140,18 @@ func TestCloneRepoValidatesBeforeRunningGit(t *testing.T) {
 func TestBadRefNeverReachesTheAPI(t *testing.T) {
 	orig := runCommandFn
 	t.Cleanup(func() { runCommandFn = orig })
-	runCommandFn = func(_ string, args ...string) ([]byte, error) {
+	runCommandFn = func(_ context.Context, _ time.Duration, _ string, args ...string) ([]byte, error) {
 		t.Errorf("API called: %v", args)
 		return nil, nil
 	}
 	const ref = "../../x"
-	if _, _, err := fetchReleaseAsset(runeKind, "o", "r", ref, ""); err == nil {
+	if _, _, err := fetchReleaseAsset(t.Context(), runeKind, "o", "r", ref, ""); err == nil {
 		t.Error("fetchReleaseAsset() accepted the ref")
 	}
-	if _, err := Install("o/r@"+ref, t.TempDir(), InstallOpts{}); err == nil {
+	if _, err := Install(t.Context(), "o/r@"+ref, t.TempDir(), InstallOpts{}); err == nil {
 		t.Error("Install() accepted the ref")
 	}
-	if _, _, err := fetchReleaseAsset(runeKind, "o", "r", "", ".."); err == nil {
+	if _, _, err := fetchReleaseAsset(t.Context(), runeKind, "o", "r", "", ".."); err == nil {
 		t.Error("fetchReleaseAsset() accepted the plugin name")
 	}
 }
@@ -187,17 +189,17 @@ func TestOnlyGitHubReleasesAreUsed(t *testing.T) {
 func TestOtherHostsAreClonedDirectly(t *testing.T) {
 	orig := runCommandFn
 	t.Cleanup(func() { runCommandFn = orig })
-	runCommandFn = func(name string, args ...string) ([]byte, error) {
+	runCommandFn = func(_ context.Context, _ time.Duration, name string, args ...string) ([]byte, error) {
 		t.Errorf("%s called: %v", name, args)
 		return nil, errors.New("unexpected")
 	}
 	stubClone(t, func(dest string) { writeRune(t, dest, updName, oldVersion, "") })
 	root := t.TempDir()
-	if _, err := Install("https://gitlab.com/org/repo.git", root, InstallOpts{}); err != nil {
+	if _, err := Install(t.Context(), "https://gitlab.com/org/repo.git", root, InstallOpts{}); err != nil {
 		t.Fatal(err)
 	}
 	installedWithSource(t, root, SourceInfo{Type: sourceTypeRelease, URL: "https://gitlab.com/org/repo.git"}, "")
-	if result, err := Update(updName, root); err != nil || !result.Skipped {
+	if result, err := Update(t.Context(), updName, root); err != nil || !result.Skipped {
 		t.Fatalf("result = %+v, err = %v", result, err)
 	}
 }
@@ -260,7 +262,7 @@ func TestCredentialsAreNotRecorded(t *testing.T) {
 	setTestTempDir(t)
 	calls := stubClone(t, func(dest string) { writeRune(t, dest, updName, oldVersion, "") })
 	root := t.TempDir()
-	if _, err := Install(testCredURL, root, InstallOpts{}); err != nil {
+	if _, err := Install(t.Context(), testCredURL, root, InstallOpts{}); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(root, updName, ManifestFileName))
@@ -280,7 +282,7 @@ func TestCredentialsAreNotReported(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			orig := runGitFn
 			t.Cleanup(func() { runGitFn = orig })
-			runGitFn = func(args ...string) (string, error) {
+			runGitFn = func(_ context.Context, args ...string) (string, error) {
 				if args[0] == failing {
 					return "", leak
 				}
@@ -288,14 +290,14 @@ func TestCredentialsAreNotReported(t *testing.T) {
 			}
 			root := t.TempDir()
 			installedWithSource(t, root, SourceInfo{Type: sourceTypeGit, URL: testCredURL, Path: repoRootSubdir}, "")
-			_, installErr := Install(testCredURL, t.TempDir(), InstallOpts{})
-			_, updateErr := Update(updName, root)
+			_, installErr := Install(t.Context(), testCredURL, t.TempDir(), InstallOpts{})
+			_, updateErr := Update(t.Context(), updName, root)
 			assertNoSecret(t, installErr, updateErr)
 		})
 	}
 
 	t.Run("unparsable", func(t *testing.T) {
-		_, err := Install("https://user:"+testSecret+"@[bad", t.TempDir(), InstallOpts{})
+		_, err := Install(t.Context(), "https://user:"+testSecret+"@[bad", t.TempDir(), InstallOpts{})
 		assertNoSecret(t, err)
 	})
 }
@@ -306,7 +308,7 @@ func stubReleases(t *testing.T, tagged, latest string) (paths, filters *[]string
 	paths, filters = new([]string), new([]string)
 	orig := runCommandFn
 	t.Cleanup(func() { runCommandFn = orig })
-	runCommandFn = func(_ string, args ...string) ([]byte, error) {
+	runCommandFn = func(_ context.Context, _ time.Duration, _ string, args ...string) ([]byte, error) {
 		path := strings.TrimPrefix(args[1], "repos/o/r/releases")
 		*paths, *filters = append(*paths, path), append(*filters, args[3])
 		if path == "/latest" {
@@ -353,7 +355,7 @@ func TestReleaseAssetsByKind(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			paths, filters := stubReleases(t, tc.tagged, tc.latest)
-			_, name, err := fetchReleaseAsset(tc.kind, "o", "r", "", tc.plugin)
+			_, name, err := fetchReleaseAsset(t.Context(), tc.kind, "o", "r", "", tc.plugin)
 			if !errors.Is(err, tc.wantErr) || name != tc.want {
 				t.Fatalf("fetchReleaseAsset() = %q, %v", name, err)
 			}
@@ -367,16 +369,16 @@ func TestReleaseAssetsByKind(t *testing.T) {
 func TestAmbiguousReleaseIsRefused(t *testing.T) {
 	orig := runCommandFn
 	t.Cleanup(func() { runCommandFn = orig })
-	runCommandFn = func(string, ...string) ([]byte, error) {
+	runCommandFn = func(context.Context, time.Duration, string, ...string) ([]byte, error) {
 		return []byte(releaseAssetName("one") + " u\n" + releaseAssetName("two") + " u"), nil
 	}
 	calls := stubClone(t, func(string) {})
-	if _, err := Install("o/r", t.TempDir(), InstallOpts{}); !errors.Is(err, errAmbiguousAsset) || len(*calls) != 0 {
+	if _, err := Install(t.Context(), "o/r", t.TempDir(), InstallOpts{}); !errors.Is(err, errAmbiguousAsset) || len(*calls) != 0 {
 		t.Errorf("Install() error = %v, git = %v", err, *calls)
 	}
 	root := t.TempDir()
 	installedWithSource(t, root, SourceInfo{Type: sourceTypeRelease, URL: testRepoURL}, "")
-	if _, err := Update(updName, root); !errors.Is(err, errAmbiguousAsset) {
+	if _, err := Update(t.Context(), updName, root); !errors.Is(err, errAmbiguousAsset) {
 		t.Errorf("Update() error = %v", err)
 	}
 }

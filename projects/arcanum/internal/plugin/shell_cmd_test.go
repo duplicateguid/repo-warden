@@ -13,7 +13,7 @@ import (
 // runShellFn, so the command construction is asserted directly here.
 func TestBuildShellCmd(t *testing.T) {
 	dir := t.TempDir()
-	cmd := buildShellCmd(dir, "echo hello")
+	cmd := buildShellCmd(t.Context(), dir, "echo hello")
 
 	wantShell := shellenv.ScriptPath()
 	if cmd.Path != wantShell && filepath.Base(cmd.Path) != filepath.Base(wantShell) {

@@ -73,7 +73,7 @@ func TestUnsafeNamesAreRejectedByEveryEntryPoint(t *testing.T) {
 		"SetEnabled":       func(root, name string) error { return SetEnabled(root, name, false) },
 		"SetAspectEnabled": func(root, name string) error { return SetAspectEnabled(root, name, false) },
 		"Update": func(root, name string) error {
-			_, err := Update(name, root)
+			_, err := Update(t.Context(), name, root)
 			return err
 		},
 	}
@@ -102,7 +102,7 @@ func TestInstallForceRejectsEscapingManifestName(t *testing.T) {
 			if err := plugintest.WriteManifest(filepath.Join(source, ManifestFileName), manifest); err != nil {
 				t.Fatalf("writing source manifest: %v", err)
 			}
-			if _, err := Install(source, root, InstallOpts{Force: true}); err == nil {
+			if _, err := Install(t.Context(), source, root, InstallOpts{Force: true}); err == nil {
 				t.Errorf("Install() with manifest name %q succeeded, want error", name)
 			}
 			check(t)
@@ -116,7 +116,7 @@ func TestInstallAndRemoveValidName(t *testing.T) {
 	if err := plugintest.WriteManifest(filepath.Join(source, ManifestFileName), validSafetyManifest(safeTestName)); err != nil {
 		t.Fatalf("writing source manifest: %v", err)
 	}
-	if _, err := Install(source, root, InstallOpts{}); err != nil {
+	if _, err := Install(t.Context(), source, root, InstallOpts{}); err != nil {
 		t.Fatalf("Install() error: %v", err)
 	}
 	if err := Remove(safeTestName, root); err != nil {

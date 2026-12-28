@@ -33,6 +33,9 @@ type BranchResult struct {
 	Upstream string       `json:"upstream"`
 	Status   BranchStatus `json:"status"`
 	Detail   string       `json:"detail"`
+	// Diverged says that a sync left the branch Name alone because it has
+	// diverged. A refresh leaves it false.
+	Diverged bool `json:"-"`
 }
 
 // RepoResult holds the outcome of refreshing a single repository.

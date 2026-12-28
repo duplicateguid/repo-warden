@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"udit.ca/arcanum/internal/git"
 	"udit.ca/arcanum/internal/notification"
 	"udit.ca/arcanum/internal/refresh"
 )
@@ -116,7 +117,7 @@ func TestScheduler_EmitsRefreshErrorEvent(t *testing.T) {
 	if e.Notification.Detail != "fetch failed: network error" {
 		t.Errorf("expected detail to contain error, got %q", e.Notification.Detail)
 	}
-	if e.Notification.RepoID != "/repos/failing-repo" {
+	if e.Notification.RepoID != git.PathToID("/repos/failing-repo") {
 		t.Errorf("expected repoID, got %q", e.Notification.RepoID)
 	}
 }
@@ -144,12 +145,13 @@ func TestScheduler_EmitsRefreshDivergedEvent(t *testing.T) {
 				Path: "/repos/my-repo",
 				Branches: []refresh.BranchResult{
 					{Name: "feature-a", Status: refresh.StatusUpdated},
-					{Name: "feature-b", Status: refresh.StatusSkipped},
+					{Name: "feature-b", Status: refresh.StatusSkipped, Diverged: true},
+					{Name: "feature-c", Status: refresh.StatusSkipped},
 				},
 			},
 		},
 		TotalRepos:   1,
-		TotalSkipped: 1,
+		TotalSkipped: 2,
 	}
 
 	s.mu.RLock()
@@ -174,6 +176,9 @@ func TestScheduler_EmitsRefreshDivergedEvent(t *testing.T) {
 	}
 	if e.Notification.Metadata["branch"] != "feature-b" {
 		t.Errorf("expected branch metadata, got %q", e.Notification.Metadata["branch"])
+	}
+	if want := git.PathToID("/repos/my-repo"); e.Notification.RepoID != want {
+		t.Errorf("RepoID = %q, want %q", e.Notification.RepoID, want)
 	}
 }
 

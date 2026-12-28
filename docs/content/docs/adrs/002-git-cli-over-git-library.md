@@ -29,14 +29,14 @@ Arcanum reports branch, status, ahead and behind counts and worktrees for every 
 
 Chosen option: **run the `git` binary**, because the dashboard must agree with what the user sees in a terminal. Using the same program, with the same configuration, credential helpers, SSH setup and hooks, gives that agreement without reimplementing any of it.
 
-- Commands in `internal/git` go through a small `Runner` interface that calls `git -C <repo> …`. Tests replace the runner.
+- Commands in `internal/git` go through a small `Runner` interface that calls `git -C <repo> …`. Tests replace the runner. [ADR 019](../019-bounded-subprocesses/) says how long each may take.
 - Status and worktree listings use `--porcelain`, git's stable format for scripts.
 
 ## Consequences
 
 ### Positive
 
-- Private remotes work with whatever authentication the user has already set up.
+- Private remotes work with whatever authentication the user has already set up, as long as git does not have to ask for a user name or password.
 - Worktrees, hooks and custom configuration behave as they do on the command line.
 - No git library or C dependency has to be built in or kept up to date.
 

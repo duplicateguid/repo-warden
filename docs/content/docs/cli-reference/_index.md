@@ -23,7 +23,15 @@ Arcanum's command line is `arc`. Every command and subcommand accepts `--help`.
 
 Commands that take `[repo-name]` accept the repository's directory name (`atlas-api`), the end of its path (`work/atlas-api`) or its full path. If two tracked repositories share a name, the first one tracked wins, so use a longer path.
 
-A command that fails prints the error followed by its usage and exits non-zero. A batch run (`--all`) reports failures per repository and still exits zero.
+A command that fails prints the error followed by its usage and exits non-zero. A batch run (`--all`) reports failures per repository and still exits zero, unless you interrupt it.
+
+## Time limits and interrupts
+
+Git commands that `arc` runs are stopped when they take too long: 30 seconds for one that reads the repository, 5 minutes for one that changes it or talks to a remote. The repository is then reported as failed, with the command that was stopped. Run a fetch that needs longer in a terminal.
+
+Git never asks for a user name or password. For an HTTPS remote, set up a credential helper or switch to SSH with [`arc ssh`](ssh/).
+
+Ctrl-C ends the command after the repository it is working on, puts back what a [sync](sync/) had set aside, and exits non-zero. A second Ctrl-C ends it at once, and can leave your changes in the stash.
 
 ## Commands
 

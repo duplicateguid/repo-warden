@@ -46,6 +46,7 @@ In `projects/arcanum`, Go:
 | `internal/cluster/`, `internal/golemstats/`, `internal/docserver/` | Helm chart lookup; golem run history; a repository's docs server |
 | `internal/repolabel/`, `internal/usage/`, `internal/ui/` | Card labels; local usage records; terminal styling |
 | `internal/atomicfile/`, `internal/safepath/`, `internal/parallel/` | Crash-safe writes; paths from untrusted names; bounded concurrency |
+| `internal/boundedexec/` | Subprocesses that cannot hang their caller; `execguard/` is the test that packages use them |
 | `internal/testenv/` | Test only: keeps test runs out of the real home directory |
 
 Frontend, in the same directory:
@@ -66,8 +67,8 @@ Where no test is named, nothing stops you breaking the rule: check it yourself.
 
 | Rule | Enforced by |
 |---|---|
-| Git runs through the `git` binary, never a Git library. New git operations go in `internal/git`, through its `Runner`. `Runner` has no deadline yet; do not work around it by starting `git` another way | No test yet; some older code outside `internal/git` runs `git` itself |
-| Any other subprocess that a request or a background job waits for has a deadline and a `WaitDelay`, so it cannot hang its caller. For `gh`, use `runGH` or `ghCommand` in `internal/github/run.go`: they set the `WaitDelay` only, so pass a context that has a deadline | In `internal/github` only: `TestNoFileReachesForExecDirectly` (calls go through those helpers) and `TestGHCallsHonourTheDeadline` (a deadline that is passed takes effect). No test checks that callers pass one. Elsewhere there is no shared package and no test yet (#124 adds a repository-wide one), and many older calls are unbounded |
+| Git runs through the `git` binary, never a Git library. New git operations go in `internal/git`, through its `Runner`, which sets a deadline by the kind of command (`command_kind.go`: list a new subcommand that reads or uses the network there). Pass on the caller's context; undo work under `context.WithoutCancel` | `TestNoFileReachesForExecDirectly` in `internal/git`: only the runner starts a process there. No test yet for other packages; some older code outside `internal/git` runs `git` itself |
+| Any other subprocess that a request or a background job waits for is built with `internal/boundedexec`, not `os/exec`, and gets a context that has a deadline: the package sets the `WaitDelay` but no deadline. For `gh`, use `runGH` or `ghCommand` in `internal/github/run.go`, which do the same | `TestNoFileReachesForExecDirectly`, in packages that call `execguard.Check`: `internal/git` and `internal/github` so far (#124 adds a repository-wide test). No test checks that callers pass a deadline. Many older calls elsewhere are unbounded |
 | Every Go package with tests has `func TestMain(m *testing.M) { testenv.Run(m) }`; one that needs its own set-up calls `testenv.Isolate` in `TestMain` | `TestEveryPackageIsIsolated` in `internal/testenv` |
 | Dashboard colours come from theme tokens (`--arc-*`), never literals | `src/app/lib/themeTokenCoverage.test.ts` fails on a token no theme emits and on a hex fallback in `var()`, in TypeScript sources only. Stylesheets and other literal colours are not checked |
 | Text and accents stay readable in every theme; build accent buttons and badges with `lib/controls.ts` | `themes.contrast`, `controls.contrast` and `accent-ink.guard` tests in `src/app/lib/`; `src/app/skins/skins.contrast.test.ts` |

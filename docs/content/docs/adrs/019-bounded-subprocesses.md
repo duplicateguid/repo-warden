@@ -1,0 +1,53 @@
+---
+date: '2026-12-28'
+title: 'Bound Every Subprocess Through One Package'
+draft: false
+icon: "timer"
+description: 'Start subprocesses through a shared package that ties them to a context, and give each kind of git command its own deadline.'
+weight: 19
+tags: ["architecture", "git", "reliability"]
+params:
+  status: "Accepted"
+  deciders: "udit"
+---
+
+| Status | Deciders | Date |
+|--------|----------|------|
+| Accepted | udit | 2026-12-28 |
+
+## Context and Problem Statement
+
+Git ran without a deadline, so one fetch from a remote that had stopped answering held the scheduler until the service was restarted. A context alone does not fix that: Go kills only the process it started, then keeps reading until every child that inherited the output has closed it. `internal/github` had a fix of its own for `gh`. How should every subprocess be bounded, and what may be interrupted?
+
+## Considered Options
+
+1. **A shared package that builds bounded commands**, with a test that fails code going around it
+2. **The same few lines in each package** that starts a process
+3. **One fixed timeout for every command**, applied by the shared package
+
+## Decision Outcome
+
+Chosen option: **a shared package**, `internal/boundedexec`, with `boundedexec/execguard` as the test. The bound is easy to leave out and nothing shows that it is missing until something hangs.
+
+- The package ties a command to a context and closes its output shortly after the end of either. It sets no deadline, because only the caller knows what is slow and what is stuck.
+- `internal/git` sets the deadline by the kind of command: 30 seconds for a local read, 5 minutes for a network call, 5 minutes for a local write.
+- When the caller's context ends, reads and network calls are stopped. A local write that has started is left to finish, and nothing after it starts. What a sync still owes the repository, such as restoring stashed changes, is done regardless.
+- In the server, a request that changes a repository goes on after its page is closed. A request that only reads ends with it.
+
+### Positive Consequences
+
+- A remote that does not answer costs one repository one sync, and stopping the scheduler stops a sync under way.
+- An interrupted sync does not leave half a checkout or a forgotten stash behind.
+- A command that was stopped is told apart from one that answered "no", so a timeout is never read as "this branch is gone".
+
+### Negative Consequences
+
+- Every function that runs git takes a context.
+- A fetch, or a hook, that really needs more than 5 minutes is stopped each time. It has to be run in a terminal.
+- Git cannot ask for a user name or a password: `GIT_TERMINAL_PROMPT=0` is always set, so an HTTPS remote needs a credential helper.
+- A stop can take as long as the local write under way.
+- The service does not wait for that when it exits, so a sync can still be cut off by a restart until [#99](https://github.com/duplicateguid/repo-warden/issues/99) is done.
+
+## Links
+
+- Refines [ADR 002](../002-git-cli-over-git-library/)

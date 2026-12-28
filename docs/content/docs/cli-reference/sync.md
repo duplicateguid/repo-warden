@@ -47,6 +47,7 @@ A branch counts as merged when it was pushed before and its remote branch no lon
 - A remote commit that looks like an older version of your own work (once in this clone's history, or with the same author and author date as a local commit) is never rebased onto; the repository is skipped with the same message.
 - A local merge commit that carries its own changes (conflict resolution, `--no-commit` edits) is not rebased away; the repository is skipped.
 - A conflicting rebase is aborted and the original state restored. A failed push also reverts to the pre-rebase state.
+- A sync that is interrupted, or that meets a [time limit](../#time-limits-and-interrupts), aborts its rebase and restores your changes like any other failure. The next sync starts over.
 - Nothing is pushed if the branch already matches the remote.
 - If a push times out after the remote accepted it, the next sync reports the branch as diverged. Once you have confirmed the remote tip is yours, reset the local branch to `origin/<branch>`.
 

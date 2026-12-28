@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"udit.ca/arcanum/internal/plugin/plugintest"
 )
 
 const (
@@ -97,7 +99,7 @@ func TestInstallForceRejectsEscapingManifestName(t *testing.T) {
 			root, check := newSentinelTree(t)
 			source := t.TempDir()
 			manifest := validSafetyManifest(name)
-			if err := WriteManifest(filepath.Join(source, ManifestFileName), manifest); err != nil {
+			if err := plugintest.WriteManifest(filepath.Join(source, ManifestFileName), manifest); err != nil {
 				t.Fatalf("writing source manifest: %v", err)
 			}
 			if _, err := Install(source, root, InstallOpts{Force: true}); err == nil {
@@ -111,7 +113,7 @@ func TestInstallForceRejectsEscapingManifestName(t *testing.T) {
 func TestInstallAndRemoveValidName(t *testing.T) {
 	root, check := newSentinelTree(t)
 	source := t.TempDir()
-	if err := WriteManifest(filepath.Join(source, ManifestFileName), validSafetyManifest(safeTestName)); err != nil {
+	if err := plugintest.WriteManifest(filepath.Join(source, ManifestFileName), validSafetyManifest(safeTestName)); err != nil {
 		t.Fatalf("writing source manifest: %v", err)
 	}
 	if _, err := Install(source, root, InstallOpts{}); err != nil {

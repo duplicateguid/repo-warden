@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"udit.ca/arcanum/internal/plugin/plugintest"
 )
 
 func TestExecCommand(t *testing.T) {
@@ -275,7 +277,7 @@ func TestUpdateDispatchBranches(t *testing.T) {
 				t.Fatal(err)
 			}
 			manifest.Source = tc.source
-			if err := WriteManifest(filepath.Join(installed, ManifestFileName), manifest); err != nil {
+			if err := plugintest.WriteManifest(filepath.Join(installed, ManifestFileName), manifest); err != nil {
 				t.Fatal(err)
 			}
 			tc.setupMocks(t)

@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/plugin"
+	"udit.ca/arcanum/internal/plugin/plugintest"
 )
 
 func boolPtrRune(v bool) *bool {
@@ -350,7 +351,7 @@ func TestShowRuneInfo(t *testing.T) {
 	if err := os.MkdirAll(runeDir, 0755); err != nil {
 		t.Fatalf("creating rune dir: %v", err)
 	}
-	if err := plugin.WriteManifest(filepath.Join(runeDir, plugin.ManifestFileName), testRuneManifest(nil)); err != nil {
+	if err := plugintest.WriteManifest(filepath.Join(runeDir, plugin.ManifestFileName), testRuneManifest(nil)); err != nil {
 		t.Fatalf("writing manifest: %v", err)
 	}
 

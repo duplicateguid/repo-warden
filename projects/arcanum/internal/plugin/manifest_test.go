@@ -540,37 +540,6 @@ examples:
 	}
 }
 
-func TestWriteManifest(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, ManifestFileName)
-
-	m := &PluginManifest{
-		APIVersion:       SupportedAPIVersion,
-		Name:             "test-plugin",
-		Version:          "1.0.0",
-		ShortDescription: "A test plugin",
-		Command:          "test-plugin",
-		Examples:         []string{"arc test-plugin"},
-	}
-
-	if err := WriteManifest(path, m); err != nil {
-		t.Fatalf("WriteManifest error: %v", err)
-	}
-
-	// Read it back
-	got, err := ParseManifest(path)
-	if err != nil {
-		t.Fatalf("ParseManifest error: %v", err)
-	}
-
-	if got.Name != m.Name {
-		t.Errorf("Name = %q, want %q", got.Name, m.Name)
-	}
-	if got.Version != m.Version {
-		t.Errorf("Version = %q, want %q", got.Version, m.Version)
-	}
-}
-
 func strPtr(s string) *string {
 	return &s
 }

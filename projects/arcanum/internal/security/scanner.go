@@ -30,6 +30,9 @@ type Scanner struct {
 	log      func(format string, args ...any)
 	eventBus *notification.EventBus
 	queue    chan scanRequest // serialises scans to one-at-a-time
+
+	buildTimeout time.Duration
+	scanTimeout  time.Duration
 }
 
 type scanJob struct {
@@ -59,6 +62,9 @@ func NewScanner(store *Store, logFn func(string, ...any)) *Scanner {
 		running: make(map[string]*scanJob),
 		log:     logFn,
 		queue:   make(chan scanRequest, 100),
+
+		buildTimeout: defaultBuildTimeout,
+		scanTimeout:  defaultScanTimeout,
 	}
 	go sc.processQueue()
 	return sc

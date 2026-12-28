@@ -1,15 +1,13 @@
 package security
 
 import (
-	"bufio"
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"strings"
 	"time"
 
-	"udit.ca/arcanum/internal/shellenv"
+	"udit.ca/arcanum/internal/boundedexec"
 )
 
 func (f *Fixer) stepCreateWorktree(ctx context.Context, repoPath, worktreePath, branchName string) error {
@@ -89,6 +87,9 @@ func (f *Fixer) stepCommitAndPush(ctx context.Context, job *FixJob, worktreePath
 	logOut, err := runCommand(ctx, worktreePath,
 		fmt.Sprintf("git log --oneline origin/%s..HEAD 2>/dev/null || git log --oneline HEAD -5", shellQuote(branchName)),
 		30*time.Second)
+	if boundedexec.Interrupted(err) {
+		return fmt.Errorf("checking for commits: %w", err)
+	}
 	if err != nil || strings.TrimSpace(logOut) == "" {
 		if !hasUncommitted {
 			return fmt.Errorf("no changes were made by %s — nothing to commit or push", cli.Label())
@@ -137,7 +138,7 @@ func (f *Fixer) stepVerifyFixes(ctx context.Context, job *FixJob, repoID, worktr
 		onOutput("⚠ Stale SARIF reports could not be removed — verifying from scan output only")
 	}
 
-	scanOut, scanErr := runCommand(ctx, worktreePath, scanCommand, scanTimeout)
+	scanOut, scanErr := runCommand(ctx, worktreePath, scanCommand, f.scanner.scanTimeout)
 	if ctx.Err() != nil {
 		return fmt.Errorf("verification cancelled")
 	}
@@ -154,12 +155,11 @@ func (f *Fixer) stepVerifyFixes(ctx context.Context, job *FixJob, repoID, worktr
 		onOutput(fmt.Sprintf("Note: verification scan had errors: %v", scanErr))
 	}
 
-	// Only a successful scan proves a zero count. An errored scan that yielded
-	// nothing is inconclusive, not clean.
+	// Only a successful scan proves a zero count, and only one that ran to its
+	// end proves any.
 	if cause := inconclusiveVerification(scanErr, parseErr, len(vulns)); cause != nil {
 		onOutput(fmt.Sprintf(
-			"⚠ Verification inconclusive: the scan produced no findings but failed (%v) — "+
-				"the fixes could not be verified", cause))
+			"⚠ Verification inconclusive: the scan failed (%v) — the fixes could not be verified", cause))
 		return nil
 	}
 
@@ -176,8 +176,13 @@ func (f *Fixer) stepVerifyFixes(ctx context.Context, job *FixJob, repoID, worktr
 // inconclusive, or nil when the result can be trusted. A zero vulnerability
 // count only means "everything is fixed" when nothing went wrong: a failed scan
 // or a failed parse yields the same empty slice, so treating it as zero would
-// report a clean bill of health that was never measured.
+// report a clean bill of health that was never measured. The findings of a scan
+// that was stopped part-way are only some of them, so their count says nothing
+// either.
 func inconclusiveVerification(scanErr, parseErr error, found int) error {
+	if boundedexec.Interrupted(scanErr) {
+		return scanErr
+	}
 	if found > 0 {
 		return nil
 	}
@@ -245,34 +250,29 @@ func (f *Fixer) stepCreatePR(ctx context.Context, job *FixJob, worktreePath, bra
 	return nil
 }
 
-// streamAgent invokes the agent CLI and streams output line by line.
+// agentTimeout bounds the agent's work on a fix.
+const agentTimeout = 15 * time.Minute
+
+// streamAgent invokes the agent CLI and streams output line by line. It returns
+// once the agent has ended, even if the agent left something running that still
+// holds its output.
 func streamAgent(ctx context.Context, dir, prompt string, agent FixAgent, onOutput func(string)) error {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+	bounded, cancel := context.WithTimeout(ctx, agentTimeout)
 	defer cancel()
 
-	//nolint:gosec // the model is sanitized in agentcli.Command; the prompt is passed as a positional argument
-	cmd := exec.CommandContext(ctx, shellenv.Path(), shellenv.Args(agent.CLI.Command(agent.Model), agentShellName, prompt)...)
-	cmd.Dir = dir
-
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return fmt.Errorf("creating stdout pipe: %w", err)
-	}
-	cmd.Stderr = cmd.Stdout // merge stderr into stdout
+	// The model is sanitized in agentcli.Command; the prompt is passed as a
+	// positional argument.
+	cmd := boundedCommand(bounded, dir, shellPath(), shellArgs(agent.CLI.Command(agent.Model), agentShellName, prompt)...)
+	output := &lineWriter{emit: onOutput}
+	cmd.Stdout = output
+	cmd.Stderr = output // the same writer, so that os/exec gives both one pipe
 
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("starting %s: %w", agent.CLI, err)
 	}
-
-	sc := bufio.NewScanner(stdout)
-	for sc.Scan() {
-		onOutput(sc.Text())
-	}
-	if sc.Err() != nil {
-		onOutput(fmt.Sprintf("⚠ pipe read error: %v", sc.Err()))
-	}
-
-	return cmd.Wait()
+	err := cmd.Wait()
+	output.flush()
+	return explainStop(ctx, agentTimeout, err)
 }
 
 // agentShellName is the $0 given to the `bash -l -c` script; the prompt

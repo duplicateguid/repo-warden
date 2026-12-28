@@ -24,6 +24,12 @@ type FixJob struct {
 	err        string
 	verifDelta *VerifyDelta // populated after verification scan
 	agentCLI   agentcli.CLI // CLI that ran the fix step; empty until it runs
+
+	// ended is closed when the job's run is over, which can be a few seconds
+	// after its status says so: a cancelled command is given time to stop.
+	ended chan struct{}
+	// after is the ended of the job this one replaced, nil if there was none.
+	after <-chan struct{}
 }
 
 // VerifyDelta holds the before/after CVE counts from a post-fix verification scan.

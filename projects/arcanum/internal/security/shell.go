@@ -2,11 +2,12 @@ package security
 
 import (
 	"context"
+	"fmt"
 	"os"
-	"os/exec"
 	"strings"
 	"time"
 
+	"udit.ca/arcanum/internal/boundedexec"
 	"udit.ca/arcanum/internal/shellenv"
 )
 
@@ -19,22 +20,43 @@ func shellPath() string { return shellenv.Path() }
 // shellArgs builds the shell arguments. A login shell is skipped on Windows so
 // the inherited PATH (which carries gol, grype and docker) survives instead
 // of being rebuilt by a POSIX-oriented .bash_profile.
-func shellArgs(command string) []string { return shellenv.Args(command) }
+func shellArgs(command string, extra ...string) []string { return shellenv.Args(command, extra...) }
 
 // shellQuote renders s as a single shell word.
 func shellQuote(s string) string { return shellenv.Quote(s) }
+
+// boundedCommand returns a command that runs in dir until it ends or ctx does.
+// It is the one place this package starts a process, which execguard checks.
+//
+// The work is done by what the command starts (a build, grype, an agent's
+// tools), so all of it is stopped, and has ended before the caller goes on. It
+// is asked to stop first, so that git removes its lock files.
+func boundedCommand(ctx context.Context, dir, name string, args ...string) *boundedexec.Cmd {
+	cmd := boundedexec.Command(ctx, name, args...).TerminateFirst().KillGroup()
+	cmd.Dir = dir
+	return cmd
+}
 
 // runCommand executes a shell command with a timeout. POSIX hosts use a login
 // shell so the user's profile is sourced; Windows deliberately does not, so the
 // inherited PATH carrying gol, grype and docker survives.
 func runCommand(ctx context.Context, dir, command string, timeout time.Duration) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	bounded, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, shellPath(), shellArgs(command)...)
-	cmd.Dir = dir
+	cmd := boundedCommand(bounded, dir, shellPath(), shellArgs(command)...)
 	cmd.Env = os.Environ()
 
 	out, err := cmd.CombinedOutput()
-	return strings.TrimSpace(string(out)), err
+	return strings.TrimSpace(string(out)), explainStop(ctx, timeout, err)
+}
+
+// explainStop says how long a command had when it was stopped for taking longer
+// than timeout. ctx is the caller's context: when that is what ended the
+// command, or nothing did, err is returned as it is.
+func explainStop(ctx context.Context, timeout time.Duration, err error) error {
+	if ctx.Err() != nil || !boundedexec.Interrupted(err) {
+		return err
+	}
+	return fmt.Errorf("stopped after %s: %w", timeout, err)
 }

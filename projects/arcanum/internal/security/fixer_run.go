@@ -30,6 +30,18 @@ func (f *Fixer) FixAsync(
 		return
 	}
 
+	f.startRun(job, repoID, "security fix", func(ctx context.Context) {
+		f.fix(ctx, job, repoID, repoPath, branch, cves)
+	})
+}
+
+// startRun runs a claimed job in the background and marks it ended afterwards.
+// label names the run in the log if it panics.
+//
+// A job can be replaced while its cancelled run is still stopping. Both work in
+// the same worktree and save under the same id, so the new run waits for the old
+// one, which is not long: every command of a cancelled run is stopped.
+func (f *Fixer) startRun(job *FixJob, repoID, label string, run func(context.Context)) {
 	// Create cancellable context BEFORE spawning the goroutine so SSE clients
 	// always find the already-registered job immediately.
 	ctx, cancel := context.WithCancel(context.Background())
@@ -38,14 +50,18 @@ func (f *Fixer) FixAsync(
 	job.mu.Unlock()
 
 	go func() {
+		defer close(job.ended)
 		defer cancel()
 		defer func() {
 			if r := recover(); r != nil {
-				f.log("PANIC in security fix for %s: %v\n%s", repoID, r, debug.Stack())
+				f.log("PANIC in %s for %s: %v\n%s", label, repoID, r, debug.Stack())
 				f.failJob(job, repoID, job.GetStep(), fmt.Errorf("internal error (panic): %v", r))
 			}
 		}()
-		f.fix(ctx, job, repoID, repoPath, branch, cves)
+		if job.after != nil {
+			<-job.after
+		}
+		run(ctx)
 	}()
 }
 
@@ -108,9 +124,7 @@ func (f *Fixer) ResumeFixAsync(
 		return
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
 	job.mu.Lock()
-	job.cancel = cancel
 	job.repoPath = repoPath
 	job.worktree = worktreePath
 	job.branchName = branchName
@@ -120,14 +134,7 @@ func (f *Fixer) ResumeFixAsync(
 	job.output = append(state.Output, fmt.Sprintf("[%s] ▶ Resuming from step %d", time.Now().Format("15:04:05"), resumeStep))
 	job.mu.Unlock()
 
-	go func() {
-		defer cancel()
-		defer func() {
-			if r := recover(); r != nil {
-				f.log("PANIC in security fix resume for %s: %v\n%s", repoID, r, debug.Stack())
-				f.failJob(job, repoID, job.GetStep(), fmt.Errorf("internal error (panic): %v", r))
-			}
-		}()
+	f.startRun(job, repoID, "security fix resume", func(ctx context.Context) {
 		f.fixResume(ctx, job, fixResumeParams{
 			repoID:       repoID,
 			repoPath:     repoPath,
@@ -137,7 +144,7 @@ func (f *Fixer) ResumeFixAsync(
 			cves:         cves,
 			resumeStep:   resumeStep,
 		})
-	}()
+	})
 }
 
 // ownsResumeWorktree reports whether a saved worktree path is still a fix
@@ -206,6 +213,7 @@ func (f *Fixer) fixResume(ctx context.Context, job *FixJob, params fixResumePara
 func (f *Fixer) claimFixSlot(repoID, skipReason string) (*FixJob, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	var after <-chan struct{}
 	if existing, running := f.active[repoID]; running {
 		st := existing.GetStatus()
 		if st != FixFailed && st != FixDone {
@@ -214,12 +222,15 @@ func (f *Fixer) claimFixSlot(repoID, skipReason string) (*FixJob, bool) {
 		}
 		// Allow re-trigger for failed/done jobs.
 		delete(f.active, repoID)
+		after = existing.ended
 	}
 	job := &FixJob{
 		status:    FixCreatingWorktree,
 		step:      1,
 		output:    []string{},
 		startedAt: time.Now(),
+		ended:     make(chan struct{}),
+		after:     after,
 	}
 	f.active[repoID] = job
 	return job, true

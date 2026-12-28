@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"udit.ca/arcanum/internal/boundedexec"
 )
 
 const (
@@ -18,12 +20,12 @@ const (
 	// scanCommand runs the grype-backed security validation.
 	scanCommand = "gol validate security"
 
-	// buildTimeout bounds the build step. Container image builds routinely
+	// defaultBuildTimeout bounds the build step. Container image builds routinely
 	// exceed five minutes, so this is deliberately generous.
-	buildTimeout = 20 * time.Minute
+	defaultBuildTimeout = 20 * time.Minute
 
-	// scanTimeout bounds the security scan step.
-	scanTimeout = 5 * time.Minute
+	// defaultScanTimeout bounds the security scan step.
+	defaultScanTimeout = 5 * time.Minute
 )
 
 // HasGolem reports whether repoPath is a golem-managed repo, i.e. it has a
@@ -135,7 +137,7 @@ func (s *Scanner) runBuild(ctx context.Context, repoID, repoPath string) string 
 	if !s.clearSBOMDir(repoPath) {
 		warning = "stale SBOMs could not be removed; results may cover code that is not checked out"
 	}
-	_, buildErr := runCommand(ctx, repoPath, buildCommand, buildTimeout)
+	_, buildErr := runCommand(ctx, repoPath, buildCommand, s.buildTimeout)
 	if buildErr != nil {
 		s.log("BUILD FAILED for %s (non-fatal, scan continues without fresh SBOMs): %v", repoID, buildErr)
 		return warning
@@ -173,10 +175,16 @@ func (s *Scanner) Scan(
 	s.setJobStatus(repoID, StatusScanning)
 	sarifTrusted := s.clearSARIFDir(repoPath)
 	s.log("running security scan on %s", repoID)
-	scanOut, scanErr := runCommand(ctx, repoPath, scanCommand, scanTimeout)
+	scanOut, scanErr := runCommand(ctx, repoPath, scanCommand, s.scanTimeout)
 
 	if ctx.Err() != nil {
 		return s.saveFailedResult(repoID, repoPath, branch, start, "scan cancelled")
+	}
+	// What a scan had found when it was stopped is not its result: shown as one,
+	// it would hide the findings it did not get to.
+	if boundedexec.Interrupted(scanErr) {
+		return s.saveFailedResult(repoID, repoPath, branch, start,
+			joinMessages(buildWarning, "scan "+scanErr.Error()))
 	}
 
 	// If the command exited cleanly but the output indicates failure, synthesize an error.

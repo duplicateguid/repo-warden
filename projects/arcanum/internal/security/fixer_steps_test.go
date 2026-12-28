@@ -568,8 +568,8 @@ func TestFixerStepVerifyFixesInconclusive(t *testing.T) {
 	}
 }
 
-// TestInconclusiveVerification pins the exact rule: only a scan that produced
-// no findings AND reported an error is inconclusive.
+// TestInconclusiveVerification pins the exact rule: a scan that was stopped, or
+// one that produced no findings and reported an error, is inconclusive.
 func TestInconclusiveVerification(t *testing.T) {
 	scanErr := errors.New("scan boom")
 	parseErr := errors.New("parse boom")
@@ -585,6 +585,7 @@ func TestInconclusiveVerification(t *testing.T) {
 		{name: "clean scan with findings", found: 3, wantNil: true},
 		{name: "errored scan with findings", scanErr: scanErr, found: 3, wantNil: true},
 		{name: "errored scan without findings", scanErr: scanErr, found: 0, wantMsg: "scan boom"},
+		{name: "stopped scan with findings", scanErr: context.DeadlineExceeded, found: 3, wantMsg: context.DeadlineExceeded.Error()},
 		{name: "parse failure without findings", parseErr: parseErr, found: 0, wantMsg: "parse boom"},
 		{name: "scan error wins over parse error", scanErr: scanErr, parseErr: parseErr, found: 0, wantMsg: "scan boom"},
 	}

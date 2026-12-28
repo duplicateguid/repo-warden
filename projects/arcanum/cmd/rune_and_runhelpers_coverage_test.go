@@ -128,10 +128,9 @@ func TestPullAllReposCoverage(t *testing.T) {
 	runner := newGitStubRunner()
 	seedRepoInfo(runner, successRepo, "main", "", "https://github.com/example/pull-ok.git")
 	seedRepoInfo(runner, failRepo, "main", "", "https://github.com/example/pull-fail.git")
-	runner.set(successRepo, "", nil, "fetch", "--all", "--prune")
-	runner.set(successRepo, "", nil, "pull")
+	seedPullSuccess(runner, successRepo)
 	runner.set(failRepo, "", nil, "fetch", "--all", "--prune")
-	runner.set(failRepo, "boom", errors.New("pull failed"), "pull")
+	runner.set(failRepo, "boom", errors.New("no upstream"), "rev-parse", "--symbolic-full-name", "@{upstream}")
 	installGitStub(t, runner)
 
 	out := captureStdout(t, func() { pullAllRepos(t.Context(), []string{successRepo, failRepo}) })
@@ -181,7 +180,7 @@ func TestRefreshCommandAndReposCoverage(t *testing.T) {
 	runner.set(repo, "main", nil, "rev-parse", "--abbrev-ref", "HEAD")
 	runner.set(repo, "main|origin/main|[behind 1]\nfeature||\ndiverged|origin/diverged|[ahead 1, behind 2]", nil,
 		"for-each-ref", "--format=%(refname:short)|%(upstream:short)|%(upstream:track)", "refs/heads/")
-	runner.set(repo, "", nil, "pull", "--ff-only")
+	runner.set(repo, "", nil, "merge", "--ff-only", "@{upstream}")
 	installGitStub(t, runner)
 
 	out := captureStdout(t, func() {
@@ -410,8 +409,7 @@ func TestConfiguredCommandBranchesCoverage(t *testing.T) {
 	seedSyncSuccess(runner, repo)
 	runner.set(repo, "", nil, "add", "-A")
 	runner.set(repo, "", nil, "commit", "--amend", "--no-edit")
-	runner.set(repo, "", nil, "fetch", "--all", "--prune")
-	runner.set(repo, "", nil, "pull")
+	seedPullSuccess(runner, repo)
 	installGitStub(t, runner)
 
 	cases := []struct {
@@ -620,8 +618,7 @@ func TestMoreCommandBranchesCoverage(t *testing.T) {
 	seedSyncSuccess(runner, repo)
 	runner.set(repo, "", nil, "add", "-A")
 	runner.set(repo, "", nil, "commit", "--amend", "--no-edit")
-	runner.set(repo, "", nil, "fetch", "--all", "--prune")
-	runner.set(repo, "", nil, "pull")
+	seedPullSuccess(runner, repo)
 	installGitStub(t, runner)
 
 	cases := []struct {

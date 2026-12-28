@@ -9,14 +9,21 @@ import (
 	"udit.ca/arcanum/internal/boundedexec"
 )
 
-// syncDefaultBranch handles Phase 1: fast-forward pull on default branch.
+// fastForward moves the checked-out branch to its upstream as last fetched. It
+// is not a pull, which would talk to the remote again and could then be stopped
+// while it writes the files.
+func fastForward(ctx context.Context, repoPath string) (string, error) {
+	return run(ctx, repoPath, "merge", flagFFOnly, currentUpstream)
+}
+
+// syncDefaultBranch handles Phase 1: fast-forward the default branch.
 func syncDefaultBranch(ctx context.Context, repoPath, defaultBranch string) (*SyncResult, error) {
-	out, pullErr := runner.Run(ctx, repoPath, "pull", "--ff-only")
-	if boundedexec.Interrupted(pullErr) {
-		return nil, fmt.Errorf("pull --ff-only: %w", pullErr)
+	out, err := fastForward(ctx, repoPath)
+	if boundedexec.Interrupted(err) {
+		return nil, fmt.Errorf("fast-forwarding %s: %w", defaultBranch, err)
 	}
-	if pullErr != nil {
-		return &SyncResult{Status: SyncStatusSkipped, Detail: fmt.Sprintf("ff-only pull failed: %s", out)}, nil
+	if err != nil {
+		return &SyncResult{Status: SyncStatusSkipped, Detail: fmt.Sprintf("fast-forward failed: %s", out)}, nil
 	}
 	return &SyncResult{Status: SyncStatusSynced, Detail: "fast-forwarded " + defaultBranch}, nil
 }
@@ -27,8 +34,10 @@ func syncMergedBranch(ctx context.Context, repoPath, currentBranch, defaultBranc
 	if err := checkoutBranch(ctx, repoPath, defaultBranch); err != nil {
 		return &SyncResult{Status: SyncStatusFailed, Detail: fmt.Sprintf("checkout %s: %s", defaultBranch, err)}, nil
 	}
-	_ = deleteLocalBranch(ctx, repoPath, currentBranch)
-	if _, pullErr := runner.Run(ctx, repoPath, "pull", "--ff-only"); pullErr != nil {
+	if err := deleteLocalBranch(ctx, repoPath, currentBranch); boundedexec.Interrupted(err) {
+		return nil, err
+	}
+	if _, err := fastForward(ctx, repoPath); err != nil {
 		if detail := realignDefaultBranch(ctx, repoPath, defaultBranch); detail != "" {
 			return &SyncResult{Status: SyncStatusCleaned, Detail: detail}, nil
 		}
@@ -42,7 +51,7 @@ func syncMergedBranch(ctx context.Context, repoPath, currentBranch, defaultBranc
 // those exist nowhere else, so discarding them would lose work.
 func realignDefaultBranch(ctx context.Context, repoPath, defaultBranch string) string {
 	remote := remoteOriginPrefix + defaultBranch
-	out, err := runner.Run(ctx, repoPath, gitRevList, "--count", remote+".."+defaultBranch)
+	out, err := run(ctx, repoPath, gitRevList, "--count", remote+".."+defaultBranch)
 	if boundedexec.Interrupted(err) {
 		return fmt.Sprintf("checked out %s, not updated: %s", defaultBranch, err)
 	}

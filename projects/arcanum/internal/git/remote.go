@@ -43,7 +43,7 @@ func GetRepoFullName(ctx context.Context, repoPath string) string {
 
 // GetRemoteURL returns the origin remote URL for the repository.
 func GetRemoteURL(ctx context.Context, repoPath string) (string, error) {
-	out, err := runner.Run(ctx, repoPath, gitSubcmdRemote, gitSubcmdRemoteGetURL, remoteOrigin)
+	out, err := run(ctx, repoPath, gitSubcmdRemote, gitSubcmdRemoteGetURL, remoteOrigin)
 	if err != nil {
 		return "", fmt.Errorf("getting remote URL: %w", err)
 	}
@@ -84,7 +84,7 @@ func ConvertHTTPSToSSH(httpsURL string) (string, error) {
 
 // SetRemoteURL updates the URL of the named remote.
 func SetRemoteURL(ctx context.Context, repoPath, remoteName, newURL string) error {
-	out, err := runner.Run(ctx, repoPath, gitSubcmdRemote, "set-url", remoteName, newURL)
+	out, err := run(ctx, repoPath, gitSubcmdRemote, "set-url", remoteName, newURL)
 	if err != nil {
 		return fmt.Errorf("setting remote URL: %w: %s", err, out)
 	}

@@ -36,7 +36,7 @@ func (mockRunner) Run(_ context.Context, repoPath string, args ...string) (strin
 		return "abc123", nil
 	case "fetch":
 		return "", nil
-	case "pull":
+	case "merge":
 		return "Already up to date.", nil
 	default:
 		return "", nil

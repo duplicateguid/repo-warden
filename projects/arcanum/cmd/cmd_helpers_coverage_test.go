@@ -96,11 +96,19 @@ func seedRepoInfo(r *gitStubRunner, repoPath, branch, status, remote string) {
 	}
 }
 
+// seedPullSuccess answers a pull that can fast-forward.
+func seedPullSuccess(r *gitStubRunner, repoPath string) {
+	const upstream = "refs/remotes/origin/main"
+	r.set(repoPath, "", nil, "fetch", "--all", "--prune")
+	r.set(repoPath, upstream, nil, "rev-parse", "--symbolic-full-name", "@{upstream}")
+	r.set(repoPath, "", nil, "pull", "--ff-only", ".", upstream)
+}
+
 func seedSyncSuccess(r *gitStubRunner, repoPath string) {
 	r.set(repoPath, ".git", nil, "rev-parse", "--git-dir")
 	r.set(repoPath, "No local changes to save", nil, "stash", "push", "-u", "-m", "arcanum-auto-stash")
 	r.set(repoPath, "refs/remotes/origin/main", nil, "symbolic-ref", "refs/remotes/origin/HEAD")
 	r.set(repoPath, "main", nil, "rev-parse", "--abbrev-ref", "HEAD")
 	r.set(repoPath, "", nil, "fetch", "--all", "--prune")
-	r.set(repoPath, "", nil, "pull", "--ff-only")
+	r.set(repoPath, "", nil, "merge", "--ff-only", "@{upstream}")
 }

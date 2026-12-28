@@ -31,8 +31,9 @@
 //   - TerminateFirst asks it to stop (SIGTERM) and kills it only if it has not
 //     after WaitDelay. For a program that cleans up, as git removes its lock
 //     files.
-//   - KillGroup makes that apply to everything the command started as well. For
-//     a shell or any other program whose children do the work.
+//   - KillGroup makes that apply to everything the command started as well, and
+//     returns only once all of it has ended. For a shell or any other program
+//     whose children do the work.
 //
 // # Errors
 //
@@ -60,6 +61,9 @@ import (
 // leaving a child on its output, has before it is killed and its pipes closed.
 const DefaultWaitDelay = 2 * time.Second
 
+// pollInterval is how often a group that was told to end is looked at.
+const pollInterval = 5 * time.Millisecond
+
 // Cmd is an exec.Cmd bounded by a context. Set its fields (Dir, Env, Stdin,
 // WaitDelay) as usual, but leave Cancel to the options.
 type Cmd struct {
@@ -84,16 +88,17 @@ func (c *Cmd) TerminateFirst() *Cmd {
 	return c
 }
 
-// KillGroup runs the command in a process group of its own, and has the whole
-// group stopped when the context ends. It returns c.
+// KillGroup runs the command in a session of its own, and has everything in it
+// stopped when the context ends. It returns c.
 //
-// Do not use it for a command that may ask the user something: a process outside
-// the terminal's foreground group is suspended when it reads from the terminal,
-// and Ctrl-C does not reach it. Where there are no process groups (Windows) only
-// the command itself is stopped.
+// The command then has no terminal. Ctrl-C does not reach it, so it goes on
+// until the context ends, and a program that would ask the user something there,
+// such as ssh for a passphrase, fails at once. Do not use it for a command that
+// has to ask. Where there are no sessions (Windows) only the command itself is
+// stopped.
 func (c *Cmd) KillGroup() *Cmd {
 	c.group = true
-	setProcessGroup(c.Cmd)
+	setSession(c.Cmd)
 	return c
 }
 
@@ -144,11 +149,26 @@ func (c *Cmd) finish(err error) error {
 	return err
 }
 
-// killLeftovers ends what is left of an interrupted group: os/exec kills only
-// the command itself once WaitDelay has passed.
+// killLeftovers waits for what is left of an interrupted group to end, and
+// kills it once WaitDelay has passed: os/exec does either only for the command
+// itself. What still ran could undo what the caller does next.
 func (c *Cmd) killLeftovers() {
-	if c.group && c.Process != nil {
-		_ = signalProcess(c.Process, syscall.SIGKILL, true)
+	if !c.group || c.Process == nil || c.groupEnds() {
+		return
+	}
+	_ = signalProcess(c.Process, syscall.SIGKILL, true)
+	c.groupEnds()
+}
+
+// groupEnds waits up to WaitDelay for the group to be gone.
+func (c *Cmd) groupEnds() bool {
+	for deadline := time.Now().Add(c.WaitDelay); ; time.Sleep(pollInterval) {
+		if groupGone(c.Process) {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
 	}
 }
 
@@ -157,4 +177,12 @@ func (c *Cmd) killLeftovers() {
 // failure as one, as in taking a ref to be missing.
 func Interrupted(err error) bool {
 	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)
+}
+
+// Signaled reports whether err says that a signal ended the command: one sent to
+// it by someone else, such as Ctrl-C at the terminal, since the end of the
+// context is reported as Interrupted.
+func Signaled(err error) bool {
+	var exit *exec.ExitError
+	return errors.As(err, &exit) && !exit.Exited()
 }

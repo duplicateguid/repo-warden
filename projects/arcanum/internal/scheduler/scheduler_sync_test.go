@@ -53,7 +53,7 @@ func (r *syncFakeRunner) Run(_ context.Context, repoPath string, args ...string)
 		r.trackFetch(repoPath)
 		return "", nil
 	default:
-		// Covers "pull" (--ff-only succeeds) and any other subcommand.
+		// Covers "merge" (--ff-only succeeds) and any other subcommand.
 		return "", nil
 	}
 }

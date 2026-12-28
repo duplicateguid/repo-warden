@@ -18,10 +18,10 @@ func TestKindOf(t *testing.T) {
 			"status --porcelain", "rev-parse --abbrev-ref HEAD", "rev-list --count a..b", "log -1 --format=%s",
 			"for-each-ref refs/heads/", "merge-base --is-ancestor a b", "merge-tree --write-tree a b",
 			"symbolic-ref refs/remotes/origin/HEAD", "remote get-url origin", "worktree list --porcelain",
-			"config --get branch.x.remote", "reflog show HEAD", "-c a=b status",
+			"config --get branch.x.remote", "reflog show HEAD", "ls-tree -r a", "-c a=b status",
 		},
 		localWrite: {
-			"add -A", "commit --amend --no-edit", "rebase origin/main", "rebase --abort", "checkout main",
+			"add -A", "merge --ff-only @{upstream}", "pull . origin/x", "pull --ff-only . origin/x", "hash-object -- a", "commit --amend --no-edit", "rebase origin/main", "rebase --abort", "checkout main",
 			"branch -D x", "branch -f x origin/x", "reset --hard HEAD", "stash push -u", "stash pop",
 			"remote set-url origin x", "worktree remove -- /wt", "-c a=b worktree remove -- /wt",
 			"symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main", "config user.name x",
@@ -75,5 +75,37 @@ func TestCommandKindBounds(t *testing.T) {
 				t.Errorf("env = %v, want %v", got, tt.wantEnv)
 			}
 		})
+	}
+}
+
+func TestMayPrompt(t *testing.T) {
+	tests := map[bool][]string{
+		true: {
+			"fetch --all", "push origin x", "pull", "commit --amend --message --abort", "rebase origin/main",
+			"pull . refs/remotes/origin/x", "unknown", "",
+		},
+		false: {
+			"status", "rev-parse HEAD", "stash push -u", "stash pop", "reset --hard x", "checkout main", "branch -D x",
+			"merge --ff-only @{upstream}", "pull --ff-only . refs/remotes/origin/x", "rebase --abort", "add -A",
+			"-c a=b worktree remove -- /wt",
+		},
+	}
+	for want, commands := range tests {
+		for _, command := range commands {
+			args := strings.Fields(command)
+			if got := mayPrompt(kindOf(args), args); got != want {
+				t.Errorf("mayPrompt(%q) = %v, want %v", command, got, want)
+			}
+			setHasTerminal(t, true)
+			attr := gitCommand(t.Context(), kindOf(args), "/repo", args).SysProcAttr
+			if alone := attr != nil && attr.Setsid; alone == want {
+				t.Errorf("at a terminal, %q has its own session = %v", command, alone)
+			}
+			setHasTerminal(t, false)
+			attr = gitCommand(t.Context(), kindOf(args), "/repo", args).SysProcAttr
+			if attr == nil || !attr.Setsid {
+				t.Errorf("in the service, %q has no session of its own", command)
+			}
+		}
 	}
 }

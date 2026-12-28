@@ -36,7 +36,7 @@ func TestSyncRepo(t *testing.T) {
 					rp + " symbolic-ref refs/remotes/origin/HEAD": {output: "refs/remotes/origin/main"},
 					rp + " rev-parse --abbrev-ref HEAD":           {output: "main"},
 					rp + " fetch --all --prune":                   {output: ""},
-					rp + " pull --ff-only":                        {output: "Already up to date."},
+					rp + " merge --ff-only @{upstream}":           {output: "Already up to date."},
 					rp + " stash pop":                             {output: ""},
 				}
 			},
@@ -102,7 +102,7 @@ func TestSyncRepo(t *testing.T) {
 					rp + " symbolic-ref refs/remotes/origin/HEAD": {output: "refs/remotes/origin/main"},
 					rp + " rev-parse --abbrev-ref HEAD":           {output: "main"},
 					rp + " fetch --all --prune":                   {output: ""},
-					rp + " pull --ff-only":                        {output: "Already up to date."},
+					rp + " merge --ff-only @{upstream}":           {output: "Already up to date."},
 				}
 			},
 			wantStatus: SyncStatusSynced,
@@ -118,11 +118,11 @@ func TestSyncRepo(t *testing.T) {
 					rp + " symbolic-ref refs/remotes/origin/HEAD": {output: "refs/remotes/origin/main"},
 					rp + " rev-parse --abbrev-ref HEAD":           {output: "main"},
 					rp + " fetch --all --prune":                   {output: ""},
-					rp + " pull --ff-only":                        {output: "fatal: not possible", err: fmt.Errorf("exit 1")},
+					rp + " merge --ff-only @{upstream}":           {output: "fatal: not possible", err: fmt.Errorf("exit 1")},
 				}
 			},
 			wantStatus: SyncStatusSkipped,
-			detailSub:  "ff-only pull failed",
+			detailSub:  "fast-forward failed",
 		},
 		// Phase 2 — merged branch cleanup
 		{
@@ -139,7 +139,7 @@ func TestSyncRepo(t *testing.T) {
 					rp + " config --get branch.feature.remote":             {output: "origin"},
 					rp + " checkout main":                                  {output: ""},
 					rp + " branch -D feature":                              {output: ""},
-					rp + " pull --ff-only":                                 {output: "Already up to date."},
+					rp + " merge --ff-only @{upstream}":                    {output: "Already up to date."},
 				}
 			},
 			wantStatus: SyncStatusCleaned,

@@ -30,8 +30,8 @@ One of `repo-name` or `--all` is required.
 
 | Situation | Action |
 |-----------|--------|
-| On the default branch | `fetch --all --prune`, then `pull --ff-only` |
-| On a task branch whose remote branch was deleted (merged) | Check out the default branch, delete the local branch, `pull --ff-only` |
+| On the default branch | `fetch --all --prune`, then `merge --ff-only` |
+| On a task branch whose remote branch was deleted (merged) | Check out the default branch, delete the local branch, `merge --ff-only` |
 | On a task branch with a remote branch | Fetch, rebase onto `origin/<branch>` if others pushed to it, rebase onto `origin/<default>`, push with `--force-with-lease=<branch>:<fetched sha>` |
 
 The default branch is the one `origin/HEAD` points to, or `main` or `master` if that is not set.
@@ -47,7 +47,7 @@ A branch counts as merged when it was pushed before and its remote branch no lon
 - A remote commit that looks like an older version of your own work (once in this clone's history, or with the same author and author date as a local commit) is never rebased onto; the repository is skipped with the same message.
 - A local merge commit that carries its own changes (conflict resolution, `--no-commit` edits) is not rebased away; the repository is skipped.
 - A conflicting rebase is aborted and the original state restored. A failed push also reverts to the pre-rebase state.
-- A sync that is interrupted, or that meets a [time limit](../#time-limits-and-interrupts), aborts its rebase and restores your changes like any other failure. The next sync starts over.
+- A sync that is interrupted, or that meets a [time limit](../../cli-reference/#time-limits-and-interrupts), aborts its rebase and restores your changes like any other failure. The next sync starts over. If the changes cannot be restored then, the error names the stash that holds them.
 - Nothing is pushed if the branch already matches the remote.
 - If a push times out after the remote accepted it, the next sync reports the branch as diverged. Once you have confirmed the remote tip is yours, reset the local branch to `origin/<branch>`.
 

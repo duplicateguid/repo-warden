@@ -61,7 +61,7 @@ func TestRefreshRepo_BasicFlow(t *testing.T) {
 	// Two branches: main (behind by 2) and feature (up to date)
 	r.set(repo, "for-each-ref --format=%(refname:short)|%(upstream:short)|%(upstream:track) refs/heads/",
 		"main|origin/main|[behind 2]\nfeature|origin/feature|\n")
-	r.set(repo, "pull --ff-only", "")
+	r.set(repo, "merge --ff-only @{upstream}", "")
 
 	result := RefreshRepo(t.Context(), repo, r)
 
@@ -72,7 +72,7 @@ func TestRefreshRepo_BasicFlow(t *testing.T) {
 		t.Fatalf("expected 2 branches, got %d", len(result.Branches))
 	}
 
-	// main should be updated (it's the current branch, so pull --ff-only)
+	// main should be updated (it's the current branch, so merge --ff-only)
 	if result.Branches[0].Status != StatusUpdated {
 		t.Errorf("main: expected StatusUpdated, got %d", result.Branches[0].Status)
 	}
@@ -163,7 +163,7 @@ func TestRefreshRepo_FastForwardError(t *testing.T) {
 	r.set(repo, "rev-parse --abbrev-ref HEAD", "main")
 	r.set(repo, "for-each-ref --format=%(refname:short)|%(upstream:short)|%(upstream:track) refs/heads/",
 		"main|origin/main|[behind 1]\n")
-	r.setErr(repo, "pull --ff-only", "merge conflict", fmt.Errorf("exit status 1"))
+	r.setErr(repo, "merge --ff-only @{upstream}", "merge conflict", fmt.Errorf("exit status 1"))
 
 	result := RefreshRepo(t.Context(), repo, r)
 
@@ -184,7 +184,7 @@ func TestRefreshAll_MultipleRepos(t *testing.T) {
 		r.set(repo, "rev-parse --abbrev-ref HEAD", "main")
 		r.set(repo, "for-each-ref --format=%(refname:short)|%(upstream:short)|%(upstream:track) refs/heads/",
 			"main|origin/main|[behind 1]\n")
-		r.set(repo, "pull --ff-only", "")
+		r.set(repo, "merge --ff-only @{upstream}", "")
 	}
 
 	summary := RefreshAll(t.Context(), []string{"/repo1", "/repo2"}, r)
@@ -208,7 +208,7 @@ func TestRefreshAll_MixedResults(t *testing.T) {
 	r.set("/repo1", "rev-parse --abbrev-ref HEAD", "main")
 	r.set("/repo1", "for-each-ref --format=%(refname:short)|%(upstream:short)|%(upstream:track) refs/heads/",
 		"main|origin/main|[behind 1]\n")
-	r.set("/repo1", "pull --ff-only", "")
+	r.set("/repo1", "merge --ff-only @{upstream}", "")
 
 	// Repo2: fetch fails
 	r.setErr("/repo2", "fetch --all --prune", "", fmt.Errorf("timeout"))

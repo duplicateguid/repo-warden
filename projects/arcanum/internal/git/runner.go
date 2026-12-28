@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"udit.ca/arcanum/internal/boundedexec"
 )
@@ -59,19 +60,22 @@ func explain(ctx context.Context, label string, kind commandKind, err error) err
 
 // gitCommand is the one place this package starts git, which execguard checks.
 // Git is asked to stop before it is killed, so that it removes its lock files.
+//
+// It gets a session of its own, which ends as a whole when it is stopped: a
+// child that goes on would write to the repository, or hold its lock, while the
+// caller repairs it. That also takes the terminal away, and with it Ctrl-C, so
+// a command that may ask something there shares the caller's session instead.
 func gitCommand(ctx context.Context, kind commandKind, repoPath string, args []string) *boundedexec.Cmd {
 	cmd := boundedexec.Command(ctx, gitBinary, append([]string{"-C", repoPath}, args...)...).TerminateFirst()
 	cmd.Env = append(os.Environ(), kind.env()...)
-	if !hasTerminal() {
+	if !mayPrompt(kind, args) || !hasTerminal() {
 		cmd.KillGroup()
 	}
 	return cmd
 }
 
 // hasTerminal reports whether this process has a controlling terminal, on which
-// ssh or gpg may ask for a passphrase. They cannot when they are in a process
-// group of their own. The service has none, and there ending the group matters:
-// an ssh left behind by a stopped fetch would wait on its dead connection.
+// ssh or gpg may ask for a passphrase. The service has none.
 var hasTerminal = sync.OnceValue(func() bool {
 	tty, err := os.Open("/dev/tty")
 	if err != nil {
@@ -81,13 +85,20 @@ var hasTerminal = sync.OnceValue(func() bool {
 	return true
 })
 
-var runner Runner = execRunner{}
+// runner is the Runner in use, nil for git itself. It is atomic because a test
+// can replace it while background work of an earlier one still runs git.
+var runner atomic.Pointer[Runner]
 
 const (
 	gitSubcmdRemote        = "remote"
 	gitSubcmdRemoteGetURL  = "get-url"
 	gitSubcmdRevParse      = "rev-parse"
 	gitSubcmdWorktree      = "worktree"
+	gitSubcmdPull          = "pull"
+	gitSubcmdRebase        = "rebase"
+	currentUpstream        = "@{upstream}"
+	flagFFOnly             = "--ff-only"
+	flagAbort              = "--abort"
 	gitOutputErrorFormat   = "%w: %s"
 	remoteOrigin           = "origin"
 	remoteOriginPrefix     = "origin/"
@@ -98,7 +109,19 @@ const (
 )
 
 // DefaultRunner returns the current git command runner.
-func DefaultRunner() Runner { return runner }
+func DefaultRunner() Runner {
+	if r := runner.Load(); r != nil {
+		return *r
+	}
+	return execRunner{}
+}
 
-// SetRunner replaces the git command runner (used in tests).
-func SetRunner(r Runner) { runner = r }
+// SetRunner replaces the git command runner (used in tests). With nil it is git
+// itself again.
+func SetRunner(r Runner) {
+	if r == nil {
+		runner.Store(nil)
+		return
+	}
+	runner.Store(&r)
+}

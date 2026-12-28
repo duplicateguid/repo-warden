@@ -19,7 +19,7 @@ const pushReflogSubject = "update by push"
 // reflogs are deliberately not used: a reverted sync leaves collaborator
 // commits in them.
 func remotePushedByThisClone(ctx context.Context, repoPath, branch, remoteSHA string) bool {
-	out, err := runner.Run(ctx, repoPath, "reflog", "show", "--format=%H %gs", "-n", "1", remoteRefsOriginPrefix+branch)
+	out, err := run(ctx, repoPath, "reflog", "show", "--format=%H %gs", "-n", "1", remoteRefsOriginPrefix+branch)
 	if err != nil {
 		return false
 	}
@@ -31,13 +31,13 @@ func remotePushedByThisClone(ctx context.Context, repoPath, branch, remoteSHA st
 // origin/<branch>. A non-zero exit from merge-base --is-ancestor means HEAD is
 // behind or diverged from the remote branch.
 func containsRemoteCommits(ctx context.Context, repoPath, branch string) bool {
-	_, err := runner.Run(ctx, repoPath, "merge-base", "--is-ancestor", remoteOriginPrefix+branch, "HEAD")
+	_, err := run(ctx, repoPath, "merge-base", "--is-ancestor", remoteOriginPrefix+branch, "HEAD")
 	return err == nil
 }
 
 // commitCount returns the number of commits in the given revision range.
 func commitCount(ctx context.Context, repoPath, revRange string) (int, error) {
-	out, err := runner.Run(ctx, repoPath, gitRevList, "--count", flagNoMerges, revRange)
+	out, err := run(ctx, repoPath, gitRevList, "--count", flagNoMerges, revRange)
 	if err != nil {
 		return 0, fmt.Errorf("rev-list --count %s: %w", revRange, err)
 	}
@@ -53,7 +53,7 @@ func commitCount(ctx context.Context, repoPath, revRange string) (int, error) {
 // earlier version of it (an amend the push heuristic missed), and carrying on
 // would silently discard the local rewrite.
 func localCommitsSurvived(ctx context.Context, repoPath, branch, remoteSHA, savedHead string) bool {
-	base, err := runner.Run(ctx, repoPath, "merge-base", remoteOriginPrefix+branch, savedHead)
+	base, err := run(ctx, repoPath, "merge-base", remoteOriginPrefix+branch, savedHead)
 	if err != nil {
 		return false
 	}
@@ -67,7 +67,7 @@ func localCommitsSurvived(ctx context.Context, repoPath, branch, remoteSHA, save
 
 // authorIdentities lists "name|email|date" for the non-merge commits in a range.
 func authorIdentities(ctx context.Context, repoPath, revRange string) ([]string, error) {
-	out, err := runner.Run(ctx, repoPath, "log", flagNoMerges, "--date=raw", "--format=%an|%ae|%ad", revRange)
+	out, err := run(ctx, repoPath, "log", flagNoMerges, "--date=raw", "--format=%an|%ae|%ad", revRange)
 	if err != nil {
 		return nil, fmt.Errorf("log %s: %w", revRange, err)
 	}
@@ -77,7 +77,7 @@ func authorIdentities(ctx context.Context, repoPath, revRange string) ([]string,
 // commitsSeenLocally reports whether any commit in the remote-only range appears in
 // this clone's HEAD reflog, i.e. was once part of the local history.
 func commitsSeenLocally(ctx context.Context, repoPath, remoteOnlyRange string) (bool, error) {
-	out, err := runner.Run(ctx, repoPath, gitRevList, flagNoMerges, remoteOnlyRange)
+	out, err := run(ctx, repoPath, gitRevList, flagNoMerges, remoteOnlyRange)
 	if err != nil {
 		return false, fmt.Errorf("rev-list %s: %w", remoteOnlyRange, err)
 	}
@@ -85,7 +85,7 @@ func commitsSeenLocally(ctx context.Context, repoPath, remoteOnlyRange string) (
 	if len(remoteOnly) == 0 {
 		return false, nil
 	}
-	reflog, err := runner.Run(ctx, repoPath, "reflog", "show", "--format=%H", "HEAD")
+	reflog, err := run(ctx, repoPath, "reflog", "show", "--format=%H", "HEAD")
 	if err != nil {
 		return false, fmt.Errorf("reflog show HEAD: %w", err)
 	}
@@ -146,7 +146,7 @@ func hasLocalMergeCommits(ctx context.Context, repoPath, branch, savedHead strin
 // whose tree equals a fresh merge of its parents is safe to drop. Any failed
 // lookup is treated as unsafe.
 func hasUnsafeMerges(ctx context.Context, repoPath, revRange string) bool {
-	out, err := runner.Run(ctx, repoPath, gitRevList, "--merges", "--parents", revRange)
+	out, err := run(ctx, repoPath, gitRevList, "--merges", "--parents", revRange)
 	if err != nil {
 		return true
 	}
@@ -164,10 +164,10 @@ func mergeIsReproducible(ctx context.Context, repoPath string, fields []string) 
 	if len(fields) != 3 {
 		return false
 	}
-	recorded, err := runner.Run(ctx, repoPath, gitSubcmdRevParse, fields[0]+"^{tree}")
+	recorded, err := run(ctx, repoPath, gitSubcmdRevParse, fields[0]+"^{tree}")
 	if err != nil {
 		return false
 	}
-	fresh, err := runner.Run(ctx, repoPath, "merge-tree", "--write-tree", fields[1], fields[2])
+	fresh, err := run(ctx, repoPath, "merge-tree", "--write-tree", fields[1], fields[2])
 	return err == nil && strings.TrimSpace(recorded) == strings.TrimSpace(fresh)
 }

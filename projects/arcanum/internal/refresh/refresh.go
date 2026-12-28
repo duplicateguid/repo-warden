@@ -244,7 +244,9 @@ func fastForwardBranch(ctx context.Context, repoPath string, b branchInfo, curre
 
 	var err error
 	if b.name == currentBranch {
-		_, err = r.Run(ctx, repoPath, "pull", "--ff-only")
+		// Not a pull: that would fetch again, and be stopped with ctx while it
+		// writes the files.
+		_, err = r.Run(ctx, repoPath, "merge", "--ff-only", "@{upstream}")
 	} else {
 		_, err = r.Run(ctx, repoPath, "branch", "-f", b.name, b.upstream)
 	}

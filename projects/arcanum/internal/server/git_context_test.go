@@ -15,8 +15,10 @@ import (
 )
 
 // contextRunner answers like adapterRecordingRunner and notes which commands
-// were given a context that had ended.
+// were given a context that had ended. It notes those in repo only: a sync
+// starts background work that can outlive the test that asked for it.
 type contextRunner struct {
+	repo   string
 	mu     sync.Mutex
 	answer adapterRecordingRunner
 	ended  []string
@@ -26,6 +28,9 @@ type contextRunner struct {
 func (r *contextRunner) Run(ctx context.Context, repoPath string, args ...string) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if repoPath != r.repo {
+		return r.answer.Run(ctx, repoPath, args...)
+	}
 	command := strings.Join(args, " ")
 	if err := ctx.Err(); err != nil {
 		r.ended = append(r.ended, command)
@@ -35,9 +40,9 @@ func (r *contextRunner) Run(ctx context.Context, repoPath string, args ...string
 	return r.answer.Run(ctx, repoPath, args...)
 }
 
-func useContextRunner(t *testing.T) *contextRunner {
+func useContextRunner(t *testing.T, repo string) *contextRunner {
 	t.Helper()
-	runner := &contextRunner{}
+	runner := &contextRunner{repo: repo}
 	old := git.DefaultRunner()
 	git.SetRunner(runner)
 	t.Cleanup(func() { git.SetRunner(old) })
@@ -54,8 +59,7 @@ func endedContext(t *testing.T) context.Context {
 // TestGitContextOfARequest serves requests whose page is gone. What the user
 // asked to change is still done, whole; what was only read is not.
 func TestGitContextOfARequest(t *testing.T) {
-	repo := t.TempDir()
-	base := "/api/repos/" + git.PathToID(repo)
+	const base = "/api/repos/ID"
 	tests := []struct {
 		name, method, path, body string
 		goesOn                   bool
@@ -77,11 +81,13 @@ func TestGitContextOfARequest(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			runner := useContextRunner(t)
+			repo := t.TempDir()
+			runner := useContextRunner(t, repo)
 			s := newFamServer(t, defaultGitService{}, &fakeSource{})
 			s.cfg.Repos = []config.RepoEntry{{Path: repo}}
 
-			req := httptest.NewRequestWithContext(endedContext(t), tt.method, tt.path, strings.NewReader(tt.body))
+			req := httptest.NewRequestWithContext(endedContext(t), tt.method,
+				strings.Replace(tt.path, "ID", git.PathToID(repo), 1), strings.NewReader(tt.body))
 			req.Host = "localhost"
 			req.Header.Set("Content-Type", mimeApplicationJSON)
 			s.Handler().ServeHTTP(httptest.NewRecorder(), req)
@@ -140,11 +146,12 @@ func TestLoadWorktreesOfAnEndedRequest(t *testing.T) {
 }
 
 func TestCurrentBranchForAScan(t *testing.T) {
-	useContextRunner(t)
-	if got := currentBranch(t.Context(), t.TempDir()); got != "main" {
+	repo := t.TempDir()
+	useContextRunner(t, repo)
+	if got := currentBranch(t.Context(), repo); got != "main" {
 		t.Errorf("currentBranch() = %q, want main", got)
 	}
-	if got := currentBranch(endedContext(t), t.TempDir()); got != "unknown" {
+	if got := currentBranch(endedContext(t), repo); got != "unknown" {
 		t.Errorf("currentBranch() without an answer = %q, want unknown", got)
 	}
 }

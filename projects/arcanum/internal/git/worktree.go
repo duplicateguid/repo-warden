@@ -69,6 +69,7 @@ const (
 // including per-worktree working-tree status. The first entry is always the
 // main worktree.
 func ListWorktrees(ctx context.Context, repoPath string) ([]WorktreeInfo, error) {
+	ctx, r := startReading(ctx)
 	worktrees, err := listWorktreesRaw(ctx, repoPath)
 	if err != nil {
 		return nil, err
@@ -77,7 +78,7 @@ func ListWorktrees(ctx context.Context, repoPath string) ([]WorktreeInfo, error)
 	for i := range worktrees {
 		enrichWorktreeStatus(ctx, &worktrees[i], defaultBranch)
 	}
-	if err := stopped(ctx); err != nil {
+	if err := r.finish(ctx); err != nil {
 		return nil, err
 	}
 	return worktrees, nil
@@ -86,7 +87,7 @@ func ListWorktrees(ctx context.Context, repoPath string) ([]WorktreeInfo, error)
 // listWorktreesRaw parses the worktree list without computing per-worktree
 // status. The first entry is always the main worktree.
 func listWorktreesRaw(ctx context.Context, repoPath string) ([]WorktreeInfo, error) {
-	out, err := runner.Run(ctx, repoPath, gitSubcmdWorktree, "list", "--porcelain")
+	out, err := run(ctx, repoPath, gitSubcmdWorktree, "list", "--porcelain")
 	if err != nil {
 		return nil, fmt.Errorf("listing worktrees: %w: %s", err, out)
 	}
@@ -151,7 +152,8 @@ func applyWorktreeAttr(wt *WorktreeInfo, line string) {
 }
 
 // enrichWorktreeStatus computes the working-tree status for a live worktree,
-// including whether its branch has been merged into the default branch.
+// including whether its branch has been merged into the default branch. Its
+// caller has a reading, which fails when a command here was stopped.
 func enrichWorktreeStatus(ctx context.Context, wt *WorktreeInfo, defaultBranch string) {
 	if wt.IsBare || wt.Prunable {
 		return
@@ -163,7 +165,7 @@ func enrichWorktreeStatus(ctx context.Context, wt *WorktreeInfo, defaultBranch s
 		return
 	}
 
-	statusOut, err := runner.Run(ctx, wt.Path, "status", "--porcelain", "--untracked-files="+untrackedFilesNormal)
+	statusOut, err := run(ctx, wt.Path, "status", "--porcelain", "--untracked-files="+untrackedFilesNormal)
 	if err != nil {
 		wt.Status = StatusClean
 		return
@@ -195,7 +197,7 @@ func enrichWorktreeHistory(ctx context.Context, wt *WorktreeInfo) {
 // Commit when there is none.
 func lastCommit(ctx context.Context, wtPath string) Commit {
 	// A NUL separates the two: a subject cannot hold one.
-	out, err := runner.Run(ctx, wtPath, "log", "-1", "--format=%ct%x00%s", gitRefHead)
+	out, err := run(ctx, wtPath, "log", "-1", "--format=%ct%x00%s", gitRefHead)
 	if err != nil {
 		return Commit{}
 	}
@@ -213,14 +215,14 @@ func upstreamGone(ctx context.Context, wtPath, branch string) bool {
 	if branch == "" {
 		return false
 	}
-	out, err := runner.Run(ctx, wtPath, "for-each-ref", "--format=%(upstream:track)", "refs/heads/"+branch)
+	out, err := run(ctx, wtPath, "for-each-ref", "--format=%(upstream:track)", "refs/heads/"+branch)
 	return err == nil && strings.TrimSpace(out) == upstreamTrackGone
 }
 
 // hasUnpushedCommits reports whether HEAD has commits that no remote-tracking
 // ref contains. It is false when git cannot tell.
 func hasUnpushedCommits(ctx context.Context, wtPath string) bool {
-	out, err := runner.Run(ctx, wtPath, "rev-list", "--count", gitRefHead, "--not", "--remotes")
+	out, err := run(ctx, wtPath, "rev-list", "--count", gitRefHead, "--not", "--remotes")
 	if err != nil {
 		return false
 	}
@@ -239,7 +241,7 @@ func worktreeMerged(ctx context.Context, wtPath, branch, defaultBranch string) b
 	if target == "" {
 		return false
 	}
-	_, err := runner.Run(ctx, wtPath, "merge-base", "--is-ancestor", gitRefHead, target)
+	_, err := run(ctx, wtPath, "merge-base", "--is-ancestor", gitRefHead, target)
 	return err == nil
 }
 
@@ -247,7 +249,7 @@ func worktreeMerged(ctx context.Context, wtPath, branch, defaultBranch string) b
 // worktree's object store, preferring the local branch over its remote.
 func resolveDefaultRef(ctx context.Context, wtPath, defaultBranch string) string {
 	for _, ref := range []string{defaultBranch, remoteOriginPrefix + defaultBranch} {
-		_, err := runner.Run(ctx, wtPath, gitSubcmdRevParse, "--verify", "--quiet", ref)
+		_, err := run(ctx, wtPath, gitSubcmdRevParse, "--verify", "--quiet", ref)
 		if err == nil {
 			return ref
 		}
@@ -274,7 +276,7 @@ func RemoveWorktree(ctx context.Context, repoPath, worktreePath string, force bo
 		args = append(args, worktreeForce, worktreeForce)
 	}
 	args = append(args, endOfOptions, worktreePath)
-	if out, err := runner.Run(ctx, repoPath, args...); err != nil {
+	if out, err := run(ctx, repoPath, args...); err != nil {
 		return fmt.Errorf("removing worktree: %w: %s", err, out)
 	}
 	return nil

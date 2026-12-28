@@ -11,7 +11,7 @@ tags = ["contributing"]
 ## Go
 
 - **No external git library** — We shell out to the `git` binary via `os/exec` for reliability and to match what the user has installed.
-- **Subprocesses go through `internal/boundedexec`**, never `os/exec` directly, so that a program that hangs cannot hang its caller. Pass a context that has a deadline. For git, use the `Runner` in `internal/git`, which sets one by the kind of command: add a new subcommand that only reads, or that talks to a remote, to the tables in `command_kind.go`. A package that has been moved over keeps it that way with a test that calls `execguard.Check(t, nil)`. [ADR 019](../../adrs/019-bounded-subprocesses/) has the reasons.
+- **Subprocesses go through `internal/boundedexec`**, never `os/exec` directly, so that a program that hangs cannot hang its caller. Pass a context that has a deadline. For git, use the `Runner` in `internal/git`, which sets one by the kind of command: add a new subcommand that only reads, or that talks to a remote, to the tables in `command_kind.go`, and one that changes files but never asks for a passphrase to `promptless`. A package that has been moved over keeps it that way with a test that calls `execguard.Check(t, nil)`. [ADR 019](../../adrs/019-bounded-subprocesses/) has the reasons.
 - **Cobra** for CLI commands — Each command is a separate file in `cmd/`.
 - **Chi** for HTTP routing — Lightweight, stdlib-compatible.
 - **Lipgloss** for terminal styling — Tokyo Night color palette defined in `internal/ui/theme.go`.

@@ -102,13 +102,14 @@ func GetRepoInfo(ctx context.Context, repoPath string) (*RepoInfo, error) {
 		Path: absPath,
 	}
 
+	ctx, r := startReading(ctx)
 	branch, err := parseBranch(ctx, repoPath)
 	if err != nil {
 		return nil, err
 	}
 	info.Branch = branch
 
-	statusOut, err := runner.Run(ctx, repoPath, "status", "--porcelain")
+	statusOut, err := run(ctx, repoPath, "status", "--porcelain")
 	if err != nil {
 		return nil, fmt.Errorf("getting status: %w", err)
 	}
@@ -122,10 +123,10 @@ func GetRepoInfo(ctx context.Context, repoPath string) (*RepoInfo, error) {
 		info.Status = determineStatus(info.UncommittedChanges, info.Ahead, info.Behind)
 	}
 
-	if commitTime, err := runner.Run(ctx, repoPath, "log", "-1", "--format=%cr"); err == nil {
+	if commitTime, err := run(ctx, repoPath, "log", "-1", "--format=%cr"); err == nil {
 		info.LastCommit = commitTime
 	}
-	if headSHA, err := runner.Run(ctx, repoPath, gitSubcmdRevParse, "--short", "HEAD"); err == nil {
+	if headSHA, err := run(ctx, repoPath, gitSubcmdRevParse, "--short", "HEAD"); err == nil {
 		info.HeadCommit = headSHA
 	}
 
@@ -145,27 +146,18 @@ func GetRepoInfo(ctx context.Context, repoPath string) (*RepoInfo, error) {
 	_, err = os.Stat(filepath.Join(absPath, versionFileName))
 	if err == nil {
 		info.HasGolem = true
-		info.Version = resolveRepoVersion(ctx, absPath)
+		info.Version, err = resolveRepoVersion(ctx, absPath)
+		r.note(err)
 	}
 
 	info.HasDocs = docserver.HasDocs(absPath)
 
 	attachWorktreeSummary(ctx, info, repoPath)
 
-	if err := stopped(ctx); err != nil {
+	if err := r.finish(ctx); err != nil {
 		return nil, err
 	}
 	return info, nil
-}
-
-// stopped returns an error once ctx has ended. A read made of several commands
-// ends with it, because those that did not run left their part at zero, which
-// says "clean" and "nothing to push".
-func stopped(ctx context.Context) error {
-	if err := ctx.Err(); err != nil {
-		return fmt.Errorf("reading the repository was interrupted: %w", err)
-	}
-	return nil
 }
 
 // attachWorktreeSummary populates worktree fields on info. The main worktree's

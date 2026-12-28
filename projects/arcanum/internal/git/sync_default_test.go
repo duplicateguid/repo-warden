@@ -12,7 +12,7 @@ import (
 
 func TestSyncDefaultBranch_Success(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
-		testRepo + " pull --ff-only": {output: "Already up to date."},
+		testRepo + " merge --ff-only @{upstream}": {output: "Already up to date."},
 	}))
 	r, err := syncDefaultBranch(t.Context(), testRepo, "main")
 	if err != nil {
@@ -25,7 +25,7 @@ func TestSyncDefaultBranch_Success(t *testing.T) {
 
 func TestSyncDefaultBranch_Failure(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
-		testRepo + " pull --ff-only": {output: "fatal", err: fmt.Errorf("fail")},
+		testRepo + " merge --ff-only @{upstream}": {output: "fatal", err: fmt.Errorf("fail")},
 	}))
 	r, err := syncDefaultBranch(t.Context(), testRepo, "main")
 	if err != nil {
@@ -38,9 +38,9 @@ func TestSyncDefaultBranch_Failure(t *testing.T) {
 
 func TestSyncMergedBranch_Success(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
-		testRepo + " checkout main":     {output: ""},
-		testRepo + " branch -D feature": {output: ""},
-		testRepo + " pull --ff-only":    {output: "Already up to date."},
+		testRepo + " checkout main":               {output: ""},
+		testRepo + " branch -D feature":           {output: ""},
+		testRepo + " merge --ff-only @{upstream}": {output: "Already up to date."},
 	}))
 	r, err := syncMergedBranch(t.Context(), testRepo, "feature", "main")
 	if err != nil {
@@ -68,7 +68,7 @@ func TestSyncMergedBranch_PullFails_ResetSucceeds(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
 		testRepo + " checkout main":                      {output: ""},
 		testRepo + " branch -D feature":                  {output: ""},
-		testRepo + " pull --ff-only":                     {output: "fatal", err: fmt.Errorf("fail")},
+		testRepo + " merge --ff-only @{upstream}":        {output: "fatal", err: fmt.Errorf("fail")},
 		testRepo + " rev-list --count origin/main..main": {output: "0\n"},
 		testRepo + " reset --hard origin/main":           {output: "HEAD is now at abc123"},
 	}))
@@ -88,7 +88,7 @@ func TestSyncMergedBranch_PullFails_ResetFails(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
 		testRepo + " checkout main":                      {output: ""},
 		testRepo + " branch -D feature":                  {output: ""},
-		testRepo + " pull --ff-only":                     {output: "fatal", err: fmt.Errorf("fail")},
+		testRepo + " merge --ff-only @{upstream}":        {output: "fatal", err: fmt.Errorf("fail")},
 		testRepo + " rev-list --count origin/main..main": {output: "0\n"},
 		testRepo + " reset --hard origin/main":           {output: "error", err: fmt.Errorf("fail")},
 	}))

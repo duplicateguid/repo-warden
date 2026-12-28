@@ -286,3 +286,25 @@ func TestInterrupted(t *testing.T) {
 		}
 	}
 }
+
+func TestSignaled(t *testing.T) {
+	tests := []struct {
+		name   string
+		script string
+		want   bool
+	}{
+		{name: "succeeded", script: "exit 0"},
+		{name: "failed", script: "exit 130"},
+		{name: "interrupted", script: "kill -INT $$; sleep 5", want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := Command(t.Context(), shell, "-c", tt.script).Run(); Signaled(err) != tt.want {
+				t.Errorf("Signaled(%v) = %v, want %v", err, !tt.want, tt.want)
+			}
+		})
+	}
+	if Signaled(context.Canceled) {
+		t.Error("the end of the context counts as a signal")
+	}
+}

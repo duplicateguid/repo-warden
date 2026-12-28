@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"slices"
 	"time"
 )
 
@@ -16,6 +17,9 @@ import (
 // wait: a checkout or a reset that is stopped part of the way leaves files that
 // look like the user's changes. A caller that is told to stop therefore stops
 // between local writes and in the middle of anything else.
+//
+// At a terminal, Ctrl-C ends the caller's context and also reaches the commands
+// that mayPrompt directly, so a rebase or a commit does not finish there.
 type commandKind int
 
 const (
@@ -29,7 +33,9 @@ const (
 // The deadlines are for a git that is stuck, not for one that is slow. A read
 // may have to walk a large tree on a cold disk. A write may run hooks, and a
 // network call may move a large history or run a pre-push hook.
-const (
+//
+// They are variables only for tests, which cannot wait that long.
+var (
 	readTimeout    = 30 * time.Second
 	writeTimeout   = 5 * time.Minute
 	networkTimeout = 5 * time.Minute
@@ -37,14 +43,14 @@ const (
 
 // networkSubcommands talk to a remote.
 var networkSubcommands = map[string]bool{
-	"clone": true, "fetch": true, "ls-remote": true, "pull": true, "push": true,
+	"clone": true, "fetch": true, "ls-remote": true, gitSubcmdPull: true, "push": true,
 }
 
 // readSubcommands change nothing, whatever their arguments. A subcommand that
 // can do both, such as remote or worktree, is in readActions with the action
 // that only reads.
 var readSubcommands = map[string]bool{
-	"diff": true, "for-each-ref": true, "log": true, "merge-base": true,
+	"diff": true, "for-each-ref": true, "log": true, "ls-tree": true, "merge-base": true,
 	"merge-tree": true, "rev-list": true, gitSubcmdRevParse: true, "status": true,
 }
 
@@ -63,6 +69,8 @@ func kindOf(args []string) commandKind {
 		return localWrite
 	}
 	switch name := args[0]; {
+	case name == gitSubcmdPull && slices.Contains(args, thisRepository):
+		return localWrite
 	case networkSubcommands[name]:
 		return networkCall
 	case readSubcommands[name]:
@@ -75,6 +83,26 @@ func kindOf(args []string) commandKind {
 	default:
 		return localWrite
 	}
+}
+
+// promptless are the local writes that have nothing to ask the user. The others
+// can sign a commit, for which gpg or ssh may want a passphrase.
+var promptless = map[string]bool{
+	"add": true, "branch": true, "checkout": true, "hash-object": true, "reset": true,
+	gitSubcmdRemote: true, "stash": true, gitSubcmdWorktree: true,
+}
+
+// mayPrompt reports whether a command, or what it starts, may ask the user
+// something at the terminal. The answer for an unknown one is yes.
+func mayPrompt(kind commandKind, args []string) bool {
+	if kind != localWrite {
+		return kind == networkCall
+	}
+	args = withoutConfig(args)
+	if len(args) > 1 && (args[1] == flagFFOnly || args[1] == flagAbort) {
+		return false
+	}
+	return len(args) == 0 || !promptless[args[0]]
 }
 
 // subcommand is the name of the command args run, for messages.

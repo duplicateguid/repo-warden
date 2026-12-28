@@ -19,13 +19,13 @@ func unsupportedPushTargetDetail(branch string) string {
 // and remote.<name>.push, so a fork or renamed destination is detected before
 // the branch is modified. An unresolvable target counts as unsupported.
 func pushTargetIsOrigin(ctx context.Context, repoPath, branch string) bool {
-	out, err := runner.Run(ctx, repoPath, gitSubcmdRevParse, "--symbolic-full-name", branch+"@{push}")
+	out, err := run(ctx, repoPath, gitSubcmdRevParse, "--symbolic-full-name", branch+"@{push}")
 	return err == nil && strings.TrimSpace(out) == remoteRefsOriginPrefix+branch
 }
 
 // remoteBranchSHA returns the SHA of origin/<branch> as last fetched.
 func remoteBranchSHA(ctx context.Context, repoPath, branch string) (string, error) {
-	out, err := runner.Run(ctx, repoPath, gitSubcmdRevParse, remoteOriginPrefix+branch)
+	out, err := run(ctx, repoPath, gitSubcmdRevParse, remoteOriginPrefix+branch)
 	if err != nil {
 		return "", fmt.Errorf("rev-parse %s%s: %w", remoteOriginPrefix, branch, err)
 	}

@@ -234,7 +234,8 @@ func TestSyncRepo_UnansweredQuestions(t *testing.T) {
 		testRepo + " symbolic-ref refs/remotes/origin/HEAD": {output: "refs/remotes/origin/main"},
 		testRepo + " fetch --all --prune":                   {},
 		testRepo + " config --get branch.feature.remote":    {output: "origin"},
-		testRepo + " pull --ff-only":                        {},
+		testRepo + " checkout main":                         {},
+		testRepo + " merge --ff-only @{upstream}":           {},
 	}
 	tests := []struct {
 		name    string
@@ -243,7 +244,8 @@ func TestSyncRepo_UnansweredQuestions(t *testing.T) {
 	}{
 		{name: "whether a rebase is under way", command: gitDirCmd, branch: "feature"},
 		{name: "whether the remote branch exists", command: testRepo + " rev-parse --verify refs/remotes/origin/feature", branch: "feature"},
-		{name: "whether the default branch moved", command: testRepo + " pull --ff-only", branch: "main"},
+		{name: "whether the merged branch was deleted", command: testRepo + " branch -D feature", branch: "feature"},
+		{name: "whether the default branch moved", command: testRepo + " merge --ff-only @{upstream}", branch: "main"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -294,5 +296,61 @@ func TestReadsEndWithTheContext(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// stoppedRunner has one command, the count-th, stopped at its deadline while
+// the caller's context lives on.
+type stoppedRunner struct {
+	Runner
+	count int
+}
+
+func (r *stoppedRunner) Run(ctx context.Context, repoPath string, args ...string) (string, error) {
+	r.count--
+	if r.count == 0 {
+		return "", errStopped
+	}
+	return r.Runner.Run(ctx, repoPath, args...)
+}
+
+// TestReadsFailWhenACommandIsStopped is TestReadsEndWithTheContext for a single
+// command that takes too long, such as the status of a worktree on a disk that
+// does not answer. The worktree must not be reported as clean.
+func TestReadsFailWhenACommandIsStopped(t *testing.T) {
+	e := newSharedBranchEnv(t)
+	gitRun(t, e.mine, "worktree", "add", "-b", "extra", filepath.Join(t.TempDir(), "extra"))
+	reads := map[string]func() error{
+		"GetRepoInfo":   func() error { _, err := GetRepoInfo(t.Context(), e.mine); return err },
+		"ListWorktrees": func() error { _, err := ListWorktrees(t.Context(), e.mine); return err },
+	}
+	for name, read := range reads {
+		t.Run(name, func(t *testing.T) {
+			for n, finished := 1, false; !finished; n++ {
+				r := &stoppedRunner{Runner: execRunner{}, count: n}
+				useRunner(t, r)
+				err := read()
+				finished = r.count > 0
+				if finished != (err == nil) || (err != nil && !errors.Is(err, errStopped)) {
+					t.Fatalf("command %d stopped: error = %v", n, err)
+				}
+				if !finished && r.count != 0 {
+					t.Fatalf("command %d stopped: %d more were started", n, -r.count)
+				}
+			}
+		})
+	}
+}
+
+// TestGetRepoInfoWhenTheVersionIsStopped checks that a version that could not be
+// asked for does not read as a repository without one.
+func TestGetRepoInfoWhenTheVersionIsStopped(t *testing.T) {
+	e := newSharedBranchEnv(t)
+	e.write(versionFileName, "not: a version\n")
+	old := VersionResolverFunc
+	t.Cleanup(func() { VersionResolverFunc = old })
+	VersionResolverFunc = func(context.Context, string) (string, error) { return "", errStopped }
+	if info, err := GetRepoInfo(t.Context(), e.mine); !errors.Is(err, errStopped) {
+		t.Errorf("GetRepoInfo() = %+v, %v, want the timeout", info, err)
 	}
 }

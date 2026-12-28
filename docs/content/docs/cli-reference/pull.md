@@ -10,7 +10,7 @@ tags = ["cli", "git", "sync"]
 
 ## `arc pull [repo-name] [--all]`
 
-Runs `git fetch --all --prune` and then `git pull` on the current branch, so your git settings decide whether a pull merges or rebases.
+Runs `git fetch --all --prune` and then brings the current branch up to its upstream as `git pull` would: your git settings (`pull.rebase`, `pull.ff`) decide whether it merges or rebases.
 
 {{< cli "pull" >}}
 

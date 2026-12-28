@@ -31,7 +31,12 @@ Git commands that `arc` runs are stopped when they take too long: 30 seconds for
 
 Git never asks for a user name or password. For an HTTPS remote, set up a credential helper or switch to SSH with [`arc ssh`](ssh/).
 
-Ctrl-C ends the command after the repository it is working on, puts back what a [sync](sync/) had set aside, and exits non-zero. A second Ctrl-C ends it at once, and can leave your changes in the stash.
+Ctrl-C ends the command and starts no further repository, and the exit code is non-zero. What git is doing at that moment decides what happens first:
+
+- Reads, fetches, pushes, commits, rebases and merges that need a commit are stopped. A rebase is undone; a stopped merge is left as git leaves it.
+- Fast-forwards, checkouts, resets and stashing finish, since stopping them would leave half of the files changed.
+
+A [sync](sync/) then puts back the changes it had set aside. A second Ctrl-C ends `arc` without that, and can leave your changes in the stash.
 
 ## Commands
 

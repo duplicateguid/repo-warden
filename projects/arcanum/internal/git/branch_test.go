@@ -114,16 +114,6 @@ func TestFetch_Failure(t *testing.T) {
 // Pull
 // ---------------------------------------------------------------------------
 
-func TestPull_Success(t *testing.T) {
-	useMock(t, newMock(map[string]resp{
-		"/repo fetch --all --prune": {output: ""},
-		"/repo pull":                {output: "Already up to date."},
-	}))
-	if err := Pull(t.Context(), "/repo"); err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-}
-
 func TestPull_FetchFailure(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
 		"/repo fetch --all --prune": {output: "fatal: no remote", err: fmt.Errorf("exit status 128")},
@@ -134,19 +124,5 @@ func TestPull_FetchFailure(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "fatal: no remote") {
 		t.Errorf("error %q should contain fetch output", err)
-	}
-}
-
-func TestPull_PullFailure(t *testing.T) {
-	useMock(t, newMock(map[string]resp{
-		"/repo fetch --all --prune": {output: ""},
-		"/repo pull":                {output: "fatal: refused", err: fmt.Errorf("exit status 1")},
-	}))
-	err := Pull(t.Context(), "/repo")
-	if err == nil {
-		t.Fatal("expected error, got nil")
-	}
-	if !strings.Contains(err.Error(), "fatal: refused") {
-		t.Errorf("error %q should contain pull output", err)
 	}
 }

@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -26,11 +27,11 @@ type SyncResult struct {
 // GetDefaultBranch returns the default branch name (e.g. "main", "master",
 // or "release/1.0") by inspecting the remote HEAD reference.
 func GetDefaultBranch(ctx context.Context, repoPath string) (string, error) {
-	out, err := runner.Run(ctx, repoPath, "symbolic-ref", "refs/remotes/origin/HEAD")
+	out, err := run(ctx, repoPath, "symbolic-ref", "refs/remotes/origin/HEAD")
 	if err != nil {
 		// Fallback: try to detect from common names.
 		for _, branch := range []string{"main", "master"} {
-			_, e := runner.Run(ctx, repoPath, gitSubcmdRevParse, "--verify", remoteOriginPrefix+branch)
+			_, e := run(ctx, repoPath, gitSubcmdRevParse, "--verify", remoteOriginPrefix+branch)
 			if e == nil {
 				return branch, nil
 			}
@@ -49,7 +50,7 @@ func GetDefaultBranch(ctx context.Context, repoPath string) (string, error) {
 
 // Rebase runs git rebase onto the given branch (e.g. "origin/main").
 func Rebase(ctx context.Context, repoPath, onto string) error {
-	out, err := runner.Run(ctx, repoPath, "rebase", onto)
+	out, err := run(ctx, repoPath, "rebase", onto)
 	if err != nil {
 		return fmt.Errorf("rebase onto %s: %w: %s", onto, err, out)
 	}
@@ -58,7 +59,7 @@ func Rebase(ctx context.Context, repoPath, onto string) error {
 
 // AbortRebase aborts an in-progress rebase.
 func AbortRebase(ctx context.Context, repoPath string) error {
-	out, err := runner.Run(ctx, repoPath, "rebase", "--abort")
+	out, err := run(ctx, repoPath, gitSubcmdRebase, flagAbort)
 	if err != nil {
 		return fmt.Errorf("rebase abort: %w: %s", err, out)
 	}
@@ -67,7 +68,7 @@ func AbortRebase(ctx context.Context, repoPath string) error {
 
 // HasUncommittedChanges returns true if the working tree has uncommitted changes.
 func HasUncommittedChanges(ctx context.Context, repoPath string) bool {
-	out, err := runner.Run(ctx, repoPath, "status", "--porcelain")
+	out, err := run(ctx, repoPath, "status", "--porcelain")
 	if err != nil {
 		return true // Assume dirty on error.
 	}
@@ -89,7 +90,7 @@ func operationInProgress(ctx context.Context, repoPath string) (bool, error) {
 // caller deletes the local branch of one that does not, so a git that was
 // stopped before it answered is an error, not a no.
 func remoteRefExists(ctx context.Context, repoPath, remoteBranch string) (bool, error) {
-	_, err := runner.Run(ctx, repoPath, gitSubcmdRevParse, "--verify", remoteRefsOriginPrefix+remoteBranch)
+	_, err := run(ctx, repoPath, gitSubcmdRevParse, "--verify", remoteRefsOriginPrefix+remoteBranch)
 	return err == nil, onlyInterrupted(err)
 }
 
@@ -104,7 +105,7 @@ func onlyInterrupted(err error) error {
 
 // checkoutBranch switches to the given branch.
 func checkoutBranch(ctx context.Context, repoPath, branch string) error {
-	out, err := runner.Run(ctx, repoPath, "checkout", branch)
+	out, err := run(ctx, repoPath, "checkout", branch)
 	if err != nil {
 		return fmt.Errorf("checkout %s: %w: %s", branch, err, out)
 	}
@@ -114,7 +115,7 @@ func checkoutBranch(ctx context.Context, repoPath, branch string) error {
 // deleteLocalBranch force-deletes a local branch.
 // Uses -D because squash-merged branches aren't recognized as merged by -d.
 func deleteLocalBranch(ctx context.Context, repoPath, branch string) error {
-	out, err := runner.Run(ctx, repoPath, "branch", "-D", branch)
+	out, err := run(ctx, repoPath, "branch", "-D", branch)
 	if err != nil {
 		return fmt.Errorf("delete branch %s: %w: %s", branch, err, out)
 	}
@@ -123,7 +124,7 @@ func deleteLocalBranch(ctx context.Context, repoPath, branch string) error {
 
 // fetchWithPrune fetches all remotes and removes stale remote-tracking refs.
 func fetchWithPrune(ctx context.Context, repoPath string) error {
-	out, err := runner.Run(ctx, repoPath, "fetch", "--all", "--prune")
+	out, err := run(ctx, repoPath, "fetch", "--all", "--prune")
 	if err != nil {
 		return fmt.Errorf("fetch --prune: %w: %s", err, out)
 	}
@@ -132,7 +133,7 @@ func fetchWithPrune(ctx context.Context, repoPath string) error {
 
 // getCurrentHead returns the current HEAD commit SHA.
 func getCurrentHead(ctx context.Context, repoPath string) (string, error) {
-	out, err := runner.Run(ctx, repoPath, gitSubcmdRevParse, "HEAD")
+	out, err := run(ctx, repoPath, gitSubcmdRevParse, "HEAD")
 	if err != nil {
 		return "", fmt.Errorf("rev-parse HEAD: %w", err)
 	}
@@ -141,7 +142,7 @@ func getCurrentHead(ctx context.Context, repoPath string) (string, error) {
 
 // GetCurrentBranch returns the checked-out branch, or "HEAD" when detached.
 func GetCurrentBranch(ctx context.Context, repoPath string) (string, error) {
-	out, err := runner.Run(ctx, repoPath, gitSubcmdRevParse, "--abbrev-ref", "HEAD")
+	out, err := run(ctx, repoPath, gitSubcmdRevParse, "--abbrev-ref", "HEAD")
 	if err != nil {
 		return "", fmt.Errorf("getting current branch: %w", err)
 	}
@@ -150,7 +151,7 @@ func GetCurrentBranch(ctx context.Context, repoPath string) (string, error) {
 
 // hardReset resets HEAD, index, and working tree to the given commit.
 func hardReset(ctx context.Context, repoPath, commit string) error {
-	out, err := runner.Run(ctx, repoPath, "reset", "--hard", commit)
+	out, err := run(ctx, repoPath, "reset", "--hard", commit)
 	if err != nil {
 		return fmt.Errorf("hard reset to %s: %w: %s", commit, err, out)
 	}
@@ -165,7 +166,7 @@ const detailNoUpstream = "no upstream branch"
 // hasUpstreamConfigured returns true if the branch has an upstream configured
 // in git config, regardless of whether the remote-tracking ref still exists.
 func hasUpstreamConfigured(ctx context.Context, repoPath, branch string) bool {
-	_, err := runner.Run(ctx, repoPath, "config", "--get", "branch."+branch+".remote")
+	_, err := run(ctx, repoPath, "config", "--get", "branch."+branch+".remote")
 	return err == nil
 }
 
@@ -173,9 +174,9 @@ func hasUpstreamConfigured(ctx context.Context, repoPath, branch string) bool {
 //
 //  1. If there are uncommitted changes, auto-stash them (restored after sync)
 //  2. fetch --all --prune
-//  3. If on the default branch → pull --ff-only (refresh behavior)
+//  3. If on the default branch → merge --ff-only (refresh behavior)
 //  4. If on a task branch whose remote-tracking ref is gone (merged PR)
-//     → checkout the default branch, delete the stale local branch, pull --ff-only
+//     → checkout the default branch, delete the stale local branch, merge --ff-only
 //  5. If on a task branch with an active remote:
 //     a. if the local branch is behind or diverged from origin/<branch> because a
 //     collaborator pushed to a shared branch, rebase onto origin/<branch> first;
@@ -192,13 +193,19 @@ func hasUpstreamConfigured(ctx context.Context, repoPath, branch string) bool {
 // Ending ctx stops the sync: a fetch or push under way is stopped, a local
 // change to the repository finishes first, and what the sync still owes the
 // repository (the abort, the reset, the stash) is done all the same. Unless the
-// sync was already done, the error is then that of ctx.
+// sync was already done, the error is then that of ctx. Ctrl-C at a terminal
+// reaches git as well, and stops a rebase at once; it is aborted like one that
+// failed.
 func SyncRepo(ctx context.Context, repoPath string) (*SyncResult, error) {
 	result, err := syncRepo(ctx, repoPath)
 	if ctxErr := ctx.Err(); ctxErr != nil && !syncDone(result, err) {
 		// What git could not be asked any more reads as an answer, such as "no
 		// upstream branch", so the result does not hold.
-		return nil, fmt.Errorf("sync interrupted: %w", ctxErr)
+		interrupted := fmt.Errorf("sync interrupted: %w", ctxErr)
+		if stranded := (*strandedError)(nil); errors.As(err, &stranded) {
+			return nil, errors.Join(interrupted, stranded)
+		}
+		return nil, interrupted
 	}
 	return result, err
 }
@@ -208,7 +215,7 @@ func syncDone(result *SyncResult, err error) bool {
 	return err == nil && (result.Status == SyncStatusSynced || result.Status == SyncStatusCleaned)
 }
 
-func syncRepo(ctx context.Context, repoPath string) (*SyncResult, error) {
+func syncRepo(ctx context.Context, repoPath string) (result *SyncResult, err error) {
 	busy, err := operationInProgress(ctx, repoPath)
 	if err != nil {
 		return nil, err
@@ -219,15 +226,15 @@ func syncRepo(ctx context.Context, repoPath string) (*SyncResult, error) {
 
 	// Auto-stash uncommitted changes so they don't block git operations.
 	stashed, stashErr := stashChanges(ctx, repoPath)
+	if stranded := (*strandedError)(nil); errors.As(stashErr, &stranded) {
+		return nil, stashErr
+	}
 	if stashErr != nil {
 		return &SyncResult{Status: SyncStatusSkipped, Detail: fmt.Sprintf("stash failed: %s", stashErr)}, nil
 	}
-	defer func() {
-		if stashed {
-			// Whatever ended the sync, the user's changes come back.
-			_ = popStash(context.WithoutCancel(ctx), repoPath)
-		}
-	}()
+	if stashed {
+		defer func() { result, err = restoreStash(ctx, repoPath, result, err) }()
+	}
 
 	defaultBranch, err := GetDefaultBranch(ctx, repoPath)
 	if err != nil {

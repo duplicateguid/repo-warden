@@ -9,7 +9,7 @@ import (
 
 // GetLastCommitMessage returns the subject line of the most recent commit.
 func GetLastCommitMessage(ctx context.Context, repoPath string) (string, error) {
-	msg, err := runner.Run(ctx, repoPath, "log", "-1", "--format=%s")
+	msg, err := run(ctx, repoPath, "log", "-1", "--format=%s")
 	if err != nil {
 		return "", fmt.Errorf("getting last commit message: %w", err)
 	}
@@ -21,7 +21,7 @@ func GetLastCommitMessage(ctx context.Context, repoPath string) (string, error) 
 
 // HasUpstream returns true if the current branch has an upstream tracking branch.
 func HasUpstream(ctx context.Context, repoPath string) bool {
-	_, err := runner.Run(ctx, repoPath, gitSubcmdRevParse, "--abbrev-ref", "@{upstream}")
+	_, err := run(ctx, repoPath, gitSubcmdRevParse, "--abbrev-ref", currentUpstream)
 	return err == nil
 }
 
@@ -33,7 +33,7 @@ func IsRebaseInProgress(ctx context.Context, repoPath string) bool {
 
 // gitDir returns the directory git keeps the state of the worktree in.
 func gitDir(ctx context.Context, repoPath string) (string, error) {
-	dir, err := runner.Run(ctx, repoPath, gitSubcmdRevParse, "--git-dir")
+	dir, err := run(ctx, repoPath, gitSubcmdRevParse, "--git-dir")
 	if err != nil {
 		return "", fmt.Errorf("finding the git directory: %w", err)
 	}
@@ -58,7 +58,7 @@ func holdsRebase(gitDir string) bool {
 // the existing commit message is preserved (--no-edit).
 func Amend(ctx context.Context, repoPath, message string) error {
 	// Stage all changes.
-	if out, err := runner.Run(ctx, repoPath, "add", "-A"); err != nil {
+	if out, err := run(ctx, repoPath, "add", "-A"); err != nil {
 		return fmt.Errorf("staging changes: %w: %s", err, out)
 	}
 
@@ -71,7 +71,7 @@ func Amend(ctx context.Context, repoPath, message string) error {
 	} else {
 		args = append(args, "--no-edit")
 	}
-	if out, err := runner.Run(ctx, repoPath, args...); err != nil {
+	if out, err := run(ctx, repoPath, args...); err != nil {
 		return fmt.Errorf("amending commit: %w: %s", err, out)
 	}
 	return nil
@@ -79,7 +79,7 @@ func Amend(ctx context.Context, repoPath, message string) error {
 
 // ForcePush pushes the current branch with --force-with-lease (safe force push).
 func ForcePush(ctx context.Context, repoPath string) error {
-	out, err := runner.Run(ctx, repoPath, "push", "--force-with-lease")
+	out, err := run(ctx, repoPath, "push", "--force-with-lease")
 	if err != nil {
 		return fmt.Errorf("force push: %w: %s", err, out)
 	}
@@ -95,7 +95,7 @@ func ForcePush(ctx context.Context, repoPath string) error {
 // push target is origin (see pushTargetIsOrigin).
 func ForcePushWithLease(ctx context.Context, repoPath, branch, expectedSHA string) error {
 	lease := fmt.Sprintf("--force-with-lease=%s:%s", branch, expectedSHA)
-	out, err := runner.Run(ctx, repoPath, "push", "origin", lease, "HEAD:refs/heads/"+branch)
+	out, err := run(ctx, repoPath, "push", "origin", lease, "HEAD:refs/heads/"+branch)
 	if err != nil {
 		return fmt.Errorf("force push: %w: %s", err, out)
 	}

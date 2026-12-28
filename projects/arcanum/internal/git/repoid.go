@@ -146,7 +146,7 @@ func PathToID(p string) string {
 // get distinct keys, so callers can serialize aliases while keeping unrelated
 // repos concurrent.
 func CanonicalRepoKey(ctx context.Context, repoPath string) string {
-	if out, err := runner.Run(ctx, repoPath, gitSubcmdRevParse, "--git-common-dir"); err == nil {
+	if out, err := run(ctx, repoPath, gitSubcmdRevParse, "--git-common-dir"); err == nil {
 		if dir := strings.TrimSpace(out); dir != "" {
 			if !filepath.IsAbs(dir) {
 				dir = filepath.Join(repoPath, dir)

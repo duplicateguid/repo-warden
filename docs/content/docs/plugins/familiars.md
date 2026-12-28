@@ -286,8 +286,8 @@ The **Overview** tab of a repository summarises its worktrees. They are managed 
 | Part | Content |
 |------|---------|
 | **Worktrees · N** | The number of linked worktrees |
-| State chips | One for each state present, with its count. It opens Familiars on this repository and that state, grouped by state. The counts are those of the Familiars rows, so two sessions in one worktree count twice, and a session in the main checkout counts too |
-| Line below | The number of live sessions, and how many worktrees [Clean up](#cleaning-up-every-repository) would remove. The latter opens Familiars on this repository, grouped by state, so that landed and orphaned worktrees are together |
+| State chips | One for each state present, with its count. It opens Familiars on this repository and that state, grouped by state. The counts are those of the Familiars rows, so two sessions in one worktree count twice, and a session in the main checkout counts too. When the chips add up to a different number from **Worktrees · N**, they are labelled with it, such as "10 rows in Familiars" |
+| Line below | The number of live sessions, and how many worktrees [Clean up](#cleaning-up-every-repository) would remove: the landed and orphaned ones or, when there are none, the parked ones with nothing to lose. The latter opens Familiars on this repository, grouped by state, so that worktrees in the same state are together |
 | **Open in Familiars** | Opens Familiars on this repository |
 
 With Familiars [turned off](#turning-familiars-off), the page only counts the linked worktrees that have uncommitted changes, are merged, have a remote branch that is gone, or none of these, and links to the Familiars entry in the Codex. On a machine without a session registry it shows the same counts. A repository with no worktrees has no summary.

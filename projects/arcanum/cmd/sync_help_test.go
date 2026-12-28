@@ -14,7 +14,7 @@ func TestSyncHelpDescribesStashing(t *testing.T) {
 		text    string
 		present bool
 	}{
-		{name: "says changes are stashed", text: "stashed before the sync and restored", present: true},
+		{name: "says changes are stashed", text: "are stashed when the branch has to move", present: true},
 		{name: "does not say dirty repos are skipped", text: "Skips repos with uncommitted changes", present: false},
 	}
 	for _, tt := range tests {

@@ -19,8 +19,8 @@ type adapterRecordingRunner struct {
 func (r *adapterRecordingRunner) Run(_ context.Context, repoPath string, args ...string) (string, error) {
 	key := strings.Join(args, " ")
 	r.calls = append(r.calls, key)
-	if strings.HasPrefix(key, "stash push") {
-		return "No local changes to save", nil
+	if strings.HasPrefix(key, "stash create") {
+		return "", nil
 	}
 	if err := r.errs[key]; err != nil {
 		return "", err
@@ -44,6 +44,8 @@ func adapterRunnerOutput(repoPath, key string) string {
 		return "https://github.com/example/arcanum.git"
 	case "worktree list --porcelain":
 		return "worktree " + repoPath + "\nHEAD abcdef1234567890\nbranch refs/heads/main\n\n"
+	case "rev-list --left-right --count HEAD...@{upstream}":
+		return "0\t1"
 	case "rev-parse --git-dir":
 		return ".git"
 	case "symbolic-ref refs/remotes/origin/HEAD", "rev-parse --symbolic-full-name @{upstream}":

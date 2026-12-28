@@ -22,8 +22,9 @@ func (mockRunner) Run(_ context.Context, repoPath string, args ...string) (strin
 		return "", nil
 	}
 	switch args[0] {
-	case "stash":
-		return "No local changes to save", nil
+	case "rev-list":
+		// One commit behind the upstream.
+		return "0\t1", nil
 	case "symbolic-ref":
 		return "refs/remotes/origin/main", nil
 	case "rev-parse":

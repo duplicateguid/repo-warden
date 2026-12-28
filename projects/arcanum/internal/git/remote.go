@@ -6,36 +6,30 @@ import (
 	"strings"
 )
 
-// IsGitHubRemote returns true if the origin remote URL points to github.com.
-func IsGitHubRemote(repoPath string) bool {
-	out, err := runner.Run(repoPath, gitSubcmdRemote, gitSubcmdRemoteGetURL, remoteOrigin)
-	if err != nil {
-		return false
+// gitHubPrefixes are what comes before "owner/repo" in a GitHub remote URL, in
+// its SSH (git@github.com:owner/repo.git) and URL (https://github.com/owner/repo.git)
+// forms.
+var gitHubPrefixes = []string{"github.com:", "github.com/"}
+
+// GitHubFullName returns the "owner/repo" a GitHub remote URL points to, or ""
+// when the URL is not a GitHub one.
+func GitHubFullName(remoteURL string) string {
+	for _, prefix := range gitHubPrefixes {
+		if _, name, found := strings.Cut(remoteURL, prefix); found {
+			return strings.TrimSuffix(name, ".git")
+		}
 	}
-	url := strings.ToLower(strings.TrimSpace(out))
-	return strings.Contains(url, "github.com")
+	return ""
 }
 
 // GetRepoFullName returns the "owner/repo" from the GitHub origin remote URL.
 // Returns empty string if the repo is not a GitHub repo.
 func GetRepoFullName(repoPath string) string {
-	out, err := runner.Run(repoPath, gitSubcmdRemote, gitSubcmdRemoteGetURL, remoteOrigin)
+	remoteURL, err := GetRemoteURL(repoPath)
 	if err != nil {
 		return ""
 	}
-	url := strings.TrimSpace(out)
-
-	// SSH format: git@github.com:owner/repo.git
-	if idx := strings.Index(url, "github.com:"); idx >= 0 {
-		name := url[idx+len("github.com:"):]
-		return strings.TrimSuffix(name, ".git")
-	}
-	// HTTPS format: https://github.com/owner/repo.git
-	if idx := strings.Index(url, "github.com/"); idx >= 0 {
-		name := url[idx+len("github.com/"):]
-		return strings.TrimSuffix(name, ".git")
-	}
-	return ""
+	return GitHubFullName(remoteURL)
 }
 
 // GetRemoteURL returns the origin remote URL for the repository.

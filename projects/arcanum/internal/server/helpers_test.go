@@ -77,7 +77,7 @@ type mockScanner struct {
 
 func (m *mockScanner) Scan(root string) ([]string, error) { return m.scan(root) }
 
-// fakeGitHubRunner makes IsGitHubRemote return true for any path.
+// fakeGitHubRunner gives every path a GitHub origin remote.
 type fakeGitHubRunner struct{}
 
 func (f *fakeGitHubRunner) Run(_ string, args ...string) (string, error) {

@@ -53,9 +53,9 @@ The pane lists what you marked, with **Remove N**. When one of them needs force,
 Removing a worktree also deletes the files in it that git ignores, such as local settings and build output.
 {{< /notice >}}
 
-**Clean up (N)** appears beside the refresh button when there are landed or orphaned worktrees. With a repository filter it reads **Clean up name (N)** and acts on that repository only. It lists the repositories affected and asks you to confirm.
+**Clean up (N)** appears beside the refresh button when there are landed or orphaned worktrees. With only parked worktrees that have nothing to lose (clean and fully pushed), it reads **Clean up (N parked)**, and confirming removes them. With a repository filter the button names that repository and acts on it only. It lists the repositories affected and asks you to confirm.
 
-The confirmation can also offer **Also remove N parked worktrees with nothing to lose (clean and fully pushed)**, unticked by default. Worktrees with a live session are always kept. When something is kept or fails, a report says why.
+When there are landed or orphaned worktrees too, the confirmation can offer **Also remove N parked worktrees with nothing to lose (clean and fully pushed)**, unticked by default. Worktrees with a live session are always kept. When something is kept or fails, a report says why.
 
 Grouped by repository, each group with something to remove has its own **Prune** button.
 

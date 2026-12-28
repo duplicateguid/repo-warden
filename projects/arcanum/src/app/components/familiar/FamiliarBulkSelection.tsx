@@ -38,9 +38,10 @@ export function FamiliarBulkSelection({ rows, busy, onRemove, className }: Reado
       </div>
       <ul className="mt-3 space-y-1 border-t border-[var(--arc-border)] pt-2">
         {rows.map((row) => (
-          <li key={row.id} className="flex min-w-0 items-center gap-2">
-            <StateGlyph state={row.state} />
-            <span className="min-w-0 truncate" title={familiarName(row)}>
+          <li key={row.id} className="flex min-w-0 items-start gap-2">
+            <StateGlyph state={row.state} className="mt-0.5" />
+            {/* Long branch names differ at their ends, so they wrap rather than being cut there. */}
+            <span className="line-clamp-3 min-w-0 break-all" title={familiarName(row)}>
               {familiarName(row)}
             </span>
           </li>

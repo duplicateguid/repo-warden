@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { PencilLine } from 'lucide-react';
 import { api, type PRInfo, type PRDisplayFields } from '../api/client';
+import { formatRelativeTime, PR_AGE } from '../lib/relativeTime';
 
 interface PRBadgeProps {
   repoId: string;
@@ -22,18 +23,6 @@ const ciStyles: Record<string, { dot: string }> = {
   fail: { dot: 'bg-[var(--arc-accent-red)]' },
   pending: { dot: 'bg-[var(--arc-accent-gold)] animate-pulse' },
 };
-
-function formatAge(createdAt: string): string {
-  const diff = Date.now() - new Date(createdAt).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d ago`;
-  const months = Math.floor(days / 30);
-  return `${months}mo ago`;
-}
 
 const defaultFields: PRDisplayFields = {
   review_decision: true,
@@ -100,7 +89,7 @@ export function PRBadge({ repoId, isGitHub, branch, displayFields = defaultField
         </span>
       )}
       {f.age && pr.createdAt && (
-        <span className="text-[var(--arc-text-tertiary)]">{formatAge(pr.createdAt)}</span>
+        <span className="text-[var(--arc-text-tertiary)]">{formatRelativeTime(pr.createdAt, PR_AGE)}</span>
       )}
       {f.target_branch && pr.baseBranch && (
         <span className="text-[var(--arc-text-tertiary)]">→ {pr.baseBranch}</span>

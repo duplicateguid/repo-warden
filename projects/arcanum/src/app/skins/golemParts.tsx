@@ -4,7 +4,7 @@ import { Star } from 'lucide-react';
 import { Link } from 'react-router';
 import type { GolemAchievement, GolemStatsSummary } from '../api/client';
 import { barHeight, describeWindow, formatSeconds } from '../lib/golemStats';
-import { formatAgo } from '../lib/usageTracking';
+import { formatRelativeTime, USAGE_AGE } from '../lib/relativeTime';
 import type { Spark } from './golemSections';
 
 export const SLOWEST_TITLE = 'Slowest';
@@ -166,7 +166,7 @@ function RecentRow({ achievement }: Readonly<{ achievement: DatedAchievement }>)
       <span className="min-w-0 truncate font-semibold text-[var(--arc-text-primary)]">{achievement.title}</span>
       {achievement.tier && <span className="shrink-0 text-[var(--arc-accent-gold)]">{achievement.tier}</span>}
       <time dateTime={achievement.earnedAt} title={new Date(achievement.earnedAt).toLocaleString()} className="shrink-0 text-[var(--arc-text-tertiary)]">
-        {formatAgo(achievement.earnedAt)}
+        {formatRelativeTime(achievement.earnedAt, USAGE_AGE)}
       </time>
     </li>
   );

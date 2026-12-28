@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
 import { Bot } from 'lucide-react';
 import type { SearchPRInfo, PRDisplayFields, PRLayout } from '../../api/client';
+import { formatRelativeTime, PR_AGE_SHORT } from '../../lib/relativeTime';
 import { Checkbox } from '../Checkbox';
 
 const DEPENDABOT = 'dependabot';
@@ -12,18 +13,6 @@ const DEPENDABOT = 'dependabot';
  */
 export function isDependabotPR(pr: SearchPRInfo): boolean {
   return pr.author.toLowerCase().includes(DEPENDABOT) || pr.headBranch.toLowerCase().startsWith(`${DEPENDABOT}/`);
-}
-
-export function formatAge(createdAt: string): string {
-  const diff = Date.now() - new Date(createdAt).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 60) return `${mins}m`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h`;
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d`;
-  const months = Math.floor(days / 30);
-  return `${months}mo`;
 }
 
 const reviewStyles: Record<string, { label: string; color: string }> = {
@@ -231,7 +220,7 @@ function PRRowCurrent({ pr, f, dependabot, selected, onToggle, expandedView }: R
             {f.diff_stats && (pr.additions > 0 || pr.deletions > 0) && (
               <span><span className="text-[var(--arc-accent-green)]">+{pr.additions}</span>{' '}<span className="text-[var(--arc-accent-red)]">−{pr.deletions}</span></span>
             )}
-            {f.age && pr.createdAt && <span className="text-[var(--arc-text-tertiary)]">{formatAge(pr.createdAt)}</span>}
+            {f.age && pr.createdAt && <span className="text-[var(--arc-text-tertiary)]">{formatRelativeTime(pr.createdAt, PR_AGE_SHORT)}</span>}
             {f.target_branch && pr.baseBranch && <span className="text-[var(--arc-text-tertiary)]">→ {pr.baseBranch}</span>}
           </span>
         </div>
@@ -263,7 +252,7 @@ function PRRowA({ pr, f, dependabot, selected, onToggle, expandedView }: Readonl
             { key: 'author', node: <MetaText>{pr.author}</MetaText> },
             { key: 'draft', node: f.draft && pr.isDraft ? <MetaText><span className="italic">Draft</span></MetaText> : null },
             { key: 'diff', node: <DiffStat pr={pr} show={f.diff_stats} /> },
-            { key: 'age', node: f.age && pr.createdAt ? <MetaText>{formatAge(pr.createdAt)}</MetaText> : null },
+            { key: 'age', node: f.age && pr.createdAt ? <MetaText>{formatRelativeTime(pr.createdAt, PR_AGE_SHORT)}</MetaText> : null },
             { key: 'target', node: f.target_branch && pr.baseBranch ? <MetaText>→ {pr.baseBranch}</MetaText> : null },
           ]} />
         </div>
@@ -297,7 +286,7 @@ function PRCardB({ pr, f, dependabot, selected, onToggle, expandedView }: Readon
         <DiffStat pr={pr} show={f.diff_stats} />
         {(f.age && pr.createdAt) || (f.target_branch && pr.baseBranch) ? (
           <MetaText>
-            {f.age && pr.createdAt ? formatAge(pr.createdAt) : ''}
+            {f.age && pr.createdAt ? formatRelativeTime(pr.createdAt, PR_AGE_SHORT) : ''}
             {f.age && pr.createdAt && f.target_branch && pr.baseBranch ? ' · ' : ''}
             {f.target_branch && pr.baseBranch ? `→ ${pr.baseBranch}` : ''}
           </MetaText>
@@ -330,7 +319,7 @@ function PRRowC({ pr, f, dependabot, selected, onToggle, expandedView }: Readonl
       </div>
       <div className="flex items-center gap-3 justify-end">
         <DiffStat pr={pr} show={f.diff_stats} />
-        {f.age && pr.createdAt && <MetaText>{formatAge(pr.createdAt)}</MetaText>}
+        {f.age && pr.createdAt && <MetaText>{formatRelativeTime(pr.createdAt, PR_AGE_SHORT)}</MetaText>}
       </div>
     </div>
   );

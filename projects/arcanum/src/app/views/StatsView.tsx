@@ -8,7 +8,8 @@ import { DataTable, type DataColumn } from '../skins/primitives/DataTable';
 import { EntityCard } from '../skins/primitives/EntityCard';
 import { Surface } from '../skins/primitives/Surface';
 import { SurfaceHeader } from '../skins/primitives/SurfaceHeader';
-import { formatAgo, formatDay, formatDuration, share } from '../lib/usageTracking';
+import { formatRelativeTime, USAGE_AGE } from '../lib/relativeTime';
+import { formatDay, formatDuration, share } from '../lib/usageTracking';
 
 const RANGES = [7, 14, 30, 90] as const;
 const DEFAULT_RANGE = 14;
@@ -37,7 +38,7 @@ type FeatureRow = UsageReport['features'][number];
 type CantripRow = UsageReport['cantrips'][number];
 type ErrorRow = UsageReport['errors'][number];
 
-const lastUsed = (row: Readonly<{ last: string }>) => formatAgo(row.last);
+const lastUsed = (row: Readonly<{ last: string }>) => formatRelativeTime(row.last, USAGE_AGE);
 const primary = (text: string) => <span className={PRIMARY}>{text}</span>;
 
 function ShareBar({ percent }: Readonly<{ percent: number }>) {
@@ -74,7 +75,7 @@ const CANTRIP_COLUMNS: DataColumn<CantripRow>[] = [
 ];
 
 const ERROR_COLUMNS: DataColumn<ErrorRow>[] = [
-  { id: 'last', header: 'Last seen', cell: (row) => <span className={NOWRAP}>{formatAgo(row.last)}</span> },
+  { id: 'last', header: 'Last seen', cell: (row) => <span className={NOWRAP}>{formatRelativeTime(row.last, USAGE_AGE)}</span> },
   { id: 'source', header: 'Source', cell: (row) => <span className={NOWRAP}>{row.source}</span> },
   {
     id: 'message',

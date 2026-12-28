@@ -36,25 +36,41 @@ func New() *Locks {
 // for: the error is ErrBusy. Another worktree of the same repository is waited
 // for, since the two share refs that a fetch or a rebase writes, and each has
 // its own work to do. So no more wait than a repository has checkouts. Ending
-// ctx ends the wait.
+// ctx ends the wait. It does nothing else: a repository that is free is had
+// whether or not ctx has ended.
 func (l *Locks) Acquire(ctx context.Context, repoPath string) (release func(), err error) {
 	checkout := git.CanonicalPath(repoPath)
 	if !l.claim(checkout) {
 		return nil, ErrBusy
 	}
-	// Outside the mutex, for it runs git.
-	turn := l.turn(git.CanonicalRepoKey(ctx, repoPath))
-	select {
-	case turn <- struct{}{}:
-	case <-ctx.Done():
+	// Outside the mutex, for it runs git. Not ended with ctx: without git's
+	// answer the worktrees of a repository would not be known for that.
+	turn := l.turn(git.CanonicalRepoKey(context.WithoutCancel(ctx), repoPath))
+	if err := takeTurn(ctx, turn); err != nil {
 		l.unclaim(checkout)
-		return nil, fmt.Errorf("waiting for another worktree of the repository: %w", ctx.Err())
+		return nil, fmt.Errorf("waiting for another worktree of the repository: %w", err)
 	}
 	return sync.OnceFunc(func() {
 		// The turn first: a new claim of this checkout then finds it free.
 		<-turn
 		l.unclaim(checkout)
 	}), nil
+}
+
+// takeTurn fills the slot, at once if it is empty, and otherwise when it is or
+// not at all if ctx ends first.
+func takeTurn(ctx context.Context, turn chan<- struct{}) error {
+	select {
+	case turn <- struct{}{}:
+		return nil
+	default:
+	}
+	select {
+	case turn <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // claim marks a checkout as taken, and is false when it is already.

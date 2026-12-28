@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
@@ -112,9 +113,9 @@ func TestRequestsDuringAScheduledSync(t *testing.T) {
 		wantStatus int
 		wantBody   string
 	}{
-		{name: "sync", target: "/api/repos/" + id + "/sync", wantStatus: http.StatusOK, wantBody: `"status":"skipped","detail":"already syncing"`},
-		{name: "sync all", target: "/api/sync", wantStatus: http.StatusOK, wantBody: `"status":"skipped","detail":"already syncing"`},
-		{name: "manual refresh", target: "/api/refresh", wantStatus: http.StatusOK, wantBody: `"status":"skipped","detail":"already syncing"`},
+		{name: "sync", target: "/api/repos/" + id + "/sync", wantStatus: http.StatusOK, wantBody: `"status":"skipped","detail":"already syncing","busy":true`},
+		{name: "sync all", target: "/api/sync", wantStatus: http.StatusOK, wantBody: `"status":"skipped","detail":"already syncing","busy":true`},
+		{name: "manual refresh", target: "/api/refresh", wantStatus: http.StatusOK, wantBody: `"status":"skipped","detail":"already syncing","busy":true`},
 		{name: "pull", target: "/api/repos/" + id + "/pull", wantStatus: http.StatusConflict, wantBody: repolock.ErrBusy.Error()},
 		{name: "amend", target: "/api/repos/" + id + "/amend", wantStatus: http.StatusConflict, wantBody: repolock.ErrBusy.Error()},
 		{name: "refresh branches", target: "/api/repos/" + id + "/refresh-branches", wantStatus: http.StatusConflict, wantBody: repolock.ErrBusy.Error()},
@@ -167,5 +168,68 @@ func TestRequestsLeaveTheRepositoryFree(t *testing.T) {
 			}
 			release()
 		})
+	}
+}
+
+// siblingRunner says that every path is a worktree of one repository.
+func siblingRunner(t *testing.T) {
+	t.Helper()
+	commonDir := t.TempDir()
+	git.SetRunner(&mockRunner{run: func(string, ...string) (string, error) { return commonDir, nil }})
+	t.Cleanup(func() { git.SetRunner(nil) })
+}
+
+// TestQueuedRequestsEndWithTheRequest has each changing request wait for another
+// worktree of its repository, and its client leave.
+func TestQueuedRequestsEndWithTheRequest(t *testing.T) {
+	siblingRunner(t)
+	sibling, repo := t.TempDir(), t.TempDir()
+	id := git.PathToID(repo)
+	var ran []string
+	change := func(what string) error { ran = append(ran, what); return nil }
+	srv := NewWithDeps(&config.Config{Repos: []config.RepoEntry{{Path: repo}}}, &mockGit{
+		getRepoInfo:  func(p string) (*git.RepoInfo, error) { return &git.RepoInfo{Path: p}, nil },
+		pull:         func(string) error { return change("pull") },
+		amendAndPush: func(string, string, bool) error { return change("amend") },
+		syncRepo:     func(string) (*git.SyncResult, error) { return nil, change("sync") },
+	}, &mockScanner{}, func(*config.Config) error { return nil }, WithSecurityDir(t.TempDir()), WithPluginDirs(t.TempDir(), t.TempDir()))
+	t.Cleanup(srv.Close)
+	release, err := srv.locks.Acquire(t.Context(), sibling)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	gone, leave := context.WithCancel(t.Context())
+	leave()
+
+	for _, action := range []string{"sync", "pull", "amend", "refresh-branches"} {
+		t.Run(action, func(t *testing.T) {
+			rr := httptest.NewRecorder()
+			srv.Handler().ServeHTTP(rr, newLocalRequest(http.MethodPost, "/api/repos/"+id+"/"+action, nil).WithContext(gone))
+			requireStatus(t, rr, http.StatusInternalServerError)
+			if !strings.Contains(rr.Body.String(), context.Canceled.Error()) {
+				t.Errorf("body = %s, want the end of the request", rr.Body.String())
+			}
+		})
+	}
+	if len(ran) != 0 {
+		t.Errorf("ran %v after the client left", ran)
+	}
+}
+
+func TestWhileHeldDoesNotEndTheChangeWithTheRequest(t *testing.T) {
+	siblingRunner(t)
+	srv := testServerWithRepos(t, &config.Config{})
+	gone, leave := context.WithCancel(t.Context())
+	leave()
+	ran := false
+
+	err := srv.whileHeld(newLocalRequest(http.MethodPost, "/", nil).WithContext(gone), t.TempDir(), func(ctx context.Context) error {
+		ran = true
+		return ctx.Err()
+	})
+
+	if err != nil || !ran {
+		t.Errorf("whileHeld() = %v, ran %v; want the change run to its end", err, ran)
 	}
 }

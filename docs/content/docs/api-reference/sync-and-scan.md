@@ -30,12 +30,12 @@ GET /api/refresh-status
 ```
 
 ```json
-{ "enabled": true, "interval": 30, "running": false, "lastRefreshed": "2026-04-03T12:00:00Z",
+{ "enabled": true, "interval": 30, "running": true, "lastRefreshed": "2026-04-03T12:00:00Z",
   "lastResult": { "totalRepos": 10, "totalUpdated": 2, "totalUpToDate": 7, "totalSkipped": 0,
     "totalNoUpstream": 1, "totalErrors": 0, "finishedAt": "2026-04-03T12:00:05Z" } }
 ```
 
-`interval` is in minutes. `lastRefreshed` and `lastResult` are absent until there is one.
+`interval` is in minutes. `running` says whether syncs are scheduled; it is `false` when the interval is `0` and once the daemon is stopping. `lastRefreshed` and `lastResult` are absent until there is one.
 
 ## Scan
 

@@ -55,6 +55,15 @@ func divergedResult(branch string, restoreErr error) *SyncResult {
 	return &SyncResult{Status: SyncStatusSkipped, Detail: detail}
 }
 
+// onRemoteBranch names branch as diverged when savedHead has commits that
+// origin/<branch> lacks. A sync can also stop for a branch that is only behind.
+func onRemoteBranch(ctx context.Context, repoPath, branch, savedHead string, res *SyncResult) *SyncResult {
+	if _, err := run(ctx, repoPath, "merge-base", "--is-ancestor", savedHead, remoteOriginPrefix+branch); err != nil {
+		res.DivergedBranch = branch
+	}
+	return res
+}
+
 // integrateRemoteBranch rebases the local branch onto origin/<branch> (the
 // equivalent of pull --rebase) so commits pushed by collaborators are kept.
 // A remote tip this clone pushed itself is left alone, since pushing over it is
@@ -67,10 +76,12 @@ func integrateRemoteBranch(ctx context.Context, tree *workTree, branch, remoteSH
 		return nil, false, nil
 	}
 	if remoteHoldsRewrittenCommit(ctx, repoPath, branch, savedHead) {
-		return divergedResult(branch, nil), false, nil
+		return onRemoteBranch(ctx, repoPath, branch, savedHead, divergedResult(branch, nil)), false, nil
 	}
 	if hasLocalMergeCommits(ctx, repoPath, branch, savedHead) {
-		return localMergesResult(branch), false, nil
+		res := localMergesResult(branch)
+		res.DivergedBranch = branch
+		return res, false, nil
 	}
 	if res, err := ignoredInTheWay(ctx, repoPath, remoteOriginPrefix+branch); res != nil || err != nil {
 		return res, false, err
@@ -79,21 +90,34 @@ func integrateRemoteBranch(ctx context.Context, tree *workTree, branch, remoteSH
 		return nil, false, err
 	}
 	if Rebase(ctx, repoPath, remoteOriginPrefix+branch) != nil {
-		return divergedResult(branch, abortAndRestore(ctx, repoPath, savedHead)), true, nil
+		res := divergedResult(branch, abortAndRestore(ctx, repoPath, savedHead))
+		return onRemoteBranch(ctx, repoPath, branch, savedHead, res), true, nil
 	}
 	if !localCommitsSurvived(ctx, repoPath, branch, remoteSHA, savedHead) {
-		return divergedResult(branch, restoreHead(ctx, repoPath, savedHead)), true, nil
+		res := divergedResult(branch, restoreHead(ctx, repoPath, savedHead))
+		return onRemoteBranch(ctx, repoPath, branch, savedHead, res), true, nil
 	}
 	return nil, true, nil
 }
 
+// localMergesOnDefault skips the rebase of branch onto the default branch for
+// its merges. The branch has diverged only when the default branch has commits
+// that it lacks.
+func localMergesOnDefault(ctx context.Context, repoPath, branch, defaultBranch, savedHead string) *SyncResult {
+	res := localMergesResultFor(defaultBranch, restoreHead(ctx, repoPath, savedHead))
+	if !containsRemoteCommits(ctx, repoPath, defaultBranch) {
+		res.DivergedBranch = branch
+	}
+	return res
+}
+
 // rebaseOntoDefault rebases HEAD onto the default branch, unless it is there
 // already. Its result is like that of integrateRemoteBranch.
-func rebaseOntoDefault(ctx context.Context, tree *workTree, defaultBranch, savedHead string) (*SyncResult, error) {
+func rebaseOntoDefault(ctx context.Context, tree *workTree, branch, defaultBranch, savedHead string) (*SyncResult, error) {
 	repoPath, remote := tree.repoPath, remoteOriginPrefix+defaultBranch
 	merges, err := mergeCommits(ctx, repoPath, remote+"..HEAD")
 	if err != nil || !allReproducible(ctx, repoPath, merges) {
-		return localMergesResultFor(defaultBranch, restoreHead(ctx, repoPath, savedHead)), nil
+		return localMergesOnDefault(ctx, repoPath, branch, defaultBranch, savedHead), nil
 	}
 	if len(merges) == 0 && containsRemoteCommits(ctx, repoPath, defaultBranch) {
 		// The rebase would do nothing. With merges it flattens them.
@@ -131,7 +155,7 @@ func syncTaskBranch(ctx context.Context, tree *workTree, branch, defaultBranch s
 	if res != nil || err != nil {
 		return res, err
 	}
-	if res, err := rebaseOntoDefault(ctx, tree, defaultBranch, savedHead); res != nil || err != nil {
+	if res, err := rebaseOntoDefault(ctx, tree, branch, defaultBranch, savedHead); res != nil || err != nil {
 		return res, err
 	}
 	newHead, err := getCurrentHead(ctx, repoPath)

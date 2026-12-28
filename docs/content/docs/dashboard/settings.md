@@ -19,7 +19,7 @@ The **Search settings** box in the top bar lists matches from every section toge
 | Terminal Emulator | The program **Open in terminal** starts, such as `ghostty`, `kitty` or `alacritty` | `terminal_emulator` |
 | AI CLI | Claude (default) or GitHub Copilot, used to fix CVEs and suggest labels | `agent_cli` |
 | Claude Model / Copilot Model | The model that CLI uses | `claude.model`, `copilot.model` |
-| Auto-Refresh Interval | How often the daemon [syncs](../repositories/#syncing) every repository that is not frozen, 0 (off) to 120 minutes. Default 30 | `refresh_interval` |
+| Auto-Refresh Interval | How often the daemon [syncs](../repositories/#syncing) every repository that is not frozen, 0 (off) to 120 minutes. Default 30. A change applies without a restart | `refresh_interval` |
 | Remove stale worktrees automatically | The scheduled sync removes landed and orphaned worktrees, including ignored files. Off by default | `worktree_auto_prune` |
 | Cluster Poll Interval | How often cluster data is read. Shown with the `clusters` aspect | `cluster_poll_interval` |
 | Session History Size | How much command output is kept for each repository, up to 10 MB. 0 turns it off. Default 2 MB | `max_session_size_mb` |
@@ -93,6 +93,6 @@ See [Notifications configuration](../../configuration/) for the keys.
 
 The bell in the top bar counts unread notifications. It rings, and the count turns red, only while one of them is an error or a warning.
 
-Selecting the bell opens one list of every category, newest first, with each notification's severity. Back-to-back repeats of the same event on one repository are shown once. Select a row that leads somewhere to open it. **Clear all** deletes them. Arcanum keeps the newest 500 for up to 30 days, in `~/.config/arcanum/notifications.json`.
+Selecting the bell opens one list of every category, newest first, with each notification's severity. Back-to-back repeats of the same event on one repository are shown once. Select a row that leads somewhere to open it. **Clear all** deletes them. Arcanum keeps the newest 500 for up to 30 days, in `~/.config/arcanum/notifications.json`. If that file cannot be parsed, Arcanum renames it to `notifications.json.corrupt-<time>`, starts an empty list and names the new file in the [daemon log](../../configuration/server-and-tls/).
 
 A pop-up message with a destination has an **Open** button, and clicking a desktop notification brings the dashboard to the front and opens the same place. No pop-up messages appear while the list is open.

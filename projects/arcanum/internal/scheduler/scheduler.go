@@ -38,7 +38,10 @@ type Scheduler struct {
 }
 
 // run is one loop, from Start to its end.
-type run struct{ cancel context.CancelFunc }
+type run struct {
+	cancel  context.CancelFunc
+	changed chan struct{} // holds one notice that the interval was set
+}
 
 // noLoop is the ended of a scheduler that was never started.
 var noLoop = func() <-chan struct{} {
@@ -60,8 +63,9 @@ func New(runner git.Runner, logWriter io.Writer) *Scheduler {
 	}
 }
 
-// Start begins the periodic refresh loop. Pass interval <= 0 to disable. A loop
-// that was started before is stopped, and has ended before the new one syncs.
+// Start begins the periodic refresh loop. With interval <= 0 it syncs nothing
+// until SetInterval turns the schedule on. A loop that was started before is
+// stopped, and has ended before the new one syncs.
 func (s *Scheduler) Start(ctx context.Context, interval time.Duration, repos func() []string) {
 	before := s.Stop()
 
@@ -69,18 +73,15 @@ func (s *Scheduler) Start(ctx context.Context, interval time.Duration, repos fun
 	defer s.mu.Unlock()
 	s.interval = interval
 	s.repos = repos
-	if interval <= 0 {
-		return
-	}
 
 	ctx, cancel := context.WithCancel(ctx)
-	current, ended := &run{cancel: cancel}, make(chan struct{})
+	current, ended := &run{cancel: cancel, changed: make(chan struct{}, 1)}, make(chan struct{})
 	s.run, s.ended = current, ended
 	go func() {
 		defer close(ended)
 		defer s.finished(current)
 		<-before
-		s.loop(ctx, interval)
+		s.loop(ctx, current.changed)
 	}()
 }
 
@@ -121,11 +122,12 @@ func (s *Scheduler) LastResult() *refresh.Summary {
 	return s.lastResult
 }
 
-// IsRunning returns whether the scheduler loop is active.
+// IsRunning returns whether syncs are scheduled: the loop was started and not
+// stopped, and its interval is positive.
 func (s *Scheduler) IsRunning() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.run != nil
+	return s.run != nil && s.interval > 0
 }
 
 // Interval returns the current refresh interval.
@@ -133,6 +135,24 @@ func (s *Scheduler) Interval() time.Duration {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.interval
+}
+
+// SetInterval changes how often the loop that Start began syncs, and turns its
+// schedule off when interval <= 0. The next run is one interval from now, or
+// from the end of a run under way, which goes on. Setting the interval it has
+// already leaves the schedule as it is. It does not start a loop, so it has no
+// effect on what runs after Stop.
+func (s *Scheduler) SetInterval(interval time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.interval = interval
+	if s.run == nil {
+		return
+	}
+	select {
+	case s.run.changed <- struct{}{}:
+	default: // the loop has a notice to read already
+	}
 }
 
 // SetLastResult updates the last result (used when a manual refresh is triggered externally).
@@ -178,18 +198,38 @@ func (s *Scheduler) SetEventBus(bus *notification.EventBus) {
 	s.eventBus = bus
 }
 
-func (s *Scheduler) loop(ctx context.Context, interval time.Duration) {
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
+// loop syncs each time the interval is over, until ctx ends.
+func (s *Scheduler) loop(ctx context.Context, changed <-chan struct{}) {
+	interval := s.Interval()
+	timer := time.NewTimer(0)
+	defer timer.Stop()
+	arm(timer, interval)
 
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
-			s.doRefresh(ctx)
-			ticker.Reset(interval)
+		case <-changed:
+			if next := s.Interval(); next != interval {
+				interval = next
+				arm(timer, interval)
+			}
+		case <-timer.C:
+			// The schedule may have been turned off as the timer fired.
+			if s.Interval() > 0 {
+				s.doRefresh(ctx)
+			}
+			interval = s.Interval()
+			arm(timer, interval)
 		}
+	}
+}
+
+// arm has timer fire once interval is over, or never if interval is not positive.
+func arm(timer *time.Timer, interval time.Duration) {
+	timer.Stop()
+	if interval > 0 {
+		timer.Reset(interval)
 	}
 }
 
@@ -277,7 +317,12 @@ func (s *Scheduler) syncAllRepos(ctx context.Context, repos []string, excluded f
 		return syncHeld(ctx, repoPath, locks, bus)
 	})
 
-	summary := &refresh.Summary{Repos: make([]refresh.RepoResult, 0, len(repos))}
+	return summarize(results)
+}
+
+// summarize counts the results of a run. A repository that failed is one error.
+func summarize(results []refresh.RepoResult) *refresh.Summary {
+	summary := &refresh.Summary{Repos: make([]refresh.RepoResult, 0, len(results))}
 	for _, rr := range results {
 		summary.Repos = append(summary.Repos, rr)
 
@@ -294,14 +339,12 @@ func (s *Scheduler) syncAllRepos(ctx context.Context, repos []string, excluded f
 				summary.TotalSkipped++
 			case refresh.StatusNoUpstream:
 				summary.TotalNoUpstream++
-			case refresh.StatusError:
-				summary.TotalErrors++
-			case refresh.StatusUnrestored:
+			case refresh.StatusError, refresh.StatusUnrestored:
 				// Counted by the error of the repository.
 			}
 		}
 	}
-	summary.TotalRepos = len(repos)
+	summary.TotalRepos = len(results)
 	summary.FinishedAt = time.Now()
 	return summary
 }
@@ -345,6 +388,9 @@ func syncResultToRepoResult(repoPath string, result *git.SyncResult, err error) 
 		br.Status = refresh.StatusUpdated
 	case git.SyncStatusSkipped:
 		br.Status = refresh.StatusSkipped
+		if result.DivergedBranch != "" {
+			br.Name, br.Diverged = result.DivergedBranch, true
+		}
 	case git.SyncStatusFailed:
 		br.Status = refresh.StatusError
 		rr.Error = result.Detail
@@ -391,17 +437,17 @@ func (s *Scheduler) emitRepoEvents(bus *notification.EventBus, repo *refresh.Rep
 			notification.SeverityError,
 			fmt.Sprintf("Refresh failed for %s", filepath.Base(repo.Path)),
 			notification.WithDetail(repo.Error),
-			notification.WithRepoID(repo.Path),
+			notification.WithRepoID(git.PathToID(repo.Path)),
 		))
 	}
 
 	for _, branch := range repo.Branches {
-		if branch.Status == refresh.StatusSkipped && !repo.Busy {
+		if branch.Diverged {
 			notification.PublishIfBus(bus, notification.New(
 				notification.EventRefreshDiverged,
 				notification.SeverityWarning,
 				fmt.Sprintf("Branch %s diverged from upstream in %s", branch.Name, filepath.Base(repo.Path)),
-				notification.WithRepoID(repo.Path),
+				notification.WithRepoID(git.PathToID(repo.Path)),
 				notification.WithMetadata("branch", branch.Name),
 			))
 		}

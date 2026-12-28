@@ -43,8 +43,24 @@ func (s *Server) updateConfigIf(mutate func() bool) error {
 		return err
 	}
 	s.cfgSource.markSeen()
-	s.applySessionLimitLocked()
+	s.applyRunningConfigLocked()
 	return nil
+}
+
+// applyRunningConfigLocked applies the settings that take effect without a
+// restart to what was built or started with them. The caller holds cfgMu.
+func (s *Server) applyRunningConfigLocked() {
+	s.applySessionLimitLocked()
+	s.applyRefreshIntervalLocked()
+}
+
+// applyRefreshIntervalLocked hands the configured refresh interval to the
+// scheduler. It does not wait for a run under way, which takes cfgMu itself. The
+// caller holds cfgMu.
+func (s *Server) applyRefreshIntervalLocked() {
+	if s.scheduler != nil {
+		s.scheduler.SetInterval(s.cfg.RefreshEvery())
+	}
 }
 
 // applySessionLimitLocked hands the configured session size limit to the

@@ -57,7 +57,9 @@ A checkout that you are already syncing, pulling or amending from the dashboard 
 
 A remote that does not answer fails its repository after 5 minutes, and the run goes on with the others. Nobody is there to answer a prompt, so a remote needs an SSH key or a credential helper that works without one. Stopping the daemon stops a run under way.
 
-A change takes effect when the daemon restarts.
+A change needs no restart, and does not cut off a run under way. The next run is one new interval after the daemon notices the change, or after the run under way ends.
+
+A change made in the dashboard is noticed at once. An edit of the [file](../file-and-schema/#when-changes-apply) is noticed when the daemon next reads or saves the config for the dashboard, which a visible dashboard does every half minute, or at the end of a scheduled sync. With `0` there is no scheduled sync, so turning it on in the file takes effect once the dashboard is opened.
 
 To have each run also remove finished worktrees, see [`worktree_auto_prune`](../worktrees-and-familiars/#worktree_auto_prune).
 

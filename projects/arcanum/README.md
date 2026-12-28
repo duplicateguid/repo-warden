@@ -179,7 +179,7 @@ copilot:
 ```
 
 Every `refresh_interval` minutes the dashboard server runs the same smart sync as `arc sync --all`,
-which can rebase and push task branches and delete merged ones. Set it to `0` to turn that off.
+which can rebase and push task branches and delete merged ones. Set it to `0` to turn that off. A change applies without a restart.
 
 With `worktree_auto_prune: true` (off by default, also a toggle in Settings) each of those syncs, and
 `arc sync`, then removes landed and orphaned worktrees. A removed worktree takes its git-ignored files

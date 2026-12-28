@@ -7,11 +7,13 @@ import (
 	"net/http"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/gorilla/websocket"
 
+	"udit.ca/arcanum/internal/background"
 	"udit.ca/arcanum/internal/codex"
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/copilotmodels"
@@ -65,12 +67,13 @@ type Server struct {
 	// a branch: requests here, and the scheduler's syncs.
 	locks *repolock.Locks
 
-	// bgWG tracks fire-and-forget background goroutines (e.g. session
-	// persistence) so Close can wait for them to finish, preventing writes to
-	// storage directories after shutdown.
-	bgWG      sync.WaitGroup
-	bgMu      sync.Mutex
-	bgClosing bool
+	// work runs the background goroutines, so that Close can wait for them and
+	// nothing writes to the storage directories after it. Its context ends with
+	// Stop: requests and what they start run under it. See lifecycle.go.
+	work *background.Group
+	// draining is set once no more changes are taken.
+	draining  atomic.Bool
+	closeOnce sync.Once
 
 	// Security scanning
 	securityStore   *security.Store
@@ -163,6 +166,7 @@ func newServer(d serverDeps) *Server {
 		sessions:      d.sessions,
 		limiter:       NewCommandLimiter(3, 10),
 		locks:         repolock.New(),
+		work:          background.NewGroup(),
 		terminals:     d.terminals,
 		docs:          docserver.NewManager(),
 		usage:         usage.NewStore(d.usageDir),
@@ -298,10 +302,6 @@ func (s *Server) SetScheduler(sched *scheduler.Scheduler) {
 // Handler returns the HTTP handler (for testing with httptest).
 func (s *Server) Handler() http.Handler {
 	return s.router
-}
-
-func (s *Server) ListenAndServe(addr string) error {
-	return http.ListenAndServe(addr, s.router)
 }
 
 // startNotifications wires the event bus to the store (persistence), the hub

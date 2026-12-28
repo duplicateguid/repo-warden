@@ -458,7 +458,7 @@ func TestHandleCommandRun_RateLimited(t *testing.T) {
 	ts := httptest.NewServer(srv.Handler())
 	defer ts.Close()
 	// Register via Cleanup (runs after the deferred ts.Close, which waits for
-	// in-flight handlers) so bgWG.Wait can't race with a handler's bgWG.Add.
+	// in-flight handlers) so that what a handler starts is waited for too.
 	t.Cleanup(srv.Close)
 
 	tmpDir := t.TempDir()

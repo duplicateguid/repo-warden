@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -30,7 +31,7 @@ func (s *Server) handleVersionChangelog(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleForceUpdate(w http.ResponseWriter, r *http.Request) {
-	newTag, err := forceUpdate(changeContext(r), s.version)
+	newTag, err := forceUpdate(s.changeContext(), s.version)
 	if err != nil && !errors.Is(err, updater.ErrUpdateApplied) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
@@ -43,6 +44,6 @@ func (s *Server) handleForceUpdate(w http.ResponseWriter, r *http.Request) {
 	// Off the request goroutine: the hook waits before restarting the daemon,
 	// and this response has to reach the client first.
 	if s.onUpdateApplied != nil {
-		go s.onUpdateApplied(newTag)
+		s.startBG(func(context.Context) { s.onUpdateApplied(newTag) })
 	}
 }

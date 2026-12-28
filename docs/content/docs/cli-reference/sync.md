@@ -38,7 +38,7 @@ The default branch is the one `origin/HEAD` points to, or `main` or `master` if 
 
 A remote with `skipFetchAll` set is fetched by name when it is `origin` or the one the branch tracks. `arc pull` and `arc refresh` do the same for the tracked one.
 
-A branch counts as merged when it was pushed before and its remote branch no longer exists after the fetch. A branch that was never pushed is left alone (`no upstream branch`). If the default branch then cannot be fast-forwarded, because it has commits of its own or an untracked file is in the way, it is left as it is and the result says so.
+A branch counts as merged when it was pushed before and its remote branch no longer exists after the fetch. A branch that was never pushed is left alone (`no upstream branch`). The clean-up deletes a merged branch even if it has commits that you never pushed: `git reflog` is then the way back to them. If the default branch then cannot be fast-forwarded, because it has commits of its own or an untracked file is in the way, it is left as it is and the result says so.
 
 ## Submodules
 
@@ -51,13 +51,13 @@ With the setting off, which is git's default, submodules are not touched.
 
 ## Safety checks
 
-- [Uncommitted changes](#uncommitted-changes) are never overwritten.
+- [Uncommitted changes](#uncommitted-changes) are stashed or left in place rather than overwritten, with the [known exceptions](#known-problems).
 - Repositories with a rebase, merge, cherry-pick or revert in progress are skipped, as are task branches with no upstream.
 - Branches whose push target is not `origin/<branch>` (for example through `pushRemote` or `remote.pushDefault`) are skipped before anything changes.
 - Commits that others pushed to your branch are rebased in first. On a conflict the repository is skipped as `diverged from origin/<branch>; resolve manually` and nothing is pushed. A remote tip that this clone pushed itself (for example after `arc amend --no-push`) counts as your own rewrite and is pushed over.
 - A remote commit that looks like an older version of your own work (once in this clone's history, or with the same author and author date as a local commit) is never rebased onto; the repository is skipped with the same message.
 - A local merge commit that carries its own changes (conflict resolution, `--no-commit` edits) is not rebased away; the repository is skipped.
-- A conflicting rebase is aborted and the original state restored. A failed push also reverts to the pre-rebase state, unless you committed on the branch while it was pushed: the branch then stays rebased, with your commit on top, and the result says so.
+- A conflicting rebase is aborted and the branch put back (see [known problems](#known-problems) for files that this does not bring back). A failed push also reverts to the pre-rebase state, unless you committed on the branch while it was pushed: the branch then stays rebased, with your commit on top, and the result says so.
 - A sync that is interrupted, or that meets a [time limit](../../cli-reference/#time-limits-and-interrupts), aborts its rebase and restores your changes like any other failure. The next sync starts over. If they cannot be restored then, the result names the stash that holds them.
 - Nothing is pushed if the branch already matches the remote.
 - The daemon runs [one change at a time](../../api-reference/repositories/#one-change-at-a-time) on a repository. That does not reach this command, so a sync here can overlap one of the daemon's.
@@ -67,7 +67,7 @@ With the setting off, which is git's default, submodules are not touched.
 
 A sync fetches first. Only when the branch has to move, by a fast-forward, a rebase or a checkout, are your changes to tracked files stashed, and they are restored at the end, staged again where they were staged. If there is nothing to bring in, or only something to push, your files are not touched.
 
-Untracked files stay in place throughout, and so do files that git ignores, such as a local `.env`. When the update adds a file at a path where you already have one, the sync reports the file instead of updating the branch: move it away and sync again. A plain `git pull` would replace an ignored file there. The same goes for an untracked file in the place of a tracked one, for example after `git rm --cached`.
+Untracked files stay in place throughout, and so do files that git ignores, such as a local `.env` (but see [known problems](#known-problems)). When the update adds a file at a path where you already have one, the sync reports the file instead of updating the branch: move it away and sync again. A plain `git pull` would replace an ignored file there. The same goes for an untracked file in the place of a tracked one, for example after `git rm --cached`.
 
 A stash leaves out edits to a file that you marked with `git update-index --assume-unchanged`. A sync that would have to stash is skipped while such a file has edits, and names it.
 
@@ -81,6 +81,18 @@ If your changes conflict with what the sync brought in, its result starts with `
 The same result, starting with `not synced`, appears when an earlier sync was killed before it could restore your changes. That sync only moves the changes to your stash; the next one goes ahead. They can be from another worktree of the repository: `git stash list` shows the branch.
 
 While a sync runs, its stash is under `refs/arcanum/autostash/`, not in `git stash list`, so your own stashes and those of other worktrees are never touched.
+
+## Known problems
+
+Two of these lose uncommitted work, and the sync does not say so. Commit or copy elsewhere what you cannot lose.
+
+- **An edit of an assume-unchanged file can be lost.** When such a file is your only change, the sync has nothing to stash and does not look at it. If a rebase then conflicts and is aborted, the file goes back to its committed content.
+- **An ignored file can be lost in a rebase.** The sync looks only for files that the new base adds. An ignored file is overwritten or deleted when one of your own commits that are replayed writes to its path (for example one commit added the file and a later one stopped tracking it), or when the rebase carries a new file of yours into a directory that was renamed upstream.
+
+These leave your files alone but stop the sync:
+
+- On a task branch that has to be rebased, a staged submodule commit that is your only change makes the sync fail with `rebase conflicts`. Commit or unstage it.
+- After a merged pull request that stopped tracking a file (`git rm --cached`), the clean-up can fail at the checkout on every sync, because your local default branch still tracks the file. Run `git fetch origin <default>:<default>`, then sync again.
 
 ## Dry run
 

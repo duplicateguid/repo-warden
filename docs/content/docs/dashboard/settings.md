@@ -93,6 +93,6 @@ See [Notifications configuration](../../configuration/) for the keys.
 
 The bell in the top bar counts unread notifications. It rings, and the count turns red, only while one of them is an error or a warning.
 
-Selecting the bell opens one list of every category, newest first, with each notification's severity. Back-to-back repeats of the same event on one repository are shown once. Select a row that leads somewhere to open it. **Clear all** deletes them. Arcanum keeps the newest 500 for up to 30 days, in `~/.config/arcanum/notifications.json`. If that file cannot be parsed, Arcanum renames it to `notifications.json.corrupt-<time>`, starts an empty list and names the new file in the [daemon log](../../configuration/server-and-tls/).
+Selecting the bell opens one list of every category, newest first, with each notification's severity. Back-to-back repeats of the same event on one repository are shown once. Select a row that leads somewhere to open it. **Clear all** deletes them. Arcanum keeps the newest 500 for up to 30 days, in `~/.config/arcanum/notifications.json`. If that file cannot be parsed, Arcanum renames it to `notifications.json.corrupt-<time>`, starts an empty list and names the new file in the [daemon log](../../configuration/server-and-tls/#logs). After a lost connection to the daemon, the list is fetched again once it is back.
 
 A pop-up message with a destination has an **Open** button, and clicking a desktop notification brings the dashboard to the front and opens the same place. No pop-up messages appear while the list is open.

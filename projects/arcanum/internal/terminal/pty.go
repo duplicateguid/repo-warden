@@ -14,7 +14,8 @@ type Session struct {
 	Rows     uint16
 
 	pty    io.ReadWriteCloser
-	mu     sync.Mutex // Guards Cols, Rows and closed.
+	ended  <-chan struct{} // closed once the shell has ended
+	mu     sync.Mutex      // Guards Cols, Rows and closed.
 	closed bool
 
 	// lastUsed has a lock of its own, never held across PTY I/O, so output can

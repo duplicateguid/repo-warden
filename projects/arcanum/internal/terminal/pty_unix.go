@@ -30,7 +30,11 @@ func NewSession(repoPath string, cols, rows uint16) (*Session, error) {
 		return nil, err
 	}
 	// Collect the shell's exit status however it ends, so it never stays a zombie.
-	go func() { _ = cmd.Wait() }()
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		_ = cmd.Wait()
+	}()
 
 	master, err := interruptible(ptmx)
 	if err != nil {
@@ -45,6 +49,7 @@ func NewSession(repoPath string, cols, rows uint16) (*Session, error) {
 		Cols:     cols,
 		Rows:     rows,
 		pty:      master,
+		ended:    ended,
 		lastUsed: time.Now(),
 	}, nil
 }

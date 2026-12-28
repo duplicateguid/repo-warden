@@ -194,7 +194,7 @@ func (s *Scanner) Scan(
 	if s.shouldBuild(repoID, repoPath, opts) {
 		buildWarning = s.runBuild(ctx, repoID, repoPath).warning
 		if ctx.Err() != nil {
-			return s.saveFailedResult(repoID, repoPath, branch, start, "scan cancelled during build", "")
+			return s.saveFailedResult(repoID, repoPath, branch, start, cancelled(ctx, "scan cancelled during build"), "")
 		}
 	}
 
@@ -205,7 +205,7 @@ func (s *Scanner) Scan(
 	scanOut, scanErr := runCommand(ctx, repoPath, scanCommand, s.scanTimeout)
 
 	if ctx.Err() != nil {
-		return s.saveFailedResult(repoID, repoPath, branch, start, "scan cancelled", scanOut)
+		return s.saveFailedResult(repoID, repoPath, branch, start, cancelled(ctx, "scan cancelled"), scanOut)
 	}
 	// What a scan had found when it was stopped is not its result: shown as one,
 	// it would hide the findings it did not get to. What it said is kept, since

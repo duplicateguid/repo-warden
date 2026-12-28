@@ -181,3 +181,14 @@ func TestInterruptibleRejectsClosedMaster(t *testing.T) {
 		t.Fatalf("interruptible(closed file) = %v, want an error", f)
 	}
 }
+
+func TestCloseAllWaitsForTheShells(t *testing.T) {
+	m := NewManager(time.Minute)
+	_, first := startShell(t, m)
+	_, second := startShell(t, m)
+	m.CloseAll()
+	children := childPIDs(t)
+	if children[first] || children[second] {
+		t.Errorf("shells %d and %d: still there after CloseAll among %v", first, second, children)
+	}
+}

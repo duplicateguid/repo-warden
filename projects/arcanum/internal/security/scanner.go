@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"udit.ca/arcanum/internal/background"
 	"udit.ca/arcanum/internal/notification"
 )
 
@@ -29,7 +30,8 @@ type Scanner struct {
 	running  map[string]*scanJob
 	log      func(format string, args ...any)
 	eventBus *notification.EventBus
-	queue    chan scanRequest // serialises scans to one-at-a-time
+	queue    chan scanRequest  // serialises scans to one-at-a-time
+	work     *background.Group // runs the queue; its context ends the scans
 
 	buildTimeout time.Duration
 	scanTimeout  time.Duration
@@ -62,12 +64,21 @@ func NewScanner(store *Store, logFn func(string, ...any)) *Scanner {
 		running: make(map[string]*scanJob),
 		log:     logFn,
 		queue:   make(chan scanRequest, 100),
+		work:    background.NewGroup(),
 
 		buildTimeout: defaultBuildTimeout,
 		scanTimeout:  defaultScanTimeout,
 	}
-	go sc.processQueue()
+	sc.work.Go(sc.processQueue)
 	return sc
+}
+
+// Stop stops the scan that is running, drops those that are queued and starts no
+// more. It does not wait: the channel it returns is closed once the scan has
+// ended. The scan is recorded as failed.
+func (s *Scanner) Stop() (ended <-chan struct{}) {
+	s.work.Stop(errRestarting)
+	return s.work.Close()
 }
 
 // SetEventBus sets the event bus for publishing scan notifications.
@@ -108,8 +119,14 @@ func (s *Scanner) Cancel(repoID string) {
 
 // ScanAsync enqueues a background security scan for a repo.
 // Scans run one-at-a-time to avoid CPU saturation.
-// If a scan is already running or queued for repoID, the call is a no-op.
+// If a scan is already running or queued for repoID, or the scanner was stopped,
+// the call is a no-op.
 func (s *Scanner) ScanAsync(repoID, repoPath, branch string, opts ScanOptions) {
+	stopped := s.work.Context().Done()
+	if s.work.Context().Err() != nil {
+		s.log("not scanning %s: %v", repoID, errRestarting)
+		return
+	}
 	s.mu.Lock()
 	_, running := s.running[repoID]
 	if running {
@@ -123,19 +140,32 @@ func (s *Scanner) ScanAsync(repoID, repoPath, branch string, opts ScanOptions) {
 	// A queued scan is not news — the completion is. Logging it is enough.
 	s.log("queuing security scan for %s (branch: %s)", repoID, branch)
 
-	s.queue <- scanRequest{repoID: repoID, repoPath: repoPath, branch: branch, opts: opts}
+	select {
+	case s.queue <- scanRequest{repoID: repoID, repoPath: repoPath, branch: branch, opts: opts}:
+	case <-stopped: // nobody takes from the queue any more, and it can be full
+		s.removeJob(repoID)
+	}
 }
 
-// processQueue drains the scan queue one item at a time.
+// processQueue drains the scan queue one item at a time, until ctx ends or the
+// queue is closed.
 // It recovers from panics to prevent the daemon from crashing.
-func (s *Scanner) processQueue() {
-	for req := range s.queue {
-		s.runScan(req)
+func (s *Scanner) processQueue(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case req, open := <-s.queue:
+			if !open || ctx.Err() != nil {
+				return
+			}
+			s.runScan(ctx, req)
+		}
 	}
 }
 
 // runScan executes a single scan request with panic recovery.
-func (s *Scanner) runScan(req scanRequest) {
+func (s *Scanner) runScan(ctx context.Context, req scanRequest) {
 	defer func() {
 		if r := recover(); r != nil {
 			s.log("PANIC in security scan for %s: %v\n%s", req.repoID, r, debug.Stack())
@@ -148,7 +178,7 @@ func (s *Scanner) runScan(req scanRequest) {
 			}()
 		}
 	}()
-	_, _ = s.Scan(context.Background(), req.repoID, req.repoPath, req.branch, req.opts)
+	_, _ = s.Scan(ctx, req.repoID, req.repoPath, req.branch, req.opts)
 }
 
 // ensureJob registers a job if one does not already exist (ScanAsync pre-registers).

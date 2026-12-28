@@ -85,7 +85,7 @@ internal/
   updater/                # Self-update from GitHub releases
   usage/                  # Local usage stats
 packages/
-  ui/                     # @loom/ui — 48 shared shadcn/ui components
+  ui/                     # @loom/ui — 14 shared shadcn/ui components
   utils/                  # @loom/utils — cn() class merging utility
 src/                      # React + Tailwind frontend
   app/App.tsx             # Main dashboard (search, filter, sort, pin, drag-and-drop)

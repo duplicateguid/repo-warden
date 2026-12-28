@@ -2,9 +2,11 @@
 
 Shared UI component library for the Loom ecosystem. Built on [shadcn/ui](https://ui.shadcn.com/) with Radix primitives, Tailwind CSS v4, and class-variance-authority.
 
-## Components (48)
+## Components (14)
 
-accordion, alert-dialog, alert, aspect-ratio, avatar, badge, breadcrumb, button, calendar, card, carousel, chart, checkbox, collapsible, command, confirm-dialog, context-menu, dialog, drawer, dropdown-menu, form, hover-card, input-otp, input, label, menubar, navigation-menu, pagination, popover, progress, radio-group, resizable, scroll-area, select, separator, sheet, sidebar, skeleton, slider, sonner, switch, table, tabs, textarea, toggle-group, toggle, tooltip, use-mobile
+alert-dialog, button, collapsible, confirm-dialog, dialog, dropdown-menu, input, label, scroll-area, select, sheet, skeleton, switch, tabs
+
+Only components the Arcanum app imports are kept. To add one back, restore its module and its `exports` entry from git history.
 
 ## Usage
 

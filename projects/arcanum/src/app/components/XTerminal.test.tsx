@@ -406,3 +406,98 @@ describe('XTerminal component wiring', () => {
     expect(firstTerminal.dispose).toHaveBeenCalled();
   });
 });
+
+type Run = { command: string; key: number };
+
+const FIRST_RUN: Run = { command: 'echo first', key: 1 };
+const SECOND_RUN: Run = { command: 'echo second', key: 2 };
+const REPEAT_RUN: Run = { command: FIRST_RUN.command, key: 2 };
+
+/**
+ * Drives XTerminal as the repository page does: it is mounted while hidden with no
+ * command, a cantrip run selects the terminal tab and passes the command at once,
+ * and changing tab drops the command again.
+ */
+function mountTerminalTab() {
+  const view = render(<XTerminal repoPath="/repo" visible={false} />);
+  const draw = (visible: boolean, run?: Run) =>
+    view.rerender(
+      <XTerminal repoPath="/repo" visible={visible} initialCommand={run?.command} commandKey={run?.key} />,
+    );
+  return {
+    show: (run?: Run) => draw(true, run),
+    leave: () => draw(false),
+    open: () => act(() => sockets[sockets.length - 1].open()),
+    prompt: () => act(() => vi.advanceTimersByTime(250)),
+    reconnect: () => {
+      sockets[sockets.length - 1].readyState = FakeWebSocket.CLOSED;
+      act(() => mockState.terminalInstances[mockState.terminalInstances.length - 1].emitData('\r'));
+    },
+  };
+}
+
+function sentCommands(): string[] {
+  return sentPayloads
+    .filter((payload) => typeof payload !== 'string')
+    .map((payload) => new TextDecoder().decode(payload as Uint8Array));
+}
+
+describe('XTerminal commands', () => {
+  it.each<{ name: string; drive: (tab: ReturnType<typeof mountTerminalTab>) => void; sent: Run[] }>([
+    {
+      name: 'sends a command run from another tab',
+      drive: (tab) => { tab.show(FIRST_RUN); tab.open(); tab.prompt(); },
+      sent: [FIRST_RUN],
+    },
+    {
+      name: 'sends a command run after the terminal was used and left',
+      drive: (tab) => {
+        tab.show(FIRST_RUN); tab.open(); tab.prompt(); tab.leave();
+        tab.show(SECOND_RUN); tab.open(); tab.prompt();
+      },
+      sent: [FIRST_RUN, SECOND_RUN],
+    },
+    {
+      name: 'does not replay an earlier command on coming back',
+      drive: (tab) => {
+        tab.show(FIRST_RUN); tab.open(); tab.prompt(); tab.show(SECOND_RUN); tab.leave();
+        tab.show(); tab.open(); tab.prompt();
+      },
+      sent: [FIRST_RUN, SECOND_RUN],
+    },
+    {
+      name: 'sends the same command again for a new key',
+      drive: (tab) => { tab.show(FIRST_RUN); tab.open(); tab.prompt(); tab.show(REPEAT_RUN); tab.prompt(); },
+      sent: [FIRST_RUN, REPEAT_RUN],
+    },
+    {
+      name: 'sends only the newest command when the key changes while connecting',
+      drive: (tab) => { tab.show(FIRST_RUN); tab.show(SECOND_RUN); tab.open(); tab.prompt(); },
+      sent: [SECOND_RUN],
+    },
+    {
+      name: 'sends only the newest command when the key changes before the prompt is ready',
+      drive: (tab) => { tab.show(FIRST_RUN); tab.open(); tab.show(SECOND_RUN); tab.prompt(); },
+      sent: [SECOND_RUN],
+    },
+    {
+      name: 'sends on the next socket when the tab is left before the prompt is ready',
+      drive: (tab) => {
+        tab.show(FIRST_RUN); tab.open(); tab.leave(); tab.prompt();
+        tab.show(FIRST_RUN); tab.open(); tab.prompt();
+      },
+      sent: [FIRST_RUN],
+    },
+    {
+      name: 'does not replay a sent command on reconnect',
+      drive: (tab) => {
+        tab.show(FIRST_RUN); tab.open(); tab.prompt(); tab.reconnect(); tab.open(); tab.prompt();
+      },
+      sent: [FIRST_RUN],
+    },
+  ])('$name', ({ drive, sent }) => {
+    drive(mountTerminalTab());
+
+    expect(sentCommands()).toEqual(sent.map((run) => `${run.command}\n`));
+  });
+});

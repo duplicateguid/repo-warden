@@ -2,6 +2,7 @@ package updater
 
 import (
 	"cmp"
+	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -39,7 +40,7 @@ func ghFlagValues(args []string, flag string) []string {
 }
 
 // fakeReleaseDownload stands in for `gh release download` of a sound release.
-func fakeReleaseDownload(_ string, args ...string) ([]byte, error) {
+func fakeReleaseDownload(_ context.Context, _ time.Duration, _ string, args ...string) ([]byte, error) {
 	assets := map[string]string{
 		unixBinaryName:    testNewBinary,
 		checksumsFileName: checksumLine(testNewBinary, unixBinaryName),
@@ -61,7 +62,7 @@ func fakeReleaseDownload(_ string, args ...string) ([]byte, error) {
 // serveRelease starts a server for the assets and returns a runCommand that
 // downloads from it. Like gh, it skips a pattern that matches no asset as long
 // as another pattern matched.
-func serveRelease(t *testing.T, assets map[string]string) func(string, ...string) ([]byte, error) {
+func serveRelease(t *testing.T, assets map[string]string) func(context.Context, time.Duration, string, ...string) ([]byte, error) {
 	t.Helper()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -74,7 +75,7 @@ func serveRelease(t *testing.T, assets map[string]string) func(string, ...string
 	}))
 	t.Cleanup(server.Close)
 
-	return func(_ string, args ...string) ([]byte, error) {
+	return func(_ context.Context, _ time.Duration, _ string, args ...string) ([]byte, error) {
 		dir := ghFlagValues(args, ghDirectoryFlag)[0]
 		matched := false
 		for _, name := range ghFlagValues(args, ghPatternFlag) {
@@ -152,12 +153,12 @@ func TestDownloadReleaseVerification(t *testing.T) {
 			currentArch = cmp.Or(testCase.goarch, currentArch)
 			download := serveRelease(t, testCase.assets)
 			downloaded := false
-			runCommand = func(name string, args ...string) ([]byte, error) {
+			runCommand = func(ctx context.Context, timeout time.Duration, name string, args ...string) ([]byte, error) {
 				downloaded = true
-				return download(name, args...)
+				return download(ctx, timeout, name, args...)
 			}
 
-			err := downloadRelease(testTargetVersion)
+			err := downloadRelease(t.Context(), testTargetVersion)
 			if !errors.Is(err, testCase.wantErr) {
 				t.Fatalf("downloadRelease() error = %v, want %v", err, testCase.wantErr)
 			}
@@ -185,12 +186,12 @@ func TestDownloadReleaseSudoRefusesBadChecksum(t *testing.T) {
 		unixBinaryName:    testTampered,
 		checksumsFileName: checksumLine(testNewBinary, unixBinaryName),
 	})
-	runCommandPassthrough = func(string, ...string) error {
+	runCommandPassthrough = func(context.Context, string, ...string) error {
 		t.Error("sudo install ran despite a checksum mismatch")
 		return nil
 	}
 
-	if err := downloadRelease(testTargetVersion); !errors.Is(err, errChecksumMismatch) {
+	if err := downloadRelease(t.Context(), testTargetVersion); !errors.Is(err, errChecksumMismatch) {
 		t.Fatalf("downloadRelease() error = %v, want %v", err, errChecksumMismatch)
 	}
 }

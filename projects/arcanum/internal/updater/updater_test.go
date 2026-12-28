@@ -1,6 +1,7 @@
 package updater
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -102,23 +103,23 @@ func TestCheckAndUpdate(t *testing.T) {
 				}
 				return file, nil
 			}
-			runCommand = func(name string, args ...string) ([]byte, error) {
+			runCommand = func(_ context.Context, _ time.Duration, name string, args ...string) ([]byte, error) {
 				if len(args) > 0 && args[0] == ghReleaseCommand {
 					downloadCount++
 					if testCase.downloadErr != nil {
 						return nil, testCase.downloadErr
 					}
-					return fakeReleaseDownload(name, args...)
+					return fakeReleaseDownload(t.Context(), time.Minute, name, args...)
 				}
 				queryCount++
 				assertLatestReleaseQuery(t, name, args)
 				return []byte(testCase.latestTag), testCase.latestErr
 			}
-			runCommandPassthrough = func(name string, args ...string) error {
+			runCommandPassthrough = func(_ context.Context, name string, args ...string) error {
 				return nil
 			}
 
-			gotTag, err := CheckAndUpdate(testCase.currentVersion)
+			gotTag, err := CheckAndUpdate(t.Context(), testCase.currentVersion)
 			if gotTag != testCase.wantTag {
 				t.Fatalf("CheckAndUpdate() tag = %q, want %q", gotTag, testCase.wantTag)
 			}
@@ -157,20 +158,20 @@ func TestForceUpdate(t *testing.T) {
 	lookPath = func(file string) (string, error) {
 		return file, nil
 	}
-	runCommand = func(name string, args ...string) ([]byte, error) {
+	runCommand = func(_ context.Context, _ time.Duration, name string, args ...string) ([]byte, error) {
 		if len(args) > 0 && args[0] == ghReleaseCommand {
 			downloadCount++
-			return fakeReleaseDownload(name, args...)
+			return fakeReleaseDownload(t.Context(), time.Minute, name, args...)
 		}
 		queryCount++
 		assertLatestReleaseQuery(t, name, args)
 		return []byte(testLatestVersion), nil
 	}
-	runCommandPassthrough = func(name string, args ...string) error {
+	runCommandPassthrough = func(_ context.Context, name string, args ...string) error {
 		return nil
 	}
 
-	gotTag, err := ForceUpdate(testCurrentVersion)
+	gotTag, err := ForceUpdate(t.Context(), testCurrentVersion)
 	if gotTag != testLatestVersion {
 		t.Fatalf("ForceUpdate() tag = %q, want %q", gotTag, testLatestVersion)
 	}
@@ -193,20 +194,20 @@ func TestForceUpdateToVersion(t *testing.T) {
 	lookPath = func(file string) (string, error) {
 		return file, nil
 	}
-	runCommand = func(name string, args ...string) ([]byte, error) {
+	runCommand = func(_ context.Context, _ time.Duration, name string, args ...string) ([]byte, error) {
 		calls = append(calls, commandCall{name: name, args: append([]string(nil), args...)})
 		if len(args) > 0 && args[0] == ghReleaseCommand {
-			return fakeReleaseDownload(name, args...)
+			return fakeReleaseDownload(t.Context(), time.Minute, name, args...)
 		}
 		assertSpecificReleaseQuery(t, name, args, wantTag)
 		return []byte(wantTag), nil
 	}
-	runCommandPassthrough = func(name string, args ...string) error {
+	runCommandPassthrough = func(_ context.Context, name string, args ...string) error {
 		calls = append(calls, commandCall{name: name, args: append([]string(nil), args...)})
 		return nil
 	}
 
-	gotTag, err := ForceUpdateToVersion(testCurrentVersion, testTargetVersion)
+	gotTag, err := ForceUpdateToVersion(t.Context(), testCurrentVersion, testTargetVersion)
 	if gotTag != wantTag {
 		t.Fatalf("ForceUpdateToVersion() tag = %q, want %q", gotTag, wantTag)
 	}
@@ -220,12 +221,12 @@ func TestForceUpdateToVersion(t *testing.T) {
 
 func TestFetchReleaseBody(t *testing.T) {
 	configureTestUpdater(t, time.Unix(1_700_000_000, 0))
-	runCommand = func(name string, args ...string) ([]byte, error) {
+	runCommand = func(_ context.Context, _ time.Duration, name string, args ...string) ([]byte, error) {
 		assertReleaseBodyQuery(t, name, args, testTargetVersion)
 		return []byte(testReleaseNotes), nil
 	}
 
-	body, err := FetchReleaseBody(testTargetVersion)
+	body, err := FetchReleaseBody(t.Context(), testTargetVersion)
 	if err != nil {
 		t.Fatalf("FetchReleaseBody() error = %v", err)
 	}
@@ -316,7 +317,7 @@ func configureTestUpdater(t *testing.T, now time.Time) string {
 	}
 	renameFile = os.Rename
 	runCommand = fakeReleaseDownload
-	runCommandPassthrough = func(string, ...string) error {
+	runCommandPassthrough = func(context.Context, string, ...string) error {
 		return nil
 	}
 	readFile = os.ReadFile

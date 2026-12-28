@@ -28,7 +28,7 @@ func TestCommandExitCode(t *testing.T) {
 		want int
 	}{
 		{name: "nil error", err: nil, want: 0},
-		{name: "non-exit error", err: errors.New("boom"), want: 0},
+		{name: "non-exit error", err: errors.New("boom"), want: exitCodeStopped},
 		{name: "exit error", err: exitErr, want: 7},
 	}
 	for _, tt := range tests {

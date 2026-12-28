@@ -42,3 +42,7 @@ These use `kubectl` and `helm` against the active cluster's context.
 ```
 
 A missing tool gives `200` with `"available": false` and `error`.
+
+`kubectl` and `helm` have 30 seconds for each request. If the cluster has not answered by then, `error` says so: `/health` returns `200` with `"available": false`, `/nodes/resources` returns `200` with no nodes, and the others return `500`.
+
+Chart versions come from `gol repo-version`, which has 10 seconds for each repository and a minute for all of them. Where it takes longer, `/charts` gives the version in `Chart.yaml` and `/deploys/drift` leaves the repository's charts out.

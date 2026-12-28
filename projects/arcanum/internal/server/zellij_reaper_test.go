@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"udit.ca/arcanum/internal/boundedexec"
 	"udit.ca/arcanum/internal/config"
 )
 
@@ -229,8 +230,8 @@ func writeFakeZellij(t *testing.T, listing string) (script, deletesPath string) 
 func stubZellijCommand(t *testing.T, script string) {
 	t.Helper()
 	saved := zellijCommand
-	zellijCommand = func(_ string, args ...string) *exec.Cmd {
-		return exec.Command(script, args...)
+	zellijCommand = func(ctx context.Context, _ string, args ...string) *boundedexec.Cmd {
+		return boundedexec.Command(ctx, script, args...)
 	}
 	t.Cleanup(func() { zellijCommand = saved })
 }
@@ -279,7 +280,7 @@ func TestReapZellijSessions_OrphanedRunning(t *testing.T) {
 		"orphan-a [Created 1s ago]\norphan-b [Created 1s ago]\nuser-open [Created 1s ago]\nstale [Created 9h ago] (EXITED - attach to resurrect)")
 
 	var log bytes.Buffer
-	reaped := reapZellijSessions("/fake/zellij", nil, &log, DefaultZellijMinAge)
+	reaped := reapZellijSessions(t.Context(), "/fake/zellij", nil, &log, DefaultZellijMinAge)
 
 	// orphan-a, orphan-b (running orphans) + stale (EXITED) = 3.
 	if reaped != 3 {
@@ -312,7 +313,7 @@ func TestReapZellijSessions_DeleteFailure(t *testing.T) {
 	setupReapEnv(t, servers, nil, "fail-session [Created 1s ago]")
 
 	var log bytes.Buffer
-	if reaped := reapZellijSessions("/fake/zellij", nil, &log, DefaultZellijMinAge); reaped != 0 {
+	if reaped := reapZellijSessions(t.Context(), "/fake/zellij", nil, &log, DefaultZellijMinAge); reaped != 0 {
 		t.Fatalf("reaped = %d, want 0 when delete fails", reaped)
 	}
 	if !strings.Contains(log.String(), "fail-session") {
@@ -342,7 +343,7 @@ func TestReapZellijSessions_ListErrorStillReapsOrphans(t *testing.T) {
 	}
 	stubZellijCommand(t, script)
 
-	if reaped := reapZellijSessions("/fake/zellij", nil, &bytes.Buffer{}, DefaultZellijMinAge); reaped != 1 {
+	if reaped := reapZellijSessions(t.Context(), "/fake/zellij", nil, &bytes.Buffer{}, DefaultZellijMinAge); reaped != 1 {
 		t.Fatalf("reaped = %d, want 1", reaped)
 	}
 	if got := strings.TrimSpace(readFileString(t, deletes)); got != "lonely" {
@@ -353,7 +354,7 @@ func TestReapZellijSessions_ListErrorStillReapsOrphans(t *testing.T) {
 func TestReapZellijSessions_NoZellijProcess(t *testing.T) {
 	// /proc with no zellij servers and an empty session list → nothing reaped.
 	deletes := setupReapEnv(t, map[string]fakeServer{}, nil, "")
-	if reaped := reapZellijSessions("/fake/zellij", nil, &bytes.Buffer{}, DefaultZellijMinAge); reaped != 0 {
+	if reaped := reapZellijSessions(t.Context(), "/fake/zellij", nil, &bytes.Buffer{}, DefaultZellijMinAge); reaped != 0 {
 		t.Fatalf("reaped = %d, want 0", reaped)
 	}
 	if _, err := os.Stat(deletes); err == nil {
@@ -367,7 +368,7 @@ func TestReapZellijSessions_DedupOrphanAndExited(t *testing.T) {
 	servers := map[string]fakeServer{"dup": {ppid: 1, age: 10 * time.Minute}}
 	deletes := setupReapEnv(t, servers, nil,
 		"dup [Created 9h ago] (EXITED - attach to resurrect)")
-	if reaped := reapZellijSessions("/fake/zellij", nil, &bytes.Buffer{}, DefaultZellijMinAge); reaped != 1 {
+	if reaped := reapZellijSessions(t.Context(), "/fake/zellij", nil, &bytes.Buffer{}, DefaultZellijMinAge); reaped != 1 {
 		t.Fatalf("reaped = %d, want 1 (deduped)", reaped)
 	}
 	if got := strings.Fields(readFileString(t, deletes)); len(got) != 1 {
@@ -381,7 +382,7 @@ func TestReapZellijSessions_NoZellij(t *testing.T) {
 	t.Cleanup(func() { lookPathFn = saved })
 
 	srv := New(&config.Config{}, nil, "test")
-	if got := srv.ReapZellijSessions(); got != 0 {
+	if got := srv.ReapZellijSessions(t.Context()); got != 0 {
 		t.Fatalf("ReapZellijSessions = %d, want 0 when zellij is missing", got)
 	}
 }
@@ -402,7 +403,7 @@ func TestReapZellijSessions_ServerMethod(t *testing.T) {
 	t.Cleanup(func() { lookPathFn = saved })
 
 	srv := New(&config.Config{}, nil, "test")
-	if got := srv.ReapZellijSessions(); got != 1 {
+	if got := srv.ReapZellijSessions(t.Context()); got != 1 {
 		t.Fatalf("ReapZellijSessions = %d, want 1", got)
 	}
 	if got := strings.TrimSpace(readFileString(t, deletes)); got != "reapme" {
@@ -413,9 +414,9 @@ func TestReapZellijSessions_ServerMethod(t *testing.T) {
 func TestStartZellijReaper_Disabled(t *testing.T) {
 	var calls int32
 	saved := zellijCommand
-	zellijCommand = func(_ string, _ ...string) *exec.Cmd {
+	zellijCommand = func(ctx context.Context, _ string, _ ...string) *boundedexec.Cmd {
 		atomic.AddInt32(&calls, 1)
-		return exec.Command("true")
+		return boundedexec.Command(ctx, "true")
 	}
 	t.Cleanup(func() { zellijCommand = saved })
 
@@ -448,11 +449,11 @@ func TestStartZellijReaper_RunsAndStops(t *testing.T) {
 	t.Cleanup(func() { lookPathFn = saved })
 
 	savedCmd := zellijCommand
-	zellijCommand = func(_ string, args ...string) *exec.Cmd {
+	zellijCommand = func(ctx context.Context, _ string, args ...string) *boundedexec.Cmd {
 		if len(args) > 0 && args[0] == "list-sessions" {
 			atomic.AddInt32(&listCalls, 1)
 		}
-		return exec.Command(script, args...)
+		return boundedexec.Command(ctx, script, args...)
 	}
 	t.Cleanup(func() { zellijCommand = savedCmd })
 

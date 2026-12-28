@@ -33,7 +33,7 @@ const ACTION_CLASS = 'bg-[var(--arc-accent-blue)] text-[var(--arc-bg-deep)] hove
 
 const noun = (count: number) => (count === 1 ? 'worktree' : 'worktrees');
 const worktrees = (count: number) => `${count} ${noun(count)}`;
-const spareParked = (count: number) => `${count} parked ${noun(count)} with nothing to lose (clean and fully pushed)`;
+const spareParked = (count: number) => `${count} parked ${noun(count)} with nothing to lose (clean, with nothing unpushed)`;
 
 /** What the confirmation asks; without stale worktrees it is about parked ones only. */
 const question = (parkedOnly: boolean) =>

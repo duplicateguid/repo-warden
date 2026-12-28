@@ -142,6 +142,7 @@ type PlainWorktree = WorktreeInfo & Partial<Pick<RepoWorktree, 'remoteGone'>>;
 /** What git alone says of a worktree; each falls under the first that holds. */
 const PLAIN_KINDS: ReadonlyArray<{ label: string; holds: (wt: PlainWorktree) => boolean }> = [
   { label: 'with uncommitted changes', holds: (wt) => wt.uncommittedChanges > 0 || wt.status === 'conflict' },
+  { label: 'with no commits yet', holds: (wt) => Boolean(wt.fresh) },
   { label: 'merged', holds: (wt) => wt.merged },
   { label: 'branch gone', holds: (wt) => Boolean(wt.remoteGone) },
   { label: 'other', holds: () => true },

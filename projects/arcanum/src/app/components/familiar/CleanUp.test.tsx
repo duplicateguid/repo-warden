@@ -108,7 +108,7 @@ describe('CleanUp', () => {
     await click('Clean up (3 parked)');
     const dialog = screen.getByRole('alertdialog');
     expect(dialog).toHaveTextContent('Remove the parked worktrees of these repositories?');
-    expect(dialog).toHaveTextContent('Remove 3 parked worktrees with nothing to lose (clean and fully pushed)');
+    expect(dialog).toHaveTextContent('Remove 3 parked worktrees with nothing to lose (clean, with nothing unpushed)');
     expect(dialog).toHaveTextContent('are deleted too');
     expect(dialog).not.toHaveTextContent('landed');
     expect(screen.queryByRole('checkbox')).toBeNull();

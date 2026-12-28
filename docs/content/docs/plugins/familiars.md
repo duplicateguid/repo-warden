@@ -193,7 +193,7 @@ If no terminal window can be opened, the command to resume is copied to the clip
 
 **Clean up (N)**, beside the refresh button in the Familiars header, is shown in every grouping. N counts the landed and orphaned worktrees of all repositories that a prune would remove, whatever the search and state filter show. One that [something keeps](#what-prune-keeps), such as a lock, is not counted, and its details say why. With a [`repo` filter](#links-to-the-page) on, the button reads **Clean up <repository> (N)**, and N and the run cover that repository only. When N is 0 but there are parked worktrees with [nothing to lose](#parked-worktrees-with-nothing-to-lose), the button reads **Clean up (N parked)** (or **Clean up <repository> (N parked)**). It is hidden when there is neither.
 
-It asks once, listing the count for each repository and warning that git-ignored files are deleted too. The box **Also remove N parked worktrees with nothing to lose (clean and fully pushed)** is unticked each time, and is offered only when there are such worktrees. Ticking it adds them, and their repositories, to the run. With only parked ones there is no box: the dialog lists them and says what it removes, and confirming removes them.
+It asks once, listing the count for each repository and warning that git-ignored files are deleted too. The box **Also remove N parked worktrees with nothing to lose (clean, with nothing unpushed)** is unticked each time, and is offered only when there are such worktrees. Ticking it adds them, and their repositories, to the run. With only parked ones there is no box: the dialog lists them and says what it removes, and confirming removes them.
 
 Each listed repository is then pruned in turn, by the [same rules](#what-prune-keeps) as below. At the end Arcanum says how many worktrees it removed and how many it kept, with the reason for each kept one. A repository that fails is named there, and the others are still cleaned up.
 
@@ -290,7 +290,7 @@ The **Overview** tab of a repository summarises its worktrees. They are managed 
 | Line below | The number of live sessions, and how many worktrees [Clean up](#cleaning-up-every-repository) would remove: the landed and orphaned ones or, when there are none, the parked ones with nothing to lose. The latter opens Familiars on this repository, grouped by state, so that worktrees in the same state are together |
 | **Open in Familiars** | Opens Familiars on this repository |
 
-With Familiars [turned off](#turning-familiars-off), the page only counts the linked worktrees that have uncommitted changes, are merged, have a remote branch that is gone, or none of these, and links to the Familiars entry in the Codex. On a machine without a session registry it shows the same counts. A repository with no worktrees has no summary.
+With Familiars [turned off](#turning-familiars-off), the page only counts the linked worktrees that have uncommitted changes, have no commits yet, are merged, have a remote branch that is gone, or none of these, and links to the Familiars entry in the Codex. On a machine without a session registry it shows the same counts. A repository with no worktrees has no summary.
 
 ## Summons
 

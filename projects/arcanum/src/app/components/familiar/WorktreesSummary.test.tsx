@@ -274,6 +274,7 @@ describe('WorktreesSummary with Familiars off', () => {
 describe('plainCounts', () => {
   it.each([
     { what: 'none', list: [], want: [] },
+    { what: 'a new worktree apart from merged ones', list: [worktree({ merged: true, fresh: true })], want: ['1 with no commits yet'] },
     { what: 'a missing directory as other', list: [worktree({ prunable: true })], want: ['1 other'] },
   ])('counts $what', ({ list, want }) => {
     expect(plainCounts(list)).toEqual(want);

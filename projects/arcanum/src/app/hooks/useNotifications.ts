@@ -1,12 +1,6 @@
 import { useReducer, useEffect, useRef, useCallback, useState, useMemo } from 'react';
-import { toast } from 'sonner';
 import {
-  isDigestType,
-  shouldDeliver,
-  shouldDesktopNotify,
-  shouldDigest,
   defaultNotificationPreferences,
-  NOTIFICATION_SESSION_WAITING,
   type NotificationData,
   type NotificationPreferences,
 } from '../lib/notification-types';
@@ -20,245 +14,20 @@ import {
 import { getAuthToken } from '../lib/authToken';
 import { readPreferencesOrdered } from '../lib/notification-preferences-io';
 import { notificationDeepLink, requestDeepLink } from '../lib/deepLinkNavigation';
-
-type ToastAction = { label: string; onClick: () => void };
-type ToastFn = (
-  message: string,
-  data?: { description?: string; duration?: number; action?: ToastAction },
-) => void;
-
-export interface NotificationSocketMessage {
-  type: string;
-  data: unknown;
-  /**
-   * The server's decision on whether this may reach the live surfaces at all.
-   * Absent means the server expressed no opinion and the local check stands
-   * alone.
-   */
-  push?: boolean;
-  /**
-   * The server's decision on whether this belongs in the bell/inbox. It is a
-   * separate field from `push` because the two are SUPPOSED to disagree: a
-   * silent transport signal is `push: true, inbox: false` — it reaches the
-   * client so a pane can live-refresh, and is never history.
-   *
-   * Honoured rather than recomputed because only the server knows the true
-   * preference state; a client reasoning from a stale or never-loaded copy
-   * disagrees with the query path it is supposed to be a live view of.
-   */
-  inbox?: boolean;
-}
-
-export interface NotificationDisplay {
-  title: string;
-  /** Mirrors `NotificationData.detail`, which is optional; both consumers
-   *  (sonner's `description`, `Notification.body`) accept undefined. */
-  body?: string;
-}
-
-/** The identity of the most recently shown toast, used to fold burst repeats. */
-export interface ToastKey {
-  type: string;
-  repoId?: string;
-}
-
-/** Map a notification severity to its sonner toast function. */
-export function toastFnForSeverity(severity: NotificationData['severity']): ToastFn {
-  switch (severity) {
-    case 'error':
-      return toast.error;
-    case 'warning':
-      return toast.warning;
-    case 'success':
-      return toast.success;
-    case 'info':
-      return toast.info;
-    default:
-      return toast.info;
-  }
-}
-
-export function parseNotificationSocketMessage(data: string): NotificationSocketMessage | null {
-  try {
-    return JSON.parse(data) as NotificationSocketMessage;
-  } catch {
-    return null;
-  }
-}
-
-export function visibleNotificationFromMessage(msg: NotificationSocketMessage): NotificationData | null {
-  if (msg.type !== 'notification') {
-    return null;
-  }
-
-  const data = msg.data;
-  if (!data || typeof data !== 'object') {
-    return null;
-  }
-
-  const notif = data as NotificationData;
-  return notif.silent ? null : notif;
-}
-
-export function notificationPassesPreferences(
-  notif: NotificationData,
-  prefs: NotificationPreferences,
-): boolean {
-  return shouldDeliver(prefs, notif);
-}
-
-export function notificationDisplay(notif: NotificationData): NotificationDisplay {
-  return { title: notif.title, body: notif.detail };
-}
-
-/**
- * `null` means the server's preferences have not arrived yet.
- *
- * Every predicate below accepts it and takes a deliberate branch rather than
- * substituting the placeholder object: its digest defaults do not represent
- * the server policy. Toasts and the panel fail open in that window; desktop
- * popups stay closed, matching the per-category opt-in default.
- */
-export type EffectivePreferences = NotificationPreferences | null;
-
-/**
- * Decide whether a notification raises a toast. It must be deliverable and the
- * panel must be closed, and — the crux of the digest fix — a notification that
- * will be rolled into a server-side digest is suppressed here so it is not both
- * digested and toasted. Digest summaries themselves are deliverable and toast
- * normally.
- */
-export function shouldShowToast(
-  prefs: EffectivePreferences,
-  notif: NotificationData,
-  panelOpen: boolean,
-): boolean {
-  if (panelOpen) return false;
-  if (!prefs) return true;
-  if (shouldDigest(prefs, notif)) return false;
-  return shouldDeliver(prefs, notif);
-}
-
-/**
- * Non-transient notifications the panel may list. Before preferences load every
- * archived notification is shown rather than applying a fabricated policy.
- */
-export function visibleNotifications(
-  notifications: readonly NotificationData[],
-  prefs: EffectivePreferences,
-): NotificationData[] {
-  return notifications.filter(n =>
-    !n.transient
-    && (!prefs || shouldDeliver(prefs, n)));
-}
-
-/**
- * Fold a burst of the same event on the same repo into one toast. Only applies
- * when digest mode is off — digest subsumes collapsing — and only for events
- * that carry a repo. Returns true when this notification repeats the previous
- * toast and should therefore be dropped. A waiting session is never folded:
- * each one is a separate prompt that needs an answer.
- */
-export function collapsesWithPreviousToast(
-  prefs: EffectivePreferences,
-  notif: NotificationData,
-  last: ToastKey | null,
-): boolean {
-  if (!prefs) return false;
-  if (!prefs.collapseRepeats || prefs.digest.enabled) return false;
-  if (notif.type === NOTIFICATION_SESSION_WAITING) return false;
-  if (!last || !notif.repoId) return false;
-  return last.type === notif.type && last.repoId === notif.repoId;
-}
-
-/**
- * Decide whether a notification raises a desktop popup. Desktop is now a
- * per-category opt-in (fixes B7); `desktopWhenHidden` still gates it to the
- * background, and digest interaction mirrors the toast path: a digested event's
- * desktop popup is suppressed when the digest includes desktop, and a digest
- * summary only pops when the digest includes desktop.
- */
-export function shouldShowBrowserNotification(
-  prefs: EffectivePreferences,
-  notif: NotificationData,
-  documentHidden: boolean,
-  notificationPermission?: NotificationPermission,
-): boolean {
-  if (notificationPermission !== 'granted') return false;
-  if (!prefs) return false;
-  if (!shouldDesktopNotify(prefs, notif)) return false;
-  if (prefs.desktopWhenHidden && !documentHidden) return false;
-  if (isDigestType(notif.type)) return prefs.digest.includeDesktop;
-  if (shouldDigest(prefs, notif) && prefs.digest.includeDesktop) return false;
-  return true;
-}
-
-// --- State + reducer ---
-
-interface NotificationState {
-  notifications: NotificationData[];
-  unreadCount: number;
-  isLoading: boolean;
-}
-
-type Action =
-  | { type: 'SET_ALL'; notifications: NotificationData[]; unreadCount: number }
-  | { type: 'APPEND'; notification: NotificationData }
-  | { type: 'MARK_READ'; ids: Set<string> }
-  | { type: 'MARK_ALL_READ' }
-  | { type: 'DELETE'; ids: Set<string> }
-  | { type: 'SET_LOADING'; value: boolean };
-
-function reducer(state: NotificationState, action: Action): NotificationState {
-  switch (action.type) {
-    case 'SET_ALL':
-      return {
-        ...state,
-        notifications: action.notifications,
-        unreadCount: action.unreadCount,
-        isLoading: false,
-      };
-    case 'APPEND': {
-      const exists = state.notifications.some(n => n.id === action.notification.id);
-      if (exists) return state;
-      return {
-        ...state,
-        notifications: [action.notification, ...state.notifications],
-        unreadCount: action.notification.read ? state.unreadCount : state.unreadCount + 1,
-      };
-    }
-    case 'MARK_READ': {
-      let delta = 0;
-      const updated = state.notifications.map(n => {
-        if (action.ids.has(n.id) && !n.read) {
-          delta++;
-          return { ...n, read: true };
-        }
-        return n;
-      });
-      return { ...state, notifications: updated, unreadCount: Math.max(0, state.unreadCount - delta) };
-    }
-    case 'MARK_ALL_READ':
-      return {
-        ...state,
-        notifications: state.notifications.map(n => ({ ...n, read: true })),
-        unreadCount: 0,
-      };
-    case 'DELETE': {
-      let delta = 0;
-      const filtered = state.notifications.filter(n => {
-        if (action.ids.has(n.id)) {
-          if (!n.read) delta++;
-          return false;
-        }
-        return true;
-      });
-      return { ...state, notifications: filtered, unreadCount: Math.max(0, state.unreadCount - delta) };
-    }
-    case 'SET_LOADING':
-      return { ...state, isLoading: action.value };
-  }
-}
+import {
+  collapsesWithPreviousToast,
+  notificationDisplay,
+  shouldShowBrowserNotification,
+  shouldShowToast,
+  toastFnForSeverity,
+  type ToastKey,
+} from './useNotificationAlerts';
+import {
+  getBackoff,
+  parseNotificationSocketMessage,
+  visibleNotificationFromMessage,
+} from './useNotificationSocket';
+import { reducer, visibleNotifications } from './useNotificationStore';
 
 // --- Public hook interface ---
 
@@ -275,15 +44,6 @@ export interface UseNotificationsReturn {
   setPanelOpen: (open: boolean) => void;
   preferences: NotificationPreferences;
   updatePreferences: (prefs: NotificationPreferences) => void;
-}
-
-// --- WebSocket backoff ---
-
-const BACKOFF_BASE = 1000;
-const BACKOFF_MAX = 30_000;
-
-function getBackoff(attempt: number): number {
-  return Math.min(BACKOFF_BASE * Math.pow(2, attempt), BACKOFF_MAX);
 }
 
 // --- Hook ---

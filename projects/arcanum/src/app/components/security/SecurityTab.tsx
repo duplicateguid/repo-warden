@@ -1,192 +1,33 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Shield, RotateCcw, Sparkles, AlertTriangle, ChevronDown, ChevronUp } from 'lucide-react';
+import { Shield, RotateCcw, Sparkles, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Repository } from '../RepoCard';
 import type { ScanResult as SecurityScanResult, ScanStatus, FixStatus, Severity, FixProgress } from './types';
+import { ErrorDetails } from './ScanPanel';
 import { ScanProgress } from './ScanProgress';
 import { SummaryBar } from './SummaryBar';
 import { VulnerabilityTable } from './VulnerabilityTable';
 import { FixWorkflowPanel } from './FixWorkflowPanel';
+import {
+  applyFailedResume,
+  buildFixStepsFromBackend,
+  deriveRestoredFixState,
+  finalizeSteps,
+} from './securityFixSteps';
+import {
+  readRebuildSbomsPreference,
+  REBUILD_SBOMS_COMMAND_HELP,
+  REBUILD_SBOMS_LABEL,
+  shouldPollScanStatus,
+  writeRebuildSbomsPreference,
+} from './securityScan';
 import { formatRelativeTime } from '../../lib/relativeTime';
-import { MONO_FONT } from '../../lib/session-output';
 import { api } from '../../api/client';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 
 type SecurityTabProps = Readonly<{
   repo: Repository;
 }>;
-
-export const REBUILD_SBOMS_STORAGE_KEY = 'arc-security-rebuild-sboms';
-export const REBUILD_SBOMS_LABEL = 'Rebuild SBOMs';
-const REBUILD_SBOMS_COMMAND_HELP =
-  'Runs `gol build --skip-validation --generate-sbom` first so grype scans fresh SBOMs. Slower.';
-
-/** Read the persisted "rebuild SBOMs" preference, defaulting to on if unset or if storage is unavailable. */
-function readRebuildSbomsPreference(): boolean {
-  try {
-    const stored = localStorage.getItem(REBUILD_SBOMS_STORAGE_KEY);
-    return stored === null ? true : stored === 'true';
-  } catch {
-    return true;
-  }
-}
-
-/** Persist the "rebuild SBOMs" preference, tolerating a throwing/unavailable localStorage. */
-function writeRebuildSbomsPreference(value: boolean): void {
-  try {
-    localStorage.setItem(REBUILD_SBOMS_STORAGE_KEY, String(value));
-  } catch {
-    // best effort — storage may be unavailable (private browsing, quota, etc.)
-  }
-}
-
-function extractErrorSummary(rawOutput: string): string {
-  const lines = rawOutput.split('\n');
-  const errorLines = lines.filter(l =>
-    l.includes('Error:') || l.includes('error:') || l.includes('failed')
-  );
-  if (errorLines.length > 0) return errorLines.join('\n');
-  return rawOutput.slice(-500);
-}
-
-/**
- * Resolve a step's final status once a fix run finishes. The last step is marked
- * failed when the run did not complete; otherwise running/complete steps settle
- * to complete (on success) or failed (a still-running step on failure).
- */
-export function finalizeFixStep(
-  step: FixProgress,
-  index: number,
-  total: number,
-  finalStatus: 'done' | 'failed',
-): FixProgress {
-  if (index === total - 1 && finalStatus !== 'done') {
-    return { ...step, status: 'failed' };
-  }
-  if (step.status === 'running' || step.status === 'complete') {
-    if (finalStatus === 'done') return { ...step, status: 'complete' };
-    if (step.status === 'running') return { ...step, status: 'failed' };
-  }
-  return step;
-}
-
-/** Mark steps before the failed step complete and the failed step itself failed. */
-export function markStepsForFailedResume(step: FixProgress, index: number, failedStep: number): FixProgress {
-  if (index < failedStep - 1) return { ...step, status: 'complete' };
-  if (index === failedStep - 1) return { ...step, status: 'failed' };
-  return step;
-}
-
-/**
- * Settle all steps to their terminal state when a fix run finishes, and report
- * the 1-based number of the step that was still running on failure (if any).
- */
-export function finalizeSteps(
-  prev: FixProgress[],
-  finalStatus: 'done' | 'failed',
-): { steps: FixProgress[]; failedStepNumber?: number } {
-  const runningStepIdx = prev.findIndex(s => s.status === 'running');
-  const failedStepNumber = finalStatus === 'failed' && runningStepIdx >= 0 ? runningStepIdx + 1 : undefined;
-  return {
-    steps: prev.map((s, i) => finalizeFixStep(s, i, prev.length, finalStatus)),
-    failedStepNumber,
-  };
-}
-
-/** Rebuild steps for a resumed-but-failed fix: complete the earlier steps, fail the failed one. */
-export function applyFailedResume(prev: FixProgress[], failedStep: number): FixProgress[] {
-  return prev.map((s, i) => markStepsForFailedResume(s, i, failedStep));
-}
-
-export function buildFixStepsFromBackend(backendStep: number): FixProgress[] {
-  const totalSteps = 6;
-  const currentIndex = backendStep - 1;
-  return Array.from({ length: totalSteps }, (_, step) => {
-    if (step < currentIndex) return { step, status: 'complete', message: '' };
-    if (step === currentIndex) return { step, status: 'running', message: '' };
-    return { step, status: 'pending', message: '' };
-  });
-}
-
-export function shouldPollScanStatus(status: ScanStatus): boolean {
-  return status === 'building' || status === 'scanning';
-}
-
-export function isRunningFixStatus(status: string): boolean {
-  return ['creating_worktree', 'analyzing', 'fixing', 'committing', 'verifying', 'creating_pr'].includes(status);
-}
-
-export type RestoredFixState = {
-  status: FixStatus;
-  output?: string[];
-  prUrl?: string;
-  error?: string;
-  step?: number;
-  worktreePath?: string;
-  failedStep?: number;
-  shouldResume: boolean;
-};
-
-export function deriveRestoredFixState(fixState: {
-  status: string;
-  output?: string[];
-  prUrl?: string;
-  error?: string;
-  step?: number;
-  worktreePath?: string;
-} | null | undefined): RestoredFixState | null {
-  if (!fixState || fixState.status === 'idle') return null;
-  const failedStep = fixState.status === 'failed' && fixState.step ? fixState.step : undefined;
-  return {
-    status: fixState.status as FixStatus,
-    output: fixState.output,
-    prUrl: fixState.prUrl,
-    error: fixState.error,
-    step: fixState.step,
-    worktreePath: fixState.worktreePath,
-    failedStep,
-    shouldResume: isRunningFixStatus(fixState.status),
-  };
-}
-
-function ErrorDetails({ result }: Readonly<{ result: SecurityScanResult }>) {
-  const [expanded, setExpanded] = useState(false);
-  const errorSummary = result.error || extractErrorSummary(result.rawOutput || '');
-  const hasRawOutput = (result.rawOutput?.length ?? 0) > 0;
-
-  return (
-    <div className="mt-4 w-full max-w-lg">
-      {errorSummary && (
-        <div className="bg-[var(--arc-accent-red)]/5 border border-[var(--arc-accent-red)]/20 rounded-sm p-3 text-left">
-          <div className="flex items-start gap-2">
-            <AlertTriangle className="w-3.5 h-3.5 text-[var(--arc-accent-red)] mt-0.5 shrink-0" />
-            <p className="text-[11px] text-[var(--arc-text-secondary)] break-all whitespace-pre-wrap" style={{ fontFamily: MONO_FONT }}>
-              {errorSummary}
-            </p>
-          </div>
-        </div>
-      )}
-      {hasRawOutput && (
-        <div className="mt-2">
-          <button
-            onClick={() => setExpanded(e => !e)}
-            className="flex items-center gap-1 text-[10px] text-[var(--arc-text-muted)] hover:text-[var(--arc-text-secondary)] transition-colors"
-          >
-            {expanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-            Full output
-          </button>
-          {expanded && (
-            <div className="mt-1 max-h-[200px] overflow-auto bg-[var(--arc-bg-deep)] rounded-sm p-2 border border-[var(--arc-border)]">
-              <pre className="text-[10px] text-[var(--arc-text-muted)] whitespace-pre-wrap break-all" style={{ fontFamily: MONO_FONT }}>
-                {result.rawOutput}
-              </pre>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
 
 export function SecurityTab({ repo }: SecurityTabProps) {
   const [scanResult, setScanResult] = useState<SecurityScanResult | null>(null);

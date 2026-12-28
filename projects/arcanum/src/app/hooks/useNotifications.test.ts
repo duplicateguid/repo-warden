@@ -3,7 +3,8 @@ import { act, render, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NotificationData, NotificationPreferences } from '../lib/notification-types';
 import { defaultNotificationPreferences } from '../lib/notification-types';
-import { toastFnForSeverity, useNotifications, type UseNotificationsReturn } from './useNotifications';
+import { toastFnForSeverity } from './useNotificationAlerts';
+import { useNotifications, type UseNotificationsReturn } from './useNotifications';
 import { NotificationProvider, useNotificationContext } from '../context/NotificationContext';
 import {
   resetNotificationPreferencesEditorState,

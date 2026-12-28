@@ -105,7 +105,7 @@
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: var(--ring);
 
-  /* Glass surfaces — see the "Glass surfaces" comment further down for how these
+  /* Glass surfaces — see the "Glass surfaces" comment in surfaces.css for how these
    * tokens drive the frosted chrome/dock. Declared here (rather than in a second
    * :root block) to keep a single :root selector. */
   --arc-glass-content-blur: 2px;

@@ -19,7 +19,7 @@ All paths begin `/api/repos/:id/security`.
 | `POST …/security/fix/cancel` | `{ "status": "cancelled" }` or `"no_active_fix"` |
 | `GET …/security/fix/status` | Server-sent events: `output`, `step`, `done`. See [Following a fix](#following-a-fix) |
 | `GET …/security/fix/state` | The running or saved fix, or `{ "status": "idle" }` |
-| `DELETE …/security/fix-state` | Removes the saved state and its worktree |
+| `DELETE …/security/fix-state` | Cancels a running fix, then removes the saved state and its worktree |
 
 ```json
 { "repoId": "home-user-Git-my-project", "branch": "main", "scannedAt": "2026-04-05T12:00:00Z", "status": "complete",
@@ -35,6 +35,10 @@ All paths begin `/api/repos/:id/security`.
 ```
 
 An empty `cves` fixes every finding of the last scan. `restart` discards the previous attempt; a failed attempt is otherwise resumed. Returns `{ "status": "started" }` or `"resumed"`.
+
+A restart that follows a cancellation waits for the cancelled run to end before it removes the worktree and starts. `DELETE …/security/fix-state` waits too, and returns `{ "status": "cleared" }`. If the run has not ended after 20 seconds it returns `202` with `{ "status": "clearing" }`: the state and the worktree are removed as soon as the run ends, and no fix can be started before that.
+
+A resume goes on in the saved worktree at the step that failed. If git cannot say whether the worktree is still the fix's own, the resume fails at that step and can be tried again; it starts over only when the worktree is known to be somebody else's.
 
 A fix works in the worktree `<repo>-security-fix` next to the repository, and leaves anything else already at that path untouched.
 

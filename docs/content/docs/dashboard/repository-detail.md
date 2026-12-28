@@ -62,7 +62,7 @@ Scans the repository for vulnerabilities with `gol validate security`, which use
 
 The AI CLI and model used for fixes are set under [General](../settings/#general). A failed scan shows the error and its full output, with **Retry Scan**.
 
-Scans run one at a time. A build is stopped after 20 minutes, and the scan then goes on without fresh SBOMs. A scan is stopped after 5 minutes and counts as failed, whatever it had found by then. When that happens to the scan that verifies a fix, the pull request is opened without before and after counts.
+Scans run one at a time. A build is stopped after 20 minutes. The SBOMs it had written are removed, since they are not all of them, and the scan then reads the files instead and says so in its result. A scan is stopped after 5 minutes and counts as failed, whatever it had found by then; its output up to that point is shown with the error. When the build or the scan that verifies a fix is stopped, the pull request is opened without before and after counts.
 
 ## Achievements
 

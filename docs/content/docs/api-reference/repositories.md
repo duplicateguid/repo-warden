@@ -46,7 +46,7 @@ tags = ["api", "repositories"]
 
 ## One change at a time
 
-Sync, pull, amend and branch refresh hold the repository while they run, and so does the scheduled sync. A request for a checkout that is held does not queue: a sync answers `200` with a `result` of `status` `skipped`, `detail` `already syncing` and `busy` `true`, and the others answer `409` with the error `already syncing`. A request for another worktree of the same repository waits its turn, so it can take longer. Closing the request while it waits gives up; a change that has started runs to its end. An [`arc` command](../../cli-reference/) run beside the server is not held off.
+Sync, pull, amend and branch refresh hold the repository while they run, and so does the scheduled sync. A request for a checkout that is held does not queue: a sync answers `200` with a `result` of `status` `skipped`, `detail` `already syncing` and `busy` `true`, and the others answer `409` with the error `already syncing`. A request for another worktree of the same repository waits its turn, so it can take longer. Closing the request while it waits gives up; a change that has started runs to its end, or until the daemon [stops](../system/#health-and-version). An [`arc` command](../../cli-reference/) run beside the server is not held off.
 
 ## Sync Repository
 

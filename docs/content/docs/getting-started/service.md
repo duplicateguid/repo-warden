@@ -19,6 +19,8 @@ arc daemon logs -n 200   # show the last 200 lines (default 50)
 arc daemon remove        # stop and uninstall the service
 ```
 
+Stopping waits for a sync under way, so it can take [up to 90 seconds](../../cli-reference/daemon/#arc-daemon-start-stop-restart).
+
 The log is at `~/.local/state/arcanum/logs/arcanum.log`. It rotates at 10 MB, and four compressed archives are kept.
 
 ## Environment variables
@@ -34,7 +36,7 @@ arc daemon restart
 
 Updating needs the [GitHub CLI](https://cli.github.com) (`gh`), signed in. Without `gh`, Arcanum does not update, and reports that it is already up to date.
 
-**Automatically.** The daemon checks for a new release shortly after it starts and then every 24 hours, installs it and restarts. To turn this off, set `auto_update: false` in `~/.config/arcanum/config.yaml`, or switch off **Auto-update** in the dashboard's Settings.
+**Automatically.** The daemon checks for a new release shortly after it starts and then every 24 hours, installs it and restarts once a sync under way has finished. To turn this off, set `auto_update: false` in `~/.config/arcanum/config.yaml`, or switch off **Auto-update** in the dashboard's Settings.
 
 **From the dashboard.** Select **Check for Updates** in Settings.
 

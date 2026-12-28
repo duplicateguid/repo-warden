@@ -41,7 +41,8 @@ export function useRepoWorkspace(searchQuery: string) {
   const [sortMode, setSortMode] = useState<SortMode>(() =>
     (localStorage.getItem('arcanum-sort') as SortMode) || 'attention',
   );
-  const [pinnedIds, setPinnedIds] = useState<Set<string>>(new Set());
+  const { ids: pinnedIds, load: loadPinned, toggle: togglePin } =
+    useSavedRepoSet('pinned_repos', 'pin', 'unpin');
   const { ids: frozenIds, load: loadFrozen, toggle: toggleFreeze } =
     useSavedRepoSet('auto_sync_excluded_repos', 'freeze', 'unfreeze');
   const [showSortMenu, setShowSortMenu] = useState(false);
@@ -121,7 +122,7 @@ export function useRepoWorkspace(searchQuery: string) {
         return repos.map(r => (inFlight.has(r.id) && prevById.has(r.id) ? prevById.get(r.id)! : r));
       });
       if (cfg.pinned_repos?.length) {
-        setPinnedIds(new Set(cfg.pinned_repos));
+        loadPinned(cfg.pinned_repos);
       }
       if (cfg.auto_sync_excluded_repos) {
         loadFrozen(cfg.auto_sync_excluded_repos);
@@ -135,7 +136,7 @@ export function useRepoWorkspace(searchQuery: string) {
       toast.error(`Failed to load repositories: ${errorMessage(err)}`);
     }
     setLoading(false);
-  }, [loadFrozen]);
+  }, [loadPinned, loadFrozen]);
 
   useEffect(() => {
     fetchRepos();
@@ -186,20 +187,6 @@ export function useRepoWorkspace(searchQuery: string) {
     fetchRefreshStatus();
   }, [fetchRefreshStatus]);
   useVisibleInterval(fetchRefreshStatus, REFRESH_STATUS_POLL_MS);
-
-  const togglePin = useCallback(async (repoId: string) => {
-    setPinnedIds(prev => {
-      const next = new Set(prev);
-      if (next.has(repoId)) {
-        next.delete(repoId);
-      } else {
-        next.add(repoId);
-      }
-      // Fire-and-forget persist to config.
-      api.updateConfig({ pinned_repos: Array.from(next) }).catch(() => {});
-      return next;
-    });
-  }, []);
 
   const addLoading = useCallback((id: string) => {
     setLoadingRepos(prev => new Set(prev).add(id));

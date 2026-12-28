@@ -11,6 +11,7 @@ import { SurfaceHeader } from '../skins/primitives/SurfaceHeader';
 import { TILE_PANEL_CLASS } from './settingsPanelClasses';
 import { searchable } from './settingsSearch';
 import type { AppearanceSettings } from '../lib/fonts';
+import { errorMessage } from '../lib/errorMessage';
 
 type SourceKey = 'labelCustom' | 'labelAi' | 'labelState';
 
@@ -27,10 +28,6 @@ interface Progress {
   total: number;
 }
 
-function messageOf(err: unknown): string {
-  return err instanceof Error ? err.message : 'Unknown error';
-}
-
 /** Runs suggestions one repo at a time; resolves with how many failed and the last error. */
 async function suggestEach(ids: string[], suggest: (id: string) => Promise<unknown>, onStep: (done: number) => void) {
   let failed = 0;
@@ -40,7 +37,7 @@ async function suggestEach(ids: string[], suggest: (id: string) => Promise<unkno
       await suggest(id);
     } catch (err) {
       failed += 1;
-      lastError = messageOf(err);
+      lastError = errorMessage(err);
     }
     onStep(i + 1);
   }
@@ -71,7 +68,7 @@ export function CardLabelSettings() {
       if (failed > 0) toast.error(`${failed} of ${ids.length} suggestions failed: ${lastError}`);
       else toast.success(`Suggested labels for ${ids.length} repositories.`);
     } catch (err) {
-      toast.error(`Could not list repositories: ${messageOf(err)}`);
+      toast.error(`Could not list repositories: ${errorMessage(err)}`);
     } finally {
       setProgress(null);
     }

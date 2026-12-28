@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { api, type SearchPRInfo, type BulkPRTarget, type PRDisplayFields, type PRLayout } from '../api/client';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { DEFAULT_DISPLAY_FIELDS, isDependabotPR } from '../components/pr/PRRows';
+import { errorMessage } from '../lib/errorMessage';
 
 const HIDE_FAILING_KEY = 'arcanum-pr-hide-failing';
 
@@ -77,7 +78,7 @@ function useAssignedPRs() {
       const result = await api.listAssignedPRs(refresh);
       setPrs(result.prs ?? []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load PRs');
+      setError(errorMessage(err, 'Failed to load PRs'));
     } finally {
       setLoading(false);
     }
@@ -197,7 +198,7 @@ function useBulkActions(
       selection.selectOnly([]);
       reload();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Bulk action failed');
+      toast.error(errorMessage(err, 'Bulk action failed'));
     } finally {
       setBulkLoading(false);
     }

@@ -5,6 +5,7 @@ import { accentAction } from '../lib/controls';
 import { EMPTY_LABEL, LABEL_MAX_LENGTH, resolveCardLabel, type LabelSource } from '../lib/repoLabel';
 import { useAppearance } from '../context/AppearanceContext';
 import { useRepoLabels } from '../context/RepoLabelsContext';
+import { errorMessage } from '../lib/errorMessage';
 
 const HEADING = 'text-[10px] uppercase tracking-wider text-[var(--arc-text-muted)] font-medium';
 const INPUT =
@@ -20,10 +21,6 @@ const SOURCE_NOTE: Record<LabelSource, string> = {
   ai: 'the AI suggestion',
   state: 'the state title',
 };
-
-function messageOf(err: unknown): string {
-  return err instanceof Error ? err.message : 'Unknown error';
-}
 
 /** What the card is showing right now, and which source supplied it. */
 function ShowingNow({ text, source }: Readonly<{ text?: string; source?: LabelSource }>) {
@@ -60,7 +57,7 @@ export function RepoLabelEditor({ repoId, repoName, stateTitle }: Readonly<{ rep
     try {
       await update(repoId, patch);
     } catch (err) {
-      toast.error(`Could not save the label for ${repoName}: ${messageOf(err)}`);
+      toast.error(`Could not save the label for ${repoName}: ${errorMessage(err)}`);
     } finally {
       setSaving(false);
     }
@@ -72,7 +69,7 @@ export function RepoLabelEditor({ repoId, repoName, stateTitle }: Readonly<{ rep
   };
 
   const onSuggest = () => {
-    suggest(repoId).catch((err: unknown) => toast.error(`No suggestion for ${repoName}: ${messageOf(err)}`));
+    suggest(repoId).catch((err: unknown) => toast.error(`No suggestion for ${repoName}: ${errorMessage(err)}`));
   };
 
   return (

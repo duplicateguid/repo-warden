@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { toast } from 'sonner';
 import { api, type DocsState } from '../api/client';
 import { trackFeature } from '../lib/usageTracking';
+import { errorMessage } from '../lib/errorMessage';
 
 /** How often to ask while hugo is still starting, and otherwise. */
 export const DOCS_POLL_STARTING_MS = 1000;
@@ -23,10 +24,6 @@ const NOOP_SERVER: DocsServer = {
 };
 
 const DocsServerContext = createContext<DocsServer>(NOOP_SERVER);
-
-function messageOf(err: unknown): string {
-  return err instanceof Error ? err.message : 'Unknown error';
-}
 
 /** Tell the user once when a docs server that was coming up or running fails. */
 function announceFailure(previous: DocsState, next: DocsState): void {
@@ -72,7 +69,7 @@ export function DocsServerProvider({ children }: Readonly<{ children: ReactNode 
       trackFeature('Docs server started');
       apply(await api.startDocs(repoId));
     } catch (err) {
-      toast.error(`Could not start docs: ${messageOf(err)}`);
+      toast.error(`Could not start docs: ${errorMessage(err)}`);
     }
   }, [apply]);
 
@@ -80,7 +77,7 @@ export function DocsServerProvider({ children }: Readonly<{ children: ReactNode 
     try {
       apply(await api.stopDocs());
     } catch (err) {
-      toast.error(`Could not stop docs: ${messageOf(err)}`);
+      toast.error(`Could not stop docs: ${errorMessage(err)}`);
     }
   }, [apply]);
 

@@ -7,6 +7,7 @@ import { familiarName, familiarPath } from '../components/familiar/familiarRows'
 import { appSessionLink } from '../components/familiar/RowActionButton';
 import { PRUNE_IGNORED_FILES } from '../lib/familiar-constants';
 import { openedWindow } from '../lib/openedWindow';
+import { UNKNOWN_ERROR_MID_SENTENCE, errorMessage } from '../lib/errorMessage';
 
 /** What a Familiars presenter calls back into. */
 export interface FamiliarActions {
@@ -31,14 +32,12 @@ export interface FamiliarActions {
 
 type Confirm = ReturnType<typeof useConfirmDialog>[1];
 
-const errorText = (err: unknown) => (err instanceof Error ? err.message : 'unknown error');
-
 /** Runs one action, reporting a failure as `<failure>: <why>`. */
 async function attempt(failure: string, run: () => Promise<void>): Promise<void> {
   try {
     await run();
   } catch (err) {
-    toast.error(`${failure}: ${errorText(err)}`);
+    toast.error(`${failure}: ${errorMessage(err, UNKNOWN_ERROR_MID_SENTENCE)}`);
   }
 }
 

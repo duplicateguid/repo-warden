@@ -11,10 +11,10 @@ import type { SortMode, StatusFilter, FilterKey } from './repoSorting';
 import { useRepoListView } from './useRepoListView';
 import { useRepoGlobalActions } from './useRepoGlobalActions';
 import { withMembership, type FreezeToggle, removePending, reconcileFrozen } from './repoFreeze';
-import { type RepoActionContext, actionErrorMessage, pullRepoAction, openTerminalAction, syncRepoAction, switchToSSHAction } from './repoActions';
+import { type RepoActionContext, pullRepoAction, openTerminalAction, syncRepoAction, switchToSSHAction } from './repoActions';
+import { errorMessage } from '../lib/errorMessage';
 
 export { type SortMode, type StatusFilter, type FilterKey, attentionScore } from './repoSorting';
-export { actionErrorMessage } from './repoActions';
 
 const REFRESH_STATUS_POLL_MS = 30_000;
 /** How often to check whether the tracked repo set changed outside the UI. */
@@ -135,7 +135,7 @@ export function useRepoWorkspace(searchQuery: string) {
       }
       setCantrips(mergedCantrips);
     } catch (err) {
-      toast.error(`Failed to load repositories: ${err instanceof Error ? err.message : 'Unknown error'}`);
+      toast.error(`Failed to load repositories: ${errorMessage(err)}`);
     } finally {
       setLoading(false);
     }
@@ -222,7 +222,7 @@ export function useRepoWorkspace(searchQuery: string) {
       } catch (err) {
         removePending(pendingFreezeRef.current, toggle);
         applyFrozen(reconcileFrozen(confirmedFrozenRef.current, pendingFreezeRef.current));
-        toast.error(`Failed to ${wasFrozen ? 'unfreeze' : 'freeze'} repo: ${actionErrorMessage(err)}`);
+        toast.error(`Failed to ${wasFrozen ? 'unfreeze' : 'freeze'} repo: ${errorMessage(err)}`);
       }
     };
     const next = freezeQueueRef.current.then(run);

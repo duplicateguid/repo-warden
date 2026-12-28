@@ -124,6 +124,42 @@ func TestSecurityHandlers_NoCachedResultsAndSSEHelpers(t *testing.T) {
 	}
 }
 
+// A connection that followed a fix to its end gets each line once: the end does
+// not send again what the ticks before it have sent.
+func TestSecurityFixStreamSendsEachLineOnce(t *testing.T) {
+	repo := t.TempDir()
+	id := git.PathToID(repo)
+	srv := testServerWithRepos(t, &config.Config{Repos: []config.RepoEntry{{Path: repo}}})
+	save := func(status security.FixStatus, output ...string) {
+		t.Helper()
+		state := &security.FixJobState{RepoID: id, Status: status, Step: 3, Output: output, StartedAt: time.Now()}
+		if err := srv.securityStore.SaveFixState(state); err != nil {
+			t.Fatalf("save fix state: %v", err)
+		}
+	}
+
+	rr := httptest.NewRecorder()
+	streamState := &fixStatusStreamState{}
+	save(security.FixFixing, "line one", "line two")
+	if srv.sendSecurityFixTick(rr, rr, id, streamState) {
+		t.Fatal("the stream ended while the fix was running")
+	}
+	save(security.FixFailed, "line one", "line two", "line three")
+	if !srv.sendSecurityFixTick(rr, rr, id, streamState) {
+		t.Fatal("the stream went on after the fix had ended")
+	}
+
+	body := rr.Body.String()
+	for _, line := range []string{"line one", "line two", "line three"} {
+		if got := strings.Count(body, line); got != 1 {
+			t.Errorf("%q was sent %d times, want once:\n%s", line, got, body)
+		}
+	}
+	if !strings.Contains(body[strings.LastIndex(body, "line three"):], "event: done") {
+		t.Errorf("no done event after the last line:\n%s", body)
+	}
+}
+
 func TestSecurityFixTickWithPersistedRunningState(t *testing.T) {
 	repo := t.TempDir()
 	id := git.PathToID(repo)

@@ -199,7 +199,7 @@ func (s *Server) handleSecurityFixStatus(w http.ResponseWriter, r *http.Request)
 
 	// If the job is already done (e.g. restored from disk), send result immediately.
 	if job.IsDone() {
-		s.sendFixDoneSSE(w, flusher, job)
+		s.sendFixDoneSSE(w, flusher, job, &fixStatusStreamState{})
 		return
 	}
 
@@ -254,7 +254,7 @@ func (s *Server) sendSecurityFixTick(w http.ResponseWriter, flusher http.Flusher
 	s.sendFixOutputSSE(w, flusher, current, state)
 	s.sendFixStepSSE(w, flusher, current, state)
 	if current.IsDone() {
-		s.sendFixDoneSSE(w, flusher, current)
+		s.sendFixDoneSSE(w, flusher, current, state)
 		return true
 	}
 	return false
@@ -277,13 +277,10 @@ func (s *Server) sendFixStepSSE(w http.ResponseWriter, flusher http.Flusher, job
 	state.lastStep = step
 }
 
-// sendFixDoneSSE emits the terminal SSE event for a completed/failed fix job.
-func (s *Server) sendFixDoneSSE(w http.ResponseWriter, flusher http.Flusher, job *security.FixJob) {
-	// Send any output lines first.
-	allOutput := job.GetOutputSince(0)
-	for _, line := range allOutput {
-		sendSSEEvent(w, flusher, "output", map[string]string{"line": line})
-	}
+// sendFixDoneSSE emits the terminal SSE event for a completed/failed fix job,
+// after the output that state says this connection has not had yet.
+func (s *Server) sendFixDoneSSE(w http.ResponseWriter, flusher http.Flusher, job *security.FixJob, state *fixStatusStreamState) {
+	s.sendFixOutputSSE(w, flusher, job, state)
 
 	result := map[string]string{
 		jsonKeyStatus: string(job.GetStatus()),

@@ -69,6 +69,7 @@ func (s *Server) registerAPIRoutes(r chi.Router) {
 			if s.authToken != "" {
 				r.Use(auth.AuthMiddleware(s.authToken))
 			}
+			r.Use(s.refuseWhileDraining)
 
 			r.Get("/repos", s.handleListRepos)
 			r.Get("/repos/{id}/status", s.handleRepoStatus)

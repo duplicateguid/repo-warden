@@ -81,7 +81,7 @@ func (s *Server) handleRefreshFamiliars(w http.ResponseWriter, r *http.Request) 
 	}
 	// Requests that join this refresh wait for it, so it does not end with the
 	// one that started it.
-	ctx := context.WithoutCancel(r.Context())
+	ctx := s.changeContext()
 	if err := s.familiars.refresh.do(func() error { return s.refreshFamiliars(ctx) }); err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(errReadSessions+err.Error()))
 		return

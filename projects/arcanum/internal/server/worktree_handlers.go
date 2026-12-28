@@ -67,7 +67,7 @@ func (s *Server) handleRemoveWorktree(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx := changeContext(r)
+	ctx := s.changeContext()
 	target, status, msg := s.resolveWorktreeTarget(ctx, repoPath, body.Path)
 	if msg != "" {
 		writeJSON(w, status, errorBody(msg))
@@ -181,7 +181,7 @@ func (s *Server) handlePruneWorktrees(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx := changeContext(r)
+	ctx := s.changeContext()
 	pruner := s.pruner(ctx)
 	pruner.IncludeParked = options.IncludeParked
 	removed, skipped, err := pruner.Prune(ctx, repoPath)

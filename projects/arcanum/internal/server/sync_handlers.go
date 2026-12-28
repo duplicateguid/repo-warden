@@ -45,7 +45,8 @@ func (s *Server) handleRefreshStatus(w http.ResponseWriter, r *http.Request) {
 // syncRepo syncs one repository, and notifies the user when it leaves their
 // uncommitted changes in a stash. Every sync the server is asked for goes
 // through it; the scheduler does the same for its own. A repository that is
-// being changed already is skipped, and the result says so. See whileHeld for
+// being changed already is skipped, and the result says so. So is one that a
+// request over many gets to when the server is about to stop. See whileHeld for
 // what the end of the request does.
 func (s *Server) syncRepo(r *http.Request, repoPath string) (*git.SyncResult, error) {
 	var result *git.SyncResult
@@ -53,7 +54,7 @@ func (s *Server) syncRepo(r *http.Request, repoPath string) (*git.SyncResult, er
 		result, err = s.git.SyncRepo(ctx, repoPath)
 		return err
 	})
-	if errors.Is(err, repolock.ErrBusy) {
+	if errors.Is(err, repolock.ErrBusy) || errors.Is(err, repolock.ErrClosed) {
 		return &git.SyncResult{Status: git.SyncStatusSkipped, Detail: err.Error(), Busy: true}, nil
 	}
 	if err == nil && result != nil && result.Status == git.SyncStatusUnrestored {
@@ -152,7 +153,7 @@ func (s *Server) handleRepoSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx := changeContext(r)
+	ctx := s.changeContext()
 	result, err := s.syncRepo(r, repoPath)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
@@ -203,7 +204,7 @@ func (s *Server) handleSyncAll(w http.ResponseWriter, r *http.Request) {
 // syncAllRepos syncs every configured repo and returns a per-repo result,
 // capturing any error inline rather than aborting the whole batch.
 func (s *Server) syncAllRepos(r *http.Request, syncPaths []string) []repoSyncResult {
-	ctx := changeContext(r)
+	ctx := s.changeContext()
 	results := make([]repoSyncResult, 0, len(syncPaths))
 	for _, repoPath := range syncPaths {
 		if id := git.PathToID(repoPath); s.IsAutoSyncExcluded(id) {

@@ -366,7 +366,7 @@ func (s *Server) StartZellijReaper(ctx context.Context, interval, minAge time.Du
 	}
 	s.zellijReapMinAge = minAge
 
-	go func() {
+	started := s.startBG(func(context.Context) {
 		defer close(done)
 		s.ReapZellijSessions(ctx) // clear any backlog at startup.
 
@@ -384,6 +384,9 @@ func (s *Server) StartZellijReaper(ctx context.Context, interval, minAge time.Du
 				s.ReapZellijSessions(ctx)
 			}
 		}
-	}()
+	})
+	if !started {
+		close(done)
+	}
 	return done
 }

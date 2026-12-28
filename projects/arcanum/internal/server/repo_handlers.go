@@ -92,7 +92,7 @@ func (s *Server) handleRepoFetch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx := changeContext(r)
+	ctx := s.changeContext()
 	if err := s.git.Fetch(ctx, repoPath); err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
@@ -109,7 +109,7 @@ func (s *Server) handleRepoPull(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx := changeContext(r)
+	ctx := s.changeContext()
 	pull := func(ctx context.Context) error { return s.git.Pull(ctx, repoPath) }
 	if err := s.whileHeld(r, repoPath, pull); err != nil {
 		writeChangeError(w, err)
@@ -127,7 +127,7 @@ func (s *Server) handleSwitchToSSH(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx := changeContext(r)
+	ctx := s.changeContext()
 	if _, err := git.SwitchOriginToSSH(ctx, repoPath); err != nil {
 		writeJSON(w, http.StatusBadRequest, errorBody(err.Error()))
 		return

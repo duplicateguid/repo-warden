@@ -38,7 +38,8 @@ Chosen option: **a shared package**, `internal/boundedexec`, with `boundedexec/e
 - What `git pull` did besides is done explicitly: a tracked remote that `fetch --all` passes over is fetched by name, and with `submodule.recurse` on the submodules follow. Commits that are already here are checked out as a local write; a further command that may be stopped fetches the rest. As in a pull, a submodule that the update adds is not cloned. No other command recurses into submodules, because git overwrites uncommitted edits there.
 - A sync that is stopped while it stashes puts the changes back from the stash. [ADR 020](../020-auto-stash-under-its-own-ref/) says where that is.
 - Git runs in a session of its own, and all of it has ended before the caller goes on, so nothing left over writes to the repository during a repair. That takes the terminal away, so at a terminal the commands that may ask for a passphrase (network calls, commits, rebases and merges that make commits) share the caller's session instead. Ctrl-C reaches those directly and stops them.
-- `internal/security` gives a build 20 minutes, a scan 5 and a fix's AI agent 15. Stopping one stops everything it started, and a scan that was stopped has failed: what it had found is not shown as its result.
+- `internal/security` gives a build 20 minutes, a scan 5 and a fix's AI agent 15. Stopping one asks its process group to stop, then kills it, and a scan that was stopped has failed: what it had found is not shown as its result, though what it said is kept. A build that was stopped leaves no SBOMs: the ones it had written are removed, because they are not all of them.
+- Claude Code starts the shell of each tool in a session of its own, outside that group. Only the agent can stop such a tool, so the agent has 10 seconds after it is asked to stop, where other commands have 2.
 - In the server, a request that changes a repository goes on after its page is closed. A request that only reads ends with it.
 
 ### Positive Consequences
@@ -57,6 +58,7 @@ Chosen option: **a shared package**, `internal/boundedexec`, with `boundedexec/e
 - At a terminal, a rebase or commit that is stopped at its deadline can leave a hook running, since it has no session of its own.
 - One command that takes too long fails the whole read of a repository, so a worktree on a disk that does not answer makes its repository `unreadable` instead of clean.
 - The service does not wait for that when it exits, so a sync can still be cut off by a restart until [#99](https://github.com/duplicateguid/repo-warden/issues/99) is done.
+- A tool that Claude Code started, and did not stop when it was asked to, runs on after the fix was cancelled or reached its time limit. It can still write to the fix worktree.
 - A scan or a fix has a session of its own too, so Ctrl-C on `arc daemon foreground` does not reach it, and it can go on after the daemon has gone, until [#99](https://github.com/duplicateguid/repo-warden/issues/99) stops it at shutdown. Under systemd it ends with the service.
 
 ## Links

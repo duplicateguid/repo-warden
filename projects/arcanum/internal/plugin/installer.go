@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -44,9 +45,10 @@ func (s *stagedPlugin) place(destDir string) error {
 	return copyDir(s.dir, destDir)
 }
 
-// Install installs a rune from the source described by source and opts.
-func Install(source, pluginDir string, opts InstallOpts) (*PluginManifest, error) {
-	destDir, err := install(runeKind, source, pluginDir, opts)
+// Install installs a rune from the source described by source and opts. If ctx
+// ends first, whatever is running is stopped and nothing is installed.
+func Install(ctx context.Context, source, pluginDir string, opts InstallOpts) (*PluginManifest, error) {
+	destDir, err := install(ctx, runeKind, source, pluginDir, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -54,8 +56,9 @@ func Install(source, pluginDir string, opts InstallOpts) (*PluginManifest, error
 }
 
 // InstallAspect installs an aspect from the source described by source and opts.
-func InstallAspect(source, aspectDir string, opts InstallOpts) (*AspectManifest, error) {
-	destDir, err := install(aspectKind, source, aspectDir, opts)
+// If ctx ends first, whatever is running is stopped and nothing is installed.
+func InstallAspect(ctx context.Context, source, aspectDir string, opts InstallOpts) (*AspectManifest, error) {
+	destDir, err := install(ctx, aspectKind, source, aspectDir, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +67,7 @@ func InstallAspect(source, aspectDir string, opts InstallOpts) (*AspectManifest,
 
 // install fetches a plugin and places it under pluginDir, returning the
 // installed directory.
-func install(kind pluginKind, source, pluginDir string, opts InstallOpts) (string, error) {
+func install(ctx context.Context, kind pluginKind, source, pluginDir string, opts InstallOpts) (string, error) {
 	if err := osMkdirAll(pluginDir, 0755); err != nil {
 		return "", fmt.Errorf("creating plugin directory: %w", err)
 	}
@@ -75,15 +78,15 @@ func install(kind pluginKind, source, pluginDir string, opts InstallOpts) (strin
 	}
 	defer func() { _ = osRemoveAll(tmpDir) }()
 
-	staged, err := stageInstall(kind, source, tmpDir, opts)
+	staged, err := stageInstall(ctx, kind, source, tmpDir, opts)
 	if err != nil {
 		return "", redact(err)
 	}
-	destDir, err := commitInstall(kind, staged, pluginDir, opts.Force)
+	destDir, err := commitInstall(ctx, kind, staged, pluginDir, opts.Force)
 	return destDir, redact(err)
 }
 
-func commitInstall(kind pluginKind, staged *stagedPlugin, pluginDir string, force bool) (string, error) {
+func commitInstall(ctx context.Context, kind pluginKind, staged *stagedPlugin, pluginDir string, force bool) (string, error) {
 	next, err := kind.load(staged.dir)
 	if err != nil {
 		return "", fmt.Errorf("invalid plugin source: %w", err)
@@ -101,7 +104,7 @@ func commitInstall(kind pluginKind, staged *stagedPlugin, pluginDir string, forc
 	}
 
 	a := activation{source: staged.source, hook: next.installHook(), hookName: "install"}
-	return destDir, swapIn(kind, destDir, staged, a)
+	return destDir, swapIn(ctx, kind, destDir, staged, a)
 }
 
 func checkDestination(destDir string, force bool) error {
@@ -120,14 +123,14 @@ type activation struct {
 }
 
 // activate records the install metadata and runs the lifecycle hook.
-func activate(kind pluginKind, destDir string, a activation) error {
+func activate(ctx context.Context, kind pluginKind, destDir string, a activation) error {
 	manifestPath := filepath.Join(destDir, kind.manifestFile)
 	a.source.URL = recordableURL(a.source.URL)
 	if err := writeInstallMetadata(manifestPath, a.source, a.enabled); err != nil {
 		return fmt.Errorf("writing updated manifest: %w", err)
 	}
 	if a.hook != "" {
-		if err := runHook(destDir, a.hook); err != nil {
+		if err := runHook(ctx, destDir, a.hook); err != nil {
 			return fmt.Errorf("running %s hook: %w", a.hookName, err)
 		}
 	}

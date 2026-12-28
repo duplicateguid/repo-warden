@@ -1,10 +1,13 @@
 package plugin
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"runtime"
 	"strings"
+
+	"udit.ca/arcanum/internal/boundedexec"
 )
 
 var (
@@ -23,37 +26,44 @@ const (
 // fetchReleaseAsset finds the asset to install for this platform: in the release
 // tagged tag, otherwise in the newest release of the named plugin, otherwise in
 // the repository's latest release.
-func fetchReleaseAsset(kind pluginKind, org, repo, tag, pluginName string) (string, string, error) {
-	out, err := releaseListing(kind, org+"/"+repo, tag, pluginName)
+func fetchReleaseAsset(ctx context.Context, kind pluginKind, org, repo, tag, pluginName string) (string, string, error) {
+	out, err := releaseListing(ctx, kind, org+"/"+repo, tag, pluginName)
 	if err != nil {
 		return "", "", fmt.Errorf("fetching release: %w", err)
 	}
 	return pickAsset(kind, out)
 }
 
-func releaseListing(kind pluginKind, repo, tag, pluginName string) (string, error) {
+func releaseListing(ctx context.Context, kind pluginKind, repo, tag, pluginName string) (string, error) {
 	releases := "repos/" + repo + "/releases"
 	if tag != "" {
 		if err := validateGitRef(tag); err != nil {
 			return "", err
 		}
-		return ghAPI(releases+"/tags/"+tag, jqAssets)
+		return ghAPI(ctx, releases+"/tags/"+tag, jqAssets)
 	}
 	if pluginName != "" {
 		if err := validatePluginName(pluginName); err != nil {
 			return "", err
 		}
 		filter := fmt.Sprintf(jqNewestTagged, kind.tagPrefix+pluginName+"/")
-		out, err := ghAPI(releases+"?per_page=100", filter)
+		out, err := ghAPI(ctx, releases+"?per_page=100", filter)
 		if err != nil || out != "" {
 			return out, err
 		}
 	}
-	return ghAPI(releases+"/latest", jqAssets)
+	return ghAPI(ctx, releases+"/latest", jqAssets)
 }
 
-func ghAPI(endpoint, filter string) (string, error) {
-	out, err := runCommandFn("gh", "api", endpoint, "--jq", filter)
+// isNoRelease reports whether err, from fetchReleaseAsset, means going on
+// without a release: there is none for this platform, or gh cannot say. A lookup
+// that was stopped is neither, and gh is not asked again by another way.
+func isNoRelease(err error) bool {
+	return !errors.Is(err, errAmbiguousAsset) && !boundedexec.Interrupted(err)
+}
+
+func ghAPI(ctx context.Context, endpoint, filter string) (string, error) {
+	out, err := runCommandFn(ctx, apiTimeout, "gh", "api", endpoint, "--jq", filter)
 	return strings.TrimSpace(string(out)), err
 }
 

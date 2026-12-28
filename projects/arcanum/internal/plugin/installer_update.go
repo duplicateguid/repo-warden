@@ -1,7 +1,7 @@
 package plugin
 
 import (
-	"errors"
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,20 +17,22 @@ type UpdateResult struct {
 	Error      error
 }
 
-// Update re-installs a rune from its recorded source.
-func Update(name, pluginDir string) (*UpdateResult, error) {
-	return update(runeKind, name, pluginDir)
+// Update re-installs a rune from its recorded source. If ctx ends first,
+// whatever is running is stopped and the installed copy is kept.
+func Update(ctx context.Context, name, pluginDir string) (*UpdateResult, error) {
+	return update(ctx, runeKind, name, pluginDir)
 }
 
-// UpdateAspect re-installs an aspect from its recorded source.
-func UpdateAspect(name, aspectDir string) (*UpdateResult, error) {
-	return update(aspectKind, name, aspectDir)
+// UpdateAspect re-installs an aspect from its recorded source. If ctx ends
+// first, whatever is running is stopped and the installed copy is kept.
+func UpdateAspect(ctx context.Context, name, aspectDir string) (*UpdateResult, error) {
+	return update(ctx, aspectKind, name, aspectDir)
 }
 
 // update fetches the plugin's recorded source into a temporary directory and
 // replaces the installed copy with it. It never runs git inside the install
 // directory, which would act on any enclosing repository.
-func update(kind pluginKind, name, pluginDir string) (*UpdateResult, error) {
+func update(ctx context.Context, kind pluginKind, name, pluginDir string) (*UpdateResult, error) {
 	destDir, err := resolvePluginPath(pluginDir, name)
 	if err != nil {
 		return nil, err
@@ -55,7 +57,7 @@ func update(kind pluginKind, name, pluginDir string) (*UpdateResult, error) {
 	}
 	defer func() { _ = osRemoveAll(tmpDir) }()
 
-	staged, err := stageUpdate(kind, name, destDir, tmpDir, *current.source)
+	staged, err := stageUpdate(ctx, kind, name, destDir, tmpDir, *current.source)
 	if err != nil {
 		return nil, redact(fmt.Errorf("fetching updates for %s: %w", name, err))
 	}
@@ -64,18 +66,18 @@ func update(kind pluginKind, name, pluginDir string) (*UpdateResult, error) {
 		return result, nil
 	}
 
-	result, err = applyUpdate(kind, destDir, staged, current, result)
+	result, err = applyUpdate(ctx, kind, destDir, staged, current, result)
 	return result, redact(err)
 }
 
 // stageUpdate fetches the newest copy of an installed plugin. A nil plugin with
 // a nil error means the recorded source cannot be updated from.
-func stageUpdate(kind pluginKind, name, destDir, tmpDir string, source SourceInfo) (*stagedPlugin, error) {
+func stageUpdate(ctx context.Context, kind pluginKind, name, destDir, tmpDir string, source SourceInfo) (*stagedPlugin, error) {
 	switch source.Type {
 	case sourceTypeGit:
-		return stageGitUpdate(name, destDir, tmpDir, source)
+		return stageGitUpdate(ctx, name, destDir, tmpDir, source)
 	case sourceTypeRelease:
-		return stageReleaseUpdate(kind, name, tmpDir, source)
+		return stageReleaseUpdate(ctx, kind, name, tmpDir, source)
 	case sourceTypeLocal:
 		return stageLocalUpdate(name, source)
 	default:
@@ -83,11 +85,11 @@ func stageUpdate(kind pluginKind, name, destDir, tmpDir string, source SourceInf
 	}
 }
 
-func stageGitUpdate(name, destDir, tmpDir string, source SourceInfo) (*stagedPlugin, error) {
+func stageGitUpdate(ctx context.Context, name, destDir, tmpDir string, source SourceInfo) (*stagedPlugin, error) {
 	if source.URL == "" {
 		return nil, nil
 	}
-	return stageRepo(source.URL, source.Ref, gitSubdir(name, destDir, source), tmpDir)
+	return stageRepo(ctx, source.URL, source.Ref, gitSubdir(name, destDir, source), tmpDir)
 }
 
 // gitSubdir returns the repository subdirectory a git install came from.
@@ -103,14 +105,14 @@ func gitSubdir(name, destDir string, source SourceInfo) string {
 	return projectSubdir(name)
 }
 
-func stageReleaseUpdate(kind pluginKind, name, tmpDir string, source SourceInfo) (*stagedPlugin, error) {
+func stageReleaseUpdate(ctx context.Context, kind pluginKind, name, tmpDir string, source SourceInfo) (*stagedPlugin, error) {
 	org, repo, ok := githubRepo(source.URL)
 	if !ok {
 		return nil, nil
 	}
 
-	assetURL, assetName, err := fetchReleaseAsset(kind, org, repo, "", name)
-	if errors.Is(err, errAmbiguousAsset) {
+	assetURL, assetName, err := fetchReleaseAsset(ctx, kind, org, repo, "", name)
+	if err != nil && !isNoRelease(err) {
 		return nil, err
 	}
 	if err != nil {
@@ -118,7 +120,7 @@ func stageReleaseUpdate(kind pluginKind, name, tmpDir string, source SourceInfo)
 		return nil, nil
 	}
 
-	return stageAsset(assetURL, assetName, SourceInfo{Type: sourceTypeRelease, URL: source.URL}, tmpDir)
+	return stageAsset(ctx, assetURL, assetName, SourceInfo{Type: sourceTypeRelease, URL: source.URL}, tmpDir)
 }
 
 func stageLocalUpdate(name string, source SourceInfo) (*stagedPlugin, error) {
@@ -133,7 +135,7 @@ func stageLocalUpdate(name string, source SourceInfo) (*stagedPlugin, error) {
 	return &stagedPlugin{dir: dir, source: source}, nil
 }
 
-func applyUpdate(kind pluginKind, destDir string, staged *stagedPlugin, current *installedPlugin, result *UpdateResult) (*UpdateResult, error) {
+func applyUpdate(ctx context.Context, kind pluginKind, destDir string, staged *stagedPlugin, current *installedPlugin, result *UpdateResult) (*UpdateResult, error) {
 	next, err := kind.load(staged.dir)
 	if err != nil {
 		return nil, fmt.Errorf("reading updated manifest for %s: %w", result.Name, err)
@@ -157,7 +159,7 @@ func applyUpdate(kind pluginKind, destDir string, staged *stagedPlugin, current 
 			a.enabled = &enabled
 		}
 	}
-	if err := swapIn(kind, destDir, staged, a); err != nil {
+	if err := swapIn(ctx, kind, destDir, staged, a); err != nil {
 		return nil, fmt.Errorf("installing update for %s: %w", result.Name, err)
 	}
 	return result, nil

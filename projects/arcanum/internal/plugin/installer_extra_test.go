@@ -1,12 +1,14 @@
 package plugin
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"udit.ca/arcanum/internal/plugin/plugintest"
 )
@@ -53,14 +55,14 @@ func TestRunCommandAndRunGit(t *testing.T) {
 		{
 			name: "run_command_success",
 			run: func() ([]byte, error) {
-				return runCommand("sh", "-c", "printf arcanum")
+				return runCommand(t.Context(), time.Minute, "sh", "-c", "printf arcanum")
 			},
 			want: "arcanum",
 		},
 		{
 			name: "run_command_error",
 			run: func() ([]byte, error) {
-				return runCommand("sh", "-c", "printf nope; exit 3")
+				return runCommand(t.Context(), time.Minute, "sh", "-c", "printf nope; exit 3")
 			},
 			want:    "nope",
 			wantErr: true,
@@ -68,7 +70,7 @@ func TestRunCommandAndRunGit(t *testing.T) {
 		{
 			name: "run_git_success",
 			run: func() ([]byte, error) {
-				out, err := runGit("--version")
+				out, err := runGit(t.Context(), "--version")
 				return []byte(out), err
 			},
 			want: "git version",
@@ -76,7 +78,7 @@ func TestRunCommandAndRunGit(t *testing.T) {
 		{
 			name: "run_git_error",
 			run: func() ([]byte, error) {
-				out, err := runGit("--definitely-not-an-arcanum-option")
+				out, err := runGit(t.Context(), "--definitely-not-an-arcanum-option")
 				return []byte(out), err
 			},
 			wantErr: true,
@@ -115,7 +117,7 @@ func TestInstallFromSourceWithInjectedGit(t *testing.T) {
 			pluginDir := t.TempDir()
 			origGit := runGitFn
 			t.Cleanup(func() { runGitFn = origGit })
-			runGitFn = func(args ...string) (string, error) {
+			runGitFn = func(_ context.Context, args ...string) (string, error) {
 				joined := strings.Join(args, " ")
 				if !strings.Contains(joined, "--branch "+tc.wantBranch) {
 					return "", fmt.Errorf("args %q missing branch %q", joined, tc.wantBranch)
@@ -129,7 +131,7 @@ func TestInstallFromSourceWithInjectedGit(t *testing.T) {
 				return "cloned", nil
 			}
 
-			got, err := Install("source-rune", pluginDir, InstallOpts{FromSource: "owner/repo", Branch: tc.branch})
+			got, err := Install(t.Context(), "source-rune", pluginDir, InstallOpts{FromSource: "owner/repo", Branch: tc.branch})
 			if err != nil {
 				t.Fatalf("Install() error: %v", err)
 			}
@@ -160,7 +162,7 @@ func TestInstallFromSourceErrorBranches(t *testing.T) {
 			setTestTempDir(t)
 			origGit := runGitFn
 			t.Cleanup(func() { runGitFn = origGit })
-			runGitFn = func(args ...string) (string, error) {
+			runGitFn = func(_ context.Context, args ...string) (string, error) {
 				if tc.cloneErr != nil {
 					return "", tc.cloneErr
 				}
@@ -171,7 +173,7 @@ func TestInstallFromSourceErrorBranches(t *testing.T) {
 				}
 				return "cloned", nil
 			}
-			_, err := Install("missing-rune", t.TempDir(), InstallOpts{FromSource: tc.from})
+			_, err := Install(t.Context(), "missing-rune", t.TempDir(), InstallOpts{FromSource: tc.from})
 			if err == nil {
 				t.Fatal("expected error, got nil")
 			}
@@ -189,7 +191,7 @@ func TestReleaseInstallPathsWithInjectedCommands(t *testing.T) {
 			run: func(t *testing.T, pluginDir string) {
 				t.Helper()
 				stubRunCommandForReleaseTar(t, "release-rune", "1.0.0")
-				got, err := Install("o/r@v1", pluginDir, InstallOpts{})
+				got, err := Install(t.Context(), "o/r@v1", pluginDir, InstallOpts{})
 				if err != nil {
 					t.Fatalf("Install() error: %v", err)
 				}
@@ -207,10 +209,10 @@ func TestReleaseInstallPathsWithInjectedCommands(t *testing.T) {
 					runCommandFn = origCmd
 					runGitFn = origGit
 				})
-				runCommandFn = func(string, ...string) ([]byte, error) {
+				runCommandFn = func(context.Context, time.Duration, string, ...string) ([]byte, error) {
 					return nil, fmt.Errorf("no release")
 				}
-				runGitFn = func(args ...string) (string, error) {
+				runGitFn = func(_ context.Context, args ...string) (string, error) {
 					cloneDest := args[len(args)-1]
 					if err := os.MkdirAll(cloneDest, 0o755); err != nil {
 						return "", err
@@ -219,7 +221,7 @@ func TestReleaseInstallPathsWithInjectedCommands(t *testing.T) {
 					return "cloned", nil
 				}
 
-				got, err := Install("owner/repo@v1", pluginDir, InstallOpts{})
+				got, err := Install(t.Context(), "owner/repo@v1", pluginDir, InstallOpts{})
 				if err != nil {
 					t.Fatalf("Install() error: %v", err)
 				}
@@ -282,7 +284,7 @@ func TestUpdateDispatchBranches(t *testing.T) {
 			}
 			tc.setupMocks(t)
 
-			got, err := Update("dispatch-rune", pluginDir)
+			got, err := Update(t.Context(), "dispatch-rune", pluginDir)
 			if err != nil {
 				t.Fatalf("Update() error: %v", err)
 			}
@@ -298,7 +300,7 @@ func stubRunCommandForReleaseTar(t *testing.T, pluginName, version string) {
 	orig := runCommandFn
 	t.Cleanup(func() { runCommandFn = orig })
 	assetName := releaseAssetName(pluginName)
-	runCommandFn = func(name string, args ...string) ([]byte, error) {
+	runCommandFn = func(_ context.Context, _ time.Duration, name string, args ...string) ([]byte, error) {
 		switch name {
 		case "gh":
 			return []byte(assetName + " https://example.test/" + assetName + "\n"), nil

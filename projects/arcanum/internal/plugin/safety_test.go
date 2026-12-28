@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -103,7 +104,7 @@ func TestForceInstallKeepsAWorkingPlugin(t *testing.T) {
 			dir := installedRune(t, root)
 			stubShell(t, tc.hookErr)
 
-			_, err := Install(tc.source(t, dir), root, InstallOpts{Force: true})
+			_, err := Install(t.Context(), tc.source(t, dir), root, InstallOpts{Force: true})
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("Install() error = %v, wantErr %v", err, tc.wantErr)
 			}
@@ -125,12 +126,12 @@ func TestFailedFreshInstallCanBeRetried(t *testing.T) {
 	source, root := t.TempDir(), t.TempDir()
 	writeRune(t, source, updName, oldVersion, "hooks:\n  install: build\n")
 	stubShell(t, errors.New("boom"))
-	if _, err := Install(source, root, InstallOpts{}); err == nil {
+	if _, err := Install(t.Context(), source, root, InstallOpts{}); err == nil {
 		t.Fatal("expected error")
 	}
 	assertEntries(t, root)
 	stubShell(t, nil)
-	if _, err := Install(source, root, InstallOpts{}); err != nil {
+	if _, err := Install(t.Context(), source, root, InstallOpts{}); err != nil {
 		t.Fatalf("retry error: %v", err)
 	}
 }
@@ -140,7 +141,7 @@ func TestUpdateCopiesASymlinkedLocalSource(t *testing.T) {
 	writeRune(t, source, updName, newVersion, "")
 	symlink(t, source, link)
 	dir := installedWithSource(t, root, SourceInfo{Type: sourceTypeLocal, LocalPath: link}, "")
-	if _, err := Update(updName, root); err != nil {
+	if _, err := Update(t.Context(), updName, root); err != nil {
 		t.Fatal(err)
 	}
 	if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
@@ -192,7 +193,7 @@ func TestInterruptedCleanUpKeepsTheNewCopy(t *testing.T) {
 	orig := osRemoveAll
 	t.Cleanup(func() { osRemoveAll = orig })
 	osRemoveAll = func(string) error { return errors.New("killed") }
-	if _, err := Update(updName, root); err != nil {
+	if _, err := Update(t.Context(), updName, root); err != nil {
 		t.Fatal(err)
 	}
 	osRemoveAll = orig
@@ -219,7 +220,7 @@ func hookLeavingReadOnlyDir(t *testing.T, root string) {
 			return nil
 		})
 	})
-	runShellFn = func(dir, _ string) error {
+	runShellFn = func(_ context.Context, dir, _ string) error {
 		writeFile(t, filepath.Join(dir, "ro", "f"), "")
 		if err := os.Chmod(filepath.Join(dir, "ro"), 0o500); err != nil {
 			return err
@@ -239,7 +240,7 @@ func TestRollbackNeverDeletesTheOnlyGoodCopy(t *testing.T) {
 	t.Run("failed copy cannot be deleted", func(t *testing.T) {
 		root, dir := local(t)
 		hookLeavingReadOnlyDir(t, root)
-		if _, err := Update(updName, root); err == nil {
+		if _, err := Update(t.Context(), updName, root); err == nil {
 			t.Fatal("expected error")
 		}
 		assertFile(t, filepath.Join(dir, staleFileName), "old")
@@ -256,7 +257,7 @@ func TestRollbackNeverDeletesTheOnlyGoodCopy(t *testing.T) {
 			}
 			return orig(from, to)
 		}
-		_, err := Update(updName, root)
+		_, err := Update(t.Context(), updName, root)
 		kept, _ := filepath.Glob(filepath.Join(root, holdingPrefix+"*"))
 		if len(kept) != 1 || err == nil || !strings.Contains(err.Error(), kept[0]) {
 			t.Fatalf("kept = %v, error = %v", kept, err)
@@ -333,13 +334,13 @@ func TestEveryOperationRecoversFirst(t *testing.T) {
 		call func(root, source string) error
 	}{
 		{name: "install", call: func(root, source string) error {
-			_, err := Install(source, root, InstallOpts{})
+			_, err := Install(t.Context(), source, root, InstallOpts{})
 			if err == nil || !strings.Contains(err.Error(), "already installed") {
 				return fmt.Errorf("error = %v", err)
 			}
 			return nil
 		}},
-		{name: "update", call: func(root, _ string) error { _, err := Update(updName, root); return err }},
+		{name: "update", call: func(root, _ string) error { _, err := Update(t.Context(), updName, root); return err }},
 		{name: "remove", call: func(root, _ string) error { return Remove(updName, root) }},
 	}
 	for _, tc := range tests {
@@ -444,18 +445,18 @@ func TestManagersSerialiseChanges(t *testing.T) {
 	runeManager := func(root, source string) manager {
 		m := NewManager(root)
 		return manager{
-			install: func() error { _, err := m.Install(source, InstallOpts{Force: true}); return err },
+			install: func() error { _, err := m.Install(t.Context(), source, InstallOpts{Force: true}); return err },
 			remove:  func() error { return m.Remove("other") },
-			update:  func() error { _, err := m.Update("other"); return err },
+			update:  func() error { _, err := m.Update(t.Context(), "other"); return err },
 			disable: func() error { return m.SetEnabled("other", false) },
 		}
 	}
 	aspectManager := func(root, source string) manager {
 		m := NewAspectManager(root)
 		return manager{
-			install: func() error { _, err := m.Install(source, InstallOpts{Force: true}); return err },
+			install: func() error { _, err := m.Install(t.Context(), source, InstallOpts{Force: true}); return err },
 			remove:  func() error { return m.Remove("other") },
-			update:  func() error { _, err := m.Update("other"); return err },
+			update:  func() error { _, err := m.Update(t.Context(), "other"); return err },
 			disable: func() error { return m.SetEnabled("other", false) },
 		}
 	}
@@ -487,7 +488,7 @@ func TestManagersSerialiseChanges(t *testing.T) {
 				entered, release := make(chan struct{}, 2), make(chan struct{})
 				orig := runShellFn
 				t.Cleanup(func() { runShellFn = orig })
-				runShellFn = func(string, string) error {
+				runShellFn = func(context.Context, string, string) error {
 					entered <- struct{}{}
 					<-release
 					return nil

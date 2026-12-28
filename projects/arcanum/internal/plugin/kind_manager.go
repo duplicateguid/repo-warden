@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -13,9 +14,9 @@ type managerOps[T, M any] struct {
 	noun       string // names the kind in errors
 	name       func(*T) string
 	discover   func(dir string) ([]*T, error)
-	install    func(source, dir string, opts InstallOpts) (*M, error)
+	install    func(ctx context.Context, source, dir string, opts InstallOpts) (*M, error)
 	setEnabled func(dir, name string, enabled bool) error
-	update     func(name, dir string) (*UpdateResult, error)
+	update     func(ctx context.Context, name, dir string) (*UpdateResult, error)
 }
 
 // kindManager is the thread-safe management that runes and aspects share.
@@ -78,8 +79,8 @@ func (m *kindManager[T, M]) Get(name string) (*T, error) {
 }
 
 // Install installs from source and refreshes the list.
-func (m *kindManager[T, M]) Install(source string, opts InstallOpts) (*M, error) {
-	return changed(m, func() (*M, error) { return m.ops.install(source, m.dir, opts) })
+func (m *kindManager[T, M]) Install(ctx context.Context, source string, opts InstallOpts) (*M, error) {
+	return changed(m, func() (*M, error) { return m.ops.install(ctx, source, m.dir, opts) })
 }
 
 // Remove removes the named plugin and refreshes the list.
@@ -95,8 +96,8 @@ func (m *kindManager[T, M]) SetEnabled(name string, enabled bool) error {
 }
 
 // Update updates the named plugin and refreshes the list.
-func (m *kindManager[T, M]) Update(name string) (*UpdateResult, error) {
-	return changed(m, func() (*UpdateResult, error) { return m.ops.update(name, m.dir) })
+func (m *kindManager[T, M]) Update(ctx context.Context, name string) (*UpdateResult, error) {
+	return changed(m, func() (*UpdateResult, error) { return m.ops.update(ctx, name, m.dir) })
 }
 
 // changed runs one change with no other in progress, and refreshes the list if

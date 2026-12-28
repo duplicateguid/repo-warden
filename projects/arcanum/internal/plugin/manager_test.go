@@ -85,7 +85,7 @@ func TestManagerWriteOperations(t *testing.T) {
 				}
 				writeTestManifest(t, source, "installable", "1.0.0")
 
-				manifest, err := mgr.Install(source, InstallOpts{})
+				manifest, err := mgr.Install(t.Context(), source, InstallOpts{})
 				if err != nil {
 					t.Fatalf("Install() error: %v", err)
 				}
@@ -159,7 +159,7 @@ func TestManagerWriteOperations(t *testing.T) {
 					t.Fatalf("Refresh() error: %v", err)
 				}
 
-				result, err := mgr.Update("updatable")
+				result, err := mgr.Update(t.Context(), "updatable")
 				if err != nil {
 					t.Fatalf("Update() error: %v", err)
 				}
@@ -193,7 +193,7 @@ func TestManagerErrorBranches(t *testing.T) {
 	}{
 		{name: "install_error", run: func(t *testing.T, mgr *Manager) {
 			t.Helper()
-			if _, err := mgr.Install(filepath.Join(t.TempDir(), "missing"), InstallOpts{}); err == nil {
+			if _, err := mgr.Install(t.Context(), filepath.Join(t.TempDir(), "missing"), InstallOpts{}); err == nil {
 				t.Fatal("expected Install error")
 			}
 		}},
@@ -211,7 +211,7 @@ func TestManagerErrorBranches(t *testing.T) {
 		}},
 		{name: "update_error", run: func(t *testing.T, mgr *Manager) {
 			t.Helper()
-			if _, err := mgr.Update("missing"); err == nil {
+			if _, err := mgr.Update(t.Context(), "missing"); err == nil {
 				t.Fatal("expected Update error")
 			}
 		}},

@@ -121,11 +121,18 @@ func (f *Fixer) stepVerifyFixes(ctx context.Context, job *FixJob, repoID, worktr
 
 	if HasGolem(worktreePath) {
 		onOutput("Rebuilding SBOMs before verification...")
-		if warning := f.scanner.runBuild(ctx, repoID, worktreePath); warning != "" {
-			onOutput("⚠ " + warning)
+		build := f.scanner.runBuild(ctx, repoID, worktreePath)
+		if build.warning != "" {
+			onOutput("⚠ " + build.warning)
 		}
 		if ctx.Err() != nil {
 			return fmt.Errorf("verification cancelled during build")
+		}
+		// The count before the fix was made from SBOMs. One made from the
+		// files, after a build that was stopped, says nothing next to it.
+		if build.stopped {
+			onOutput("⚠ Verification inconclusive: the build was stopped — the fixes could not be verified")
+			return nil
 		}
 	}
 
@@ -253,6 +260,12 @@ func (f *Fixer) stepCreatePR(ctx context.Context, job *FixJob, worktreePath, bra
 // agentTimeout bounds the agent's work on a fix.
 const agentTimeout = 15 * time.Minute
 
+// agentWaitDelay is how long the agent has, once it was asked to stop, before
+// it is killed. It is more than other commands get: Claude Code starts the
+// shells of its tools in sessions of their own, where stopping the agent's
+// session does not reach them, so only the agent itself can stop them.
+const agentWaitDelay = 10 * time.Second
+
 // streamAgent invokes the agent CLI and streams output line by line. It returns
 // once the agent has ended, even if the agent left something running that still
 // holds its output.
@@ -260,9 +273,7 @@ func streamAgent(ctx context.Context, dir, prompt string, agent FixAgent, onOutp
 	bounded, cancel := context.WithTimeout(ctx, agentTimeout)
 	defer cancel()
 
-	// The model is sanitized in agentcli.Command; the prompt is passed as a
-	// positional argument.
-	cmd := boundedCommand(bounded, dir, shellPath(), shellArgs(agent.CLI.Command(agent.Model), agentShellName, prompt)...)
+	cmd := agentCommand(bounded, dir, prompt, agent)
 	output := &lineWriter{emit: onOutput}
 	cmd.Stdout = output
 	cmd.Stderr = output // the same writer, so that os/exec gives both one pipe
@@ -273,6 +284,14 @@ func streamAgent(ctx context.Context, dir, prompt string, agent FixAgent, onOutp
 	err := cmd.Wait()
 	output.flush()
 	return explainStop(ctx, agentTimeout, err)
+}
+
+// agentCommand returns the command that runs the agent CLI in dir. The model is
+// sanitized in agentcli.Command; the prompt is passed as a positional argument.
+func agentCommand(ctx context.Context, dir, prompt string, agent FixAgent) *boundedexec.Cmd {
+	cmd := boundedCommand(ctx, dir, shellPath(), shellArgs(agent.CLI.Command(agent.Model), agentShellName, prompt)...)
+	cmd.WaitDelay = agentWaitDelay
+	return cmd
 }
 
 // agentShellName is the $0 given to the `bash -l -c` script; the prompt

@@ -30,6 +30,9 @@ type FixJob struct {
 	ended chan struct{}
 	// after is the ended of the job this one replaced, nil if there was none.
 	after <-chan struct{}
+	// discarding marks the job that holds the slot while the last fix is
+	// cleared. It is not a fix: nothing of it is saved.
+	discarding bool
 }
 
 // VerifyDelta holds the before/after CVE counts from a post-fix verification scan.
@@ -94,6 +97,24 @@ func (j *FixJob) clearWorktree() {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	j.worktree = ""
+}
+
+// isDiscarding reports whether the job only holds the slot while the last fix
+// is cleared.
+func (j *FixJob) isDiscarding() bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.discarding
+}
+
+// startOver makes a job that was to resume one that starts from the first step:
+// it forgets the worktree and the output of the run before it.
+func (j *FixJob) startOver() {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.worktree, j.branchName = "", ""
+	j.step = 1
+	j.output = []string{}
 }
 
 // GetBranchName returns the fix branch name, if set.

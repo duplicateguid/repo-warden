@@ -255,7 +255,7 @@ func TestScannerSaveFailedResultSaveError(t *testing.T) {
 	}
 	store := NewStoreWithDir(filepath.Join(notDir, "security"))
 	s := NewScanner(store, nil)
-	got, err := s.saveFailedResult("repo", t.TempDir(), "main", time.Now(), "boom")
+	got, err := s.saveFailedResult("repo", t.TempDir(), "main", time.Now(), "boom", "what it said")
 	if err == nil {
 		t.Fatal("expected scan failed error, got nil")
 	}

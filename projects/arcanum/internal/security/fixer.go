@@ -84,10 +84,11 @@ func (f *Fixer) SetEventBus(bus *notification.EventBus) {
 // FixStatus returns the active fix job for a repo, or nil if none exists.
 // If no in-memory job is found, it falls back to reading persisted state from disk.
 func (f *Fixer) FixStatus(repoID string) *FixJob {
-	f.mu.Lock()
-	job := f.active[repoID]
-	f.mu.Unlock()
-	if job != nil {
+	if job := f.activeJob(repoID); job != nil {
+		if job.isDiscarding() {
+			// The fix is being cleared: there is none to report.
+			return nil
+		}
 		return job
 	}
 
@@ -101,23 +102,26 @@ func (f *Fixer) FixStatus(repoID string) *FixJob {
 
 // Cancel cancels the active fix for a repo, if one exists.
 func (f *Fixer) Cancel(repoID string) bool {
-	f.mu.Lock()
-	job, ok := f.active[repoID]
-	f.mu.Unlock()
-
-	if ok && job.cancel != nil {
-		job.cancel()
-		job.mu.Lock()
-		if job.status != FixDone && job.status != FixFailed {
-			job.status = FixFailed
-			job.err = "cancelled by user"
-		}
-		job.mu.Unlock()
-		job.AppendOutput("⛔ Fix cancelled by user")
-		f.persistFixState(job, repoID)
-		return true
+	job := f.activeJob(repoID)
+	if job == nil {
+		return false
 	}
-	return false
+	job.mu.Lock()
+	cancel := job.cancel
+	// A job that only clears the last fix is not a fix to cancel.
+	if cancel == nil || job.discarding {
+		job.mu.Unlock()
+		return false
+	}
+	if job.status != FixDone && job.status != FixFailed {
+		job.status = FixFailed
+		job.err = "cancelled by user"
+	}
+	job.mu.Unlock()
+	cancel()
+	job.AppendOutput("⛔ Fix cancelled by user")
+	f.persistFixState(job, repoID)
+	return true
 }
 
 // RecoverStaleFixes marks any persisted in-progress fix states as failed

@@ -148,7 +148,7 @@ func TestCleanupWorktree_OnlyRemovesOwnWorktrees(t *testing.T) {
 			tc.setup(t, repo, path)
 			keep := writeKeepFile(t, path)
 
-			newTestFixer(t).CleanupWorktree(repo, path)
+			newTestFixer(t).cleanupWorktree(repo, path)
 
 			if exists(keep) == tc.owned {
 				t.Errorf("content kept = %v, want %v", exists(keep), !tc.owned)

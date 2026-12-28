@@ -368,58 +368,6 @@ func TestStoreAutoMaxAge(t *testing.T) {
 	}
 }
 
-func TestStoreGetSince(t *testing.T) {
-	dir := t.TempDir()
-	s := NewStore(dir)
-
-	now := time.Now()
-	n1 := testNotification(EventRefreshComplete, SeverityInfo, "first", now.Add(-3*time.Hour))
-	n2 := testNotification(EventRefreshComplete, SeverityInfo, "second", now.Add(-2*time.Hour))
-	n3 := testNotification(EventRefreshComplete, SeverityInfo, "third", now.Add(-1*time.Hour))
-
-	for _, n := range []Notification{n1, n2, n3} {
-		if err := s.Add(n); err != nil {
-			t.Fatalf("Add: %v", err)
-		}
-	}
-
-	items, err := s.GetSince(n1.ID)
-	if err != nil {
-		t.Fatalf("GetSince: %v", err)
-	}
-	if len(items) != 2 {
-		t.Fatalf("len = %d, want 2", len(items))
-	}
-	// Newest first.
-	if items[0].ID != n3.ID {
-		t.Errorf("items[0].ID = %q, want %q", items[0].ID, n3.ID)
-	}
-	if items[1].ID != n2.ID {
-		t.Errorf("items[1].ID = %q, want %q", items[1].ID, n2.ID)
-	}
-}
-
-func TestStoreGetSinceUnknownID(t *testing.T) {
-	dir := t.TempDir()
-	s := NewStore(dir)
-
-	n := New(EventRefreshComplete, SeverityInfo, "only")
-	if err := s.Add(n); err != nil {
-		t.Fatalf("Add: %v", err)
-	}
-
-	items, err := s.GetSince("nonexistent-id")
-	if err != nil {
-		t.Fatalf("GetSince: %v", err)
-	}
-	if len(items) != 1 {
-		t.Fatalf("len = %d, want 1 (all returned on unknown ID)", len(items))
-	}
-	if items[0].ID != n.ID {
-		t.Errorf("ID = %q, want %q", items[0].ID, n.ID)
-	}
-}
-
 func TestStorePersistence(t *testing.T) {
 	dir := t.TempDir()
 
@@ -633,25 +581,6 @@ func TestStoreLoadCorruptedFile(t *testing.T) {
 	}
 }
 
-func TestStoreGetSinceLastItem(t *testing.T) {
-	dir := t.TempDir()
-	s := NewStore(dir)
-
-	n := New(EventRefreshComplete, SeverityInfo, "only")
-	if err := s.Add(n); err != nil {
-		t.Fatalf("Add: %v", err)
-	}
-
-	// GetSince the last (and only) item → nothing newer.
-	items, err := s.GetSince(n.ID)
-	if err != nil {
-		t.Fatalf("GetSince: %v", err)
-	}
-	if len(items) != 0 {
-		t.Errorf("len = %d, want 0 (nothing after last item)", len(items))
-	}
-}
-
 func TestStoreDefaultLimit(t *testing.T) {
 	dir := t.TempDir()
 	s := NewStore(dir)
@@ -813,10 +742,6 @@ func TestStoreLoadErrorsOnOperations(t *testing.T) {
 		{name: "mark read", run: func(s *Store) error { return s.MarkRead([]string{"id"}) }},
 		{name: "mark all read", run: func(s *Store) error { return s.MarkAllRead() }},
 		{name: "delete", run: func(s *Store) error { return s.Delete([]string{"id"}) }},
-		{name: "get since", run: func(s *Store) error {
-			_, err := s.GetSince("id")
-			return err
-		}},
 	}
 
 	for _, tc := range tests {

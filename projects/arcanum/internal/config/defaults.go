@@ -1,0 +1,101 @@
+package config
+
+import "udit.ca/arcanum/internal/notification"
+
+// DefaultRefreshInterval is the default auto-refresh interval in minutes.
+const DefaultRefreshInterval = 30
+
+// DefaultMaxSessionSizeMB is the default per-repo session size limit in MB.
+const DefaultMaxSessionSizeMB = 2.0
+
+// DefaultClusterPollInterval is the default cluster health polling interval in seconds.
+const DefaultClusterPollInterval = 300
+
+// DefaultZellijReapIntervalMinutes is how often the daemon sweeps for orphaned
+// Zellij sessions. Set to 0 or less in config to disable the reaper; a file that
+// leaves the key out keeps this default.
+const DefaultZellijReapIntervalMinutes = 5
+
+// DefaultZellijReapMinAgeMinutes is the minimum age an orphaned Zellij server
+// must reach before it is reaped, guarding against racing a launching session.
+const DefaultZellijReapMinAgeMinutes = 2
+
+// DefaultWorktreeStaleAfterDays is how many days after its last commit a
+// worktree with unpushed or uncommitted work and no live session is at risk.
+const DefaultWorktreeStaleAfterDays = 7
+
+// DefaultFamiliarPollInterval is how often, in seconds, the live agent
+// sessions are read.
+const DefaultFamiliarPollInterval = 3
+
+// DefaultTheme is the default UI theme, the one the default skin ships with.
+const DefaultTheme = "arcanum"
+
+// DefaultPRCacheTTLMinutes is the default cache duration for the cross-repo PR list (2 hours).
+const DefaultPRCacheTTLMinutes = 120
+
+// DefaultPRLayout is the default Pull Requests list layout.
+const DefaultPRLayout = "current"
+
+// ValidPRLayouts lists the allowed values for PRLayout: the baseline "current"
+// layout plus the three alternative treatments (Refined List, Card, and
+// Status-Forward Grid).
+var ValidPRLayouts = []string{"current", "a", "b", "c"}
+
+// validPRLayoutSet mirrors ValidPRLayouts as a set for O(1) membership checks
+// in NormalizePRLayout, which runs on every config load and update.
+var validPRLayoutSet = func() map[string]struct{} {
+	m := make(map[string]struct{}, len(ValidPRLayouts))
+	for _, v := range ValidPRLayouts {
+		m[v] = struct{}{}
+	}
+	return m
+}()
+
+// ValidThemes lists the allowed values for Theme.
+var ValidThemes = []string{"tokyo-night", "neon-arcana", "ember-obsidian", "synthwave", "rose-pine", "arcanum", "obligatory-light"}
+
+// DefaultPRDisplay returns PRDisplayFields with all fields enabled.
+func DefaultPRDisplay() PRDisplayFields {
+	return PRDisplayFields{
+		ReviewDecision: true,
+		CIStatus:       true,
+		DiffStats:      true,
+		Age:            true,
+		TargetBranch:   true,
+		Draft:          true,
+	}
+}
+
+func defaultConfig() *Config {
+	return &Config{
+		ServerPort:                8420,
+		ListenAddress:             "127.0.0.1",
+		RefreshInterval:           DefaultRefreshInterval,
+		MaxSessionSizeMB:          DefaultMaxSessionSizeMB,
+		PRDisplay:                 DefaultPRDisplay(),
+		ClusterPollInterval:       DefaultClusterPollInterval,
+		ZellijReapIntervalMinutes: DefaultZellijReapIntervalMinutes,
+		ZellijReapMinAgeMinutes:   DefaultZellijReapMinAgeMinutes,
+		WorktreeStaleAfterDays:    DefaultWorktreeStaleAfterDays,
+		FamiliarPollInterval:      DefaultFamiliarPollInterval,
+		Theme:                     DefaultTheme,
+		NotificationPrefs:         notification.DefaultPreferences(),
+		PRCacheTTLMinutes:         DefaultPRCacheTTLMinutes,
+		PRLayout:                  DefaultPRLayout,
+		Appearance:                DefaultAppearance(),
+		AgentCLI:                  DefaultAgentCLI,
+		Claude:                    ClaudeConfig{Model: DefaultClaudeModel},
+		Copilot:                   CopilotConfig{Model: DefaultCopilotModel},
+	}
+}
+
+// NormalizePRLayout returns layout if it is a recognised PR list layout,
+// otherwise it falls back to DefaultPRLayout. This keeps unknown or legacy
+// values from leaking into the UI.
+func NormalizePRLayout(layout string) string {
+	if _, ok := validPRLayoutSet[layout]; ok {
+		return layout
+	}
+	return DefaultPRLayout
+}

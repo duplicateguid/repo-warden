@@ -6,6 +6,14 @@ import (
 	"strings"
 )
 
+type RemoteProtocol string
+
+const (
+	ProtocolSSH     RemoteProtocol = "ssh"
+	ProtocolHTTPS   RemoteProtocol = "https"
+	ProtocolUnknown RemoteProtocol = "unknown"
+)
+
 // gitHubPrefixes are what comes before "owner/repo" in a GitHub remote URL, in
 // its SSH (git@github.com:owner/repo.git) and URL (https://github.com/owner/repo.git)
 // forms.

@@ -10,8 +10,7 @@ import './styles/index.css';
 // The bundled interface font (SIL OFL 1.1), every weight in one variable file.
 import '@fontsource-variable/inter/wght.css';
 // The bundled Tarot card title font (SIL OFL 1.1), upright and italic.
-import '@fontsource/im-fell-english/latin-400.css';
-import '@fontsource/im-fell-english/latin-400-italic.css';
+import './styles/fonts.css';
 import { RepoLabelsProvider } from './app/context/RepoLabelsContext';
 import { installChunkReload } from './app/lib/chunkReload';
 

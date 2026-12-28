@@ -1,36 +1,17 @@
 baseURL = '/'
 locale = 'en-us'
 title = 'Arcanum Documentation'
-contentDir = 'content'
 enableEmoji = true
 
+# Take the theme's settings for anything this file leaves out. Its README lists
+# them: https://github.com/duplicateguid/arcane-docs
+_merge = "deep"
+
 [module]
-[module.hugoVersion]
-extended = true
-min = "0.170.0"
+# Hugo fetches modules without Go's public proxy unless told to use it.
+proxy = "https://proxy.golang.org,direct"
 [[module.imports]]
-path = "github.com/colinwilson/lotusdocs"
-disable = false
-[[module.imports]]
-path = "github.com/gohugoio/hugo-mod-bootstrap-scss/v5"
-disable = false
-
-# Tag pages (/tags/ and /tags/<tag>/) use the docs layouts, so they keep the
-# sidebar and the theme.
-[[cascade]]
-type = "docs"
-[cascade.target]
-kind = "{taxonomy,term}"
-
-[taxonomies]
-tag = "tags"
-
-[params]
-# Fonts are bundled in static/fonts and declared in assets/css/custom.css, which
-# also holds the colours. No google_fonts: the site makes no font CDN request.
-sans_serif_font = "'Inter Variable', system-ui, sans-serif"
-secondary_font = "'Inter Variable', system-ui, sans-serif"
-mono_font = "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace"
+path = "udit.ca/arcane-docs"
 
 [params.footer]
 copyright = "© :YEAR: Arcanum — Built with [**Lotus Docs**](https://github.com/colinwilson/lotusdocs)"
@@ -40,41 +21,10 @@ github = "duplicateguid/repo-warden"
 
 [params.docs]
 title = "Arcanum Docs"
-pathName = "docs"
-themeColor = "cyan"
-darkMode = true
-prism = false
-sidebarIcons = true
-breadcrumbs = true
-backToTop = true
-toc = true
-tocMobile = true
-scrollSpy = true
-descriptions = true
-titleIcon = false
-navDesc = true
-navDescTrunc = 30
-listDescTrunc = 100
-lastMod = false
+logo = "images/logos/logo.png"
 editPage = true
 repoURL = "https://github.com/duplicateguid/repo-warden"
 repoBranch = "main"
-
-[params.flexsearch]
-enabled = true
-
-[markup]
-[markup.tableOfContents]
-endLevel = 3
-startLevel = 1
-[markup.highlight]
-noClasses = false
-[markup.goldmark]
-[markup.goldmark.renderer]
-unsafe = true
-[markup.goldmark.parser]
-[markup.goldmark.parser.attribute]
-block = true
 
 [menu]
 [[menu.primary]]

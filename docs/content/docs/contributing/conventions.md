@@ -55,6 +55,14 @@ Tests enforce these across every theme:
 
 ## Documentation
 
+The site's look, layouts and shortcodes come from the [arcane-docs](https://github.com/duplicateguid/arcane-docs) theme; change them there. `docs/` holds only the pages, their images and the settings in `hugo.toml`. Preview the site from the repository root with:
+
+```bash
+mise exec -- hugo server --source docs
+```
+
+Hugo adds a `require` line for the theme to `docs/go.mod` when it builds. Leave that line out of commits, so that every deployment takes the theme's newest release.
+
 Command output on the [CLI Reference](../../cli-reference/) pages is recorded from a real run, in colour, and included with the `cli` shortcode (`{{</* cli "status" */>}}`). After changing what a command prints, record it again with a locally built `arc`:
 
 ```bash

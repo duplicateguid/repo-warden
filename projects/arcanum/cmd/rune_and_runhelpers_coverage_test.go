@@ -594,7 +594,7 @@ func TestForegroundHelperCoverage(t *testing.T) {
 		t.Fatalf("startForegroundAutoRefresh() output = %q, want Auto-refresh", out.String())
 	}
 
-	done := startUpdateLoop(context.Background(), &config.Config{AutoUpdate: &disabled}, nil, &out, false)
+	done := startUpdateLoop(context.Background(), &config.Config{AutoUpdate: &disabled}, &lifecycle{logWriter: &out})
 	<-done
 	if !strings.Contains(out.String(), "Auto-update") {
 		t.Fatalf("startUpdateLoop() output = %q, want Auto-update", out.String())

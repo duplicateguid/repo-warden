@@ -7,8 +7,8 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"os/signal"
-	"syscall"
+	"sync"
+	"time"
 
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/git"
@@ -31,45 +31,95 @@ type foregroundServeConfig struct {
 	hostsPinned      bool
 }
 
-func serveForeground(opts foregroundServeConfig) error {
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
+// readHeaderTimeout bounds how long a client may take to send its request
+// headers, so that one that never does cannot hold a connection for good.
+const readHeaderTimeout = 10 * time.Second
+
+// serveForeground runs the daemon until a signal, the end of parent or a
+// failure, and returns once it has wound down. See lifecycle for how.
+func serveForeground(parent context.Context, opts foregroundServeConfig) error {
+	stopping, hurry, release := watchStopSignals(parent)
+	defer release()
+	ctx, fail := context.WithCancelCause(stopping)
+	defer fail(nil)
 
 	srv := newForegroundServer(opts.cfg, opts.authToken, opts.logWriter,
 		server.WithHostsPinned(opts.hostsPinned))
 	sched := scheduler.New(git.DefaultRunner(), opts.logWriter)
 	srv.SetScheduler(sched)
-	srv.SetUpdateApplied(func(tag string) {
-		restartAfterUpdate(ctx, srv, opts.logWriter, opts.runningAsService, tag)
-	})
-	updateDone := startForegroundBackgroundWork(
-		ctx, opts.cfg, srv, sched, opts.logWriter, opts.runningAsService)
+	life := &lifecycle{
+		srv: srv, logWriter: opts.logWriter, isService: opts.runningAsService,
+		hurry: hurry, fail: fail,
+	}
+	srv.SetUpdateApplied(func(tag string) { life.restartAfterUpdate(ctx, tag) })
+	updateDone := startForegroundBackgroundWork(ctx, opts.cfg, sched, life)
 
 	httpServer := &http.Server{
-		Addr:    fmt.Sprintf("%s:%d", opts.addr, opts.port),
-		Handler: srv.Handler(),
+		Addr:              fmt.Sprintf("%s:%d", opts.addr, opts.port),
+		Handler:           srv.Handler(),
+		BaseContext:       srv.BaseContext,
+		ReadHeaderTimeout: readHeaderTimeout,
 	}
-	defer srv.Close()
-	startPrivilegedListener(httpServer, opts.bareListener, opts.tls)
-	return runForegroundHTTPServer(ctx, httpServer, sched, opts.tls, updateDone)
+	runForegroundHTTPServer(ctx, fail, httpServer, opts, func() { life.shutdown(httpServer, updateDone) })
+	return failure(ctx)
 }
 
-// startPrivilegedListener additionally serves the already-bound low-port
-// listener, so a bare http(s)://arcanum URL works without any port suffix. The
-// configured high port keeps listening either way, so existing bookmarks and
-// API clients are unaffected. A nil listener means the bare URL is unavailable
-// and only the configured port is served.
-func startPrivilegedListener(httpServer *http.Server, ln net.Listener, tlsConfig foregroundTLSConfig) {
+// failure is the error that ended ctx, nil if it was a signal.
+func failure(ctx context.Context) error {
+	if cause := context.Cause(ctx); !errors.Is(cause, context.Canceled) {
+		return cause
+	}
+	return nil
+}
+
+// runForegroundHTTPServer serves until ctx ends, then calls shutdown, which has
+// to shut httpServer down, and returns once that is done and no listener is left.
+// The configured port not being served is a failure, which ends ctx.
+func runForegroundHTTPServer(
+	ctx context.Context,
+	fail context.CancelCauseFunc,
+	httpServer *http.Server,
+	opts foregroundServeConfig,
+	shutdown func(),
+) {
+	var listeners sync.WaitGroup
+	listeners.Go(func() {
+		if err := listenAndServe(httpServer, opts.tls); !errors.Is(err, http.ErrServerClosed) {
+			fail(err)
+		}
+	})
+	listeners.Go(func() { servePrivilegedListener(httpServer, opts.bareListener, opts.tls, opts.logWriter) })
+	<-ctx.Done()
+	shutdown()
+	listeners.Wait()
+}
+
+func listenAndServe(httpServer *http.Server, tlsConfig foregroundTLSConfig) error {
+	if tlsConfig.enabled {
+		return httpServer.ListenAndServeTLS(tlsConfig.certFile, tlsConfig.keyFile)
+	}
+	return httpServer.ListenAndServe()
+}
+
+// servePrivilegedListener additionally serves the already-bound low-port
+// listener, so a bare http(s)://arcanum URL works without any port suffix, and
+// returns when the server is shut down. The configured high port keeps listening
+// either way, so existing bookmarks and API clients are unaffected, and a failure
+// here is only logged. A nil listener means the bare URL is unavailable and only
+// the configured port is served.
+func servePrivilegedListener(httpServer *http.Server, ln net.Listener, tlsConfig foregroundTLSConfig, logWriter io.Writer) {
 	if ln == nil {
 		return
 	}
-	go func() {
-		if tlsConfig.enabled {
-			_ = httpServer.ServeTLS(ln, tlsConfig.certFile, tlsConfig.keyFile)
-			return
-		}
-		_ = httpServer.Serve(ln)
-	}()
+	var err error
+	if tlsConfig.enabled {
+		err = httpServer.ServeTLS(ln, tlsConfig.certFile, tlsConfig.keyFile)
+	} else {
+		err = httpServer.Serve(ln)
+	}
+	if !errors.Is(err, http.ErrServerClosed) {
+		_, _ = fmt.Fprintf(logWriter, "The bare URL is no longer served: %v\n", err)
+	}
 }
 
 func newForegroundServer(cfg *config.Config, authToken string, logWriter io.Writer, extra ...server.ServerOption) *server.Server {
@@ -78,32 +128,4 @@ func newForegroundServer(cfg *config.Config, authToken string, logWriter io.Writ
 		server.WithAllowedOrigins(cfg.AllowedOrigins),
 	}
 	return server.New(cfg, logWriter, Version, append(opts, extra...)...)
-}
-
-func runForegroundHTTPServer(
-	ctx context.Context,
-	httpServer *http.Server,
-	sched *scheduler.Scheduler,
-	tlsConfig foregroundTLSConfig,
-	updateDone <-chan struct{},
-) error {
-	go func() {
-		<-ctx.Done()
-		sched.Stop()
-		<-updateDone
-		// ctx is already cancelled here, so detach cancellation (keeping any
-		// values) to let the server drain in-flight requests gracefully.
-		_ = httpServer.Shutdown(context.WithoutCancel(ctx))
-	}()
-
-	var err error
-	if tlsConfig.enabled {
-		err = httpServer.ListenAndServeTLS(tlsConfig.certFile, tlsConfig.keyFile)
-	} else {
-		err = httpServer.ListenAndServe()
-	}
-	if errors.Is(err, http.ErrServerClosed) {
-		return nil
-	}
-	return err
 }

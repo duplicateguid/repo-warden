@@ -54,7 +54,7 @@ func TestRunDaemonForeground_Announcements(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := runDaemonForeground(0); err == nil {
+	if err := runDaemonForeground(t.Context(), 0); err == nil {
 		t.Fatal("expected the listen on a foreign address to fail")
 	}
 
@@ -130,7 +130,7 @@ func TestRunDaemonForeground_BareHostOverHTTP(t *testing.T) {
 			}
 
 			done := make(chan error, 1)
-			go func() { done <- runDaemonForeground(0) }()
+			go func() { done <- runDaemonForeground(t.Context(), 0) }()
 			got := healthStatus(t, fmt.Sprintf("127.0.0.1:%d", port), "arcanum")
 			// The daemon is listening, so it has its signal handler in place.
 			if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {

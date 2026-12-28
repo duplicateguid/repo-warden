@@ -154,6 +154,8 @@ func stageUserService(home string) error {
 		BinaryPath: binaryPath,
 		Home:       home,
 		EnvFile:    envPath,
+
+		StopSeconds: int(stopTimeout.Seconds()),
 	})
 	if err != nil {
 		return fmt.Errorf("rendering service template: %w", err)

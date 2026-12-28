@@ -13,16 +13,18 @@ import (
 	"udit.ca/arcanum/internal/ui"
 )
 
+// startForegroundBackgroundWork starts what the daemon does without being asked.
+// All of it but the periodic refresh ends with ctx. The channel it returns is
+// closed when the update loop has ended.
 func startForegroundBackgroundWork(
 	ctx context.Context,
 	cfg *config.Config,
-	srv *server.Server,
 	sched *scheduler.Scheduler,
-	logWriter io.Writer,
-	runningAsService bool,
+	life *lifecycle,
 ) <-chan struct{} {
+	srv, logWriter := life.srv, life.logWriter
 	startForegroundAutoRefresh(ctx, cfg, sched, srv.IsAutoSyncExcluded, logWriter, srv.RepoPaths)
-	updateDone := startUpdateLoop(ctx, cfg, srv, logWriter, runningAsService)
+	updateDone := startUpdateLoop(ctx, cfg, life)
 	startForegroundZellijReaper(ctx, cfg, srv, logWriter)
 	srv.StartFamiliarWatcher(ctx)
 	return updateDone
@@ -32,13 +34,17 @@ func startForegroundBackgroundWork(
 // server's locked view of the tracked repositories, which a reload or a request
 // may rewrite while the scheduler runs; without it cfg is read directly, which
 // is only safe for a config nothing else writes.
+//
+// The end of ctx does not end it, since that would stop a sync which is under
+// way: the server stops the scheduler once that had its time (see
+// server.Server.Drain).
 func startForegroundAutoRefresh(ctx context.Context, cfg *config.Config, sched *scheduler.Scheduler, isExcluded func(id string) bool, logWriter io.Writer, livePaths ...func() []string) {
 	if cfg.RefreshInterval > 0 {
 		interval := time.Duration(cfg.RefreshInterval) * time.Minute
 		sched.SetExcludeFunc(func(repoPath string) bool {
 			return isExcluded(git.PathToID(repoPath))
 		})
-		sched.Start(ctx, interval, repoPathsSource(cfg, livePaths))
+		sched.Start(context.WithoutCancel(ctx), interval, repoPathsSource(cfg, livePaths))
 		_, _ = fmt.Fprintf(logWriter, twoColumnRowFormat,
 			ui.Dim.Render("Auto-refresh:"),
 			ui.Success.Render(fmt.Sprintf("every %d minutes", cfg.RefreshInterval)))
@@ -60,8 +66,7 @@ func repoPathsSource(cfg *config.Config, livePaths []func() []string) func() []s
 func startForegroundZellijReaper(ctx context.Context, cfg *config.Config, srv *server.Server, logWriter io.Writer) {
 	reapInterval := time.Duration(cfg.ZellijReapIntervalMinutes) * time.Minute
 	reapMinAge := time.Duration(cfg.ZellijReapMinAgeMinutes) * time.Minute
-	// The completion channel is only of interest to a caller that waits for a
-	// clean shutdown; the foreground server exits the process instead.
+	// The server waits for it when it is closed.
 	_ = srv.StartZellijReaper(ctx, reapInterval, reapMinAge)
 	if reapInterval > 0 {
 		_, _ = fmt.Fprintf(logWriter, twoColumnRowFormat,

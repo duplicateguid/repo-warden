@@ -18,12 +18,11 @@ import {
   WorktreeBadge,
   FROZEN_LABEL_OFF,
   FROZEN_LABEL_ON,
-  defaultStatus,
-  statusConfig,
   useRepoCardDnd,
   type RepoCardProps,
   type RepoStatus,
 } from './RepoCard';
+import { defaultStatus, statusConfig } from './repoStatus';
 import { romanNumeral } from '../lib/sigil';
 import { resolveCardLabel } from '../lib/repoLabel';
 import { useAppearance } from '../context/AppearanceContext';

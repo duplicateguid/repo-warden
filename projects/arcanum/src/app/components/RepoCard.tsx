@@ -1,4 +1,4 @@
-import { GitBranch, GitCommit, GitPullRequest, Terminal, Upload, Download, AlertCircle, CheckCircle, Clock, GripVertical, Loader2, Pin, PinOff, GitMerge, RotateCcw, AlertTriangle, Globe, Tag, Snowflake } from 'lucide-react';
+import { GitBranch, GitCommit, Terminal, Upload, Download, AlertCircle, Clock, GripVertical, Loader2, Pin, PinOff, GitMerge, RotateCcw, AlertTriangle, Globe, Tag, Snowflake } from 'lucide-react';
 import { SecurityShieldBadge } from './security/SecurityShieldBadge';
 import { memo, useRef } from 'react';
 import { useDrag, useDrop, type ConnectDragSource } from 'react-dnd';
@@ -9,6 +9,7 @@ import { useAppearance } from '../context/AppearanceContext';
 import type { PRDisplayFields, PRInfo, Repository as ApiRepository } from '../api/client';
 import { StateGlyph } from './familiar/StateGlyph';
 import { STATE_META } from './familiar/stateMeta';
+import { defaultStatus, statusConfig } from './repoStatus';
 
 export type RepoStatus = 'clean' | 'uncommitted' | 'ahead' | 'behind' | 'diverged' | 'conflict';
 
@@ -79,59 +80,6 @@ export interface RepoCardProps {
   /** 1-based position in its grid. Only the Tarot style draws it. */
   ordinal?: number;
 }
-
-export const statusConfig: Record<string, { label: string; icon: typeof CheckCircle; color: string; bgColor: string; borderColor: string }> = {
-  clean: {
-    label: 'Clean',
-    icon: CheckCircle,
-    color: 'text-[var(--arc-accent-green)]',
-    bgColor: 'bg-[var(--arc-accent-green)]/15',
-    borderColor: 'border-[var(--arc-accent-green)]/50'
-  },
-  uncommitted: {
-    label: 'Uncommitted',
-    icon: AlertCircle,
-    color: 'text-[var(--arc-accent-gold)]',
-    bgColor: 'bg-[var(--arc-accent-gold)]/15',
-    borderColor: 'border-[var(--arc-accent-gold)]/50'
-  },
-  ahead: {
-    label: 'Ahead of Remote',
-    icon: Upload,
-    color: 'text-[var(--arc-accent-cyan)]',
-    bgColor: 'bg-[var(--arc-accent-cyan)]/15',
-    borderColor: 'border-[var(--arc-accent-cyan)]/50'
-  },
-  behind: {
-    label: 'Behind Remote',
-    icon: Download,
-    color: 'text-[var(--arc-accent-blue)]',
-    bgColor: 'bg-[var(--arc-accent-blue)]/15',
-    borderColor: 'border-[var(--arc-accent-blue)]/50'
-  },
-  diverged: {
-    label: 'Diverged',
-    icon: GitPullRequest,
-    color: 'text-[var(--arc-accent-purple)]',
-    bgColor: 'bg-[var(--arc-accent-purple)]/15',
-    borderColor: 'border-[var(--arc-accent-purple)]/50'
-  },
-  conflict: {
-    label: 'Conflict',
-    icon: AlertCircle,
-    color: 'text-[var(--arc-accent-red)]',
-    bgColor: 'bg-[var(--arc-accent-red)]/15',
-    borderColor: 'border-[var(--arc-accent-red)]/50'
-  }
-};
-
-export const defaultStatus = {
-  label: 'Unknown',
-  icon: AlertCircle,
-  color: 'text-[var(--arc-text-secondary)]',
-  bgColor: 'bg-[var(--arc-text-muted)]/15',
-  borderColor: 'border-[var(--arc-text-muted)]/50'
-};
 
 /**
  * Shared geometry for the compact metadata pills in row 3 and for the worktree /

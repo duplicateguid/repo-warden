@@ -44,12 +44,6 @@ export interface FixProgress {
   message: string;
 }
 
-export interface FixResult {
-  prURL?: string;
-  fixedCount?: number;
-  error?: string;
-}
-
 export const severityConfig: Record<Severity, { color: string; bg: string; border: string; label: string; rank: number }> = {
   Critical: {
     color: 'text-[var(--arc-accent-red)]',

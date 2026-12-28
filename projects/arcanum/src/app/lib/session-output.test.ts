@@ -6,7 +6,6 @@ import {
   formatExitLine,
   formatSessionDate,
   formatTime,
-  getBlockForLine,
   groupOutputBlocks,
   lineColor,
   linkifyHtml,
@@ -66,7 +65,7 @@ describe('session output formatting helpers', () => {
   });
 });
 
-describe('groupOutputBlocks and getBlockForLine', () => {
+describe('groupOutputBlocks', () => {
   const output = [
     { text: 'orphan', stream: 'stdout' },
     { text: '$ first', stream: 'command' },
@@ -85,17 +84,6 @@ describe('groupOutputBlocks and getBlockForLine', () => {
       { commandIndex: 5, startIndex: 5, endIndex: 6, commandText: '▸ trimmed' },
       { commandIndex: 7, startIndex: 7, endIndex: 8, commandText: '$ second' },
     ]);
-  });
-
-  it('finds blocks by inclusive line boundaries', () => {
-    const blocks = groupOutputBlocks(output);
-
-    expect(getBlockForLine(blocks, 0)).toBeUndefined();
-    expect(getBlockForLine(blocks, 1)).toEqual(blocks[0]);
-    expect(getBlockForLine(blocks, 3)).toEqual(blocks[0]);
-    expect(getBlockForLine(blocks, 4)).toBeUndefined();
-    expect(getBlockForLine(blocks, 8)).toEqual(blocks[2]);
-    expect(getBlockForLine(blocks, 9)).toBeUndefined();
   });
 });
 

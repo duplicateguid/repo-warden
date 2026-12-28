@@ -5,7 +5,6 @@ import {
   DEFAULT_THEME_ID,
   makeTheme,
   applyThemeToDOM,
-  clearThemeFromDOM,
   type ArcanumTheme,
 } from './themes';
 
@@ -73,7 +72,7 @@ describe('THEMES registry', () => {
   });
 });
 
-describe('applyThemeToDOM / clearThemeFromDOM', () => {
+describe('applyThemeToDOM', () => {
   beforeEach(() => {
     document.documentElement.removeAttribute('style');
     document.documentElement.removeAttribute('data-theme');
@@ -92,13 +91,5 @@ describe('applyThemeToDOM / clearThemeFromDOM', () => {
     document.documentElement.classList.add('dark');
     applyThemeToDOM(THEMES['obligatory-light']);
     expect(document.documentElement.classList.contains('dark')).toBe(false);
-  });
-
-  it('clears custom properties and the theme attribute', () => {
-    applyThemeToDOM(THEMES['tokyo-night']);
-    clearThemeFromDOM();
-    const root = document.documentElement;
-    expect(root.style.getPropertyValue('--arc-bg-deep')).toBe('');
-    expect(root.getAttribute('data-theme')).toBeNull();
   });
 });

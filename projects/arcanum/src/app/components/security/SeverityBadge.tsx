@@ -17,23 +17,3 @@ export function SeverityBadge({ severity, compact = false }: Readonly<SeverityBa
     </span>
   );
 }
-
-interface SeverityDotProps {
-  severity: Severity;
-  className?: string;
-}
-
-const dotColors: Record<Severity, string> = {
-  Critical: 'bg-[var(--arc-accent-red)]',
-  High: 'bg-[var(--arc-accent-red)]/70',
-  Medium: 'bg-[var(--arc-accent-gold)]',
-  Low: 'bg-[var(--arc-accent-blue)]',
-  Negligible: 'bg-[var(--arc-text-muted)]/50',
-  Unknown: 'bg-[var(--arc-text-muted)]/50',
-};
-
-export function SeverityDot({ severity, className = '' }: Readonly<SeverityDotProps>) {
-  return (
-    <span className={`inline-block w-2 h-2 rounded-full ${dotColors[severity]} ${className}`} />
-  );
-}

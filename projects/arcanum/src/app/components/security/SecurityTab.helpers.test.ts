@@ -4,8 +4,8 @@ import {
   buildFixStepsFromBackend,
   deriveRestoredFixState,
   isRunningFixStatus,
-  shouldPollScanStatus,
-} from './SecurityTab';
+} from './securityFixSteps';
+import { shouldPollScanStatus } from './securityScan';
 
 describe('SecurityTab status helpers', () => {
   it.each([

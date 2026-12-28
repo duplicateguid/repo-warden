@@ -57,15 +57,19 @@ function processFixStatusBlock(block: string, handlers: FixStatusHandlers): bool
   return dispatchFixStatusFrame(event, data, handlers);
 }
 
-/** Reads the security-fix SSE body to completion, dispatching each block. */
-async function readFixStatusStream(body: ReadableStream<Uint8Array>, handlers: FixStatusHandlers): Promise<void> {
+/**
+ * Reads the security-fix SSE body, dispatching each block. Resolves true after a
+ * `done` event, and false when the stream ends without one, as it does when the
+ * daemon stops.
+ */
+async function readFixStatusStream(body: ReadableStream<Uint8Array>, handlers: FixStatusHandlers): Promise<boolean> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
 
   while (true) {
     const { done, value } = await reader.read();
-    if (done) break;
+    if (done) return false;
 
     buffer += decoder.decode(value, { stream: true });
     const parts = buffer.split('\n\n');
@@ -73,7 +77,7 @@ async function readFixStatusStream(body: ReadableStream<Uint8Array>, handlers: F
 
     for (const part of parts) {
       if (processFixStatusBlock(part, handlers)) {
-        return;
+        return true;
       }
     }
   }
@@ -125,7 +129,8 @@ export const securityApi = {
 
   /**
    * Opens an SSE connection to the fix status endpoint.
-   * Returns an abort function to close the connection.
+   * Returns an abort function to close the connection. Unless it is closed that
+   * way, the connection ends with exactly one call of `onDone` or `onError`.
    */
   streamSecurityFixStatus(
     repoId: string,
@@ -149,7 +154,8 @@ export const securityApi = {
           return;
         }
 
-        await readFixStatusStream(resp.body, handlers);
+        const finished = await readFixStatusStream(resp.body, handlers);
+        if (!finished && !controller.signal.aborted) handlers.onError?.();
       } catch {
         if (!controller.signal.aborted) {
           handlers.onError?.();

@@ -106,13 +106,10 @@
   --sidebar-ring: var(--ring);
 
   /* Glass surfaces — see the "Glass surfaces" comment in surfaces.css for how these
-   * tokens drive the frosted chrome/dock. Declared here (rather than in a second
+   * tokens drive the frosted content card. Declared here (rather than in a second
    * :root block) to keep a single :root selector. */
   --arc-glass-content-blur: 2px;
-  --arc-glass-dock-blur: 14px;
   --arc-glass-content-opacity: 12%;
-  --arc-glass-chrome-opacity: 58%;
-  --arc-glass-dock-opacity: 64%;
 }
 
 /*
@@ -305,66 +302,6 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-}
-
-/*
- * Indeterminate progress rail — work that is genuinely running but has no
- * denominator to report (an agent turn that takes as long as it takes).
- *
- * The stripe is static and the animation is opacity-only, on purpose. The
- * reduced-motion block above collapses every animation to a single 0.01ms
- * iteration, which lands this element on its *final* keyframe — so a travelling
- * segment would end parked off the end of its own track (invisible), and a bare
- * opacity pulse would settle as a solid full-width fill, which is exactly how a
- * *completed* determinate rail looks. The diagonal stripe survives both: it
- * says "running, length unknown" with no motion at all, and the pulse is then
- * only an enhancement rather than the whole signal.
- */
-@keyframes arc-rail-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.55;
-  }
-}
-
-.arc-rail-indeterminate {
-  background-image: repeating-linear-gradient(
-    135deg,
-    color-mix(in oklab, var(--arc-bg-deep) 45%, transparent) 0 6px,
-    transparent 6px 12px
-  );
-  animation: arc-rail-pulse 1.4s var(--arc-ease-out) infinite;
-}
-
-/*
- * The breakdown graph's surface.
- *
- * The graph is given the whole Breakdown pane, and its canvas has an intrinsic
- * size that is often much smaller than what it was given. A flat fill at that
- * scale reads as an empty panel with a small picture stranded in the middle of
- * it, so the surface states that it *is* a surface: a faint dot grid, the same
- * device a canvas-based drawing tool uses to say "this area is the drawing".
- *
- * `background-attachment: local` is the load-bearing part. The element is the
- * scroll container, so a scrolling (default) background would sit still while
- * the nodes moved over it and the grid would read as a fixed overlay rather than
- * as the ground the graph is drawn on.
- *
- * Built from `--arc-border` so it lands at exactly the weight of the hairlines
- * already on the page, and it is a texture rather than a measure: nothing about
- * the layout is derived from the 16px pitch.
- */
-.arc-graph-canvas {
-  background-image: radial-gradient(
-    circle,
-    color-mix(in oklab, var(--arc-border) 60%, transparent) 1px,
-    transparent 1px
-  );
-  background-size: 16px 16px;
-  background-attachment: local;
 }
 
 /*

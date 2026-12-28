@@ -1,17 +1,10 @@
 /* ── Glass surfaces ──────────────────────────────────────────────────────────
- * Translucent surfaces that let the background animation show through the shell
- * chrome and panels without overwhelming text. The main content card is barely
- * frosted so the motion stays visible inside it; its border and shadow set it
- * apart from the bare background. Tune the variables below in one place:
+ * A translucent surface that lets the background animation show through the
+ * shell without overwhelming text. The main content card is barely frosted so
+ * the motion stays visible inside it; its border and shadow set it apart from
+ * the bare background. Tune the variables below in one place:
  *   --arc-glass-content-blur    frosting of the main content card (higher = softer/less motion)
- *   --arc-glass-dock-blur       frosting of the detached floating dock
  *   --arc-glass-content-opacity tint of the main content card (lower = more see-through)
- *   --arc-glass-chrome-opacity  tint of rails/topbar (higher = more solid for nav)
- *   --arc-glass-dock-opacity    tint of the detached floating dock
- * Chrome surfaces deliberately omit their own backdrop-filter: they sit inside
- * the content card, which already applies its frosting once for the whole shell.
- * The floating dock is the exception — it floats *outside* the content card in
- * the zen layout, so it frosts the background itself (see .arc-glass-dock).
  * (The --arc-glass-* tokens themselves are defined in the single :root block of
  * theme.css.)
  */
@@ -19,19 +12,6 @@
   background-color: color-mix(in srgb, var(--arc-bg-deep) var(--arc-glass-content-opacity), transparent);
   -webkit-backdrop-filter: blur(var(--arc-glass-content-blur));
   backdrop-filter: blur(var(--arc-glass-content-blur));
-}
-
-.arc-glass-chrome {
-  background-color: color-mix(in srgb, var(--arc-bg-deep) var(--arc-glass-chrome-opacity), transparent);
-}
-
-/* The detached floating dock (zen layout). Unlike in-card chrome, it floats over
- * the bare background animation, so it carries its own backdrop-filter to frost
- * the motion behind its glass and stay legible. */
-.arc-glass-dock {
-  background-color: color-mix(in srgb, var(--arc-bg-deep) var(--arc-glass-dock-opacity), transparent);
-  -webkit-backdrop-filter: blur(var(--arc-glass-dock-blur));
-  backdrop-filter: blur(var(--arc-glass-dock-blur));
 }
 
 /* ── Floating sheet (tome-page) ──────────────────────────────────────────── */

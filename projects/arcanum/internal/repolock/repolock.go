@@ -16,6 +16,10 @@ import (
 // ErrBusy says that the checkout is already being changed, or waits to be.
 var ErrBusy = errors.New("already syncing")
 
+// ErrClosed says that no repository can be held any more, since the process is
+// about to end.
+var ErrClosed = errors.New("not started: Arcanum is stopping or restarting")
+
 // Locks holds the repositories of one process. There is one for the daemon.
 type Locks struct {
 	mu sync.Mutex
@@ -23,11 +27,45 @@ type Locks struct {
 	checkouts map[string]bool
 	// turns has one slot per repository, taken while a worktree of it is held.
 	turns map[string]chan struct{}
+	// closed is closed by Close, and idle once nothing is held after that.
+	closed, idle chan struct{}
 }
 
 // New returns a Locks that holds nothing.
 func New() *Locks {
-	return &Locks{checkouts: map[string]bool{}, turns: map[string]chan struct{}{}}
+	return &Locks{
+		checkouts: map[string]bool{}, turns: map[string]chan struct{}{},
+		closed: make(chan struct{}), idle: make(chan struct{}),
+	}
+}
+
+// Close has Acquire refuse with ErrClosed from now on, also for those that wait,
+// and returns a channel that is closed once nothing is held. What is held stays
+// so until it is released.
+func (l *Locks) Close() (idle <-chan struct{}) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !l.Closed() {
+		close(l.closed)
+		l.closeIfIdle()
+	}
+	return l.idle
+}
+
+// Closed reports whether Close was called.
+func (l *Locks) Closed() bool {
+	select {
+	case <-l.closed:
+		return true
+	default:
+		return false
+	}
+}
+
+func (l *Locks) closeIfIdle() {
+	if len(l.checkouts) == 0 {
+		close(l.idle)
+	}
 }
 
 // Acquire holds the checkout at repoPath until release is called.
@@ -36,19 +74,19 @@ func New() *Locks {
 // for: the error is ErrBusy. Another worktree of the same repository is waited
 // for, since the two share refs that a fetch or a rebase writes, and each has
 // its own work to do. So no more wait than a repository has checkouts. Ending
-// ctx ends the wait. It does nothing else: a repository that is free is had
-// whether or not ctx has ended.
+// ctx ends the wait, and so does Close. Ending ctx does nothing else: a
+// repository that is free is had whether or not ctx has ended.
 func (l *Locks) Acquire(ctx context.Context, repoPath string) (release func(), err error) {
 	checkout := git.CanonicalPath(repoPath)
-	if !l.claim(checkout) {
-		return nil, ErrBusy
+	if err := l.claim(checkout); err != nil {
+		return nil, err
 	}
 	// Outside the mutex, for it runs git. Not ended with ctx: without git's
 	// answer the worktrees of a repository would not be known for that.
 	turn := l.turn(git.CanonicalRepoKey(context.WithoutCancel(ctx), repoPath))
-	if err := takeTurn(ctx, turn); err != nil {
+	if err := l.takeTurn(ctx, turn); err != nil {
 		l.unclaim(checkout)
-		return nil, fmt.Errorf("waiting for another worktree of the repository: %w", err)
+		return nil, err
 	}
 	return sync.OnceFunc(func() {
 		// The turn first: a new claim of this checkout then finds it free.
@@ -58,8 +96,8 @@ func (l *Locks) Acquire(ctx context.Context, repoPath string) (release func(), e
 }
 
 // takeTurn fills the slot, at once if it is empty, and otherwise when it is or
-// not at all if ctx ends first.
-func takeTurn(ctx context.Context, turn chan<- struct{}) error {
+// not at all if ctx ends or l is closed first.
+func (l *Locks) takeTurn(ctx context.Context, turn chan struct{}) error {
 	select {
 	case turn <- struct{}{}:
 		return nil
@@ -67,27 +105,39 @@ func takeTurn(ctx context.Context, turn chan<- struct{}) error {
 	}
 	select {
 	case turn <- struct{}{}:
-		return nil
+		if !l.Closed() {
+			return nil
+		}
+		<-turn // both happened at once
+		return ErrClosed
+	case <-l.closed:
+		return ErrClosed
 	case <-ctx.Done():
-		return ctx.Err()
+		return fmt.Errorf("waiting for another worktree of the repository: %w", ctx.Err())
 	}
 }
 
-// claim marks a checkout as taken, and is false when it is already.
-func (l *Locks) claim(checkout string) bool {
+// claim marks a checkout as taken, unless it is already.
+func (l *Locks) claim(checkout string) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.Closed() {
+		return ErrClosed
+	}
 	if l.checkouts[checkout] {
-		return false
+		return ErrBusy
 	}
 	l.checkouts[checkout] = true
-	return true
+	return nil
 }
 
 func (l *Locks) unclaim(checkout string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	delete(l.checkouts, checkout)
+	if l.Closed() {
+		l.closeIfIdle()
+	}
 }
 
 func (l *Locks) turn(repository string) chan struct{} {

@@ -178,8 +178,8 @@ func TestScanCharts_VersionResolver(t *testing.T) {
 	repo := t.TempDir()
 	writeChartYAML(t, filepath.Join(repo, "helm-charts", "myapp"), "myapp", "1.0.0")
 
-	resolver := func(repoPath string) string {
-		return "2.5.0-rc1"
+	resolver := func(string) (string, error) {
+		return "2.5.0-rc1", nil
 	}
 
 	mappings, err := ScanCharts([]string{repo}, resolver)
@@ -199,8 +199,8 @@ func TestScanCharts_VersionResolverEmpty(t *testing.T) {
 	writeChartYAML(t, filepath.Join(repo, "helm-charts", "myapp"), "myapp", "1.0.0")
 
 	// Resolver returns empty — should fall back to Chart.yaml version
-	resolver := func(repoPath string) string {
-		return ""
+	resolver := func(string) (string, error) {
+		return "", nil
 	}
 
 	mappings, err := ScanCharts([]string{repo}, resolver)

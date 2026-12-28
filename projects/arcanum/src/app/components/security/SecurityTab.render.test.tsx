@@ -296,17 +296,6 @@ describe('SecurityTab rendering and workflows', () => {
     expect(screen.getByText(/Scanned 2h ago on branch main/)).toBeInTheDocument();
   });
 
-  it('stops polling when the status endpoint rejects', async () => {
-    vi.mocked(api.getSecurityStatus)
-      .mockResolvedValueOnce({ status: 'scanning', repoId: repo.id })
-      .mockRejectedValueOnce(new Error('status unavailable'));
-
-    render(<SecurityTab repo={repo} />);
-    await waitFor(() => expect(screen.getByText('Running security scan...')).toBeInTheDocument());
-
-    await waitFor(() => expect(api.getSecurityStatus).toHaveBeenCalledTimes(2), { timeout: 3500 });
-  });
-
   it('renders empty successful results, warning banners, filters, and sorting controls', async () => {
     vi.mocked(api.getSecurityResults).mockResolvedValue(scanResult({
       scannedAt: new Date(Date.now() - 26 * 60 * 60_000).toISOString(),

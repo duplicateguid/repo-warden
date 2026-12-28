@@ -41,8 +41,7 @@ export function useNotifications(): UseNotificationsReturn {
     prefsRef.current = prefs;
   }, []);
 
-  const mountedRef = useRef(true);
-  const store = useNotificationStore(mountedRef);
+  const store = useNotificationStore();
   const raiseAlerts = useNotificationAlerts(prefsRef, panelOpen);
 
   // Fetch preferences on mount, through the shared preferences ordering domain
@@ -62,7 +61,7 @@ export function useNotifications(): UseNotificationsReturn {
     return () => { cancelled = true; };
   }, [updatePreferences]);
 
-  const { append } = store;
+  const { append, refreshInBackground } = store;
   const handleIncomingNotification = useCallback((
     notif: NotificationData,
     decisions: DeliveryDecisions,
@@ -92,7 +91,7 @@ export function useNotifications(): UseNotificationsReturn {
     if (decisions.push !== false) raiseAlerts(notif);
   }, [append, raiseAlerts]);
 
-  const isConnected = useNotificationSocket(mountedRef, handleIncomingNotification);
+  const isConnected = useNotificationSocket(handleIncomingNotification, refreshInBackground);
 
   // --- Preference-aware filtered view ---
 

@@ -36,3 +36,5 @@ If the configured model is no longer offered by the CLI, Arcanum replaces it wit
 | `copilot` | `copilot -p "<prompt>" --model <copilot.model> --allow-all` |
 
 **Both run unattended with every tool pre-approved.** The work happens in a dedicated git worktree, `<repo>-security-fix`, next to the repository. If something else is already at that path, Fix CVEs stops and leaves it alone.
+
+The CLI has 15 minutes. If it takes longer, or you cancel the fix, it is stopped together with everything it started. When it ends by itself, the fix goes on at once, even if it left a process running in the background, such as a development server; that process is not stopped.

@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useRepoWorkspace } from './useRepoWorkspace';
 import type { Repository } from '../components/RepoCard';
@@ -10,6 +10,7 @@ const apiMock = vi.hoisted(() => ({
   getRefreshStatus: vi.fn(),
   listRunes: vi.fn(),
   listAspects: vi.fn(),
+  updateConfig: vi.fn(),
 }));
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 
@@ -57,6 +58,19 @@ const repo = (id: string): Repository => ({
 type Workspace = { current: ReturnType<typeof useRepoWorkspace> };
 
 const names = (result: Workspace) => result.current.repositories.map((r) => r.id);
+const pins = (result: Workspace) => [...result.current.pinnedIds].sort((a, b) => a.localeCompare(b));
+
+async function loadedWorkspace() {
+  const hook = renderHook(() => useRepoWorkspace(''));
+  await waitFor(() => expect(hook.result.current.loading).toBe(false));
+  return hook;
+}
+
+function pin(result: Workspace, id: string) {
+  act(() => {
+    void result.current.handleRepoAction(id, 'pin');
+  });
+}
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -67,6 +81,7 @@ beforeEach(() => {
   apiMock.getRefreshStatus.mockResolvedValue(null);
   apiMock.listRunes.mockResolvedValue({ runes: [] });
   apiMock.listAspects.mockResolvedValue({ aspects: [] });
+  apiMock.updateConfig.mockResolvedValue(undefined);
 });
 
 describe('useRepoWorkspace overlapping repository loads', () => {
@@ -113,5 +128,52 @@ describe('useRepoWorkspace overlapping repository loads', () => {
 
     expect(result.current.loading).toBe(false);
     expect(toastMock.error).toHaveBeenCalledWith('Failed to load repositories: boom');
+  });
+});
+
+describe('useRepoWorkspace pin saves', () => {
+  it('sends one save at a time, each with the latest pins', async () => {
+    const first = deferred<void>();
+    apiMock.updateConfig.mockReturnValueOnce(first.promise);
+    const { result } = await loadedWorkspace();
+
+    pin(result, 'r1');
+    await act(async () => {});
+    pin(result, 'r2');
+    await act(async () => {});
+    expect(apiMock.updateConfig).toHaveBeenCalledTimes(1);
+    expect(apiMock.updateConfig).toHaveBeenLastCalledWith({ pinned_repos: ['r1'] });
+
+    await act(async () => first.resolve());
+    await waitFor(() => expect(apiMock.updateConfig).toHaveBeenCalledTimes(2));
+    expect(apiMock.updateConfig).toHaveBeenLastCalledWith({ pinned_repos: ['r1', 'r2'] });
+    expect(pins(result)).toEqual(['r1', 'r2']);
+  });
+
+  it.each([
+    { verb: 'pin', saved: [] as string[], after: [] as string[] },
+    { verb: 'unpin', saved: ['r1'], after: ['r1'] },
+  ])('reports a failed $verb and restores the saved pins', async ({ verb, saved, after }) => {
+    apiMock.getConfig.mockResolvedValue({ pinned_repos: saved });
+    apiMock.updateConfig.mockRejectedValueOnce(new Error('disk full'));
+    const { result } = await loadedWorkspace();
+
+    pin(result, 'r1');
+
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith(`Failed to ${verb} repo: disk full`));
+    expect(pins(result)).toEqual(after);
+  });
+
+  it('keeps a pin that is still saving when the repositories are reloaded', async () => {
+    apiMock.getConfig.mockResolvedValue({ pinned_repos: ['r2'] });
+    apiMock.updateConfig.mockReturnValue(new Promise(() => {}));
+    const { result } = await loadedWorkspace();
+
+    pin(result, 'r1');
+    await act(async () => {
+      await result.current.fetchRepos();
+    });
+
+    expect(pins(result)).toEqual(['r1', 'r2']);
   });
 });

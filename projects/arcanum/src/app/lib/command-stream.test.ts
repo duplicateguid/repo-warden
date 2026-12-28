@@ -74,7 +74,7 @@ describe('streamCommand', () => {
       body: streamFromChunks([
         'event: output\ndata: {"line":"hello","stream":"stdout"}\n',
         'event: output\ndata: {"line":"warn","stream":"stderr"}\n',
-        'event: done\ndata: {"exitCode":0,"duration":"1s"}\n',
+        'event: done\ndata: {"entryId":"entry-9","exitCode":0,"duration":"1s"}\n',
       ]),
     }));
 
@@ -86,6 +86,7 @@ describe('streamCommand', () => {
       body: JSON.stringify({ command: 'echo hello', repo: 'repo-a', tab: 'build', source: 'test' }),
     });
     expect(result).toEqual({
+      entryId: 'entry-9',
       exitCode: 0,
       duration: '1s',
       output: [{ text: 'hello', stream: 'stdout' }, { text: 'warn', stream: 'stderr' }],
@@ -217,8 +218,8 @@ describe('stream helper utilities', () => {
     [
       'done',
       'done',
-      { exitCode: 3, duration: '2s' },
-      { type: 'done', exitCode: 3, duration: '2s' },
+      { entryId: 'entry-3', exitCode: 3, duration: '2s' },
+      { type: 'done', entryId: 'entry-3', exitCode: 3, duration: '2s' },
     ],
     [
       'error',

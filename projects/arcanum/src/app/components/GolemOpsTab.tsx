@@ -6,7 +6,6 @@ import { Checkbox } from './Checkbox';
 import { SessionOutputPane } from './SessionOutputPane';
 import { useSessionOutput } from '../hooks/useSessionOutput';
 import { streamCommand, buildStreamCallbacks, nowTimestamp } from '../lib/command-stream';
-import { generateId } from '../lib/id';
 import { UNKNOWN_CAUSE, errorMessage } from '../lib/errorMessage';
 
 interface CommandDef {
@@ -90,8 +89,9 @@ export function GolemOpsTab({ repo }: Readonly<{ repo: Repository }>) {
         source,
         ...callbacks,
       });
-      appendEntry({
-        id: generateId(),
+      // Without an ID the command never finished, and the server recorded nothing.
+      if (result.entryId) appendEntry({
+        id: result.entryId,
         timestamp: new Date().toISOString(),
         tab: 'golem',
         command: cmd,

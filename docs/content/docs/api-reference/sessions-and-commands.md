@@ -27,10 +27,10 @@ event: output
 data: {"line":"On branch main","stream":"stdout"}
 
 event: done
-data: {"exitCode":0,"duration":"0.2s"}
+data: {"entryId":"9f2c4e1ab07d5836","exitCode":0,"duration":"0.2s"}
 ```
 
-An `error` event carries `message`.
+`entryId` is the `id` of the command's entry in the history. An `error` event carries `message`.
 
 ## History
 

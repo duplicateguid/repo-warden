@@ -52,6 +52,11 @@ function reasonText(reason: unknown): string {
   return errorMessage(reason, typeof reason === 'string' ? reason : '');
 }
 
+/** Counts an error that an error boundary caught, as if it had been uncaught. */
+export function trackRenderError(error: unknown): void {
+  trackError(UI_SOURCE, reasonText(error));
+}
+
 /** Records uncaught errors and unhandled rejections. Returns the uninstaller. */
 export function installErrorReporting(target: Window = window): () => void {
   const onError = (event: ErrorEvent) => trackError(UI_SOURCE, event.message);

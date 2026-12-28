@@ -1,4 +1,4 @@
-import { useState, Component, lazy, Suspense, type ErrorInfo, type ReactNode } from 'react';
+import { useState, lazy, Suspense, type ReactNode } from 'react';
 import { Copy, Check, GitBranch, GitCommit, Clock, Upload, Download, AlertCircle, CheckCircle, Loader2, RotateCcw, LayoutDashboard, Terminal as TerminalIcon, Rocket, ShieldCheck, Tag, Award } from 'lucide-react';
 import { Tabs, TabsContent } from '@loom/ui/tabs';
 import type { SecondaryNavItem } from '../shell/SecondaryRail';
@@ -15,6 +15,7 @@ import { RepoLabelEditor } from './RepoLabelEditor';
 import { tarotTitle } from './RepoCardTarot';
 import { GolemOpsTab } from './GolemOpsTab';
 import { SecurityTab } from './security/SecurityTab';
+import { ErrorBoundary } from './ErrorBoundary';
 import { ACCENT_FILL, ACCENT_HOVER_FILL, ACTION_INK } from '../lib/controls';
 import { branchWebUrl } from '../lib/branchWebUrl';
 
@@ -27,6 +28,8 @@ interface RepoDetailContentProps {
   onTabChange: (tab: string) => void;
   initialCommand?: string;
   commandKey?: number;
+  /** Called once the terminal has sent initialCommand to the shell. */
+  onCommandSent?: () => void;
   /** Whether the Achievements aspect is on. */
   achievementsEnabled?: boolean;
   /** Null while the Familiars aspect is off, undefined while that is not known. */
@@ -261,46 +264,7 @@ export function resolveDefaultTab(repo: Pick<Repository, 'hasGolem'>, achievemen
   return resolveAvailableTab(lastActiveTab, repo, achievementsEnabled);
 }
 
-// Error boundary to keep a tab crash from taking down repository details.
-interface TabErrorBoundaryProps { tabName: string; children: ReactNode }
-interface TabErrorBoundaryState { hasError: boolean; error: Error | null }
-
-class TabErrorBoundary extends Component<TabErrorBoundaryProps, TabErrorBoundaryState> {
-  state: TabErrorBoundaryState = { hasError: false, error: null };
-
-  static getDerivedStateFromError(error: Error) {
-    return { hasError: true, error };
-  }
-
-  componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error(`[${this.props.tabName}] Render error:`, error, info.componentStack);
-  }
-
-  render() {
-    if (this.state.hasError) {
-      return (
-        <div className="flex-1 flex flex-col items-center justify-center gap-3 p-6 text-center">
-          <AlertCircle className="w-8 h-8 text-[var(--arc-accent-red)]" />
-          <div className="text-[11px] text-[var(--arc-accent-red)] font-medium">
-            {this.props.tabName} tab crashed
-          </div>
-          <div className="text-[10px] text-[var(--arc-text-muted)] max-w-xs">
-            {this.state.error?.message || 'An unexpected error occurred'}
-          </div>
-          <button
-            onClick={() => this.setState({ hasError: false, error: null })}
-            className="px-3 py-1.5 rounded-sm text-[11px] font-medium bg-[var(--arc-bg-surface)] text-[var(--arc-text-secondary)] hover:bg-[var(--arc-bg-hover)] hover:text-[var(--arc-text-primary)] transition-all border border-[var(--arc-bg-hover)]"
-          >
-            Try Again
-          </button>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
-
-export function RepoDetailContent({ repo, activeTab, onTabChange, initialCommand, commandKey, achievementsEnabled = false, familiars, busy, onRepoAction }: Readonly<RepoDetailContentProps>) {
+export function RepoDetailContent({ repo, activeTab, onTabChange, initialCommand, commandKey, onCommandSent, achievementsEnabled = false, familiars, busy, onRepoAction }: Readonly<RepoDetailContentProps>) {
   const showAchievementsTab = hasAchievementsTab(repo, achievementsEnabled);
   const navItems: SecondaryNavItem[] = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard, accent: 'var(--arc-accent-cyan)' },
@@ -324,7 +288,7 @@ export function RepoDetailContent({ repo, activeTab, onTabChange, initialCommand
         </TabsContent>
         <TabsContent value="terminal" className="flex-1 flex flex-col min-h-0 mt-0" forceMount style={{ display: activeTab === 'terminal' ? undefined : 'none' }}>
           <Suspense fallback={<div className="flex-1 flex items-center justify-center" style={{ color: 'var(--arc-text-secondary)' }}>Loading terminal...</div>}>
-            <XTerminal repoPath={repo.path} visible={activeTab === 'terminal'} initialCommand={initialCommand} commandKey={commandKey} />
+            <XTerminal repoPath={repo.path} visible={activeTab === 'terminal'} initialCommand={initialCommand} commandKey={commandKey} onCommandSent={onCommandSent} />
           </Suspense>
         </TabsContent>
         {repo.hasGolem && (
@@ -333,15 +297,15 @@ export function RepoDetailContent({ repo, activeTab, onTabChange, initialCommand
           </TabsContent>
         )}
         <TabsContent value="security" className="flex-1 flex flex-col min-h-0 mt-0" forceMount style={{ display: activeTab === 'security' ? undefined : 'none' }}>
-          <TabErrorBoundary tabName="Security">
+          <ErrorBoundary name="Security tab" scope="tab">
             <SecurityTab key={repo.id} repo={repo} />
-          </TabErrorBoundary>
+          </ErrorBoundary>
         </TabsContent>
         {showAchievementsTab && (
           <TabsContent value={ACHIEVEMENTS_TAB} className="flex-1 overflow-y-auto mt-0">
-            <TabErrorBoundary tabName={ACHIEVEMENTS_TITLE}>
+            <ErrorBoundary name={`${ACHIEVEMENTS_TITLE} tab`} scope="tab">
               <RepoAchievementsTab key={repo.id} repoId={repo.id} />
-            </TabErrorBoundary>
+            </ErrorBoundary>
           </TabsContent>
         )}
       </div>

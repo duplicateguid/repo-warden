@@ -54,7 +54,7 @@ When you write this block by hand:
 | `command` | **Commands** | Long-running command completion | `command.complete` |
 | `system` | **System** | Daemon, self-update and agent sessions waiting for you | `system.update`, `session_waiting` |
 
-The event types are the values `muted_types` accepts. A `refresh.unrestored` has `error` severity and its detail names [the stash that keeps your changes](../../cli-reference/sync/#uncommitted-changes). A command is reported only when it was run from the dashboard and took 30 seconds or more; a failed one is a `command.complete` with `error` severity.
+The event types are the values `muted_types` accepts. A `refresh.unrestored` has `error` severity and its detail names [the stash that keeps your changes](../../cli-reference/sync/#uncommitted-changes). A `refresh.diverged` is raised by auto-refresh for a branch that a sync left alone because it and the branch it was to be updated from (its branch on `origin`, or the default branch) both have commits of their own; it names that branch. A repository skipped for any other reason, such as being frozen, having no upstream or being in the middle of a merge, raises none. A command is reported only when it was run from the dashboard and took 30 seconds or more; a failed one is a `command.complete` with `error` severity.
 
 Each category has:
 

@@ -28,6 +28,10 @@ type SyncResult struct {
 	// Busy says that no sync ran, because the repository was being changed
 	// already. SyncRepo leaves it false: it is for its callers to set.
 	Busy bool `json:"busy,omitempty"`
+	// DivergedBranch is the branch that a sync left alone because it and the
+	// branch that it was to be updated from both have commits of their own. It is
+	// empty for every other result.
+	DivergedBranch string `json:"-"`
 }
 
 // GetDefaultBranch returns the default branch name (e.g. "main", "master",

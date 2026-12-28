@@ -277,7 +277,12 @@ func (s *Scheduler) syncAllRepos(ctx context.Context, repos []string, excluded f
 		return syncHeld(ctx, repoPath, locks, bus)
 	})
 
-	summary := &refresh.Summary{Repos: make([]refresh.RepoResult, 0, len(repos))}
+	return summarize(results)
+}
+
+// summarize counts the results of a run. A repository that failed is one error.
+func summarize(results []refresh.RepoResult) *refresh.Summary {
+	summary := &refresh.Summary{Repos: make([]refresh.RepoResult, 0, len(results))}
 	for _, rr := range results {
 		summary.Repos = append(summary.Repos, rr)
 
@@ -294,14 +299,12 @@ func (s *Scheduler) syncAllRepos(ctx context.Context, repos []string, excluded f
 				summary.TotalSkipped++
 			case refresh.StatusNoUpstream:
 				summary.TotalNoUpstream++
-			case refresh.StatusError:
-				summary.TotalErrors++
-			case refresh.StatusUnrestored:
+			case refresh.StatusError, refresh.StatusUnrestored:
 				// Counted by the error of the repository.
 			}
 		}
 	}
-	summary.TotalRepos = len(repos)
+	summary.TotalRepos = len(results)
 	summary.FinishedAt = time.Now()
 	return summary
 }
@@ -345,6 +348,9 @@ func syncResultToRepoResult(repoPath string, result *git.SyncResult, err error) 
 		br.Status = refresh.StatusUpdated
 	case git.SyncStatusSkipped:
 		br.Status = refresh.StatusSkipped
+		if result.DivergedBranch != "" {
+			br.Name, br.Diverged = result.DivergedBranch, true
+		}
 	case git.SyncStatusFailed:
 		br.Status = refresh.StatusError
 		rr.Error = result.Detail
@@ -391,17 +397,17 @@ func (s *Scheduler) emitRepoEvents(bus *notification.EventBus, repo *refresh.Rep
 			notification.SeverityError,
 			fmt.Sprintf("Refresh failed for %s", filepath.Base(repo.Path)),
 			notification.WithDetail(repo.Error),
-			notification.WithRepoID(repo.Path),
+			notification.WithRepoID(git.PathToID(repo.Path)),
 		))
 	}
 
 	for _, branch := range repo.Branches {
-		if branch.Status == refresh.StatusSkipped && !repo.Busy {
+		if branch.Diverged {
 			notification.PublishIfBus(bus, notification.New(
 				notification.EventRefreshDiverged,
 				notification.SeverityWarning,
 				fmt.Sprintf("Branch %s diverged from upstream in %s", branch.Name, filepath.Base(repo.Path)),
-				notification.WithRepoID(repo.Path),
+				notification.WithRepoID(git.PathToID(repo.Path)),
 				notification.WithMetadata("branch", branch.Name),
 			))
 		}

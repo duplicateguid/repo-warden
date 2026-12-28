@@ -52,7 +52,7 @@ func divergedResult(branch string, restoreErr error) *SyncResult {
 	if restoreErr != nil {
 		detail += fmt.Sprintf(restoreHeadFailedFmt, restoreErr)
 	}
-	return &SyncResult{Status: SyncStatusSkipped, Detail: detail}
+	return &SyncResult{Status: SyncStatusSkipped, Detail: detail, DivergedBranch: branch}
 }
 
 // integrateRemoteBranch rebases the local branch onto origin/<branch> (the
@@ -70,7 +70,9 @@ func integrateRemoteBranch(ctx context.Context, tree *workTree, branch, remoteSH
 		return divergedResult(branch, nil), false, nil
 	}
 	if hasLocalMergeCommits(ctx, repoPath, branch, savedHead) {
-		return localMergesResult(branch), false, nil
+		res := localMergesResult(branch)
+		res.DivergedBranch = branch
+		return res, false, nil
 	}
 	if res, err := ignoredInTheWay(ctx, repoPath, remoteOriginPrefix+branch); res != nil || err != nil {
 		return res, false, err
@@ -87,13 +89,24 @@ func integrateRemoteBranch(ctx context.Context, tree *workTree, branch, remoteSH
 	return nil, true, nil
 }
 
+// localMergesOnDefault skips the rebase of branch onto the default branch for
+// its merges. The branch has diverged only when the default branch has commits
+// that it lacks.
+func localMergesOnDefault(ctx context.Context, repoPath, branch, defaultBranch, savedHead string) *SyncResult {
+	res := localMergesResultFor(defaultBranch, restoreHead(ctx, repoPath, savedHead))
+	if !containsRemoteCommits(ctx, repoPath, defaultBranch) {
+		res.DivergedBranch = branch
+	}
+	return res
+}
+
 // rebaseOntoDefault rebases HEAD onto the default branch, unless it is there
 // already. Its result is like that of integrateRemoteBranch.
-func rebaseOntoDefault(ctx context.Context, tree *workTree, defaultBranch, savedHead string) (*SyncResult, error) {
+func rebaseOntoDefault(ctx context.Context, tree *workTree, branch, defaultBranch, savedHead string) (*SyncResult, error) {
 	repoPath, remote := tree.repoPath, remoteOriginPrefix+defaultBranch
 	merges, err := mergeCommits(ctx, repoPath, remote+"..HEAD")
 	if err != nil || !allReproducible(ctx, repoPath, merges) {
-		return localMergesResultFor(defaultBranch, restoreHead(ctx, repoPath, savedHead)), nil
+		return localMergesOnDefault(ctx, repoPath, branch, defaultBranch, savedHead), nil
 	}
 	if len(merges) == 0 && containsRemoteCommits(ctx, repoPath, defaultBranch) {
 		// The rebase would do nothing. With merges it flattens them.
@@ -131,7 +144,7 @@ func syncTaskBranch(ctx context.Context, tree *workTree, branch, defaultBranch s
 	if res != nil || err != nil {
 		return res, err
 	}
-	if res, err := rebaseOntoDefault(ctx, tree, defaultBranch, savedHead); res != nil || err != nil {
+	if res, err := rebaseOntoDefault(ctx, tree, branch, defaultBranch, savedHead); res != nil || err != nil {
 		return res, err
 	}
 	newHead, err := getCurrentHead(ctx, repoPath)

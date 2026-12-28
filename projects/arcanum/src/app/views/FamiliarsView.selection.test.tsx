@@ -216,11 +216,14 @@ describe('FamiliarsView with several rows selected', () => {
     expect(within(bulk()!).getByRole('heading').textContent).toBe('2 selected');
   });
 
-  it('cuts a long name in the pane instead of widening it', async () => {
+  it('wraps a long name in the pane instead of widening it, keeping it in the title', async () => {
     const name = 'x'.repeat(200);
     await show(data([parked('a', 'r1', { branch: name }), c]));
     click(row(name));
     click(branch(c), { ctrlKey: true });
-    expect(within(bulk()!).getByText(name)).toHaveClass('truncate', 'min-w-0');
+    const shown = within(bulk()!).getByText(name);
+    expect(shown).toHaveClass('line-clamp-3', 'break-all', 'min-w-0');
+    expect(shown).not.toHaveClass('truncate');
+    expect(shown).toHaveAttribute('title', name);
   });
 });

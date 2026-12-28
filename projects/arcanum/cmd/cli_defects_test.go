@@ -58,7 +58,7 @@ func TestRefreshDryRunChangesNothing(t *testing.T) {
 			before := refs()
 
 			out := captureStdout(t, func() {
-				if err := runRefreshCommand(nil, tc.dryRun); err != nil {
+				if err := runRefreshCommand(t.Context(), nil, tc.dryRun); err != nil {
 					t.Fatalf("runRefreshCommand() error: %v", err)
 				}
 			})
@@ -216,7 +216,7 @@ func TestDryRunSyncPreviewByBranch(t *testing.T) {
 			}
 
 			out := captureStdout(t, func() {
-				if err := dryRunSync(clone, "clone"); err != nil {
+				if err := dryRunSync(t.Context(), clone, "clone"); err != nil {
 					t.Fatalf("dryRunSync() error: %v", err)
 				}
 			})

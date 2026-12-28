@@ -3,10 +3,11 @@ package github
 import (
 	"context"
 	"errors"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
+
+	"udit.ca/arcanum/internal/boundedexec"
 )
 
 // The bound on every gh subprocess this package starts.
@@ -16,13 +17,13 @@ import (
 // ends, but `CombinedOutput` does not return until the output pipes close — and
 // a grandchild that inherited them holds them open. gh reliably has
 // grandchildren (a credential helper, a pager), so a deadline without
-// `cmd.WaitDelay` produces a timeout that never fires, in code that reads as
+// `WaitDelay` produces a timeout that never fires, in code that reads as
 // though it is protected.
 //
 // Each stub below therefore spawns a **background child that outlives it** and
 // keeps stdout open. That is the shape that defeats a context-only bound. Remove
-// `cmd.WaitDelay` from run.go and these tests hang rather than fail, which is
-// the point: a test that passes with and without the fix tests nothing.
+// the WaitDelay from boundedexec.Command and these tests hang rather than fail,
+// which is the point: a test that passes with and without the fix tests nothing.
 
 // hangingGHStub writes a gh stub that exits immediately but leaves a background
 // child holding the inherited stdout pipe open for far longer than any test
@@ -87,8 +88,8 @@ func assertReturnsQuickly(t *testing.T, budget time.Duration, call func() error)
 // different and only one is intuitive. A `gh` that never exits is caught by the
 // deadline; a `gh` that exits cleanly and leaves a grandchild on the pipe is
 // caught only by WaitDelay, and is the one a context-only fix silently misses.
-// Remove `cmd.WaitDelay` from run.go and every case below hangs for its full
-// budget rather than failing.
+// Remove the WaitDelay from boundedexec.Command and every case below hangs for
+// its full budget rather than failing.
 func TestGHCallsHonourTheDeadline(t *testing.T) {
 	cases := []struct {
 		name string
@@ -233,9 +234,8 @@ func TestWaitDelayAfterACleanExitIsNotAFailure(t *testing.T) {
 	}
 }
 
-// TestRunGHCommandClassification covers the three error shapes at the chokepoint
-// directly, without the cost of a real subprocess for each.
-func TestRunGHCommandClassification(t *testing.T) {
+// TestRunGHClassification covers the three error shapes at the chokepoint.
+func TestRunGHClassification(t *testing.T) {
 	cases := []struct {
 		name      string
 		script    string
@@ -308,8 +308,8 @@ func TestRunGHCommandClassification(t *testing.T) {
 // cannot be written without the bound, so the bound has to actually be there.
 func TestGHCommandAlwaysSetsTheBound(t *testing.T) {
 	cmd := ghCommand(context.Background(), "/fake/gh", []string{"A=B"}, "api", "user")
-	if cmd.WaitDelay != ghWaitDelay {
-		t.Fatalf("WaitDelay = %v, want %v", cmd.WaitDelay, ghWaitDelay)
+	if cmd.WaitDelay != boundedexec.DefaultWaitDelay {
+		t.Fatalf("WaitDelay = %v, want %v", cmd.WaitDelay, boundedexec.DefaultWaitDelay)
 	}
 	if len(cmd.Env) != 1 || cmd.Env[0] != "A=B" {
 		t.Fatalf("Env = %v, want [A=B]", cmd.Env)
@@ -319,15 +319,11 @@ func TestGHCommandAlwaysSetsTheBound(t *testing.T) {
 	}
 }
 
-// Compile-time assurance that exec.ErrWaitDelay is the sentinel run.go compares
-// against; a stdlib rename would otherwise surface as a behavioural mystery.
-var _ = exec.ErrWaitDelay
-
 // TestGetPRForBranchSurvivesALingeringHelper is the arm the deadline table
 // cannot reach.
 //
 // GetPRForBranch is the one call in this package that deliberately does not go
-// through runGHCommand — "no pull requests found" arrives as a *non-zero exit*
+// through runGH — "no pull requests found" arrives as a *non-zero exit*
 // whose explanation is on stderr, and parsePROutput needs both halves to tell
 // that apart from a real failure. That exemption silently took the clean-exit
 // normalisation with it, so a **successful** gh whose credential helper was
@@ -338,7 +334,7 @@ var _ = exec.ErrWaitDelay
 // return through the ctx.Err() branch before the error classification is ever
 // reached; and TestWaitDelayAfterACleanExitIsNotAFailure exercises the shared
 // helper through runGH, which is precisely the path GetPRForBranch does not
-// take. Removing discardWaitDelay from pr.go left the whole suite green.
+// take. Both now get the rule from boundedexec, and this pins it for this path.
 //
 // So the stub here is the exact failing shape and nothing else: valid PR JSON,
 // exit 0, and a background child left holding the inherited stdout. The context

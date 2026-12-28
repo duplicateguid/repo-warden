@@ -85,6 +85,27 @@ func TestHandleListRepos_GitError_FallsBack(t *testing.T) {
 	}
 }
 
+// TestHandleListReposUnreadable has a repository that is there but that git did
+// not answer for. Showing it as clean would be a guess.
+func TestHandleListReposUnreadable(t *testing.T) {
+	const reason = "git status: stopped after 30s"
+	cfg := &config.Config{Repos: []config.RepoEntry{{Path: t.TempDir()}}}
+	g := &mockGit{getRepoInfo: func(string) (*git.RepoInfo, error) { return nil, errors.New(reason) }}
+	ts := newTestServer(cfg, g, &mockScanner{}, nil)
+	defer ts.Close()
+
+	resp, err := http.Get(ts.URL + "/api/repos")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var repos []git.RepoInfo
+	decodeJSON(t, resp, &repos)
+	if len(repos) != 1 || repos[0].Status != git.StatusUnreadable || repos[0].Error != reason {
+		t.Errorf("repos = %+v, want one that is unreadable, with the reason", repos)
+	}
+}
+
 func TestHandleRepoStatus_Success(t *testing.T) {
 	repoPath := "/home/user/my-project"
 	id := git.PathToID(repoPath)

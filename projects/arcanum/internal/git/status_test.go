@@ -149,7 +149,7 @@ func repoMock(overrides map[string]resp) *mockRunner {
 
 func TestGetRepoInfo_Clean(t *testing.T) {
 	useMock(t, repoMock(nil))
-	info, err := GetRepoInfo(testRepo)
+	info, err := GetRepoInfo(t.Context(), testRepo)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -174,7 +174,7 @@ func TestGetRepoInfo_Uncommitted(t *testing.T) {
 	useMock(t, repoMock(map[string]resp{
 		testRepo + " status --porcelain": {output: "M  file.go"},
 	}))
-	info, err := GetRepoInfo(testRepo)
+	info, err := GetRepoInfo(t.Context(), testRepo)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -190,7 +190,7 @@ func TestGetRepoInfo_Conflict(t *testing.T) {
 	useMock(t, repoMock(map[string]resp{
 		testRepo + " status --porcelain": {output: "UU conflicted.go"},
 	}))
-	info, err := GetRepoInfo(testRepo)
+	info, err := GetRepoInfo(t.Context(), testRepo)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -203,7 +203,7 @@ func TestGetRepoInfo_Diverged(t *testing.T) {
 	useMock(t, repoMock(map[string]resp{
 		testRepo + " rev-list --left-right --count HEAD...@{upstream}": {output: "2\t3"},
 	}))
-	info, err := GetRepoInfo(testRepo)
+	info, err := GetRepoInfo(t.Context(), testRepo)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -219,7 +219,7 @@ func TestGetRepoInfo_Ahead(t *testing.T) {
 	useMock(t, repoMock(map[string]resp{
 		testRepo + " rev-list --left-right --count HEAD...@{upstream}": {output: "5\t0"},
 	}))
-	info, err := GetRepoInfo(testRepo)
+	info, err := GetRepoInfo(t.Context(), testRepo)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -232,7 +232,7 @@ func TestGetRepoInfo_Behind(t *testing.T) {
 	useMock(t, repoMock(map[string]resp{
 		testRepo + " rev-list --left-right --count HEAD...@{upstream}": {output: "0\t4"},
 	}))
-	info, err := GetRepoInfo(testRepo)
+	info, err := GetRepoInfo(t.Context(), testRepo)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -245,7 +245,7 @@ func TestGetRepoInfo_BranchError(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
 		testRepo + " rev-parse --abbrev-ref HEAD": {err: fmt.Errorf("not a git repo")},
 	}))
-	_, err := GetRepoInfo(testRepo)
+	_, err := GetRepoInfo(t.Context(), testRepo)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -256,7 +256,7 @@ func TestGetRepoInfo_StatusError(t *testing.T) {
 		testRepo + " rev-parse --abbrev-ref HEAD": {output: "main"},
 		testRepo + " status --porcelain":          {err: fmt.Errorf("status failed")},
 	}))
-	_, err := GetRepoInfo(testRepo)
+	_, err := GetRepoInfo(t.Context(), testRepo)
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
@@ -266,7 +266,7 @@ func TestGetRepoInfo_NoUpstream(t *testing.T) {
 	useMock(t, repoMock(map[string]resp{
 		testRepo + " rev-parse --abbrev-ref @{upstream}": {err: fmt.Errorf("no upstream")},
 	}))
-	info, err := GetRepoInfo(testRepo)
+	info, err := GetRepoInfo(t.Context(), testRepo)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

@@ -16,13 +16,15 @@ import (
 	"udit.ca/arcanum/internal/refresh"
 )
 
+const logTimeLayout = "2006/01/02 15:04:05"
+
 // Scheduler runs periodic repo refresh in the background.
 type Scheduler struct {
 	mu            sync.RWMutex
 	interval      time.Duration
 	repos         func() []string
 	excluded      func(repoPath string) bool
-	afterSync     func(synced, failed []string)
+	afterSync     func(ctx context.Context, synced, failed []string)
 	runner        git.Runner
 	logWriter     io.Writer
 	lastRefreshed time.Time
@@ -65,7 +67,8 @@ func (s *Scheduler) Start(ctx context.Context, interval time.Duration, repos fun
 	go s.loop(childCtx, interval)
 }
 
-// Stop halts the scheduler. Safe to call multiple times.
+// Stop halts the scheduler, and a sync under way with it: see git.SyncRepo for
+// what that leaves. It does not wait for either. Safe to call multiple times.
 func (s *Scheduler) Stop() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -123,8 +126,9 @@ func (s *Scheduler) SetExcludeFunc(excluded func(repoPath string) bool) {
 // SetAfterSync sets a function each run of the schedule calls once its syncs
 // are done, with the repositories that were synced and those whose sync failed.
 // Excluded repositories are in neither. It runs before the refresh events are
-// published.
-func (s *Scheduler) SetAfterSync(afterSync func(synced, failed []string)) {
+// published, and its context ends when the scheduler is stopped. A run that was
+// stopped does not call it.
+func (s *Scheduler) SetAfterSync(afterSync func(ctx context.Context, synced, failed []string)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.afterSync = afterSync
@@ -151,13 +155,13 @@ func (s *Scheduler) loop(ctx context.Context, interval time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			s.doRefresh()
+			s.doRefresh(ctx)
 			ticker.Reset(interval)
 		}
 	}
 }
 
-func (s *Scheduler) doRefresh() {
+func (s *Scheduler) doRefresh(ctx context.Context) {
 	s.mu.RLock()
 	repos := s.repos
 	excluded := s.excluded
@@ -174,9 +178,17 @@ func (s *Scheduler) doRefresh() {
 	}
 
 	_, _ = fmt.Fprintf(s.logWriter, "%s Auto-sync: syncing %d repos...\n",
-		time.Now().Format("2006/01/02 15:04:05"), len(repoList))
+		time.Now().Format(logTimeLayout), len(repoList))
 
-	summary := s.syncAllRepos(repoList, excluded)
+	summary := s.syncAllRepos(ctx, repoList, excluded)
+
+	if ctx.Err() != nil {
+		// The repositories that were not reached did not fail, so there is no
+		// result to report for the run.
+		_, _ = fmt.Fprintf(s.logWriter, "%s Auto-sync stopped before it was done\n",
+			time.Now().Format(logTimeLayout))
+		return
+	}
 
 	s.mu.Lock()
 	s.lastRefreshed = summary.FinishedAt
@@ -185,12 +197,13 @@ func (s *Scheduler) doRefresh() {
 	s.mu.Unlock()
 
 	if afterSync != nil {
-		afterSync(splitSynced(summary, excluded))
+		synced, failed := splitSynced(summary, excluded)
+		afterSync(ctx, synced, failed)
 	}
 	s.emitRefreshEvents(bus, summary)
 
 	_, _ = fmt.Fprintf(s.logWriter, "%s Auto-sync complete: %d updated, %d up-to-date, %d skipped, %d errors\n",
-		time.Now().Format("2006/01/02 15:04:05"),
+		time.Now().Format(logTimeLayout),
 		summary.TotalUpdated, summary.TotalUpToDate,
 		summary.TotalSkipped, summary.TotalErrors)
 }
@@ -212,7 +225,7 @@ func splitSynced(summary *refresh.Summary, excluded func(string) bool) (synced, 
 
 // syncAllRepos runs git.SyncRepo on each repo and builds a refresh.Summary
 // so existing event emission and status tracking remain compatible.
-func (s *Scheduler) syncAllRepos(repos []string, excluded func(string) bool) *refresh.Summary {
+func (s *Scheduler) syncAllRepos(ctx context.Context, repos []string, excluded func(string) bool) *refresh.Summary {
 	// git.SyncRepo runs a network fetch plus a rebase per repo and touches only
 	// per-repo state, so fan the work out across a bounded pool. Results are
 	// index-ordered and aggregated single-threaded, keeping counts deterministic.
@@ -226,9 +239,9 @@ func (s *Scheduler) syncAllRepos(repos []string, excluded func(string) bool) *re
 				Detail: config.AutoSyncExcludedDetail,
 			}, nil)
 		}
-		unlock := km.Lock(git.CanonicalRepoKey(repoPath))
+		unlock := km.Lock(git.CanonicalRepoKey(ctx, repoPath))
 		defer unlock()
-		result, err := git.SyncRepo(repoPath)
+		result, err := git.SyncRepo(ctx, repoPath)
 		return syncResultToRepoResult(repoPath, result, err)
 	})
 

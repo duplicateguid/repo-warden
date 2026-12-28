@@ -2,6 +2,7 @@ package familiar
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -25,7 +26,7 @@ var errPrunerBoom = errors.New("boom")
 func testPruner(removals *[]string, reads ...func() (Snapshot, error)) Pruner {
 	call := 0
 	return Pruner{
-		ListWorktrees: func(string) ([]git.WorktreeInfo, error) {
+		ListWorktrees: func(context.Context, string) ([]git.WorktreeInfo, error) {
 			return []git.WorktreeInfo{
 				{Path: prunerRepo, IsMain: true},
 				{Path: prunerLanded, Merged: true},
@@ -33,7 +34,7 @@ func testPruner(removals *[]string, reads ...func() (Snapshot, error)) Pruner {
 				{Path: prunerRefuses, Merged: true},
 			}, nil
 		},
-		RemoveWorktree: func(_, path string) error {
+		RemoveWorktree: func(_ context.Context, _, path string) error {
 			*removals = append(*removals, path)
 			if path == prunerRefuses {
 				return errPrunerBoom
@@ -45,7 +46,7 @@ func testPruner(removals *[]string, reads ...func() (Snapshot, error)) Pruner {
 			call++
 			return read()
 		},
-		Protected:  func(string) []string { return nil },
+		Protected:  func(string) ([]string, error) { return nil, nil },
 		StaleAfter: time.Hour,
 	}
 }
@@ -77,7 +78,7 @@ func TestPrunerPrune(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var asked []string
-			removed, skipped, err := testPruner(&asked, tt.reads...).Prune(prunerRepo)
+			removed, skipped, err := testPruner(&asked, tt.reads...).Prune(t.Context(), prunerRepo)
 			var refused *PruneRefusedError
 			if errors.As(err, &refused) != tt.refused {
 				t.Fatalf("err = %v, want refused %v", err, tt.refused)
@@ -101,7 +102,7 @@ func TestPrunerPrune(t *testing.T) {
 func TestPrunerReportPrune(t *testing.T) {
 	var asked []string
 	var out bytes.Buffer
-	if got := testPruner(&asked, readOK).ReportPrune(&out, prunerRepo); got != 1 {
+	if got := testPruner(&asked, readOK).ReportPrune(t.Context(), &out, prunerRepo); got != 1 {
 		t.Errorf("removed count = %d", got)
 	}
 	for _, want := range []string{
@@ -116,18 +117,42 @@ func TestPrunerReportPrune(t *testing.T) {
 
 	out.Reset()
 	p := testPruner(&asked, readOK)
-	p.ListWorktrees = func(string) ([]git.WorktreeInfo, error) { return nil, errPrunerBoom }
-	if got := p.ReportPrune(&out, prunerRepo); got != 0 || !strings.Contains(out.String(), "app: boom") {
+	p.ListWorktrees = func(context.Context, string) ([]git.WorktreeInfo, error) { return nil, errPrunerBoom }
+	if got := p.ReportPrune(t.Context(), &out, prunerRepo); got != 0 || !strings.Contains(out.String(), "app: boom") {
 		t.Errorf("count %d, output %q", got, out.String())
 	}
 }
 
 func TestProtectedDirs(t *testing.T) {
-	got := ProtectedDirs([]string{"/a", "/b"}, "/a", func(path string) []git.WorktreeInfo {
-		return []git.WorktreeInfo{{Path: path + "-tree"}}
+	got, err := ProtectedDirs([]string{"/a", "/b"}, "/a", func(path string) ([]string, error) {
+		return []string{path + "-tree"}, nil
 	})
-	if want := []string{"/b", "/b-tree"}; !slices.Equal(got, want) {
-		t.Errorf("got %v, want %v", got, want)
+	if want := []string{"/b", "/b-tree"}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("got %v, %v, want %v", got, err, want)
+	}
+	_, err = ProtectedDirs([]string{"/a", "/b"}, "/a", func(string) ([]string, error) { return nil, errPrunerBoom })
+	if !errors.Is(err, errPrunerBoom) || !strings.Contains(err.Error(), "/b") {
+		t.Errorf("error %v, want one that names the repository", err)
+	}
+}
+
+// TestPruneNeedsAllProtectedDirs has another repository whose worktrees are not
+// known: one of them may be inside what would be removed.
+func TestPruneNeedsAllProtectedDirs(t *testing.T) {
+	var asked []string
+	p := testPruner(&asked, readOK)
+	p.Protected = func(string) ([]string, error) { return nil, errPrunerBoom }
+
+	_, _, err := p.Prune(t.Context(), prunerRepo)
+	var refused *PruneRefusedError
+	if !errors.As(err, &refused) || len(asked) != 0 {
+		t.Errorf("Prune() = %v after removing %v, want a refusal", err, asked)
+	}
+
+	worktrees, _ := p.ListWorktrees(t.Context(), prunerRepo)
+	decision := p.Preview(prunerRepo, worktrees, Snapshot{}, nil)[prunerLanded]
+	if decision.WouldRemove || !strings.Contains(decision.KeptReason, errPrunerBoom.Error()) {
+		t.Errorf("Preview() = %+v, want it kept", decision)
 	}
 }
 
@@ -157,7 +182,7 @@ func TestPrunerPreview(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var removals []string
 			pruner := testPruner(&removals, tt.read)
-			worktrees, err := pruner.ListWorktrees(prunerRepo)
+			worktrees, err := pruner.ListWorktrees(t.Context(), prunerRepo)
 			if err != nil {
 				t.Fatal(err)
 			}

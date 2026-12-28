@@ -1,8 +1,12 @@
 package git
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -67,22 +71,26 @@ const (
 // ListWorktrees returns the worktrees linked to the repository at repoPath,
 // including per-worktree working-tree status. The first entry is always the
 // main worktree.
-func ListWorktrees(repoPath string) ([]WorktreeInfo, error) {
-	worktrees, err := listWorktreesRaw(repoPath)
+func ListWorktrees(ctx context.Context, repoPath string) ([]WorktreeInfo, error) {
+	ctx, r := startReading(ctx)
+	worktrees, err := listWorktreesRaw(ctx, repoPath)
 	if err != nil {
 		return nil, err
 	}
-	defaultBranch, _ := GetDefaultBranch(repoPath)
+	defaultBranch, _ := GetDefaultBranch(ctx, repoPath)
 	for i := range worktrees {
-		enrichWorktreeStatus(&worktrees[i], defaultBranch)
+		enrichWorktreeStatus(ctx, &worktrees[i], defaultBranch)
+	}
+	if err := r.finish(ctx); err != nil {
+		return nil, err
 	}
 	return worktrees, nil
 }
 
 // listWorktreesRaw parses the worktree list without computing per-worktree
 // status. The first entry is always the main worktree.
-func listWorktreesRaw(repoPath string) ([]WorktreeInfo, error) {
-	out, err := runner.Run(repoPath, gitSubcmdWorktree, "list", "--porcelain")
+func listWorktreesRaw(ctx context.Context, repoPath string) ([]WorktreeInfo, error) {
+	out, err := run(ctx, repoPath, gitSubcmdWorktree, "list", "--porcelain")
 	if err != nil {
 		return nil, fmt.Errorf("listing worktrees: %w: %s", err, out)
 	}
@@ -92,6 +100,36 @@ func listWorktreesRaw(repoPath string) ([]WorktreeInfo, error) {
 		worktrees[i].IsMain = i == 0
 	}
 	return worktrees, nil
+}
+
+// WorktreePaths returns the directories of the worktrees linked to the
+// repository at repoPath, the main one included. It asks nothing of the
+// worktrees themselves, so one that does not answer does not keep the others
+// from being known. There are none where there is no repository.
+func WorktreePaths(ctx context.Context, repoPath string) ([]string, error) {
+	worktrees, err := listWorktreesRaw(ctx, repoPath)
+	if err != nil && !mayBeRepository(repoPath) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	paths := make([]string, len(worktrees))
+	for i, wt := range worktrees {
+		paths[i] = wt.Path
+	}
+	return paths, nil
+}
+
+// mayBeRepository is false only when a directory certainly holds neither a
+// checkout nor a bare repository.
+func mayBeRepository(dir string) bool {
+	for _, name := range []string{".git", gitRefHead} {
+		if _, err := os.Lstat(filepath.Join(dir, name)); !errors.Is(err, fs.ErrNotExist) {
+			return true
+		}
+	}
+	return false
 }
 
 // parseWorktreeList parses the output of `git worktree list --porcelain`.
@@ -147,8 +185,9 @@ func applyWorktreeAttr(wt *WorktreeInfo, line string) {
 }
 
 // enrichWorktreeStatus computes the working-tree status for a live worktree,
-// including whether its branch has been merged into the default branch.
-func enrichWorktreeStatus(wt *WorktreeInfo, defaultBranch string) {
+// including whether its branch has been merged into the default branch. Its
+// caller has a reading, which fails when a command here was stopped.
+func enrichWorktreeStatus(ctx context.Context, wt *WorktreeInfo, defaultBranch string) {
 	if wt.IsBare || wt.Prunable {
 		return
 	}
@@ -159,39 +198,39 @@ func enrichWorktreeStatus(wt *WorktreeInfo, defaultBranch string) {
 		return
 	}
 
-	statusOut, err := runner.Run(wt.Path, "status", "--porcelain", "--untracked-files="+untrackedFilesNormal)
+	statusOut, err := run(ctx, wt.Path, "status", "--porcelain", "--untracked-files="+untrackedFilesNormal)
 	if err != nil {
 		wt.Status = StatusClean
 		return
 	}
 	wt.UncommittedChanges = countUncommitted(statusOut)
-	enrichWorktreeHistory(wt)
+	enrichWorktreeHistory(ctx, wt)
 	if detectConflicts(statusOut) {
 		wt.Status = StatusConflict
 		return
 	}
 	wt.Status = determineStatus(wt.UncommittedChanges, wt.Ahead, wt.Behind)
 	if !wt.IsMain {
-		wt.Merged = worktreeMerged(wt.Path, wt.Branch, defaultBranch)
-		wt.Fresh = wt.Merged && wt.UncommittedChanges == 0 && freshBranch(wt.Path, wt.Branch)
+		wt.Merged = worktreeMerged(ctx, wt.Path, wt.Branch, defaultBranch)
+		wt.Fresh = wt.Merged && wt.UncommittedChanges == 0 && freshBranch(ctx, wt.Path, wt.Branch)
 	}
 }
 
 // enrichWorktreeHistory fills in the commit and upstream details of a worktree
 // whose directory exists.
-func enrichWorktreeHistory(wt *WorktreeInfo) {
-	wt.Ahead, wt.Behind, wt.HasUpstream = aheadBehind(wt.Path)
-	wt.LastCommit = lastCommit(wt.Path)
+func enrichWorktreeHistory(ctx context.Context, wt *WorktreeInfo) {
+	wt.Ahead, wt.Behind, wt.HasUpstream = aheadBehind(ctx, wt.Path)
+	wt.LastCommit = lastCommit(ctx, wt.Path)
 	wt.LastCommitAt = wt.LastCommit.At
-	wt.RemoteGone = upstreamGone(wt.Path, wt.Branch)
-	wt.Unpushed = hasUnpushedCommits(wt.Path)
+	wt.RemoteGone = upstreamGone(ctx, wt.Path, wt.Branch)
+	wt.Unpushed = hasUnpushedCommits(ctx, wt.Path)
 }
 
 // lastCommit returns the subject and committer time of HEAD, or the zero
 // Commit when there is none.
-func lastCommit(wtPath string) Commit {
+func lastCommit(ctx context.Context, wtPath string) Commit {
 	// A NUL separates the two: a subject cannot hold one.
-	out, err := runner.Run(wtPath, "log", "-1", "--format=%ct%x00%s", gitRefHead)
+	out, err := run(ctx, wtPath, "log", "-1", "--format=%ct%x00%s", gitRefHead)
 	if err != nil {
 		return Commit{}
 	}
@@ -205,18 +244,18 @@ func lastCommit(wtPath string) Commit {
 
 // upstreamGone reports whether branch tracks an upstream whose ref no longer
 // exists, as after a pruning fetch of a deleted remote branch.
-func upstreamGone(wtPath, branch string) bool {
+func upstreamGone(ctx context.Context, wtPath, branch string) bool {
 	if branch == "" {
 		return false
 	}
-	out, err := runner.Run(wtPath, "for-each-ref", "--format=%(upstream:track)", "refs/heads/"+branch)
+	out, err := run(ctx, wtPath, "for-each-ref", "--format=%(upstream:track)", "refs/heads/"+branch)
 	return err == nil && strings.TrimSpace(out) == upstreamTrackGone
 }
 
 // hasUnpushedCommits reports whether HEAD has commits that no remote-tracking
 // ref contains. It is false when git cannot tell.
-func hasUnpushedCommits(wtPath string) bool {
-	out, err := runner.Run(wtPath, "rev-list", "--count", gitRefHead, "--not", "--remotes")
+func hasUnpushedCommits(ctx context.Context, wtPath string) bool {
+	out, err := run(ctx, wtPath, "rev-list", "--count", gitRefHead, "--not", "--remotes")
 	if err != nil {
 		return false
 	}
@@ -227,23 +266,23 @@ func hasUnpushedCommits(wtPath string) bool {
 // worktreeMerged reports whether the worktree's HEAD has already been merged
 // into the repository's default branch. A worktree checked out on the default
 // branch itself is never considered merged.
-func worktreeMerged(wtPath, branch, defaultBranch string) bool {
+func worktreeMerged(ctx context.Context, wtPath, branch, defaultBranch string) bool {
 	if defaultBranch == "" || branch == defaultBranch {
 		return false
 	}
-	target := resolveDefaultRef(wtPath, defaultBranch)
+	target := resolveDefaultRef(ctx, wtPath, defaultBranch)
 	if target == "" {
 		return false
 	}
-	_, err := runner.Run(wtPath, "merge-base", "--is-ancestor", gitRefHead, target)
+	_, err := run(ctx, wtPath, "merge-base", "--is-ancestor", gitRefHead, target)
 	return err == nil
 }
 
 // resolveDefaultRef returns a ref for the default branch that exists in the
 // worktree's object store, preferring the local branch over its remote.
-func resolveDefaultRef(wtPath, defaultBranch string) string {
+func resolveDefaultRef(ctx context.Context, wtPath, defaultBranch string) string {
 	for _, ref := range []string{defaultBranch, remoteOriginPrefix + defaultBranch} {
-		_, err := runner.Run(wtPath, gitSubcmdRevParse, "--verify", "--quiet", ref)
+		_, err := run(ctx, wtPath, gitSubcmdRevParse, "--verify", "--quiet", ref)
 		if err == nil {
 			return ref
 		}
@@ -264,13 +303,13 @@ const worktreeForce = "--force"
 // Git decides whether the worktree is dirty with its own status call, which
 // obeys status.showUntrackedFiles. That setting is overridden for this command,
 // so that untracked files always stop a removal that is not forced.
-func RemoveWorktree(repoPath, worktreePath string, force bool) error {
+func RemoveWorktree(ctx context.Context, repoPath, worktreePath string, force bool) error {
 	args := []string{"-c", showUntrackedFiles + "=" + untrackedFilesNormal, gitSubcmdWorktree, "remove"}
 	if force {
 		args = append(args, worktreeForce, worktreeForce)
 	}
 	args = append(args, endOfOptions, worktreePath)
-	if out, err := runner.Run(repoPath, args...); err != nil {
+	if out, err := run(ctx, repoPath, args...); err != nil {
 		return fmt.Errorf("removing worktree: %w: %s", err, out)
 	}
 	return nil

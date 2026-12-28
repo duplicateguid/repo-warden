@@ -1,12 +1,12 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -90,7 +90,7 @@ func (s *Server) triggerSecurityScans(updatedPaths, allPaths []string) {
 			continue
 		}
 
-		branch := currentBranch(repoPath)
+		branch := currentBranch(context.Background(), repoPath)
 		reason := "updated"
 		if neverScanned {
 			reason = "first scan"
@@ -112,14 +112,12 @@ func (s *Server) triggerSecurityScans(updatedPaths, allPaths []string) {
 }
 
 // currentBranch returns the current git branch for a repo path.
-func currentBranch(repoPath string) string {
-	cmd := exec.Command("git", "rev-parse", "--abbrev-ref", "HEAD")
-	cmd.Dir = repoPath
-	out, err := cmd.Output()
+func currentBranch(ctx context.Context, repoPath string) string {
+	branch, err := git.GetCurrentBranch(ctx, repoPath)
 	if err != nil {
 		return "unknown"
 	}
-	return strings.TrimSpace(string(out))
+	return branch
 }
 
 func (s *Server) handleScan(w http.ResponseWriter, r *http.Request) {

@@ -23,7 +23,7 @@ export function useRepoListView({
   reposWithPR,
 }: RepoListInputs) {
   const needsAttention = useCallback((repo: Repository) => {
-    return repo.status === 'conflict' || repo.status === 'diverged' ||
+    return repo.status === 'conflict' || repo.status === 'diverged' || repo.status === 'unreadable' ||
            (repo.status as string) === 'missing' || syncErrors.has(repo.id);
   }, [syncErrors]);
 

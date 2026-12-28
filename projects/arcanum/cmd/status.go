@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -23,12 +24,12 @@ type repoRow struct {
 	err     error
 }
 
-func collectRepoRows(repos []string) ([]repoRow, map[string]int) {
+func collectRepoRows(ctx context.Context, repos []string) ([]repoRow, map[string]int) {
 	// Fan out per-repo git info gathering; GetRepoInfo spawns several git
 	// subprocesses per repo, so a serial loop serializes the slowest ones.
 	// Results are index-ordered, so table output ordering is unchanged.
 	gathered := parallel.Map(repos, func(_ int, repoPath string) repoRow {
-		info, err := git.GetRepoInfo(repoPath)
+		info, err := git.GetRepoInfo(ctx, repoPath)
 		if err != nil {
 			return repoRow{name: filepath.Base(repoPath), err: err}
 		}
@@ -142,7 +143,11 @@ func statusCmd() *cobra.Command {
 			fmt.Println(ui.Banner())
 			fmt.Println()
 
-			rows, counts := collectRepoRows(cfg.RepoPaths())
+			ctx := commandContext(cmd)
+			rows, counts := collectRepoRows(ctx, cfg.RepoPaths())
+			if err := interruption(ctx); err != nil {
+				return err
+			}
 
 			fmt.Printf("  %s  %s\n\n",
 				ui.Dim.Render(fmt.Sprintf("%d repositories", len(cfg.Repos))),

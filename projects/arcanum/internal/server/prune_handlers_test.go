@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -345,7 +346,6 @@ func TestHandlePruneWorktrees_KeepsWorktreesHoldingOtherRepositories(t *testing.
 		WithTestSessionSource(&fakeSource{}))
 	s.logWriter = io.Discard
 	t.Cleanup(s.Close)
-	s.loadMissingWorktrees(s.RepoPaths())
 
 	var got familiar.PruneResponse
 	if status := serve(t, s, http.MethodPost, prunePath, "", &got); status != http.StatusOK {
@@ -360,6 +360,46 @@ func TestHandlePruneWorktrees_KeepsWorktreesHoldingOtherRepositories(t *testing.
 	}
 	if !slices.Equal(got.Skipped, want) {
 		t.Errorf("skipped = %+v, want %+v", got.Skipped, want)
+	}
+}
+
+// TestPruneNeedsTheWorktreesOfEveryRepository has another tracked repository
+// that cannot be listed. One of its worktrees may be inside a landed one.
+func TestPruneNeedsTheWorktreesOfEveryRepository(t *testing.T) {
+	broken := t.TempDir()
+	const reason = "could not be listed"
+	g := newPruneGit()
+	g.listWorktrees = func(path string) ([]git.WorktreeInfo, error) {
+		if path == broken {
+			return nil, errors.New("git worktree: stopped after 30s")
+		}
+		return []git.WorktreeInfo{{Path: famRepo, IsMain: true}, {Path: pruneLanded, Merged: true}}, nil
+	}
+	s := newFamServer(t, g, &fakeSource{})
+	s.cfg.Repos = append(s.cfg.Repos, config.RepoEntry{Path: broken})
+	s.cfg.WorktreeAutoPrune = true
+	var log bytes.Buffer
+	s.logWriter = &log
+
+	var refusal map[string]string
+	if status := serve(t, s, http.MethodPost, prunePath, "", &refusal); status != http.StatusConflict || !strings.Contains(refusal["error"], reason) {
+		t.Errorf("prune answered %d %v", status, refusal)
+	}
+	s.autoPruneWorktrees(t.Context(), []string{famRepo}, nil)
+	if !strings.Contains(log.String(), reason) {
+		t.Errorf("log = %q, want the reason", log.String())
+	}
+	if len(g.removals) != 0 {
+		t.Errorf("removed %v", g.removals)
+	}
+
+	// The preview knows of it too, once the listing was tried.
+	s.loadMissingWorktrees(t.Context(), s.RepoPaths())
+	if _, err := s.lastKnownRepoDirs(famRepo); !errors.Is(err, errNotListed) {
+		t.Errorf("lastKnownRepoDirs() error = %v", err)
+	}
+	if dirs, err := s.lastKnownRepoDirs(broken); err != nil || !slices.Equal(dirs, []string{famRepo, famRepo, pruneLanded}) {
+		t.Errorf("lastKnownRepoDirs() = %v, %v", dirs, err)
 	}
 }
 

@@ -20,7 +20,7 @@ Repositories is the home view. It shows one card for each tracked repository, wi
 | **Filter by status** | Shows All, Needs Attention, Pending PRs, Clean or Uncommitted, each with a count. A gold dot marks an active filter |
 | **Sort** | Needs Attention (the default), Name A to Z or Z to A, Status Severity, Uncommitted Changes, Behind Remote, or Manual. The choice is remembered by the browser |
 
-**Needs Attention** means a repository that has a conflict, has diverged, is missing from disk or failed to sync.
+**Needs Attention** means a repository that has a conflict, has diverged, is missing from disk, cannot be read or failed to sync. A card marked **cannot be read** says nothing else about its repository; point at the mark, or open the card, for the reason.
 
 With **Manual** sorting, a drag handle takes the place of the pin button. The order you drag the cards into is saved to the [configuration](../../configuration/).
 
@@ -87,7 +87,7 @@ The dialog shows the branch and what is pending. Edit the commit message, or lea
 
 The dashboard has two card styles, chosen in [Settings](../settings/#appearance):
 
-- **Tarot** (the default) draws tall cards with a sigil made from the repository's name and a title for its state, such as "The Still" (clean), "The Unwritten" (uncommitted), "The Herald" (ahead), "The Wanderer" (behind), "The Crossroads" (diverged) or "The Tower" (conflict). A frozen card reads "The Sleeper", one being synced "The Wheel", and one with high or critical vulnerabilities "The Ailing" or "The Afflicted". A summary card at the end of the grid counts repositories and pins and shows the next refresh.
+- **Tarot** (the default) draws tall cards with a sigil made from the repository's name and a title for its state, such as "The Still" (clean), "The Unwritten" (uncommitted), "The Herald" (ahead), "The Wanderer" (behind), "The Crossroads" (diverged), "The Tower" (conflict) or "The Silent" (cannot be read). A frozen card reads "The Sleeper", one being synced "The Wheel", and one with high or critical vulnerabilities "The Ailing" or "The Afflicted". A summary card at the end of the grid counts repositories and pins and shows the next refresh.
 - **Ledger** draws wide cards with the same facts and actions. Some actions appear when you hover over a card.
 
 On Tarot cards the title under the name is the first of these that is set and turned on:

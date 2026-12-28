@@ -1,8 +1,11 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
+	"iter"
 
+	"github.com/spf13/cobra"
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/ui"
 )
@@ -44,4 +47,36 @@ func loadReposOrBanner() (cfg *config.Config, handled bool, err error) {
 	}
 
 	return cfg, false, nil
+}
+
+// commandContext is the context a command runs under. It ends on an interrupt
+// (see Execute), and is never nil, not even for a command that a test runs by
+// hand.
+func commandContext(cmd *cobra.Command) context.Context {
+	if ctx := cmd.Context(); ctx != nil {
+		return ctx
+	}
+	return context.Background()
+}
+
+// untilDone yields the repositories in order, up to the end of ctx. After an
+// interrupt every git command fails at once, so going on would report each
+// remaining repository as failed.
+func untilDone(ctx context.Context, repos []string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for _, repoPath := range repos {
+			if ctx.Err() != nil || !yield(repoPath) {
+				return
+			}
+		}
+	}
+}
+
+// interruption is the error of a command that went over several repositories
+// and was interrupted, and nil for one that was not.
+func interruption(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("interrupted: %w", err)
+	}
+	return nil
 }

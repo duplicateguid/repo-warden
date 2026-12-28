@@ -14,6 +14,9 @@ type RepoState struct {
 	Worktrees []git.WorktreeInfo
 	// Remote is the GitHub "owner/repo" of the origin remote, empty otherwise.
 	Remote string
+	// Unlisted reports that Worktrees is empty because they could not be listed,
+	// and not because there are none.
+	Unlisted bool
 }
 
 // Cache holds the last known worktrees of each repository, keyed by repository

@@ -41,7 +41,7 @@ func TestGetLastCommitMessage(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
-			got, err := GetLastCommitMessage(testRepo)
+			got, err := GetLastCommitMessage(t.Context(), testRepo)
 			if tt.wantErr {
 				if err == nil {
 					t.Fatal("expected error, got nil")
@@ -85,7 +85,7 @@ func TestHasUpstream(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
-			got := HasUpstream(testRepo)
+			got := HasUpstream(t.Context(), testRepo)
 			if got != tt.want {
 				t.Errorf("got %v, want %v", got, tt.want)
 			}
@@ -159,7 +159,7 @@ func TestIsRebaseInProgress(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			rp := tt.setup(t)
 			useMock(t, newMock(tt.mock(rp)))
-			got := IsRebaseInProgress(rp)
+			got := IsRebaseInProgress(t.Context(), rp)
 			if got != tt.want {
 				t.Errorf("got %v, want %v", got, tt.want)
 			}
@@ -218,7 +218,7 @@ func TestAmend(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
-			err := Amend(testRepo, tt.message)
+			err := Amend(t.Context(), testRepo, tt.message)
 			if tt.wantErr {
 				if err == nil {
 					t.Fatal("expected error, got nil")
@@ -252,7 +252,7 @@ func TestForcePushWithLease(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
-			err := ForcePushWithLease(testRepo, "feature", "abc123")
+			err := ForcePushWithLease(t.Context(), testRepo, "feature", "abc123")
 			if tt.wantErr {
 				if err == nil {
 					t.Fatal("expected error, got nil")
@@ -294,7 +294,7 @@ func TestForcePush(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
-			err := ForcePush(testRepo)
+			err := ForcePush(t.Context(), testRepo)
 			if tt.wantErr {
 				if err == nil {
 					t.Fatal("expected error, got nil")
@@ -382,7 +382,7 @@ func TestAmendAndPush(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
-			err := AmendAndPush(testRepo, tt.message, tt.push)
+			err := AmendAndPush(t.Context(), testRepo, tt.message, tt.push)
 			if tt.wantErr {
 				if err == nil {
 					t.Fatal("expected error, got nil")

@@ -374,11 +374,15 @@ func emitOutputLine(w http.ResponseWriter, flusher http.Flusher, tl taggedLine, 
 }
 
 // finishCommand emits the terminal "done" event, publishes a notification for
-// long-running commands, and persists the session entry (fire-and-forget).
+// long-running commands, and persists the session entry (fire-and-forget). The
+// event carries the entry's ID, so that the client can tell the command it has
+// just streamed from the rest of the history.
 func (s *Server) finishCommand(run *commandRun, exitCode int, outputLines []session.OutputLine) {
 	duration := time.Since(run.start)
 	durationStr := fmt.Sprintf("%.1fs", duration.Seconds())
+	entryID := generateEntryID()
 	sendSSEEvent(run.w, run.flusher, "done", map[string]any{
+		"entryId":  entryID,
 		"exitCode": exitCode,
 		"duration": durationStr,
 	})
@@ -397,7 +401,7 @@ func (s *Server) finishCommand(run *commandRun, exitCode int, outputLines []sess
 		source = "manual"
 	}
 	entry := session.SessionEntry{
-		ID:        generateEntryID(),
+		ID:        entryID,
 		Timestamp: run.start,
 		Tab:       tab,
 		Command:   run.body.Command,

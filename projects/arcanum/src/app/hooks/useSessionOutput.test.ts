@@ -101,7 +101,6 @@ describe('useSessionOutput', () => {
     expect(result.current.output).toEqual(outputFor([terminalEntry], new Set()));
     expect(result.current.isLoading).toBe(true);
     expect(result.current.running).toBe(false);
-    expect(result.current.appendEntry).toBe(appendEntry);
     expect(result.current.expandedEntries).toEqual(new Set());
     expect(result.current.sessionLoaded.current).toBe(true);
     expect(onSessionSeed).toHaveBeenCalledWith([terminalEntry]);
@@ -185,5 +184,127 @@ describe('useSessionOutput', () => {
     expect(result.current.output).toEqual([]);
     expect(result.current.expandedEntries).toEqual(new Set());
     expect(result.current.sessionLoaded.current).toBe(false);
+  });
+});
+
+describe('useSessionOutput with a command started before the history arrives', () => {
+  const liveLines = [{ text: '$ make', stream: 'command' }, { text: 'built', stream: 'stdout' }];
+  const liveEntry = (clockOffsetMs: number) =>
+    entry({ id: 'entry-live', command: 'make', timestamp: new Date(Date.now() + clockOffsetMs).toISOString() });
+  const HOUR_MS = 3_600_000;
+  const clocks = [
+    { clock: 'in step', offset: 0 },
+    { clock: 'an hour ahead', offset: HOUR_MS },
+    { clock: 'an hour behind', offset: -HOUR_MS },
+  ];
+
+  function startCommand() {
+    currentSession = undefined;
+    const view = renderSessionOutput();
+    act(() => {
+      view.result.current.setRunning(true);
+      view.result.current.setOutput(liveLines);
+    });
+    return view;
+  }
+
+  function resolveLoad(view: ReturnType<typeof startCommand>, entries: SessionEntry[]) {
+    currentSession = { entries };
+    view.rerender({ repoId: 'repo-a', tabName: 'terminal' });
+  }
+
+  const orders: { name: string; drive: (view: ReturnType<typeof startCommand>, history: SessionEntry, live: SessionEntry) => void }[] = [
+    {
+      name: 'the load resolves while the command runs',
+      drive: (view, history, live) => {
+        resolveLoad(view, [history]);
+        expect(view.result.current.output).toEqual(liveLines);
+        // The finished command is appended to the session as it ends.
+        currentSession = { entries: [history, live] };
+        act(() => {
+          view.result.current.appendEntry(live);
+          view.result.current.setRunning(false);
+        });
+        expect(appendEntry).toHaveBeenCalledWith(live);
+      },
+    },
+    {
+      name: 'a retried load returns the command after it ended',
+      drive: (view, history, live) => {
+        act(() => {
+          view.result.current.appendEntry(live);
+          view.result.current.setRunning(false);
+        });
+        resolveLoad(view, [history, live]);
+      },
+    },
+  ];
+
+  it.each(orders.flatMap(order => clocks.map(clock => ({ ...order, ...clock }))))(
+    'puts the history before the live lines when $name, server clock $clock', ({ drive, offset }) => {
+    const view = startCommand();
+    // Recorded a minute before the live command, by the same server clock.
+    const history = { ...terminalEntry, timestamp: new Date(Date.now() + offset - 60_000).toISOString() };
+
+    drive(view, history, liveEntry(offset));
+
+    const expected = [...outputFor([history], new Set()), ...liveLines];
+    expect(view.result.current.output).toEqual(expected);
+
+    const target = document.createElement('button');
+    target.dataset.entryId = terminalEntry.id;
+    act(() => view.result.current.handleOutputClick({ target } as unknown as SyntheticEvent));
+
+    expect(view.result.current.output).toEqual([...outputFor([history], new Set([history.id])), ...liveLines]);
+  });
+});
+
+describe('useSessionOutput expanding collapsed entries', () => {
+  const LINES = 5;
+  const first = entry({ id: 'long-1', command: 'one' });
+  const second = entry({ id: 'long-2', command: 'two' });
+
+  /** Expanded entries take more lines than collapsed ones, as real ones do. */
+  const longOutput = (entries: SessionEntry[], expanded: Set<string>): OutputLine[] =>
+    entries.flatMap(({ id, command }) => [
+      { text: `$ ${command}`, stream: 'command' },
+      ...(expanded.has(id)
+        ? Array.from({ length: LINES }, (_, i) => ({ text: `${id}:${i}`, stream: 'stdout' }))
+        : [{ text: `more [${id}]`, stream: 'collapsed' }]),
+    ]);
+
+  function expand(view: ReturnType<typeof renderSessionOutput>, id: string) {
+    const target = document.createElement('button');
+    target.dataset.entryId = id;
+    act(() => view.result.current.handleOutputClick({ target } as unknown as SyntheticEvent));
+  }
+
+  it('repeats no lines when a second entry is expanded', () => {
+    outputMock.sessionEntriesToOutput.mockImplementation(longOutput);
+    currentSession = { entries: [first, second] };
+    const view = renderSessionOutput();
+    const live = { text: 'live output', stream: 'stdout' };
+    act(() => view.result.current.setOutput(prev => [...prev, live]));
+
+    expand(view, first.id);
+    expect(view.result.current.output).toEqual([...longOutput([first, second], new Set([first.id])), live]);
+
+    expand(view, second.id);
+    expect(view.result.current.output).toEqual([...longOutput([first, second], new Set([first.id, second.id])), live]);
+  });
+
+  it('shows a command run after the history loaded once, as its live lines', () => {
+    outputMock.sessionEntriesToOutput.mockImplementation(longOutput);
+    currentSession = { entries: [first] };
+    const view = renderSessionOutput();
+    const live = [{ text: '$ two', stream: 'command' }, { text: 'streamed', stream: 'stdout' }];
+    act(() => view.result.current.setOutput(prev => [...prev, ...live]));
+    currentSession = { entries: [first, second] };
+    act(() => view.result.current.appendEntry(second));
+    view.rerender({ repoId: 'repo-a', tabName: 'terminal' });
+
+    expand(view, first.id);
+
+    expect(view.result.current.output).toEqual([...longOutput([first], new Set([first.id])), ...live]);
   });
 });

@@ -20,10 +20,6 @@ vi.mock('../api/client', () => ({
   },
 }));
 
-vi.mock('../lib/id', () => ({
-  generateId: () => 'generated-entry-id',
-}));
-
 vi.mock('../lib/command-stream', () => ({
   nowTimestamp: () => '12:00:00',
   streamCommand: mocks.streamCommand,
@@ -121,7 +117,7 @@ function renderTab() {
 describe('GolemOpsTab', () => {
   beforeEach(() => {
     mocks.getGolemClusters.mockResolvedValue({ active: '', clusters: [] });
-    mocks.streamCommand.mockResolvedValue({ exitCode: 0, duration: '1s', output: [{ text: 'done', stream: 'stdout' }] });
+    mocks.streamCommand.mockResolvedValue({ entryId: 'server-entry-1', exitCode: 0, duration: '1s', output: [{ text: 'done', stream: 'stdout' }] });
     mocks.isLoading = false;
   });
 
@@ -151,7 +147,7 @@ describe('GolemOpsTab', () => {
 
   it('populates clusters, selects a deploy target, and streams a running command', async () => {
     const user = userEvent.setup();
-    let finishStream!: (value: { exitCode: number; duration: string; output: Array<{ text: string; stream: string }> }) => void;
+    let finishStream!: (value: { entryId: string; exitCode: number; duration: string; output: Array<{ text: string; stream: string }> }) => void;
     mocks.getGolemClusters.mockResolvedValueOnce({
       active: 'prod',
       clusters: [
@@ -185,11 +181,11 @@ describe('GolemOpsTab', () => {
     expect(screen.getByText('deploying')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Deploy All' })).toBeDisabled();
 
-    finishStream({ exitCode: 0, duration: '2s', output: [{ text: 'deployed', stream: 'stdout' }] });
+    finishStream({ entryId: 'server-entry-2', exitCode: 0, duration: '2s', output: [{ text: 'deployed', stream: 'stdout' }] });
 
     await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
     expect(mocks.appendEntry).toHaveBeenCalledWith(expect.objectContaining({
-      id: 'generated-entry-id',
+      id: 'server-entry-2',
       tab: 'golem',
       command: 'gol deploy --skip-validation --cluster staging',
       output: [{ text: 'deployed', stream: 'stdout' }],
@@ -197,6 +193,18 @@ describe('GolemOpsTab', () => {
       duration: '2s',
       source: 'golem:deploy',
     }));
+  });
+
+  it('records no entry for a command the server did not record', async () => {
+    const user = userEvent.setup();
+    mocks.streamCommand.mockResolvedValueOnce({ exitCode: 0, duration: '0s', output: [] });
+
+    renderTab();
+    await user.click(screen.getByRole('button', { name: 'Build All' }));
+
+    await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
+    expect(mocks.streamCommand).toHaveBeenCalledTimes(1);
+    expect(mocks.appendEntry).not.toHaveBeenCalled();
   });
 
   it('runs non-deploy commands without cluster flags and records stream failures', async () => {

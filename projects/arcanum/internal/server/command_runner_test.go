@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"udit.ca/arcanum/internal/config"
+	"udit.ca/arcanum/internal/git"
 	"udit.ca/arcanum/internal/shellenv"
 )
 
@@ -411,6 +412,35 @@ func TestHandleCommandRun_SessionPersistence(t *testing.T) {
 	}
 	if !hasDone {
 		t.Error("expected done event")
+	}
+}
+
+// The dashboard recognises the entry it streamed itself by this ID.
+func TestHandleCommandRun_DoneEventCarriesTheEntryID(t *testing.T) {
+	cfg := &config.Config{ServerPort: 0, MaxSessionSizeMB: 1}
+	srv := NewWithDeps(cfg, &mockGit{}, &mockScanner{}, func(*config.Config) error { return nil },
+		WithPluginDirs(t.TempDir(), t.TempDir()),
+		WithSessionDir(t.TempDir()),
+	)
+	t.Cleanup(srv.Close)
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	repo := t.TempDir()
+	events := runCommand(t, ts, `{"command": "git version", "repo": "`+repo+`"}`)
+	assertExitZero(t, events)
+	entryID, _ := events[len(events)-1].Data["entryId"].(string)
+	if entryID == "" {
+		t.Fatal("expected an entryId in the done event")
+	}
+
+	srv.Close() // waits for the entry to be written
+	sess, err := srv.sessions.Load(git.PathToID(repo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sess.Entries) != 1 || sess.Entries[0].ID != entryID {
+		t.Fatalf("expected one entry with ID %q, got %+v", entryID, sess.Entries)
 	}
 }
 

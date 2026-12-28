@@ -32,7 +32,7 @@ data: {"entryId":"9f2c4e1ab07d5836","exitCode":0,"duration":"0.2s"}
 
 `entryId` is the `id` of the command's entry in the history. An `error` event carries `message`.
 
-Closing the connection stops the command and everything it started, and nothing is saved to the history. A command is also stopped after an hour: the last output line then says so and `exitCode` is `-1`. A process that the command left running in the background is not waited for.
+Closing the connection stops the command and everything it started, and nothing is saved to the history. A command is also stopped after an hour: the last output line then says so and `exitCode` is `-1`. The same goes for one that runs when the daemon stops. A process that the command left running in the background is not waited for.
 
 ## History
 

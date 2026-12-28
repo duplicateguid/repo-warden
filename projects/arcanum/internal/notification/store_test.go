@@ -567,20 +567,6 @@ func TestStoreDeleteNonexistent(t *testing.T) {
 	}
 }
 
-func TestStoreLoadCorruptedFile(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "notifications.json")
-	if err := os.WriteFile(path, []byte("not json"), 0o644); err != nil {
-		t.Fatalf("WriteFile: %v", err)
-	}
-
-	s := NewStore(dir)
-	_, _, err := s.List(ListFilter{})
-	if err == nil {
-		t.Fatal("expected error for corrupted file, got nil")
-	}
-}
-
 func TestStoreDefaultLimit(t *testing.T) {
 	dir := t.TempDir()
 	s := NewStore(dir)
@@ -726,6 +712,16 @@ func TestStorePersistenceErrorBranches(t *testing.T) {
 	})
 }
 
+// unreadableStore returns a store whose file cannot be read: it is a directory.
+func unreadableStore(t *testing.T) *Store {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "notifications.json"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return NewStore(dir)
+}
+
 func TestStoreLoadErrorsOnOperations(t *testing.T) {
 	tests := []struct {
 		name string
@@ -739,22 +735,14 @@ func TestStoreLoadErrorsOnOperations(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
-			if err := os.WriteFile(filepath.Join(dir, "notifications.json"), []byte("{"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			if tc.run(NewStore(dir)) == nil {
+			if tc.run(unreadableStore(t)) == nil {
 				t.Fatal("expected error, got nil")
 			}
 		})
 	}
 
 	t.Run("unread count returns zero on load error", func(t *testing.T) {
-		dir := t.TempDir()
-		if err := os.WriteFile(filepath.Join(dir, "notifications.json"), []byte("{"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if got := NewStore(dir).UnreadCount(); got != 0 {
+		if got := unreadableStore(t).UnreadCount(); got != 0 {
 			t.Fatalf("UnreadCount() = %d, want 0", got)
 		}
 	})

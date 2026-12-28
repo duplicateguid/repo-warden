@@ -69,7 +69,9 @@ A source is a local path, a GitHub `org/repo` shorthand, or an `https://`, `ssh:
 
 For a github.com shorthand or URL, the install first looks for a release asset named `arc-rune-*-<os>-<arch>.tar.gz` (using the `gh` CLI): in the release tagged with the `@ref` you give, otherwise in the latest release. If there is no such asset it makes a shallow git clone; more than one matching asset is an error. Sources on other hosts are always cloned. `arc rune update` on a release install reads the newest release tagged `runes/<name>/…`, otherwise the latest release.
 
-A rune containing a symlink that leads outside its directory, or that dangles, is rejected. `install --force` and updates keep the old copy if they fail, and an interrupted operation is recovered by the next install, update or remove of that rune. Credentials in a source URL are not stored, so updating from a private HTTPS repository needs a git credential helper.
+A rune containing a symlink that leads outside its directory, or that dangles, is rejected. `install --force` and updates keep the old copy if they fail, and an interrupted operation is recovered by the next install, update or remove of that rune. A lookup with `gh` has 30 seconds, a clone 5 minutes, a download 10 and a hook 20. One that takes longer is stopped and the operation fails, as it does on Ctrl-C.
+
+Credentials in a source URL are not stored, so updating from a private HTTPS repository needs a git credential helper.
 
 ### Updating
 

@@ -31,6 +31,8 @@ Chosen option: **a shared package**, `internal/boundedexec`, with `boundedexec/e
 
 - The package ties a command to a context and closes its output shortly after the end of either. It sets no deadline, because only the caller knows what is slow and what is stuck.
 - `internal/git` sets the deadline by the kind of command: 30 seconds for a local read, 5 minutes for a network call, 5 minutes for a local write.
+- `kubectl` and `helm` share 30 seconds for each request. A command run from the dashboard has an hour, since it may be a build. Installing a plugin gives `gh` 30 seconds, a clone 5 minutes, a download 10 and a hook 20.
+- `sudo`, which the updater uses under `/usr`, runs as root and cannot be killed by `arc`. If it does not end in time it is left behind.
 - When the caller's context ends, reads and network calls are stopped. A local write that has started is left to finish, and nothing after it starts. What a sync still owes the repository, such as restoring stashed changes, is done regardless.
 - A pull is two commands: a fetch, which may be stopped, and a fast-forward, rebase or merge from what was fetched, which is a local write.
 - What `git pull` did besides is done explicitly: a tracked remote that `fetch --all` passes over is fetched by name, and with `submodule.recurse` on the submodules follow. Commits that are already here are checked out as a local write; a further command that may be stopped fetches the rest. No other command recurses into submodules, because git overwrites uncommitted edits there.

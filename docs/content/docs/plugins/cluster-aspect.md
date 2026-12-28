@@ -92,11 +92,11 @@ With more than one cluster configured, the bottom of the Overview subtab lists t
 
 ### Which charts belong to a repository
 
-Arcanum scans `helm-charts/*/Chart.yaml` and `helm-charts/*/charts/*/Chart.yaml` in each tracked repository. A repository that renames `helm-charts` in its [`.golem.yaml`](https://github.com/duplicateguid/golem/blob/main/docs/content/docs/configuration/golem-yaml.md) (`dirs.helm-charts`) is scanned there instead. A chart's version is the output of `gol repo-version` in that repository; if the command fails, the `version` in `Chart.yaml` is used.
+Arcanum scans `helm-charts/*/Chart.yaml` and `helm-charts/*/charts/*/Chart.yaml` in each tracked repository. A repository that renames `helm-charts` in its [`.golem.yaml`](https://github.com/duplicateguid/golem/blob/main/docs/content/docs/configuration/golem-yaml.md) (`dirs.helm-charts`) is scanned there instead. A chart's version is the output of `gol repo-version` in that repository; if the command fails or takes longer than 10 seconds, the `version` in `Chart.yaml` is used.
 
 ## Deploys
 
-**Stale Deployments** lists each release whose deployed chart version differs from the version of the repository that holds the chart. The section is hidden when there is none.
+**Stale Deployments** lists each release whose deployed chart version differs from the version of the repository that holds the chart. The section is hidden when there is none. A repository whose version could not be read in time is not compared.
 
 **Recent Releases** shows up to 20 releases from `helm list -A`, each with its name, revision, app version, namespace and chart. A release whose status is not `deployed` is marked ✗.
 
@@ -120,6 +120,7 @@ The view still lists and switches clusters without `kubectl` or `helm`:
 |-----------|----------|
 | kubectl not found | The Overview, Deploys and Health subtabs show a banner |
 | helm not found | No releases or drift are listed |
+| The cluster does not answer within 30 seconds | Health is shown as unavailable |
 | A cluster data request fails | Health is shown as unavailable ("Failed to fetch") |
 | `cluster` plugin not installed | Clusters are listed, an install hint is shown and switching is disabled |
 | No golem `config.yaml`, or it cannot be parsed | `GET /api/golem/clusters` returns `500` and the view shows the error |

@@ -8,6 +8,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"udit.ca/arcanum/internal/testenv"
 )
 
 const (
@@ -60,8 +62,14 @@ var realBashPath string
 // TestMain makes it impossible for any test of this package to start a real
 // agent, and fails the run if one was started all the same.
 func TestMain(m *testing.M) {
+	cleanup, err := testenv.Isolate()
+	if err != nil {
+		fatalf("test isolation: %v", err)
+	}
 	if runtime.GOOS == "windows" {
-		os.Exit(m.Run())
+		code := m.Run()
+		cleanup()
+		os.Exit(code)
 	}
 	dir, err := os.MkdirTemp("", "arcanum-agent-guard-")
 	if err != nil {
@@ -79,6 +87,7 @@ func TestMain(m *testing.M) {
 		code = 1
 	}
 	_ = os.RemoveAll(dir)
+	cleanup()
 	os.Exit(code)
 }
 

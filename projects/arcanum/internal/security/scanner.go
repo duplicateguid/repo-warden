@@ -144,7 +144,7 @@ func (s *Scanner) runScan(req scanRequest) {
 			func() {
 				defer func() { _ = recover() }()
 				_, _ = s.saveFailedResult(req.repoID, req.repoPath, req.branch, time.Now(),
-					fmt.Sprintf("internal error (panic): %v", r))
+					fmt.Sprintf("internal error (panic): %v", r), "")
 			}()
 		}
 	}()

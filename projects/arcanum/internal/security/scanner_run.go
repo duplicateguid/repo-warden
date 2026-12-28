@@ -127,23 +127,50 @@ func (s *Scanner) shouldBuild(repoID, repoPath string, opts ScanOptions) bool {
 	return false
 }
 
+// Warnings about the SBOMs that a scan reads.
+const (
+	warnStaleSBOMs   = "stale SBOMs could not be removed; results may cover code that is not checked out"
+	warnPartialSBOMs = "the SBOMs it had written could not be removed; results may cover only part of the code"
+)
+
+// buildOutcome is what a scan needs to know about the build before it.
+type buildOutcome struct {
+	// warning is a condition to show on the result, empty when all is well.
+	warning string
+	// stopped is set when the build did not run to its end, at its time limit
+	// or because the scan was cancelled. There are no SBOMs then, so the scan
+	// reads the files instead, and its count does not compare with one that
+	// was made from SBOMs.
+	stopped bool
+}
+
 // runBuild executes the SBOM-generating build, first clearing any SBOMs left
 // over from a previous version. Failure is non-fatal: the scan continues and
-// grype falls back to a raw filesystem scan. It returns a human-readable
-// warning (empty when all is well) when stale SBOMs could not be removed, so
-// callers can surface that the scan may cover code that is not checked out.
-func (s *Scanner) runBuild(ctx context.Context, repoID, repoPath string) string {
-	warning := ""
+// grype falls back to a raw filesystem scan.
+//
+// A build that was stopped has written some of its SBOMs and not the rest. They
+// are removed: left in place, this scan would read them as all there are, and
+// the next would skip its build because SBOMs are present.
+func (s *Scanner) runBuild(ctx context.Context, repoID, repoPath string) buildOutcome {
+	outcome := buildOutcome{}
 	if !s.clearSBOMDir(repoPath) {
-		warning = "stale SBOMs could not be removed; results may cover code that is not checked out"
+		outcome.warning = warnStaleSBOMs
 	}
 	_, buildErr := runCommand(ctx, repoPath, buildCommand, s.buildTimeout)
-	if buildErr != nil {
+	switch {
+	case boundedexec.Interrupted(buildErr):
+		outcome.stopped = true
+		outcome.warning = "build " + buildErr.Error() + "; without its SBOMs the scan reads the files instead"
+		if !s.clearSBOMDir(repoPath) {
+			outcome.warning = joinMessages(outcome.warning, warnPartialSBOMs)
+		}
+		s.log("BUILD STOPPED for %s (non-fatal, its partial SBOMs were removed): %v", repoID, buildErr)
+	case buildErr != nil:
 		s.log("BUILD FAILED for %s (non-fatal, scan continues without fresh SBOMs): %v", repoID, buildErr)
-		return warning
+	default:
+		s.log("build succeeded for %s", repoID)
 	}
-	s.log("build succeeded for %s", repoID)
-	return warning
+	return outcome
 }
 
 // Scan runs a synchronous security scan: optionally build, then grype, parse, store.
@@ -165,9 +192,9 @@ func (s *Scanner) Scan(
 	// Step 1: build (gated; failure is non-fatal)
 	buildWarning := ""
 	if s.shouldBuild(repoID, repoPath, opts) {
-		buildWarning = s.runBuild(ctx, repoID, repoPath)
+		buildWarning = s.runBuild(ctx, repoID, repoPath).warning
 		if ctx.Err() != nil {
-			return s.saveFailedResult(repoID, repoPath, branch, start, "scan cancelled during build")
+			return s.saveFailedResult(repoID, repoPath, branch, start, "scan cancelled during build", "")
 		}
 	}
 
@@ -178,13 +205,14 @@ func (s *Scanner) Scan(
 	scanOut, scanErr := runCommand(ctx, repoPath, scanCommand, s.scanTimeout)
 
 	if ctx.Err() != nil {
-		return s.saveFailedResult(repoID, repoPath, branch, start, "scan cancelled")
+		return s.saveFailedResult(repoID, repoPath, branch, start, "scan cancelled", scanOut)
 	}
 	// What a scan had found when it was stopped is not its result: shown as one,
-	// it would hide the findings it did not get to.
+	// it would hide the findings it did not get to. What it said is kept, since
+	// it shows where the scan was.
 	if boundedexec.Interrupted(scanErr) {
 		return s.saveFailedResult(repoID, repoPath, branch, start,
-			joinMessages(buildWarning, "scan "+scanErr.Error()))
+			joinMessages(buildWarning, "scan "+scanErr.Error()), scanOut)
 	}
 
 	// If the command exited cleanly but the output indicates failure, synthesize an error.
@@ -226,7 +254,7 @@ func (s *Scanner) buildAndSaveResult(
 	vulns, parseErr := s.parseResults(repoPath, outcome.stdout, outcome.sarifTrusted)
 	if parseErr != nil {
 		return s.saveFailedResult(repoID, repoPath, branch, start,
-			fmt.Sprintf("parse error: %v", parseErr))
+			fmt.Sprintf("parse error: %v", parseErr), outcome.stdout)
 	}
 
 	status := StatusComplete
@@ -295,11 +323,12 @@ func (s *Scanner) parseResults(repoPath, stdout string, sarifTrusted bool) ([]Vu
 	return ParseGrypeOutput(stdout)
 }
 
-// saveFailedResult persists a failed scan result and returns it.
+// saveFailedResult persists a failed scan result and returns it. rawOutput is
+// what the scan command said before it failed, empty if it did not run.
 func (s *Scanner) saveFailedResult(
 	repoID, repoPath, branch string,
 	start time.Time,
-	errMsg string,
+	errMsg, rawOutput string,
 ) (*ScanResult, error) {
 	result := &ScanResult{
 		RepoID:          repoID,
@@ -308,7 +337,7 @@ func (s *Scanner) saveFailedResult(
 		ScannedAt:       time.Now(),
 		Duration:        time.Since(start).Round(time.Millisecond).String(),
 		Vulnerabilities: []Vulnerability{},
-		RawOutput:       "",
+		RawOutput:       rawOutput,
 		Error:           errMsg,
 		Status:          StatusFailed,
 	}

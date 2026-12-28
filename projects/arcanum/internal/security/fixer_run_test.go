@@ -206,7 +206,7 @@ func TestCleanupLingerDelay(t *testing.T) {
 func TestFixerCleanupWorktreeEmptyPath(t *testing.T) {
 	t.Parallel()
 	f := NewFixer(NewScanner(tempSecurityStore(t), nil), tempSecurityStore(t), nil)
-	f.CleanupWorktree(t.TempDir(), "")
+	f.cleanupWorktree(t.TempDir(), "")
 }
 
 func TestFixAsyncRegistersJobBeforeGoroutine(t *testing.T) {

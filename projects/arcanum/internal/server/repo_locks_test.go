@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -131,6 +132,46 @@ func TestRequestsDuringAScheduledSync(t *testing.T) {
 	}
 	if got := runner.fetchCount(); got != 1 {
 		t.Errorf("fetches = %d, want only that of the scheduled sync", got)
+	}
+}
+
+// watchedContext counts the functions that wait for its end.
+type watchedContext struct {
+	context.Context
+	waiting atomic.Int32
+}
+
+// Value hides the context underneath, so that context.AfterFunc registers here.
+func (c *watchedContext) Value(any) any { return nil }
+
+func (c *watchedContext) AfterFunc(f func()) (stop func() bool) {
+	c.waiting.Add(1)
+	stopUnderneath := context.AfterFunc(c.Context, f)
+	return func() bool {
+		c.waiting.Add(-1)
+		return stopUnderneath()
+	}
+}
+
+// The context a change runs under lasts as long as the server, so a read that is
+// done must not stay registered with it.
+func TestAfterChangeLetsGoOfTheContext(t *testing.T) {
+	parent, end := context.WithCancel(t.Context())
+	defer end()
+	watched := &watchedContext{Context: parent}
+
+	for range 3 {
+		reading, cancel := afterChange(watched)
+		if got := watched.waiting.Load(); got != 1 {
+			t.Fatalf("registered = %d during a read, want 1", got)
+		}
+		cancel()
+		if !errors.Is(reading.Err(), context.Canceled) {
+			t.Errorf("Err() = %v after cancel, want context.Canceled", reading.Err())
+		}
+		if got := watched.waiting.Load(); got != 0 {
+			t.Fatalf("registered = %d after cancel, want none", got)
+		}
 	}
 }
 

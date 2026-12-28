@@ -193,3 +193,105 @@ describe('usePullRequests', () => {
     expect(result.current.bulkLoading).toBe(false);
   });
 });
+
+describe('usePullRequests overlapping loads', () => {
+  type Answer = { prs: SearchPRInfo[] };
+
+  function pendingLoad() {
+    let resolve!: (value: Answer) => void;
+    let reject!: (reason: Error) => void;
+    const promise = new Promise<Answer>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+
+  function twoLoads() {
+    const older = pendingLoad();
+    const newer = pendingLoad();
+    apiMock.listAssignedPRs.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise);
+    const hook = renderHook(() => usePullRequests(''));
+    act(() => hook.result.current.onRefresh());
+    return { ...hook, older, newer };
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    apiMock.getConfig.mockResolvedValue({});
+  });
+
+  it.each([
+    { outcome: 'succeeds', settle: (d: ReturnType<typeof pendingLoad>) => d.resolve({ prs: [MINE] }) },
+    { outcome: 'fails', settle: (d: ReturnType<typeof pendingLoad>) => d.reject(new Error('timeout')) },
+  ])('ignores an older load that $outcome after a newer one', async ({ settle }) => {
+    const { result, older, newer } = twoLoads();
+
+    await act(async () => newer.resolve({ prs: [BUMP] }));
+    await act(async () => settle(older));
+
+    expect(numbers(result.current.prs)).toEqual([BUMP.number]);
+    expect(result.current.error).toBe('');
+    expect(result.current.loading).toBe(false);
+  });
+
+  it('keeps loading until the newest load has answered', async () => {
+    const { result, older, newer } = twoLoads();
+
+    await act(async () => older.resolve({ prs: [MINE] }));
+    expect(result.current.loading).toBe(true);
+    expect(result.current.totalCount).toBe(0);
+
+    await act(async () => newer.resolve({ prs: [BUMP] }));
+    expect(result.current.loading).toBe(false);
+  });
+
+  /** A forced refresh in flight, with a cached reload asked for after it. */
+  async function cachedDuringForced() {
+    const forced = pendingLoad();
+    apiMock.listAssignedPRs.mockResolvedValueOnce({ prs: [MINE] }).mockReturnValueOnce(forced.promise);
+    const hook = await renderList();
+    act(() => hook.result.current.onRefresh());
+    apiMock.listAssignedPRs.mockResolvedValue({ prs: [FAILING] });
+    await act(async () => hook.result.current.onRetry());
+    return { ...hook, forced };
+  }
+
+  it('keeps a forced refresh when a cached load is asked for meanwhile', async () => {
+    const { result, forced } = await cachedDuringForced();
+    expect(result.current.loading).toBe(true);
+    expect(numbers(result.current.prs)).toEqual([MINE.number]);
+
+    await act(async () => forced.resolve({ prs: [BUMP] }));
+    expect(numbers(result.current.prs)).toEqual([BUMP.number]);
+    expect(result.current.loading).toBe(false);
+  });
+
+  it.each([
+    { outcome: 'succeeded', settle: (d: ReturnType<typeof pendingLoad>) => d.resolve({ prs: [BUMP] }), error: '' },
+    { outcome: 'failed', settle: (d: ReturnType<typeof pendingLoad>) => d.reject(new Error('timeout')), error: 'timeout' },
+  ])('takes cached loads again once the forced refresh has $outcome', async ({ settle, error }) => {
+    const { result, forced } = await cachedDuringForced();
+    await act(async () => settle(forced));
+    expect(result.current.error).toBe(error);
+
+    await act(async () => result.current.onRetry());
+    expect(numbers(result.current.prs)).toEqual([FAILING.number]);
+    expect(result.current.error).toBe('');
+  });
+
+  it('waits for the newest of two forced refreshes before taking cached loads again', async () => {
+    const { result, forced } = await cachedDuringForced();
+    const newest = pendingLoad();
+    apiMock.listAssignedPRs.mockReturnValueOnce(newest.promise);
+    act(() => result.current.onRefresh());
+
+    await act(async () => forced.resolve({ prs: [SELF_ASSIGNED] }));
+    await act(async () => result.current.onRetry());
+    expect(result.current.loading).toBe(true);
+
+    await act(async () => newest.resolve({ prs: [BUMP] }));
+    expect(numbers(result.current.prs)).toEqual([BUMP.number]);
+  });
+});

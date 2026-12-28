@@ -8,8 +8,13 @@ import (
 	"udit.ca/arcanum/internal/parallel"
 )
 
-// pruner is the prune of the endpoint and of the scheduled sync.
+// pruner is the prune of the endpoint and of the scheduled sync. It asks each
+// repository for its worktrees once, so it is not to be kept beyond one request
+// or run.
 func (s *Server) pruner(ctx context.Context) familiar.Pruner {
+	worktreePaths := familiar.ListOnce(func(path string) ([]string, error) {
+		return s.git.WorktreePaths(ctx, path)
+	})
 	return familiar.Pruner{
 		ListWorktrees: s.git.ListWorktrees,
 		RemoveWorktree: func(ctx context.Context, repoPath, worktreePath string) error {
@@ -18,9 +23,7 @@ func (s *Server) pruner(ctx context.Context) familiar.Pruner {
 		Sessions:    s.liveSessions,
 		RegistryDir: s.familiars.registryDir,
 		Protected: func(repoPath string) ([]string, error) {
-			return familiar.ProtectedDirs(s.RepoPaths(), repoPath, func(path string) ([]string, error) {
-				return s.git.WorktreePaths(ctx, path)
-			})
+			return familiar.ProtectedDirs(s.RepoPaths(), repoPath, worktreePaths)
 		},
 		StaleAfter: s.worktreeStaleAfter(),
 	}

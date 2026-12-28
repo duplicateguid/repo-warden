@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/git"
 	gh "udit.ca/arcanum/internal/github"
@@ -248,3 +250,50 @@ func mapKeys(m map[string]bool) []string {
 
 // extractRepoFullName extracts "owner/repo" from a GitHub remote URL.
 func extractRepoFullName(remoteURL string) string { return git.GitHubFullName(remoteURL) }
+
+func (s *Server) handleRepoPR(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	repoPath := s.findRepoByID(id)
+	if repoPath == "" {
+		writeJSON(w, http.StatusNotFound, errorBody(errRepoNotFound))
+		return
+	}
+
+	info, err := s.git.GetRepoInfo(repoPath)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+		return
+	}
+
+	if !info.IsGitHub {
+		writeJSON(w, http.StatusOK, map[string]interface{}{"pr": nil})
+		return
+	}
+
+	expandedPath := buildExpandedPath()
+	ghPath, err := lookPathFn("gh", expandedPath)
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, errorBody(errGHNotFound))
+		return
+	}
+
+	env := buildCmdEnv(expandedPath)
+	branch := r.URL.Query().Get("branch")
+	if branch == "" {
+		branch = info.Branch
+	}
+	ctx, cancel := ghReadContext()
+	defer cancel()
+	pr, err := gh.GetPRForBranch(ctx, repoPath, branch, ghPath, env)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+		return
+	}
+
+	if pr == nil {
+		writeJSON(w, http.StatusOK, map[string]interface{}{"pr": nil})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]interface{}{"pr": pr})
+}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -241,5 +242,116 @@ func TestHandleClusterDeployDrift_NoHelm(t *testing.T) {
 
 	if resp.StatusCode != http.StatusOK {
 		t.Errorf("status = %d, want 200", resp.StatusCode)
+	}
+}
+
+func TestClusterHandlersActiveContextErrors(t *testing.T) {
+	original := lookPathFn
+	t.Cleanup(func() { lookPathFn = original })
+	lookPathFn = func(name, _ string) (string, error) { return "/bin/" + name, nil }
+	t.Setenv("HOME", t.TempDir())
+	srv := NewWithDeps(&config.Config{}, &mockGit{}, &mockScanner{}, nil, WithPluginDirs(t.TempDir(), t.TempDir()))
+	t.Cleanup(func() { srv.Close() })
+
+	tests := []struct {
+		name  string
+		path  string
+		wants []int
+	}{
+		{name: "health reports unavailable", path: "/api/cluster/health", wants: []int{http.StatusOK}},
+		{name: "pods active context error", path: "/api/cluster/pods/problems", wants: []int{http.StatusInternalServerError}},
+		{name: "nodes active context or top error", path: "/api/cluster/nodes/resources", wants: []int{http.StatusOK, http.StatusInternalServerError}},
+		{name: "events active context error", path: "/api/cluster/events", wants: []int{http.StatusInternalServerError}},
+		{name: "helm active context error", path: "/api/cluster/helm/releases", wants: []int{http.StatusInternalServerError}},
+		{name: "drift active context error", path: "/api/cluster/deploys/drift", wants: []int{http.StatusInternalServerError}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			requireStatusOneOf(t, serveRecorder(srv, http.MethodGet, tt.path, ""), tt.wants...)
+		})
+	}
+}
+
+func TestClusterHandlersWithFakeTools(t *testing.T) {
+	binDir := t.TempDir()
+	writeFakeTool(t, filepath.Join(binDir, "kubectl"), `#!/bin/sh
+case "$*" in
+  *"get nodes -o json"*) echo '{"items":[{"metadata":{"name":"n1"},"status":{"conditions":[{"type":"Ready","status":"True"}]}}]}' ;;
+  *"get pods -A -o json"*) echo '{"items":[{"metadata":{"name":"p1","namespace":"ns","creationTimestamp":"2026-01-01T00:00:00Z"},"status":{"phase":"Running","containerStatuses":[{"ready":true,"restartCount":0,"image":"img"}]},"spec":{"nodeName":"n1","containers":[{"image":"img"}]}}]}' ;;
+  *"top nodes"*) echo 'n1 10m 10% 100Mi 20%' ;;
+  *"get events"*) echo '{"items":[]}' ;;
+  *) echo '{}' ;;
+esac
+`)
+	writeFakeTool(t, filepath.Join(binDir, "helm"), `#!/bin/sh
+echo '[{"name":"rel","namespace":"ns","revision":"1","updated":"now","status":"deployed","chart":"app-1.0.0","app_version":"1"}]'
+`)
+	home := t.TempDir()
+	writeGolemConfig(t, home, "active-cluster: dev\nclusters:\n  dev:\n    kube-context: ctx-dev\n")
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	original := lookPathFn
+	t.Cleanup(func() { lookPathFn = original })
+	lookPathFn = func(name, expandedPath string) (string, error) {
+		return exec.LookPath(name)
+	}
+
+	repo := t.TempDir()
+	chartDir := filepath.Join(repo, "helm-charts", "app")
+	if testErr := os.MkdirAll(chartDir, 0o755); testErr != nil {
+		t.Fatalf("mkdir chart: %v", testErr)
+	}
+	if testErr := os.WriteFile(filepath.Join(chartDir, "Chart.yaml"), []byte("name: app\nversion: 2.0.0\n"), 0o644); testErr != nil {
+		t.Fatalf("write chart: %v", testErr)
+	}
+	srv := NewWithDeps(&config.Config{Repos: []config.RepoEntry{{Path: repo}}}, &mockGit{}, &mockScanner{}, nil, WithPluginDirs(t.TempDir(), t.TempDir()))
+	t.Cleanup(func() { srv.Close() })
+
+	tests := []struct {
+		name string
+		path string
+	}{
+		{name: "health success", path: "/api/cluster/health"},
+		{name: "pod problems success", path: "/api/cluster/pods/problems"},
+		{name: "node resources success", path: "/api/cluster/nodes/resources"},
+		{name: "events success", path: "/api/cluster/events"},
+		{name: "helm releases success", path: "/api/cluster/helm/releases"},
+		{name: "deploy drift success", path: "/api/cluster/deploys/drift"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			requireStatus(t, serveRecorder(srv, http.MethodGet, tt.path, ""), http.StatusOK)
+		})
+	}
+}
+
+func TestClusterHelmInvalidJSONBranches(t *testing.T) {
+	binDir := t.TempDir()
+	writeFakeTool(t, filepath.Join(binDir, "helm"), `#!/bin/sh
+echo 'not-json'
+`)
+	home := t.TempDir()
+	writeGolemConfig(t, home, "active-cluster: dev\nclusters:\n  dev:\n    kube-context: ctx-dev\n")
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	original := lookPathFn
+	t.Cleanup(func() { lookPathFn = original })
+	lookPathFn = func(name, expandedPath string) (string, error) {
+		return exec.LookPath(name)
+	}
+	srv := NewWithDeps(&config.Config{}, &mockGit{}, &mockScanner{}, nil, WithPluginDirs(t.TempDir(), t.TempDir()))
+	t.Cleanup(func() { srv.Close() })
+
+	tests := []struct {
+		name string
+		path string
+	}{
+		{name: "helm releases invalid json", path: "/api/cluster/helm/releases"},
+		{name: "deploy drift invalid json", path: "/api/cluster/deploys/drift"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			requireStatus(t, serveRecorder(srv, http.MethodGet, tt.path, ""), http.StatusInternalServerError)
+		})
 	}
 }

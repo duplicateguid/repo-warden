@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -236,5 +237,30 @@ func TestHandleForceUpdateRunsUpdateAppliedHook(t *testing.T) {
 				t.Fatal("hook did not run after an applied update")
 			}
 		})
+	}
+}
+
+func TestHandleVersion(t *testing.T) {
+	cfg := &config.Config{}
+	srv := NewWithDeps(cfg, &mockGit{}, &mockScanner{}, func(*config.Config) error { return nil }, WithVersion("1.2.3"))
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	resp, err := http.Get(ts.URL + "/api/version")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.StatusCode)
+	}
+
+	var body map[string]string
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+	if body["version"] != "1.2.3" {
+		t.Fatalf("expected version 1.2.3, got %s", body["version"])
 	}
 }

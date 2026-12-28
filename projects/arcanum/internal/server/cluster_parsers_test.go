@@ -528,3 +528,37 @@ func TestToolAvailable(t *testing.T) {
 		t.Error("expected helm to not be available")
 	}
 }
+
+func TestClusterParserRemainingBranches(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		fn   func() bool
+	}{
+		{name: "empty container reason", fn: func() bool { return extractContainerReason(k8sContainerStatus{}) == "" }},
+		{name: "pending fallback", fn: func() bool { return extractPendingReason(k8sPod{}) == k8sPhasePending }},
+		{name: "version empty", fn: func() bool { return !isVersionToken("") }},
+		{name: "version rc", fn: func() bool { return isVersionToken("rc1") }},
+		{name: "version false", fn: func() bool { return !isVersionToken("stable") }},
+	}
+
+	for _, tt := range tests {
+		tt := tt
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if !tt.fn() {
+				t.Fatal("predicate returned false")
+			}
+		})
+	}
+}
+
+func TestComputeDeployDriftIgnoresMissingAndPlaceholder(t *testing.T) {
+	t.Parallel()
+	drifts := computeDeployDrift([]helmRelease{{Chart: "missing-1.0.0"}, {Chart: "app-latest"}, {Chart: "app-1.0.0"}}, map[string]cluster.ChartMapping{
+		"app": {ChartName: "app", RepoName: "repo", ChartVersion: "0.0.0"},
+	})
+	if len(drifts) != 0 {
+		t.Fatalf("drifts = %d, want 0", len(drifts))
+	}
+}

@@ -1,0 +1,69 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+
+	"udit.ca/arcanum/internal/git"
+)
+
+func (s *Server) handleRepoAmend(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	repoPath := s.findRepoByID(id)
+	if repoPath == "" {
+		writeJSON(w, http.StatusNotFound, errorBody(errRepoNotFound))
+		return
+	}
+
+	var body struct {
+		Push    bool   `json:"push"`
+		Message string `json:"message"`
+	}
+	body.Push = true // default to push
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil && err.Error() != "EOF" {
+		writeJSON(w, http.StatusBadRequest, errorBody(errInvalidJSON))
+		return
+	}
+
+	if err := s.git.AmendAndPush(repoPath, body.Message, body.Push); err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+		return
+	}
+
+	info, err := s.git.GetRepoInfo(repoPath)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody("commit amended, but "+errReadRepoState+err.Error()))
+		return
+	}
+	msg, _ := s.git.GetLastCommitMessage(repoPath)
+
+	type amendResponse struct {
+		*git.RepoInfo
+		LastCommitMessage string `json:"lastCommitMessage"`
+		Pushed            bool   `json:"pushed"`
+	}
+	writeJSON(w, http.StatusOK, amendResponse{
+		RepoInfo:          info,
+		LastCommitMessage: msg,
+		Pushed:            body.Push,
+	})
+}
+
+func (s *Server) handleRepoLastCommit(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	repoPath := s.findRepoByID(id)
+	if repoPath == "" {
+		writeJSON(w, http.StatusNotFound, errorBody(errRepoNotFound))
+		return
+	}
+
+	msg, err := s.git.GetLastCommitMessage(repoPath)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{"message": msg})
+}

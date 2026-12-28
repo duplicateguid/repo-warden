@@ -266,6 +266,28 @@ describe('useRepoWorkspace render actions', () => {
     expect(toastMock.error).toHaveBeenCalledWith('Failed to sync repo-one: boom', { duration: Infinity });
   });
 
+  it.each([
+    { name: 'a busy skip of one repo keeps', global: false, busy: true, want: 'a stash has your changes' },
+    { name: 'a busy skip on Sync All keeps', global: true, busy: true, want: 'a stash has your changes' },
+    { name: 'a skip that did run clears', global: false, busy: false, want: undefined },
+    { name: 'a skip on Sync All that did run clears', global: true, busy: false, want: undefined },
+  ])('$name the earlier sync error', async ({ global, busy, want }) => {
+    apiMock.syncRepo
+      .mockResolvedValueOnce({ result: { status: 'unrestored', detail: 'a stash has your changes' }, repo: undefined })
+      .mockResolvedValueOnce({ result: { status: 'skipped', detail: 'skipped', busy }, repo: undefined });
+    const rendered = await renderWorkspace();
+    await runAction(rendered, 'sync');
+
+    if (global) {
+      await act(async () => { await rendered.result.current.handleGlobalAction('syncAll'); });
+    } else {
+      await runAction(rendered, 'sync');
+    }
+
+    expect(apiMock.syncRepo).toHaveBeenCalledTimes(2);
+    expect(rendered.result.current.syncErrors.get('r1')).toBe(want);
+  });
+
   it('switches a repo to SSH, replaces it in state, and shows a success toast', async () => {
     apiMock.switchToSSH.mockResolvedValue(updatedRepo({ remoteProtocol: 'ssh' }));
     const rendered = await renderWorkspace([repo({ remoteProtocol: 'https' })]);

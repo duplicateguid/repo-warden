@@ -1,6 +1,6 @@
 import { openedWindow } from '../lib/openedWindow';
 import { toast } from 'sonner';
-import { api } from '../api/client';
+import { api, type SyncResult } from '../api/client';
 import type { Repository } from '../components/RepoCard';
 import { errorMessage } from '../lib/errorMessage';
 
@@ -16,6 +16,12 @@ export interface RepoActionContext {
 /** Returns the repo list with the entry whose id matches `id` replaced by `updated`. */
 export function replaceRepoById(list: Repository[], id: string, updated: Repository): Repository[] {
   return list.map(r => (r.id === id ? updated : r));
+}
+
+/** Forgets the last sync error of a repo, unless `result` says that no sync ran. */
+export function clearSyncError(setSyncErrors: RepoActionContext['setSyncErrors'], id: string, result: SyncResult): void {
+  if (result.busy) return;
+  setSyncErrors(prev => { const next = new Map(prev); next.delete(id); return next; });
 }
 
 /** Pull (fetch + fast-forward) a single repository, replacing it on success. */
@@ -44,7 +50,7 @@ export async function openTerminalAction(repo: Repository): Promise<void> {
 }
 
 /** Records the toast + sync-error state for a completed sync result. */
-function reportSyncResult(ctx: RepoActionContext, result: { status: string; detail: string }): void {
+function reportSyncResult(ctx: RepoActionContext, result: SyncResult): void {
   const { repo, setSyncErrors } = ctx;
   if (result.status === 'synced') {
     toast.success(`Synced ${repo.name}: ${result.detail}`);
@@ -65,7 +71,7 @@ export async function syncRepoAction(ctx: RepoActionContext): Promise<void> {
   try {
     const { result, repo: updated } = await api.syncRepo(repo.id);
     if (updated) setRepositories(prev => replaceRepoById(prev, repo.id, updated));
-    setSyncErrors(prev => { const next = new Map(prev); next.delete(repo.id); return next; });
+    clearSyncError(setSyncErrors, repo.id, result);
     reportSyncResult(ctx, result);
     const succeeded = result.status === 'synced' || result.status === 'cleaned';
     api.postSync(succeeded ? [repo.id] : []).catch(() => {});

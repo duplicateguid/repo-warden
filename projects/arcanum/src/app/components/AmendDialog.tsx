@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react';
 import { GitMerge, Upload, Loader2, AlertTriangle } from 'lucide-react';
+import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@loom/ui/dialog';
 import { api } from '../api/client';
 import type { Repository } from './RepoCard';
+import { errorMessage } from '../lib/errorMessage';
 
 interface AmendDialogProps {
   open: boolean;
@@ -40,7 +42,7 @@ export function AmendDialog({ open, onOpenChange, repo, onSuccess }: Readonly<Am
       onOpenChange(false);
       onSuccess();
     } catch (err) {
-      console.error('Failed to amend repository', err);
+      toast.error(`Failed to amend ${repo.name}: ${errorMessage(err)}`, { duration: Infinity });
     } finally {
       setLoading(false);
     }

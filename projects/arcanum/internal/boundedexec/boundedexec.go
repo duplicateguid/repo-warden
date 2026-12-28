@@ -46,12 +46,14 @@
 //   - otherwise what os/exec returned, such as an *exec.ExitError.
 //
 // None of them adds the command's name or output: the caller knows what it was
-// doing. Output that was read is returned with an error too.
+// doing. Output that was read is returned with an error too. StoppedAfter adds
+// how long the command had.
 package boundedexec
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os/exec"
 	"syscall"
 	"time"
@@ -177,6 +179,17 @@ func (c *Cmd) groupEnds() bool {
 // failure as one, as in taking a ref to be missing.
 func Interrupted(err error) bool {
 	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)
+}
+
+// StoppedAfter adds to err how long the command had, when it was stopped for
+// taking longer than timeout. ctx is the context from which the caller derived
+// the one with the deadline: if that has ended, or nothing stopped the command,
+// err is returned as it is.
+func StoppedAfter(ctx context.Context, timeout time.Duration, err error) error {
+	if ctx.Err() != nil || !Interrupted(err) {
+		return err
+	}
+	return fmt.Errorf("stopped after %s: %w", timeout, err)
 }
 
 // Signaled reports whether err says that a signal ended the command: one sent to

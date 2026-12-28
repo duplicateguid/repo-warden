@@ -61,6 +61,8 @@ function sessionReducer(state: SessionState, action: SessionAction): SessionStat
     case 'APPEND_ENTRY': {
       const existing = state.sessions[action.repoID];
       if (!existing) return state;
+      // A load that finished after the command did already has its entry.
+      if (existing.entries?.some(e => e.id === action.entry.id)) return state;
       return {
         ...state,
         sessions: {

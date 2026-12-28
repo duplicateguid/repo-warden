@@ -159,6 +159,18 @@ describe('SessionContext', () => {
     });
   });
 
+  it('keeps one copy of an entry that the loaded history already has', async () => {
+    getRecentSession.mockResolvedValueOnce(session('repo-dup', [entry('1'), entry('2')]));
+    const { result } = renderHook(() => useSession('repo-dup'), { wrapper });
+    await act(async () => {
+      await result.current.loadSession();
+    });
+
+    act(() => result.current.appendEntry(entry('2')));
+
+    expect(result.current.session?.entries.map(e => e.id)).toEqual(['1', '2']);
+  });
+
   it('creates an empty cleared session for repos that were never loaded', async () => {
     const { result } = renderHook(() => useSession('repo-empty'), { wrapper });
 

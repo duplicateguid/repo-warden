@@ -110,7 +110,6 @@ import type { Repository } from './RepoCard';
 import { SessionOutputPane } from './SessionOutputPane';
 import { useSessionOutput } from '../hooks/useSessionOutput';
 import { streamCommand, buildStreamCallbacks } from '../lib/command-stream';
-import { generateId } from '../lib/id';
 
 export function MyAspectTab({ repo }: { repo: Repository }) {
   const sessionOutput = useSessionOutput({
@@ -133,8 +132,9 @@ export function MyAspectTab({ repo }: { repo: Repository }) {
         source: 'my-aspect:status',
         ...callbacks,
       });
-      appendEntry({
-        id: generateId(),
+      // Without an ID the command never finished, and the server recorded nothing.
+      if (result.entryId) appendEntry({
+        id: result.entryId,
         timestamp: new Date().toISOString(),
         tab: 'my-aspect',
         command: 'my-tool status',

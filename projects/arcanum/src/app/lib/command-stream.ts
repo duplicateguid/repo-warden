@@ -12,6 +12,8 @@ export interface StreamCommandOptions {
 }
 
 export interface StreamResult {
+  /** ID of the session entry the server recorded; absent if the command never finished. */
+  entryId?: string;
   exitCode: number;
   duration: string;
   output: OutputLine[];
@@ -25,7 +27,7 @@ export type ParsedSseLine =
 
 export type CommandStreamEvent =
   | { type: 'output'; line: string; stream: string }
-  | { type: 'done'; exitCode: number; duration: string }
+  | { type: 'done'; entryId: string; exitCode: number; duration: string }
   | { type: 'error'; message: string };
 
 export interface SseBufferSplit {
@@ -88,12 +90,12 @@ export function splitSseBuffer(buffer: string, decodedChunk: string): SseBufferS
 
 export function commandStreamEventFromSse(eventType: string, data: unknown): CommandStreamEvent | null {
   try {
-    const payload = data as { line: string; stream: string; exitCode: number; duration: string; message: string };
+    const payload = data as { line: string; stream: string; entryId: string; exitCode: number; duration: string; message: string };
     switch (eventType) {
       case 'output':
         return { type: 'output', line: payload.line, stream: payload.stream };
       case 'done':
-        return { type: 'done', exitCode: payload.exitCode, duration: payload.duration };
+        return { type: 'done', entryId: payload.entryId, exitCode: payload.exitCode, duration: payload.duration };
       case 'error':
         return { type: 'error', message: payload.message };
       default:
@@ -141,7 +143,7 @@ function handleCommandStreamEvent(
     case 'done':
       opts.onDone?.(event.exitCode, event.duration);
       notifyIfHidden(opts.command, event.exitCode, event.duration);
-      return { ...result, exitCode: event.exitCode, duration: event.duration };
+      return { ...result, entryId: event.entryId, exitCode: event.exitCode, duration: event.duration };
     case 'error':
       opts.onError?.(event.message);
       return result;
@@ -151,7 +153,7 @@ function handleCommandStreamEvent(
 /**
  * Stream a command execution via SSE.
  * Calls onOutput/onDone/onError during streaming for live UI updates.
- * Returns collected output, exitCode, and duration on completion.
+ * Returns collected output, entryId, exitCode, and duration on completion.
  */
 export async function streamCommand(opts: StreamCommandOptions): Promise<StreamResult> {
   ensureNotifPermission();

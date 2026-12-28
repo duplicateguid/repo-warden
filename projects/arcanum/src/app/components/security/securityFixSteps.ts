@@ -1,5 +1,7 @@
 import type { FixProgress, FixStatus } from './types';
 
+const TOTAL_STEPS = 6;
+
 /**
  * Resolve a step's final status once a fix run finishes. The last step is marked
  * failed when the run did not complete; otherwise running/complete steps settle
@@ -50,13 +52,17 @@ export function applyFailedResume(prev: FixProgress[], failedStep: number): FixP
 }
 
 export function buildFixStepsFromBackend(backendStep: number): FixProgress[] {
-  const totalSteps = 6;
   const currentIndex = backendStep - 1;
-  return Array.from({ length: totalSteps }, (_, step) => {
+  return Array.from({ length: TOTAL_STEPS }, (_, step) => {
     if (step < currentIndex) return { step, status: 'complete', message: '' };
     if (step === currentIndex) return { step, status: 'running', message: '' };
     return { step, status: 'pending', message: '' };
   });
+}
+
+/** The steps of a fix that succeeded, whichever of them were seen running. */
+export function completedFixSteps(): FixProgress[] {
+  return buildFixStepsFromBackend(TOTAL_STEPS + 1);
 }
 
 export function isRunningFixStatus(status: string): boolean {

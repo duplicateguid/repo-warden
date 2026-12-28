@@ -33,6 +33,13 @@ export interface NotificationData {
   transient?: boolean;
 }
 
+/**
+ * Type of the message this client broadcasts to itself when the notifications
+ * socket is connected again. Events sent in between are lost, so whatever they
+ * would have refreshed has to be refetched. The server never sends it.
+ */
+export const NOTIFICATIONS_RECONNECTED = 'reconnected';
+
 // --- Categories (mirror notification.AllCategories) ---
 
 export type NotificationCategory =

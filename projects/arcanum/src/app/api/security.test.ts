@@ -399,4 +399,33 @@ describe('api.streamSecurityFixStatus', () => {
     await Promise.resolve();
     expect(handlers.onError).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { name: 'nothing', chunks: [] },
+    { name: 'progress but no done frame', chunks: ['event: output\ndata: {"line":"hello"}\n\n'] },
+  ])('calls onError when the stream ends after $name', async ({ chunks }) => {
+    const handlers = createHandlers();
+    mockFetchWithResponse(responseFromChunks(chunks));
+
+    api.streamSecurityFixStatus('repo-cut-off', handlers);
+
+    await vi.waitFor(() => {
+      expect(handlers.onError).toHaveBeenCalledTimes(1);
+    });
+    expect(handlers.onDone).not.toHaveBeenCalled();
+  });
+
+  it('does not call onError when the stream ends after an abort', async () => {
+    const handlers = createHandlers();
+    mockFetchWithResponse(responseFromChunks([': keep-alive\n\n']));
+
+    const abort = api.streamSecurityFixStatus('repo-aborted-end', handlers);
+    abort();
+
+    await vi.waitFor(() => {
+      expect(handlers.onHeartbeat).toHaveBeenCalled();
+    });
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+    expect(handlers.onError).not.toHaveBeenCalled();
+  });
 });

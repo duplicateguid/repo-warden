@@ -1,10 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { followFixStream } from './fixStream';
 import type { FixProgress, FixStatus } from './types';
-import { applyFailedResume, buildFixStepsFromBackend, deriveRestoredFixState, finalizeSteps } from './securityFixSteps';
+import {
+  applyFailedResume,
+  buildFixStepsFromBackend,
+  completedFixSteps,
+  deriveRestoredFixState,
+  finalizeSteps,
+  type RestoredFixState,
+} from './securityFixSteps';
 import { api } from '../../api/client';
 
-const HEARTBEAT_TIMEOUT = 5 * 60_000; // 5 minutes — the agent CLI can be silent for long stretches
+/** How long nothing may arrive, not even a heartbeat, before the fix counts as stalled. */
+const STALL_TIMEOUT_MS = 5 * 60_000;
 
 export interface SecurityFix {
   status: FixStatus;
@@ -34,101 +43,126 @@ export function useSecurityFix(repoId: string, selectedCves: ReadonlySet<string>
   const [prURL, setPrURL] = useState<string | null>(null);
   const [failedStep, setFailedStep] = useState<number | undefined>();
   const [worktreePath, setWorktreePath] = useState<string | undefined>();
-  const heartbeatRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const abortRef = useRef<(() => void) | null>(null);
+  /** Stops following the current fix; null while none is followed. */
+  const unfollowRef = useRef<(() => void) | null>(null);
+  const mountedRef = useRef(false);
 
-  // Connect to SSE to resume streaming a running fix.
-  const followFix = useCallback(() => {
-    abortRef.current?.();
+  const unfollow = useCallback(() => {
+    unfollowRef.current?.();
+    unfollowRef.current = null;
+  }, []);
 
-    const clearHeartbeat = () => {
-      if (heartbeatRef.current) {
-        clearTimeout(heartbeatRef.current);
-        heartbeatRef.current = null;
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      unfollow();
+    };
+  }, [unfollow]);
+
+  /** The running or saved fix, or null when there is none or it cannot be read. */
+  const readSavedRun = useCallback(async (): Promise<RestoredFixState | null> => {
+    try {
+      return deriveRestoredFixState(await api.getSecurityFixState(repoId));
+    } catch {
+      return null;
+    }
+  }, [repoId]);
+
+  const showSavedRun = useCallback((saved: RestoredFixState) => {
+    setStatus(saved.status);
+    if (saved.output) setOutput(saved.output);
+    if (saved.prUrl) setPrURL(saved.prUrl);
+    if (saved.error) setOutput(prev => [...prev, `Error: ${saved.error}`]);
+    if (saved.step) setSteps(buildFixStepsFromBackend(saved.step));
+    if (saved.worktreePath) setWorktreePath(saved.worktreePath);
+    if (saved.failedStep) {
+      setFailedStep(saved.failedStep);
+      setSteps(prev => applyFailedResume(prev, saved.failedStep!));
+    }
+  }, []);
+
+  /** Settle the steps of a fix that ended in the step last shown as running. */
+  const settleSteps = useCallback((finalStatus: 'done' | 'failed') => {
+    if (finalStatus === 'done') {
+      setSteps(completedFixSteps());
+      return;
+    }
+    setSteps(prev => {
+      const { steps: settled, failedStepNumber } = finalizeSteps(prev, finalStatus);
+      if (failedStepNumber !== undefined) {
+        setFailedStep(failedStepNumber); // 1-based step number
       }
+      return settled;
+    });
+  }, []);
+
+  /**
+   * Show the end of a fix whose last steps were missed, from its saved state.
+   * Without one, or when it is already of a newer run, settle the steps shown.
+   */
+  const showUnseenEnd = useCallback(async (finalStatus: 'done' | 'failed') => {
+    let dropped = false;
+    unfollowRef.current = () => { dropped = true; };
+    const saved = await readSavedRun();
+    if (dropped) return;
+    unfollowRef.current = null;
+    if (saved && !saved.shouldResume) showSavedRun(saved);
+    else settleSteps(finalStatus);
+  }, [readSavedRun, showSavedRun, settleSteps]);
+
+  // Follow a running fix over SSE, across broken connections.
+  const followFix = useCallback(() => {
+    unfollow();
+    // A request that was under way when the tab closed must not start this.
+    if (!mountedRef.current) return;
+
+    // Runs on while the stream reconnects, so a daemon that stays away shows up.
+    let stallTimer: ReturnType<typeof setTimeout> | undefined;
+    const restartStallTimer = () => {
+      clearTimeout(stallTimer);
+      stallTimer = setTimeout(() => setStalled(true), STALL_TIMEOUT_MS);
     };
+    restartStallTimer();
 
-    const resetHeartbeat = () => {
-      clearHeartbeat();
-      heartbeatRef.current = setTimeout(() => {
-        setStalled(true);
-      }, HEARTBEAT_TIMEOUT);
-    };
-
-    resetHeartbeat();
-
-    const abort = api.streamSecurityFixStatus(repoId, {
+    const stop = followFixStream(repoId, {
+      onAlive: () => {
+        setStalled(false);
+        restartStallTimer();
+      },
       onStep: (data) => {
-        resetHeartbeat();
         setStatus(data.status as FixStatus);
         setSteps(buildFixStepsFromBackend(data.step));
         setFailedStep(undefined); // Clear while running.
       },
-      onOutput: (line) => {
-        resetHeartbeat();
-        setOutput(prev => [...prev, line]);
+      onOutput: (line, replayed) => {
+        setOutput(prev => (replayed ? [line] : [...prev, line]));
       },
-      onDone: (data) => {
-        clearHeartbeat();
+      onDone: (data, stepKnown) => {
+        clearTimeout(stallTimer);
+        setStalled(false);
         const finalStatus = data.status === 'done' ? 'done' : 'failed';
         setStatus(finalStatus);
         if (data.prURL) setPrURL(data.prURL);
         if (data.error) setOutput(prev => [...prev, `Error: ${data.error}`]);
-        setSteps(prev => {
-          const { steps: settled, failedStepNumber } = finalizeSteps(prev, finalStatus);
-          if (failedStepNumber !== undefined) {
-            setFailedStep(failedStepNumber); // 1-based step number
-          }
-          return settled;
-        });
-        abortRef.current = null;
-      },
-      onError: () => {
-        clearHeartbeat();
-        // SSE disconnected — the backend fix continues running.
-        // Don't mark as failed; the state will be restored on next mount.
-        abortRef.current = null;
-      },
-      onHeartbeat: () => {
-        resetHeartbeat();
+        unfollowRef.current = null;
+        if (stepKnown) settleSteps(finalStatus);
+        else void showUnseenEnd(finalStatus);
       },
     });
 
-    abortRef.current = () => {
-      clearHeartbeat();
-      abort();
+    unfollowRef.current = () => {
+      clearTimeout(stallTimer);
+      stop();
     };
-  }, [repoId]);
-
-  // Cleanup SSE on unmount.
-  useEffect(() => {
-    return () => {
-      abortRef.current?.();
-      if (heartbeatRef.current) clearTimeout(heartbeatRef.current);
-    };
-  }, []);
+  }, [repoId, unfollow, settleSteps, showUnseenEnd]);
 
   const restore = useCallback(async (isCancelled: () => boolean) => {
-    try {
-      const fixState = await api.getSecurityFixState(repoId);
-      if (isCancelled()) return;
-      const restored = deriveRestoredFixState(fixState);
-      if (!restored) return;
-      setStatus(restored.status);
-      if (restored.output) setOutput(restored.output);
-      if (restored.prUrl) setPrURL(restored.prUrl);
-      if (restored.error) setOutput(prev => [...prev, `Error: ${restored.error}`]);
-      if (restored.step) setSteps(buildFixStepsFromBackend(restored.step));
-      if (restored.worktreePath) setWorktreePath(restored.worktreePath);
-      if (restored.failedStep) {
-        setFailedStep(restored.failedStep);
-        setSteps(prev => applyFailedResume(prev, restored.failedStep!));
-      }
-      if (restored.shouldResume) followFix();
-    } catch {
-      // no fix state available
-    }
-  }, [repoId, followFix]);
+    const saved = await readSavedRun();
+    if (isCancelled() || !saved) return;
+    showSavedRun(saved);
+    if (saved.shouldResume) followFix();
+  }, [readSavedRun, showSavedRun, followFix]);
 
   /** Forget everything shown about the last run, except the stall warning. */
   const resetRun = useCallback((nextSteps: FixProgress[]) => {
@@ -141,6 +175,7 @@ export function useSecurityFix(repoId: string, selectedCves: ReadonlySet<string>
 
   const start = useCallback(async () => {
     if (selectedCves.size === 0) return;
+    unfollow();
     try {
       setStatus('creating_worktree');
       setStalled(false);
@@ -153,9 +188,10 @@ export function useSecurityFix(repoId: string, selectedCves: ReadonlySet<string>
       setStatus('failed');
       setOutput(prev => [...prev, 'Failed to start fix workflow']);
     }
-  }, [repoId, selectedCves, resetRun, followFix]);
+  }, [repoId, selectedCves, unfollow, resetRun, followFix]);
 
   const resume = useCallback(async () => {
+    unfollow();
     try {
       setStatus('creating_worktree');
       setStalled(false);
@@ -167,9 +203,10 @@ export function useSecurityFix(repoId: string, selectedCves: ReadonlySet<string>
       setStatus('failed');
       setOutput(prev => [...prev, 'Failed to resume fix workflow']);
     }
-  }, [repoId, selectedCves, followFix]);
+  }, [repoId, selectedCves, unfollow, followFix]);
 
   const restart = useCallback(async () => {
+    unfollow();
     try {
       setStatus('creating_worktree');
       setStalled(false);
@@ -180,15 +217,10 @@ export function useSecurityFix(repoId: string, selectedCves: ReadonlySet<string>
       setStatus('failed');
       setOutput(prev => [...prev, 'Failed to restart fix workflow']);
     }
-  }, [repoId, selectedCves, resetRun, followFix]);
-
-  const disconnect = useCallback(() => {
-    abortRef.current?.();
-    abortRef.current = null;
-  }, []);
+  }, [repoId, selectedCves, unfollow, resetRun, followFix]);
 
   const clear = useCallback(async () => {
-    disconnect();
+    unfollow();
     try {
       await api.clearSecurityFixState(repoId);
     } catch {
@@ -197,17 +229,17 @@ export function useSecurityFix(repoId: string, selectedCves: ReadonlySet<string>
     setStalled(false);
     setStatus('idle');
     resetRun([]);
-  }, [repoId, disconnect, resetRun]);
+  }, [repoId, unfollow, resetRun]);
 
   const cancel = useCallback(async () => {
-    disconnect();
+    unfollow();
     try { await api.cancelSecurityFix(repoId); } catch { /* best effort */ }
     setStatus('idle');
     setSteps([]);
     setOutput([]);
     setFailedStep(undefined);
     setWorktreePath(undefined);
-  }, [repoId, disconnect]);
+  }, [repoId, unfollow]);
 
   const retryConnection = useCallback(() => {
     setStalled(false);

@@ -23,7 +23,7 @@ export function SecurityTab({ repo }: SecurityTabProps) {
   const fix = useSecurityFix(repo.id, selectedCves);
 
   // On mount: fetch cached results + check status + restore fix state
-  const { restore: restoreScan, stopPolling } = scan;
+  const { restore: restoreScan } = scan;
   const { restore: restoreFix } = fix;
   useEffect(() => {
     let cancelled = false;
@@ -35,11 +35,8 @@ export function SecurityTab({ repo }: SecurityTabProps) {
     }
 
     void init();
-    return () => {
-      cancelled = true;
-      stopPolling();
-    };
-  }, [restoreScan, restoreFix, stopPolling]);
+    return () => { cancelled = true; };
+  }, [restoreScan, restoreFix]);
 
   const handleSort = useCallback((field: string) => {
     setSortField(prev => {

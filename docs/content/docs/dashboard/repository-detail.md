@@ -58,7 +58,7 @@ Scans the repository for vulnerabilities with `gol validate security`, which use
 
 1. Select **Run Security Scan**. For a golem repository, **Rebuild SBOMs** (on by default) builds first so that the scan reads current dependencies; a repository that has no SBOMs yet is built either way. Other repositories are not built. Progress and the elapsed time are shown, and you can cancel.
 2. Read the results. Severity chips filter the list, and each row has the package, installed and fixed versions, type, CVE (linked to NVD) and severity. **Rescan** runs again.
-3. To have the AI CLI fix findings, select them and choose **Fix N CVEs**. It creates a worktree, analyses the CVEs, applies fixes, commits and pushes, verifies them and opens a pull request. You can cancel, resume or restart it, and **View PR** opens the result.
+3. To have the AI CLI fix findings, select them and choose **Fix N CVEs**. It creates a worktree, analyses the CVEs, applies fixes, commits and pushes, verifies them and opens a pull request. You can cancel, resume or restart it, and **View PR** opens the result. The page follows a running scan or fix again by itself after losing the connection to the daemon; if nothing is heard for 5 minutes, it says that the fix appears stalled and offers **Retry** and **Clear & Reset**.
 
 The AI CLI and model used for fixes are set under [General](../settings/#general). A failed scan shows the error and its full output, with **Retry Scan**.
 

@@ -11,6 +11,9 @@
 //
 // This package locates Git Bash explicitly and skips the login shell on
 // Windows, while leaving Linux and macOS behaviour untouched.
+//
+// It also builds what child processes run with: an executable search path and
+// environment that hold up when Arcanum itself runs as a systemd service.
 package shellenv
 
 import (

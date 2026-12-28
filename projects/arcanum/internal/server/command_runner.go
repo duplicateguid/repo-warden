@@ -214,7 +214,7 @@ func buildCommandRunCmd(ctx context.Context, body commandRunRequest) *exec.Cmd {
 	cmd.Dir = body.Repo
 
 	// Start from the user's login shell env; layer on extras
-	env := buildCmdEnv(buildExpandedPath())
+	env := shellenv.CommandEnv(shellenv.ExpandedPath())
 	cmd.Env = append(env, fmt.Sprintf("ARCANUM_REPO_PATH=%s", body.Repo))
 	return cmd
 }

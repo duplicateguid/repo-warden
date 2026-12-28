@@ -1,15 +1,18 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/git"
+	"udit.ca/arcanum/internal/shellenv"
 )
 
 func writeFakeExecutable(t *testing.T, name, script string) string {
@@ -33,7 +36,7 @@ func TestHandleListPRs(t *testing.T) {
 		lookPathFn = func(name, path string) (string, error) {
 			return "", fmt.Errorf("not found")
 		}
-		defer func() { lookPathFn = lookPathExpandedImpl }()
+		defer func() { lookPathFn = shellenv.LookPath }()
 
 		ts := newTestServer(&config.Config{}, &mockGit{}, &mockScanner{}, nil)
 		defer ts.Close()
@@ -62,7 +65,7 @@ echo '{"data":{"search":{"nodes":[]}}}'
 		lookPathFn = func(name, path string) (string, error) {
 			return fakeGH, nil
 		}
-		defer func() { lookPathFn = lookPathExpandedImpl }()
+		defer func() { lookPathFn = shellenv.LookPath }()
 
 		ts := newTestServer(&config.Config{}, &mockGit{}, &mockScanner{}, nil)
 		defer ts.Close()
@@ -102,7 +105,7 @@ fi
 		lookPathFn = func(name, path string) (string, error) {
 			return fakeGH, nil
 		}
-		defer func() { lookPathFn = lookPathExpandedImpl }()
+		defer func() { lookPathFn = shellenv.LookPath }()
 
 		originalRunner := git.DefaultRunner()
 		git.SetRunner(&fakeGitHubRunner{})
@@ -169,7 +172,7 @@ func TestHandleBulkPRAction(t *testing.T) {
 				lookPathFn = func(name, path string) (string, error) {
 					return "", fmt.Errorf("not found")
 				}
-				t.Cleanup(func() { lookPathFn = lookPathExpandedImpl })
+				t.Cleanup(func() { lookPathFn = shellenv.LookPath })
 			},
 			wantStatus: http.StatusServiceUnavailable,
 			wantError:  errGHNotFound,
@@ -246,7 +249,7 @@ exit 0
 			lookPathFn = func(name, path string) (string, error) {
 				return fakeGH, nil
 			}
-			defer func() { lookPathFn = lookPathExpandedImpl }()
+			defer func() { lookPathFn = shellenv.LookPath }()
 
 			ts := newTestServer(&config.Config{}, &mockGit{}, &mockScanner{}, nil)
 			defer ts.Close()
@@ -278,4 +281,178 @@ exit 0
 			}
 		})
 	}
+}
+
+func TestHandleRepoPR(t *testing.T) {
+	repoPath := "/home/user/my-project"
+	id := git.PathToID(repoPath)
+
+	tests := []struct {
+		name       string
+		id         string
+		repos      []config.RepoEntry
+		repoInfo   *git.RepoInfo
+		infoErr    error
+		wantStatus int
+	}{
+		{
+			name:       "not_found",
+			id:         "nonexistent",
+			repos:      []config.RepoEntry{},
+			wantStatus: http.StatusNotFound,
+		},
+		{
+			name:       "info_error",
+			id:         id,
+			repos:      []config.RepoEntry{{Path: repoPath}},
+			infoErr:    errors.New("git error"),
+			wantStatus: http.StatusInternalServerError,
+		},
+		{
+			name:  "not_github",
+			id:    id,
+			repos: []config.RepoEntry{{Path: repoPath}},
+			repoInfo: &git.RepoInfo{
+				ID: id, Name: "my-project", Path: repoPath,
+				Branch: "main", Status: git.StatusClean, IsGitHub: false,
+			},
+			wantStatus: http.StatusOK,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			g := &mockGit{
+				getRepoInfo: func(string) (*git.RepoInfo, error) {
+					return tt.repoInfo, tt.infoErr
+				},
+			}
+			cfg := &config.Config{Repos: tt.repos}
+			ts := newTestServer(cfg, g, &mockScanner{}, nil)
+			defer ts.Close()
+
+			resp, err := http.Get(ts.URL + "/api/repos/" + tt.id + "/pr")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer resp.Body.Close()
+
+			if resp.StatusCode != tt.wantStatus {
+				t.Fatalf("want %d, got %d", tt.wantStatus, resp.StatusCode)
+			}
+			if tt.name == "not_github" {
+				var b map[string]any
+				decodeJSON(t, resp, &b)
+				if b["pr"] != nil {
+					t.Fatalf("want pr=nil for non-github, got %v", b["pr"])
+				}
+			}
+		})
+	}
+}
+
+func TestHandleRepoPR_GitHub(t *testing.T) {
+	repoPath := "/home/user/my-project"
+	id := git.PathToID(repoPath)
+
+	t.Run("gh_not_found", func(t *testing.T) {
+		saved := lookPathFn
+		lookPathFn = func(name, pathEnv string) (string, error) {
+			return "", fmt.Errorf("%s not found", name)
+		}
+		t.Cleanup(func() { lookPathFn = saved })
+
+		g := &mockGit{
+			getRepoInfo: func(string) (*git.RepoInfo, error) {
+				return &git.RepoInfo{
+					ID: id, Name: "my-project", Path: repoPath,
+					Branch: "main", Status: git.StatusClean, IsGitHub: true,
+				}, nil
+			},
+		}
+		cfg := &config.Config{Repos: []config.RepoEntry{{Path: repoPath}}}
+		ts := newTestServer(cfg, g, &mockScanner{}, nil)
+		defer ts.Close()
+
+		resp, err := http.Get(ts.URL + "/api/repos/" + id + "/pr")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+
+		if resp.StatusCode != http.StatusServiceUnavailable {
+			t.Fatalf("want 503, got %d", resp.StatusCode)
+		}
+		var b map[string]string
+		decodeJSON(t, resp, &b)
+		if b[jsonKeyError] != errGHNotFound {
+			t.Fatalf("want %q, got %q", errGHNotFound, b[jsonKeyError])
+		}
+	})
+
+	t.Run("gh_found_but_fails", func(t *testing.T) {
+		// lookPathFn returns a fake path — gh.GetPRForBranch will fail at exec
+		// which maps to "no pull requests found" or a gh error.
+		saved := lookPathFn
+		lookPathFn = func(name, pathEnv string) (string, error) {
+			return "/nonexistent/fake-gh", nil
+		}
+		t.Cleanup(func() { lookPathFn = saved })
+
+		g := &mockGit{
+			getRepoInfo: func(string) (*git.RepoInfo, error) {
+				return &git.RepoInfo{
+					ID: id, Name: "my-project", Path: repoPath,
+					Branch: "main", Status: git.StatusClean, IsGitHub: true,
+				}, nil
+			},
+		}
+		cfg := &config.Config{Repos: []config.RepoEntry{{Path: repoPath}}}
+		ts := newTestServer(cfg, g, &mockScanner{}, nil)
+		defer ts.Close()
+
+		resp, err := http.Get(ts.URL + "/api/repos/" + id + "/pr")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+
+		// Fake binary fails → handler returns 500
+		if resp.StatusCode != http.StatusInternalServerError {
+			t.Fatalf("want 500, got %d", resp.StatusCode)
+		}
+	})
+}
+
+func TestPRAndGolemSmallHelpers(t *testing.T) {
+	t.Parallel()
+	if got := len(golemConfigPaths()); got < 1 {
+		t.Fatalf("golemConfigPaths len = %d, want at least 1", got)
+	}
+	srv := NewWithDeps(&config.Config{}, &mockGit{}, &mockScanner{}, nil, WithPluginDirs(t.TempDir(), t.TempDir()))
+	srv.prRefreshing = true
+	srv.triggerPRRefresh()
+	if !srv.prRefreshing {
+		t.Fatal("expected refresh already in progress to remain true")
+	}
+}
+
+func TestTriggerPRRefreshErrorPath(t *testing.T) {
+	original := lookPathFn
+	t.Cleanup(func() { lookPathFn = original })
+	lookPathFn = func(string, string) (string, error) { return "", errors.New("missing gh") }
+	srv := NewWithDeps(&config.Config{}, &mockGit{}, &mockScanner{}, nil, WithPluginDirs(t.TempDir(), t.TempDir()))
+	t.Cleanup(func() { srv.Close() })
+	srv.triggerPRRefresh()
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		srv.prCacheMu.RLock()
+		refreshing := srv.prRefreshing
+		srv.prCacheMu.RUnlock()
+		if !refreshing {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("PR refresh did not finish")
 }

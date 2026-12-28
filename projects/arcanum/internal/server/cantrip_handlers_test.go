@@ -3,11 +3,13 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"udit.ca/arcanum/internal/cantrip"
 	"udit.ca/arcanum/internal/config"
 )
 
@@ -162,4 +164,104 @@ func TestHandleRemoveCantrip_NotFound(t *testing.T) {
 	if rr.Code != http.StatusNotFound {
 		t.Errorf("status = %d, want %d", rr.Code, http.StatusNotFound)
 	}
+}
+
+func TestCantripHandlersAdditionalBranches(t *testing.T) {
+	repo := t.TempDir()
+	srv := NewWithDeps(&config.Config{Repos: []config.RepoEntry{{Path: repo}}, Cantrips: map[string]config.Cantrip{
+		"hello": {Run: "printf hello", Scope: "single", Repos: "*"},
+		"all":   {Run: "printf all", Scope: "all", Repos: "*"},
+	}}, &mockGit{}, &mockScanner{}, func(*config.Config) error { return nil }, WithPluginDirs(t.TempDir(), t.TempDir()))
+	t.Cleanup(func() { srv.Close() })
+
+	tests := []struct {
+		name   string
+		method string
+		path   string
+		body   string
+		want   int
+	}{
+		{name: "check missing cantrip", method: http.MethodPost, path: "/api/cantrips/missing/check", body: `{}`, want: http.StatusNotFound},
+		{name: "check repo required", method: http.MethodPost, path: "/api/cantrips/hello/check", body: `{}`, want: http.StatusBadRequest},
+		{name: "check available", method: http.MethodPost, path: "/api/cantrips/hello/check", body: `{"repo":"` + repo + `"}`, want: http.StatusOK},
+		{name: "run missing", method: http.MethodPost, path: "/api/cantrips/missing/run", body: `{}`, want: http.StatusNotFound},
+		{name: "run invalid json", method: http.MethodPost, path: "/api/cantrips/hello/run", body: `{`, want: http.StatusBadRequest},
+		{name: "run single repo required", method: http.MethodPost, path: "/api/cantrips/hello/run", body: `{}`, want: http.StatusBadRequest},
+		{name: "run all", method: http.MethodPost, path: "/api/cantrips/all/run", body: `{}`, want: http.StatusOK},
+		{name: "availability repo required", method: http.MethodPost, path: "/api/cantrips/availability", body: `{}`, want: http.StatusBadRequest},
+		{name: "availability ok", method: http.MethodPost, path: "/api/cantrips/availability", body: `{"repo":"` + repo + `"}`, want: http.StatusOK},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			requireStatus(t, serveRecorder(srv, tt.method, tt.path, tt.body), tt.want)
+		})
+	}
+}
+
+func TestCantripAddRemoveSaveFailures(t *testing.T) {
+	saveErr := errors.New("save failed")
+	srv := NewWithDeps(&config.Config{Cantrips: map[string]config.Cantrip{"user": {Run: "printf user"}}}, &mockGit{}, &mockScanner{}, func(*config.Config) error { return saveErr }, WithPluginDirs(t.TempDir(), t.TempDir()))
+	t.Cleanup(func() { srv.Close() })
+	coreName := ""
+	for name := range cantrip.CoreCantrips() {
+		coreName = name
+		break
+	}
+	tests := []struct {
+		name   string
+		method string
+		path   string
+		body   string
+		want   int
+	}{
+		{name: "add invalid json", method: http.MethodPost, path: "/api/cantrips/add", body: `{`, want: http.StatusBadRequest},
+		{name: "add missing fields", method: http.MethodPost, path: "/api/cantrips/add", body: `{"name":"x"}`, want: http.StatusBadRequest},
+		{name: "add name spaces", method: http.MethodPost, path: "/api/cantrips/add", body: `{"name":"bad name","run":"printf x"}`, want: http.StatusBadRequest},
+		{name: "add conflict", method: http.MethodPost, path: "/api/cantrips/add", body: `{"name":"user","run":"printf x"}`, want: http.StatusConflict},
+		{name: "add save failure", method: http.MethodPost, path: "/api/cantrips/add", body: `{"name":"new","run":"printf x"}`, want: http.StatusInternalServerError},
+		{name: "remove core forbidden", method: http.MethodDelete, path: "/api/cantrips/" + coreName, want: http.StatusForbidden},
+		{name: "remove save failure", method: http.MethodDelete, path: "/api/cantrips/user", want: http.StatusInternalServerError},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			requireStatus(t, serveRecorder(srv, tt.method, tt.path, tt.body), tt.want)
+		})
+	}
+}
+
+func TestRemoveCantripHandlerCoverageSI7(t *testing.T) {
+	t.Run("not found when name absent from non-nil map", func(t *testing.T) {
+		srv := &Server{cfg: &config.Config{Cantrips: map[string]config.Cantrip{}}}
+		req := newLocalRequest(http.MethodDelete, "/api/cantrips/ghost-absent-xyz", nil)
+		req = req.WithContext(chiRouteContext(req, "name", "ghost-absent-xyz"))
+		rr := httptest.NewRecorder()
+		srv.handleRemoveCantrip(rr, req)
+		if rr.Code != http.StatusNotFound {
+			t.Fatalf("remove-absent status = %d, want 404", rr.Code)
+		}
+		if !strings.Contains(rr.Body.String(), "not") && rr.Body.Len() == 0 {
+			t.Errorf("expected error body, got empty")
+		}
+	})
+
+	t.Run("forbidden when removing a core cantrip", func(t *testing.T) {
+		var coreName string
+		for name, c := range cantrip.CoreCantrips() {
+			if c.Core {
+				coreName = name
+				break
+			}
+		}
+		if coreName == "" {
+			t.Skip("no core cantrips embedded; nothing to assert")
+		}
+		srv := &Server{cfg: &config.Config{Cantrips: map[string]config.Cantrip{}}}
+		req := newLocalRequest(http.MethodDelete, "/api/cantrips/"+coreName, nil)
+		req = req.WithContext(chiRouteContext(req, "name", coreName))
+		rr := httptest.NewRecorder()
+		srv.handleRemoveCantrip(rr, req)
+		if rr.Code != http.StatusForbidden {
+			t.Fatalf("remove-core status = %d, want 403", rr.Code)
+		}
+	})
 }

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"udit.ca/arcanum/internal/testenv"
 )
 
 func TestMain(m *testing.M) {
@@ -16,7 +18,7 @@ func TestMain(m *testing.M) {
 	lookMkcertFn = func(string) (string, error) {
 		return "", exec.ErrNotFound
 	}
-	os.Exit(m.Run())
+	testenv.Run(m)
 }
 
 func TestEnsureCerts_GeneratesFiles(t *testing.T) {

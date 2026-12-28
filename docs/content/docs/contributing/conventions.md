@@ -37,6 +37,7 @@ Tests enforce these across every theme:
 
 ## Tests
 
+- **Every Go test package isolates itself** from the real home directory, so tests never touch the running daemon's files. A new package needs `func TestMain(m *testing.M) { testenv.Run(m) }` (from `internal/testenv`); a guard test fails without it. Inside tests, `gh`, `copilot`, `claude` and `codex` are stand-ins that fail.
 - **Table-driven / parameterised tests** for anything validating multiple inputs, rather than duplicated test bodies.
 - **Make a new guard fail before you trust it.** Change the thing it protects, watch the named test go red, then revert. A guard that has never been observed failing has not been shown to guard anything, and this is much cheaper to do when you write it than to discover later.
 

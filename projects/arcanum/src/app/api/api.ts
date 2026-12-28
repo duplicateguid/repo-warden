@@ -1,0 +1,24 @@
+import { clusterApi } from './cluster';
+import { familiarsApi } from './familiars';
+import { golemApi } from './golem';
+import { pluginsApi } from './plugins';
+import { pullRequestsApi } from './pullRequests';
+import { reposApi } from './repos';
+import { securityApi } from './security';
+import { sessionsApi } from './sessions';
+import { settingsApi } from './settings';
+import { usageApi } from './usage';
+
+/** Every request the dashboard makes, one object per domain merged into one. */
+export const api = {
+  ...reposApi,
+  ...pullRequestsApi,
+  ...familiarsApi,
+  ...securityApi,
+  ...pluginsApi,
+  ...settingsApi,
+  ...golemApi,
+  ...clusterApi,
+  ...sessionsApi,
+  ...usageApi,
+};

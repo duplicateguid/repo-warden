@@ -119,7 +119,7 @@ func TestPullWithoutAnUpstream(t *testing.T) {
 func TestPullStopsAtAnUnansweredQuestion(t *testing.T) {
 	const (
 		upstream = "refs/remotes/origin/main"
-		pullFF   = testRepo + " pull --ff-only . " + upstream
+		pullFF   = testRepo + " pull --ff-only --no-recurse-submodules . " + upstream
 	)
 	base := map[string]resp{
 		testRepo + " fetch --all --prune":                        {},

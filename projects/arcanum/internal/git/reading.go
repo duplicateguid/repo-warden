@@ -20,6 +20,13 @@ func run(ctx context.Context, repoPath string, args ...string) (string, error) {
 	return out, err
 }
 
+// packageRunner is run as a Runner, for what takes one.
+type packageRunner struct{}
+
+func (packageRunner) Run(ctx context.Context, repoPath string, args ...string) (string, error) {
+	return run(ctx, repoPath, args...)
+}
+
 // reading is a read made of several commands, most of which may fail: a missing
 // upstream or remote is an answer. A command that was stopped is not. It leaves
 // its part at zero, which says "clean" and "nothing to push", so the read as a

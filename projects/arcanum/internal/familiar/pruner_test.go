@@ -46,7 +46,7 @@ func testPruner(removals *[]string, reads ...func() (Snapshot, error)) Pruner {
 			call++
 			return read()
 		},
-		Protected:  func(string) []string { return nil },
+		Protected:  func(string) ([]string, error) { return nil, nil },
 		StaleAfter: time.Hour,
 	}
 }
@@ -124,11 +124,35 @@ func TestPrunerReportPrune(t *testing.T) {
 }
 
 func TestProtectedDirs(t *testing.T) {
-	got := ProtectedDirs([]string{"/a", "/b"}, "/a", func(path string) []git.WorktreeInfo {
-		return []git.WorktreeInfo{{Path: path + "-tree"}}
+	got, err := ProtectedDirs([]string{"/a", "/b"}, "/a", func(path string) ([]string, error) {
+		return []string{path + "-tree"}, nil
 	})
-	if want := []string{"/b", "/b-tree"}; !slices.Equal(got, want) {
-		t.Errorf("got %v, want %v", got, want)
+	if want := []string{"/b", "/b-tree"}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("got %v, %v, want %v", got, err, want)
+	}
+	_, err = ProtectedDirs([]string{"/a", "/b"}, "/a", func(string) ([]string, error) { return nil, errPrunerBoom })
+	if !errors.Is(err, errPrunerBoom) || !strings.Contains(err.Error(), "/b") {
+		t.Errorf("error %v, want one that names the repository", err)
+	}
+}
+
+// TestPruneNeedsAllProtectedDirs has another repository whose worktrees are not
+// known: one of them may be inside what would be removed.
+func TestPruneNeedsAllProtectedDirs(t *testing.T) {
+	var asked []string
+	p := testPruner(&asked, readOK)
+	p.Protected = func(string) ([]string, error) { return nil, errPrunerBoom }
+
+	_, _, err := p.Prune(t.Context(), prunerRepo)
+	var refused *PruneRefusedError
+	if !errors.As(err, &refused) || len(asked) != 0 {
+		t.Errorf("Prune() = %v after removing %v, want a refusal", err, asked)
+	}
+
+	worktrees, _ := p.ListWorktrees(t.Context(), prunerRepo)
+	decision := p.Preview(prunerRepo, worktrees, Snapshot{}, nil)[prunerLanded]
+	if decision.WouldRemove || !strings.Contains(decision.KeptReason, errPrunerBoom.Error()) {
+		t.Errorf("Preview() = %+v, want it kept", decision)
 	}
 }
 

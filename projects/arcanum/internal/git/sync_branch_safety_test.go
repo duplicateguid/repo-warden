@@ -93,7 +93,7 @@ func TestSyncRepo_CleanupKeepsUnpushedDefaultBranchCommits(t *testing.T) {
 
 func TestRealignDefaultBranch(t *testing.T) {
 	const countCmd = testRepo + " rev-list --count origin/main..main"
-	const resetCmd = testRepo + " reset --hard origin/main"
+	const resetCmd = testRepo + " reset --hard --no-recurse-submodules origin/main"
 	tests := []struct {
 		name       string
 		mock       map[string]resp

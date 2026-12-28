@@ -20,9 +20,18 @@ const thisRepository = "."
 // ending ctx leaves to finish: a `git pull` that is stopped can have written
 // half of the files, or have begun a rebase.
 func Pull(ctx context.Context, repoPath string) error {
-	if err := fetchWithPrune(ctx, repoPath); err != nil {
+	if err := FetchAll(ctx, packageRunner{}, repoPath); err != nil {
 		return err
 	}
+	submodules := ReadSubmodules(ctx, packageRunner{}, repoPath)
+	if err := integrateUpstream(ctx, repoPath); err != nil {
+		return err
+	}
+	return submodules.Update(ctx)
+}
+
+// integrateUpstream updates the current branch from what was fetched.
+func integrateUpstream(ctx context.Context, repoPath string) error {
 	upstream, err := run(ctx, repoPath, gitSubcmdRevParse, "--symbolic-full-name", currentUpstream)
 	if err != nil {
 		return fmt.Errorf("finding the upstream branch: %w: %s", err, upstream)
@@ -34,7 +43,7 @@ func Pull(ctx context.Context, repoPath string) error {
 	if !configOff(ff) {
 		// On its own because it makes no commit, so it never asks for the
 		// passphrase of a signing key and can finish on an interrupt too.
-		_, err := run(ctx, repoPath, gitSubcmdPull, flagFFOnly, thisRepository, upstream)
+		_, err := run(ctx, repoPath, gitSubcmdPull, flagFFOnly, flagNoRecurse, thisRepository, upstream)
 		if err == nil || boundedexec.Interrupted(err) {
 			return err
 		}
@@ -51,7 +60,7 @@ func integrateDiverged(ctx context.Context, repoPath, upstream string) error {
 	args := rebase
 	if args == nil {
 		// Git reads the rest of the settings, and refuses when there are none.
-		args = []string{gitSubcmdPull, thisRepository, upstream}
+		args = []string{gitSubcmdPull, flagNoRecurse, thisRepository, upstream}
 	}
 	out, err := run(ctx, repoPath, args...)
 	if err == nil {
@@ -114,4 +123,11 @@ func gitConfig(ctx context.Context, repoPath string, keys ...string) (string, er
 // configOff reports whether a setting is one of git's spellings of no.
 func configOff(value string) bool {
 	return slices.Contains([]string{"false", "no", "off", "0"}, value)
+}
+
+// configOn reports whether a yes-or-no setting is on. One that is not set, or
+// that git cannot read as either, is off.
+func configOn(ctx context.Context, r Runner, repoPath, key string) (bool, error) {
+	out, err := r.Run(ctx, repoPath, "config", "--get", "--type=bool", key)
+	return err == nil && out == "true", onlyInterrupted(err)
 }

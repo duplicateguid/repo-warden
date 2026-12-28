@@ -103,9 +103,9 @@ func onlyInterrupted(err error) error {
 	return nil
 }
 
-// checkoutBranch switches to the given branch.
+// checkoutBranch switches to the given branch, and leaves the submodules alone.
 func checkoutBranch(ctx context.Context, repoPath, branch string) error {
-	out, err := run(ctx, repoPath, "checkout", branch)
+	out, err := run(ctx, repoPath, "checkout", flagNoRecurse, branch)
 	if err != nil {
 		return fmt.Errorf("checkout %s: %w: %s", branch, err, out)
 	}
@@ -118,15 +118,6 @@ func deleteLocalBranch(ctx context.Context, repoPath, branch string) error {
 	out, err := run(ctx, repoPath, "branch", "-D", branch)
 	if err != nil {
 		return fmt.Errorf("delete branch %s: %w: %s", branch, err, out)
-	}
-	return nil
-}
-
-// fetchWithPrune fetches all remotes and removes stale remote-tracking refs.
-func fetchWithPrune(ctx context.Context, repoPath string) error {
-	out, err := run(ctx, repoPath, "fetch", "--all", "--prune")
-	if err != nil {
-		return fmt.Errorf("fetch --prune: %w: %s", err, out)
 	}
 	return nil
 }
@@ -149,16 +140,16 @@ func GetCurrentBranch(ctx context.Context, repoPath string) (string, error) {
 	return strings.TrimSpace(out), nil
 }
 
-// hardReset resets HEAD, index, and working tree to the given commit.
+// hardReset resets HEAD, index, and working tree to the given commit. It leaves
+// the submodules alone: no stash holds what is uncommitted there.
 func hardReset(ctx context.Context, repoPath, commit string) error {
-	out, err := run(ctx, repoPath, "reset", "--hard", commit)
+	out, err := run(ctx, repoPath, "reset", "--hard", flagNoRecurse, commit)
 	if err != nil {
 		return fmt.Errorf("hard reset to %s: %w: %s", commit, err, out)
 	}
 	return nil
 }
 
-// stashMessage is the sentinel message used by auto-stash so we only pop our own stashes.
 const gitRevList = "rev-list"
 
 const detailNoUpstream = "no upstream branch"
@@ -173,10 +164,14 @@ func hasUpstreamConfigured(ctx context.Context, repoPath, branch string) bool {
 // SyncRepo performs a smart sync pipeline:
 //
 //  1. If there are uncommitted changes, auto-stash them (restored after sync)
-//  2. fetch --all --prune
+//
+//  2. fetch --all --prune, and by name what that skips but the sync needs
+//
 //  3. If on the default branch → merge --ff-only (refresh behavior)
+//
 //  4. If on a task branch whose remote-tracking ref is gone (merged PR)
 //     → checkout the default branch, delete the stale local branch, merge --ff-only
+//
 //  5. If on a task branch with an active remote:
 //     a. if the local branch is behind or diverged from origin/<branch> because a
 //     collaborator pushed to a shared branch, rebase onto origin/<branch> first;
@@ -186,6 +181,8 @@ func hasUpstreamConfigured(ctx context.Context, repoPath, branch string) bool {
 //     d. otherwise push with --force-with-lease pinned to the fetched
 //     origin/<branch> SHA, so a push by someone else after the fetch is never
 //     overwritten
+//
+//  6. If submodule.recurse is on, check out the submodule commits of the result
 //
 // On any rebase or push failure, the repo is restored to its original state.
 // Skips repos with an active rebase or merge in progress.
@@ -232,8 +229,8 @@ func syncRepo(ctx context.Context, repoPath string) (result *SyncResult, err err
 	if stashErr != nil {
 		return &SyncResult{Status: SyncStatusSkipped, Detail: fmt.Sprintf("stash failed: %s", stashErr)}, nil
 	}
-	if stashed {
-		defer func() { result, err = restoreStash(ctx, repoPath, result, err) }()
+	if stashed != nil {
+		defer func() { result, err = restoreStash(ctx, repoPath, stashed, result, err) }()
 	}
 
 	defaultBranch, err := GetDefaultBranch(ctx, repoPath)
@@ -244,10 +241,15 @@ func syncRepo(ctx context.Context, repoPath string) (result *SyncResult, err err
 	if err != nil {
 		return nil, err
 	}
-	if err := fetchWithPrune(ctx, repoPath); err != nil {
+	if err := FetchAll(ctx, packageRunner{}, repoPath, remoteOrigin); err != nil {
 		return nil, err
 	}
-	return syncFetched(ctx, repoPath, currentBranch, defaultBranch)
+	submodules := ReadSubmodules(ctx, packageRunner{}, repoPath)
+	result, err = syncFetched(ctx, repoPath, currentBranch, defaultBranch)
+	if !syncDone(result, err) {
+		return result, err
+	}
+	return submodulesResult(ctx, submodules, result)
 }
 
 // syncFetched updates the checked-out branch from what was just fetched.

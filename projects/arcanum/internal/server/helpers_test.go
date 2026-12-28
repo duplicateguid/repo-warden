@@ -66,6 +66,16 @@ func (m *mockGit) ListWorktrees(_ context.Context, p string) ([]git.WorktreeInfo
 	return nil, nil
 }
 
+// WorktreePaths are the paths of what listWorktrees returns.
+func (m *mockGit) WorktreePaths(ctx context.Context, p string) ([]string, error) {
+	worktrees, err := m.ListWorktrees(ctx, p)
+	paths := make([]string, len(worktrees))
+	for i, wt := range worktrees {
+		paths[i] = wt.Path
+	}
+	return paths, err
+}
+
 func (m *mockGit) RemoveWorktree(_ context.Context, p, wt string, force bool) error {
 	if m.removeWorktree != nil {
 		return m.removeWorktree(p, wt, force)

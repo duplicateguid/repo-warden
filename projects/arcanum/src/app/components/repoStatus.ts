@@ -1,4 +1,4 @@
-import { AlertCircle, CheckCircle, Download, GitPullRequest, Upload } from 'lucide-react';
+import { AlertCircle, AlertTriangle, CheckCircle, Download, GitPullRequest, Upload } from 'lucide-react';
 
 /** How a repository's status looks on its card, by status. */
 export const statusConfig: Record<string, { label: string; icon: typeof CheckCircle; color: string; bgColor: string; borderColor: string }> = {
@@ -40,6 +40,13 @@ export const statusConfig: Record<string, { label: string; icon: typeof CheckCir
   conflict: {
     label: 'Conflict',
     icon: AlertCircle,
+    color: 'text-[var(--arc-accent-red)]',
+    bgColor: 'bg-[var(--arc-accent-red)]/15',
+    borderColor: 'border-[var(--arc-accent-red)]/50'
+  },
+  unreadable: {
+    label: 'Cannot be read',
+    icon: AlertTriangle,
     color: 'text-[var(--arc-accent-red)]',
     bgColor: 'bg-[var(--arc-accent-red)]/15',
     borderColor: 'border-[var(--arc-accent-red)]/50'

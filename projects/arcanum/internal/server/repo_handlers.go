@@ -37,14 +37,14 @@ func (s *Server) handleListRepos(w http.ResponseWriter, r *http.Request) {
 }
 
 // repoInfoForList returns the git.RepoInfo for a repo path, synthesizing a
-// placeholder record when the repo is missing or cannot be inspected. It only
+// placeholder record that says so when the repo is missing or cannot be read. It only
 // touches per-repo state, so it is safe to call concurrently across repos.
 func (s *Server) repoInfoForList(ctx context.Context, repoPath string) *git.RepoInfo {
 	info, err := s.readRepoInfo(ctx, repoPath)
 	if err != nil {
-		status := git.StatusClean
+		status, reason := git.StatusUnreadable, err.Error()
 		if _, statErr := os.Stat(repoPath); os.IsNotExist(statErr) {
-			status = git.StatusMissing
+			status, reason = git.StatusMissing, ""
 		}
 		info = &git.RepoInfo{
 			ID:     git.PathToID(repoPath),
@@ -52,6 +52,7 @@ func (s *Server) repoInfoForList(ctx context.Context, repoPath string) *git.Repo
 			Path:   repoPath,
 			Branch: "unknown",
 			Status: status,
+			Error:  reason,
 		}
 	}
 	return info

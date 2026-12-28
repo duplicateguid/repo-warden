@@ -50,16 +50,18 @@ var networkSubcommands = map[string]bool{
 // can do both, such as remote or worktree, is in readActions with the action
 // that only reads.
 var readSubcommands = map[string]bool{
-	"diff": true, "for-each-ref": true, "log": true, "ls-tree": true, "merge-base": true,
+	"cat-file": true, "diff": true, "for-each-ref": true, "log": true, "ls-tree": true, "merge-base": true,
 	"merge-tree": true, "rev-list": true, gitSubcmdRevParse: true, "status": true,
 }
 
 // readActions are the subcommands that only read when this argument follows.
 var readActions = map[string]string{
-	"config":          "--get",
-	"reflog":          "show",
-	gitSubcmdRemote:   gitSubcmdRemoteGetURL,
-	gitSubcmdWorktree: "list",
+	"config":           "--get",
+	"reflog":           "show",
+	gitSubcmdRemote:    gitSubcmdRemoteGetURL,
+	gitSubcmdStash:     stashList,
+	gitSubcmdSubmodule: submoduleStatus,
+	gitSubcmdWorktree:  "list",
 }
 
 // kindOf tells the kind of a command from its arguments.
@@ -71,6 +73,8 @@ func kindOf(args []string) commandKind {
 	switch name := args[0]; {
 	case name == gitSubcmdPull && slices.Contains(args, thisRepository):
 		return localWrite
+	case name == gitSubcmdSubmodule && slices.Contains(args, "--init"):
+		return networkCall
 	case networkSubcommands[name]:
 		return networkCall
 	case readSubcommands[name]:
@@ -89,7 +93,7 @@ func kindOf(args []string) commandKind {
 // can sign a commit, for which gpg or ssh may want a passphrase.
 var promptless = map[string]bool{
 	"add": true, "branch": true, "checkout": true, "hash-object": true, "reset": true,
-	gitSubcmdRemote: true, "stash": true, gitSubcmdWorktree: true,
+	gitSubcmdRemote: true, gitSubcmdStash: true, gitSubcmdSubmodule: true, gitSubcmdWorktree: true,
 }
 
 // mayPrompt reports whether a command, or what it starts, may ask the user

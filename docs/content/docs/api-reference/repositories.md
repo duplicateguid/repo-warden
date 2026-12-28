@@ -42,7 +42,7 @@ tags = ["api", "repositories"]
 }]
 ```
 
-`status` is `clean`, `uncommitted`, `ahead`, `behind`, `diverged`, `conflict` or `missing`. These fields appear only where they apply: `securitySummary`, `securityStatus`, `ecosystems`, `ecosystemPaths`, `mainRepoPath`, `worktrees` (see [Worktrees](../worktrees/)) and `version`. `worktreeCount` (linked worktrees) and `worktreeState` (the most urgent [state](../familiars/#states)) are sent by the list only.
+`status` is `clean`, `uncommitted`, `ahead`, `behind`, `diverged`, `conflict`, `missing` (its directory is gone) or `unreadable` (git failed or did not answer in time). The list sends the last two with only `id`, `name` and `path` filled in and `branch` set to `unknown`; for `unreadable`, `error` has the reason. These fields appear only where they apply: `securitySummary`, `securityStatus`, `ecosystems`, `ecosystemPaths`, `mainRepoPath`, `worktrees` (see [Worktrees](../worktrees/)) and `version`. `worktreeCount` (linked worktrees) and `worktreeState` (the most urgent [state](../familiars/#states)) are sent by the list only.
 
 ## Sync Repository
 

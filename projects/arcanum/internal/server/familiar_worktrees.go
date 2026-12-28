@@ -25,7 +25,7 @@ func (s *Server) loadWorktrees(ctx context.Context, repoPath string) ([]git.Work
 		// Remember a repository that could not be listed, so that the poll
 		// does not ask for it again and again.
 		if _, known := cache.Get(repoPath); !known || !isExistingDir(repoPath) {
-			cache.Store(repoPath, ticket, familiar.RepoState{})
+			cache.Store(repoPath, ticket, familiar.RepoState{Unlisted: isExistingDir(repoPath)})
 		}
 		return nil, err
 	}

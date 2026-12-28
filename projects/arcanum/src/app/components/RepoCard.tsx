@@ -11,7 +11,7 @@ import { StateGlyph } from './familiar/StateGlyph';
 import { STATE_META } from './familiar/stateMeta';
 import { defaultStatus, statusConfig } from './repoStatus';
 
-export type RepoStatus = 'clean' | 'uncommitted' | 'ahead' | 'behind' | 'diverged' | 'conflict';
+export type RepoStatus = 'clean' | 'uncommitted' | 'ahead' | 'behind' | 'diverged' | 'conflict' | 'unreadable';
 
 export interface WorktreeInfo {
   path: string;
@@ -25,11 +25,11 @@ export interface WorktreeInfo {
   prunable: boolean;
   prunableReason?: string;
   merged: boolean;
-  status: RepoStatus | '';
+  status: Exclude<RepoStatus, 'unreadable'> | '';
   uncommittedChanges: number;
 }
 
-export interface Repository extends Pick<ApiRepository, 'worktreeState' | 'worktreeCount'> {
+export interface Repository extends Pick<ApiRepository, 'worktreeState' | 'worktreeCount' | 'error'> {
   id: string;
   name: string;
   path: string;
@@ -282,13 +282,23 @@ export function HttpsBadge({ repo, isLoading, onAction }: Readonly<{ repo: Repos
   );
 }
 
-export function SyncErrorNote({ syncError }: Readonly<{ syncError?: string }>) {
-  if (!syncError) return null;
+function ErrorNote({ text, detail }: Readonly<{ text: string; detail?: string }>) {
+  if (!detail) return null;
   return (
-    <div className="flex items-center gap-1 text-[var(--arc-accent-red)]" title={syncError}>
+    <div className="flex items-center gap-1 text-[var(--arc-accent-red)]" title={detail}>
       <AlertTriangle className="w-3 h-3" />
-      <span className={CHIP_TEXT}>sync failed</span>
+      <span className={CHIP_TEXT}>{text}</span>
     </div>
+  );
+}
+
+/** What went wrong with the repository, with git's message as the tooltip. */
+export function RepoErrorNotes({ repo, syncError }: Readonly<{ repo: Repository; syncError?: string }>) {
+  return (
+    <>
+      <ErrorNote text="cannot be read" detail={repo.error} />
+      <ErrorNote text="sync failed" detail={syncError} />
+    </>
   );
 }
 
@@ -414,7 +424,7 @@ function RepoCardComponent({ repo, index, onAction, moveRepo, onDrop, isLoading,
         </div>
         <WorktreeBadge repo={repo} />
         <HttpsBadge repo={repo} isLoading={isLoading} onAction={onAction} />
-        <SyncErrorNote syncError={syncError} />
+        <RepoErrorNotes repo={repo} syncError={syncError} />
       </div>
 
       {/* Row 3: compact info pills */}

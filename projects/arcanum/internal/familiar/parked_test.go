@@ -124,7 +124,7 @@ func TestPrunerKeepsAParkedWorktreeASessionMovedInto(t *testing.T) {
 			}
 			return Snapshot{}, nil
 		},
-		Protected:     func(string) []string { return nil },
+		Protected:     func(string) ([]string, error) { return nil, nil },
 		StaleAfter:    testStaleAfter,
 		IncludeParked: true,
 	}

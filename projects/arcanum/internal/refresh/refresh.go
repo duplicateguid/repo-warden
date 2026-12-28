@@ -67,7 +67,7 @@ func RefreshRepo(ctx context.Context, repoPath string, r git.Runner) *RepoResult
 	result := &RepoResult{Path: repoPath}
 
 	// Fetch all remotes with prune.
-	if _, err := r.Run(ctx, repoPath, "fetch", "--all", "--prune"); err != nil {
+	if err := git.FetchAll(ctx, r, repoPath); err != nil {
 		result.Error = fmt.Sprintf("fetch failed: %v", err)
 		return result
 	}
@@ -246,7 +246,11 @@ func fastForwardBranch(ctx context.Context, repoPath string, b branchInfo, curre
 	if b.name == currentBranch {
 		// Not a pull: that would fetch again, and be stopped with ctx while it
 		// writes the files.
+		submodules := git.ReadSubmodules(ctx, r, repoPath)
 		_, err = r.Run(ctx, repoPath, "merge", "--ff-only", "@{upstream}")
+		if err == nil {
+			err = submodules.Update(ctx)
+		}
 	} else {
 		_, err = r.Run(ctx, repoPath, "branch", "-f", b.name, b.upstream)
 	}

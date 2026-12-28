@@ -20,6 +20,7 @@ type GitService interface {
 	GetLastCommitMessage(ctx context.Context, repoPath string) (string, error)
 	SyncRepo(ctx context.Context, repoPath string) (*git.SyncResult, error)
 	ListWorktrees(ctx context.Context, repoPath string) ([]git.WorktreeInfo, error)
+	WorktreePaths(ctx context.Context, repoPath string) ([]string, error)
 	RemoveWorktree(ctx context.Context, repoPath, worktreePath string, force bool) error
 }
 
@@ -63,6 +64,10 @@ func (defaultGitService) GetLastCommitMessage(ctx context.Context, repoPath stri
 
 func (defaultGitService) SyncRepo(ctx context.Context, repoPath string) (*git.SyncResult, error) {
 	return git.SyncRepo(ctx, repoPath)
+}
+
+func (defaultGitService) WorktreePaths(ctx context.Context, repoPath string) ([]string, error) {
+	return git.WorktreePaths(ctx, repoPath)
 }
 
 func (defaultGitService) ListWorktrees(ctx context.Context, repoPath string) ([]git.WorktreeInfo, error) {

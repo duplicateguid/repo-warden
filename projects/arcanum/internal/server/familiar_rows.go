@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"time"
 
 	"udit.ca/arcanum/internal/familiar"
@@ -41,8 +42,9 @@ func (s *Server) attachPRs(paths []string, rows []familiar.Familiar) {
 // attachCleanup sets on each row with a linked worktree what a clean-up would
 // do with it: the decision of the prune endpoint, over the cached worktrees.
 // snap and readErr are what reading the sessions returned.
-func (s *Server) attachCleanup(paths []string, rows []familiar.Familiar, snap familiar.Snapshot, readErr error) {
-	pruner := s.pruner()
+func (s *Server) attachCleanup(ctx context.Context, paths []string, rows []familiar.Familiar, snap familiar.Snapshot, readErr error) {
+	pruner := s.pruner(ctx)
+	pruner.Protected = s.lastKnownRepoDirs
 	decisions := make(map[string]map[string]familiar.Cleanup, len(paths))
 	for _, path := range paths {
 		state, _ := s.familiars.cache.Get(path)

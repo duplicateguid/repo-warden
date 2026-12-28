@@ -20,6 +20,7 @@ export type FilterKey =
 
 export const STATUS_SCORE: Record<string, number> = {
   conflict: 100,
+  unreadable: 90,
   diverged: 80,
   uncommitted: 60,
   behind: 40,

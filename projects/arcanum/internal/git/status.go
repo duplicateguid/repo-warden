@@ -22,6 +22,9 @@ const (
 	StatusDiverged    RepoStatus = "diverged"
 	StatusConflict    RepoStatus = "conflict"
 	StatusMissing     RepoStatus = "missing"
+	// StatusUnreadable is for a repository that is there but could not be read,
+	// so that nothing is known of it. RepoInfo.Error says why.
+	StatusUnreadable RepoStatus = "unreadable"
 )
 
 type RepoInfo struct {
@@ -50,6 +53,8 @@ type RepoInfo struct {
 	MainRepoPath    string                `json:"mainRepoPath,omitempty"`
 	Worktrees       []WorktreeInfo        `json:"worktrees,omitempty"`
 	Version         string                `json:"version,omitempty"`
+	// Error is why the repository could not be read. The rest is then not known.
+	Error string `json:"error,omitempty"`
 }
 
 func countUncommitted(statusOutput string) int {

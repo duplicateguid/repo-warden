@@ -32,12 +32,13 @@ func TestSyncRepo(t *testing.T) {
 			mock: func(rp string) map[string]resp {
 				return map[string]resp{
 					rp + " rev-parse --git-dir":                   {output: "/nonexistent"},
-					rp + " stash push -u -m arcanum-auto-stash":   {output: "Saved working directory"},
+					rp + " stash push -u -m arcanum-auto-stash":   {output: "Saved working directory and index state On main: arcanum-auto-stash"},
+					rp + " stash list --format=%H %gs":            {output: "5a5 On main: arcanum-auto-stash"},
 					rp + " symbolic-ref refs/remotes/origin/HEAD": {output: "refs/remotes/origin/main"},
 					rp + " rev-parse --abbrev-ref HEAD":           {output: "main"},
 					rp + " fetch --all --prune":                   {output: ""},
 					rp + " merge --ff-only @{upstream}":           {output: "Already up to date."},
-					rp + " stash pop":                             {output: ""},
+					rp + " stash apply 5a5":                       {output: ""},
 				}
 			},
 			wantStatus: SyncStatusSynced,
@@ -53,6 +54,7 @@ func TestSyncRepo(t *testing.T) {
 				return map[string]resp{
 					rp + " rev-parse --git-dir":                 {output: "/nonexistent"},
 					rp + " stash push -u -m arcanum-auto-stash": {output: "error", err: fmt.Errorf("stash failed")},
+					rp + " stash list --format=%H %gs":          {output: ""},
 				}
 			},
 			wantStatus: SyncStatusSkipped,
@@ -137,7 +139,7 @@ func TestSyncRepo(t *testing.T) {
 					rp + " fetch --all --prune":                            {output: ""},
 					rp + " rev-parse --verify refs/remotes/origin/feature": {err: fmt.Errorf("not found")},
 					rp + " config --get branch.feature.remote":             {output: "origin"},
-					rp + " checkout main":                                  {output: ""},
+					rp + " checkout --no-recurse-submodules main":          {output: ""},
 					rp + " branch -D feature":                              {output: ""},
 					rp + " merge --ff-only @{upstream}":                    {output: "Already up to date."},
 				}
@@ -157,7 +159,7 @@ func TestSyncRepo(t *testing.T) {
 					rp + " fetch --all --prune":                            {output: ""},
 					rp + " rev-parse --verify refs/remotes/origin/feature": {err: fmt.Errorf("not found")},
 					rp + " config --get branch.feature.remote":             {output: "origin"},
-					rp + " checkout main":                                  {output: "error", err: fmt.Errorf("checkout failed")},
+					rp + " checkout --no-recurse-submodules main":          {output: "error", err: fmt.Errorf("checkout failed")},
 				}
 			},
 			wantStatus: SyncStatusFailed,
@@ -284,7 +286,7 @@ func TestSyncRepo(t *testing.T) {
 					rp + " rev-list --merges --parents origin/main..HEAD":                         {output: ""},
 					rp + " rebase origin/main":                                                    {output: ""},
 					rp + " push origin --force-with-lease=feature:def456 HEAD:refs/heads/feature": {output: "rejected", err: fmt.Errorf("push failed")},
-					rp + " reset --hard abc123":                                                   {output: ""},
+					rp + " reset --hard --no-recurse-submodules abc123":                           {output: ""},
 				}
 			},
 			wantStatus: SyncStatusFailed,

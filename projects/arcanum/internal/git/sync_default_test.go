@@ -38,9 +38,9 @@ func TestSyncDefaultBranch_Failure(t *testing.T) {
 
 func TestSyncMergedBranch_Success(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
-		testRepo + " checkout main":               {output: ""},
-		testRepo + " branch -D feature":           {output: ""},
-		testRepo + " merge --ff-only @{upstream}": {output: "Already up to date."},
+		testRepo + " checkout --no-recurse-submodules main": {output: ""},
+		testRepo + " branch -D feature":                     {output: ""},
+		testRepo + " merge --ff-only @{upstream}":           {output: "Already up to date."},
 	}))
 	r, err := syncMergedBranch(t.Context(), testRepo, "feature", "main")
 	if err != nil {
@@ -53,7 +53,7 @@ func TestSyncMergedBranch_Success(t *testing.T) {
 
 func TestSyncMergedBranch_CheckoutFails(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
-		testRepo + " checkout main": {output: "error", err: fmt.Errorf("fail")},
+		testRepo + " checkout --no-recurse-submodules main": {output: "error", err: fmt.Errorf("fail")},
 	}))
 	r, err := syncMergedBranch(t.Context(), testRepo, "feature", "main")
 	if err != nil {
@@ -66,11 +66,11 @@ func TestSyncMergedBranch_CheckoutFails(t *testing.T) {
 
 func TestSyncMergedBranch_PullFails_ResetSucceeds(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
-		testRepo + " checkout main":                      {output: ""},
-		testRepo + " branch -D feature":                  {output: ""},
-		testRepo + " merge --ff-only @{upstream}":        {output: "fatal", err: fmt.Errorf("fail")},
-		testRepo + " rev-list --count origin/main..main": {output: "0\n"},
-		testRepo + " reset --hard origin/main":           {output: "HEAD is now at abc123"},
+		testRepo + " checkout --no-recurse-submodules main":            {output: ""},
+		testRepo + " branch -D feature":                                {output: ""},
+		testRepo + " merge --ff-only @{upstream}":                      {output: "fatal", err: fmt.Errorf("fail")},
+		testRepo + " rev-list --count origin/main..main":               {output: "0\n"},
+		testRepo + " reset --hard --no-recurse-submodules origin/main": {output: "HEAD is now at abc123"},
 	}))
 	r, err := syncMergedBranch(t.Context(), testRepo, "feature", "main")
 	if err != nil {
@@ -86,11 +86,11 @@ func TestSyncMergedBranch_PullFails_ResetSucceeds(t *testing.T) {
 
 func TestSyncMergedBranch_PullFails_ResetFails(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
-		testRepo + " checkout main":                      {output: ""},
-		testRepo + " branch -D feature":                  {output: ""},
-		testRepo + " merge --ff-only @{upstream}":        {output: "fatal", err: fmt.Errorf("fail")},
-		testRepo + " rev-list --count origin/main..main": {output: "0\n"},
-		testRepo + " reset --hard origin/main":           {output: "error", err: fmt.Errorf("fail")},
+		testRepo + " checkout --no-recurse-submodules main":            {output: ""},
+		testRepo + " branch -D feature":                                {output: ""},
+		testRepo + " merge --ff-only @{upstream}":                      {output: "fatal", err: fmt.Errorf("fail")},
+		testRepo + " rev-list --count origin/main..main":               {output: "0\n"},
+		testRepo + " reset --hard --no-recurse-submodules origin/main": {output: "error", err: fmt.Errorf("fail")},
 	}))
 	r, err := syncMergedBranch(t.Context(), testRepo, "feature", "main")
 	if err != nil {

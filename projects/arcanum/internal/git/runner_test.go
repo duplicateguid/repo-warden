@@ -5,12 +5,15 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 )
 
 // mockRunner lets tests supply canned responses keyed by "repoPath arg1 arg2 …".
 type mockRunner struct {
+	// stashed is the message of the last auto-stash.
+	stashed   string
 	responses map[string]struct {
 		output string
 		err    error
@@ -18,11 +21,27 @@ type mockRunner struct {
 }
 
 func (m *mockRunner) Run(_ context.Context, repoPath string, args ...string) (string, error) {
+	args, answer := m.autoStash(args)
 	key := strings.Join(append([]string{repoPath}, args...), " ")
 	if resp, ok := m.responses[key]; ok {
-		return resp.output, resp.err
+		return answer(resp.output), resp.err
 	}
 	return "", fmt.Errorf("unexpected call: %s", key)
+}
+
+// autoStash lets the responses name an auto-stash by the part of its message
+// that is always the same.
+func (m *mockRunner) autoStash(args []string) ([]string, func(string) string) {
+	if len(args) > 2 && args[0] == gitSubcmdStash && args[1] == "push" {
+		m.stashed = args[len(args)-1]
+		args = append(slices.Clone(args[:len(args)-1]), stashMessage)
+	}
+	return args, func(output string) string {
+		if m.stashed == "" {
+			return output
+		}
+		return strings.ReplaceAll(output, stashMessage, m.stashed)
+	}
 }
 
 type resp struct {

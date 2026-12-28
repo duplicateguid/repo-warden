@@ -36,11 +36,22 @@ One of `repo-name` or `--all` is required.
 
 The default branch is the one `origin/HEAD` points to, or `main` or `master` if that is not set.
 
+A remote with `skipFetchAll` set is fetched by name when it is `origin` or the one the branch tracks. `arc pull` and `arc refresh` do the same for the tracked one.
+
 A branch counts as merged when it was pushed before and its remote branch no longer exists after the fetch. A branch that was never pushed is left alone (`no upstream branch`). If the default branch cannot be fast-forwarded after the clean-up, it is reset to the remote only when it holds no commits of its own; otherwise it is left as it is and the result says so.
+
+## Submodules
+
+When git's [`submodule.recurse`](https://git-scm.com/docs/git-config#Documentation/git-config.txt-submodulerecurse) is on, submodules are checked out at the commits the updated branch records, as `git pull` does. This also holds for `arc pull` and for the checked-out branch in `arc refresh`.
+
+- A submodule that you moved to another commit, or never checked out, is left as it is. One that the update adds is cloned.
+- Uncommitted edits in a submodule are kept. If they are in the way, or a commit cannot be fetched, the repository is updated but reported as failed, with the reason. Run `git submodule update --init --recursive` once that is solved: the next sync takes the submodule for one you moved.
+
+With the setting off, which is git's default, submodules are not touched.
 
 ## Safety checks
 
-- Uncommitted changes, including untracked files, are stashed before the sync and restored afterwards.
+- Uncommitted changes, including untracked files, are stashed before the sync and restored afterwards. The stash is shared by all worktrees of a repository, so each sync restores its own entry, whatever else is pushed meanwhile. Edits inside submodules are not stashed and stay in place.
 - Repositories with a rebase or merge in progress are skipped, as are task branches with no upstream.
 - Branches whose push target is not `origin/<branch>` (for example through `pushRemote` or `remote.pushDefault`) are skipped before anything changes.
 - Commits that others pushed to your branch are rebased in first. On a conflict the repository is skipped as `diverged from origin/<branch>; resolve manually` and nothing is pushed. A remote tip that this clone pushed itself (for example after `arc amend --no-push`) counts as your own rewrite and is pushed over.
@@ -65,7 +76,7 @@ With [`worktree_auto_prune`](../../configuration/worktrees-and-familiars/) on (o
 
 > **Warning:** A removed worktree takes its git-ignored files (build output, a local `.env`) with it.
 
-If the live agent sessions cannot all be read, nothing is removed. A repository whose sync failed is not pruned, and that is reported. `--dry-run` removes nothing.
+If the live agent sessions, or the worktrees of another tracked repository, cannot all be read, nothing is removed. A repository whose sync failed is not pruned, and that is reported. `--dry-run` removes nothing.
 
 The dashboard server's scheduled auto-sync (`refresh_interval`) prunes the same way after it syncs, except for repositories in `auto_sync_excluded_repos`, and logs the same lines. A manual refresh, **Sync all** on the dashboard and `arc refresh` never remove worktrees.
 

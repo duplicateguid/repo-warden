@@ -222,7 +222,7 @@ func (s *Server) handleListFamiliars(w http.ResponseWriter, r *http.Request) {
 	s.stampReadTimes(paths, &resp)
 	s.currentLineage().Annotate(&resp, s.familiars.watcher.Load().NameOf)
 	s.attachPRs(paths, resp.Rows)
-	s.attachCleanup(paths, resp.Rows, snap, err)
+	s.attachCleanup(r.Context(), paths, resp.Rows, snap, err)
 	s.refreshStalePRs()
 	writeJSON(w, http.StatusOK, resp)
 }

@@ -19,6 +19,9 @@ type adapterRecordingRunner struct {
 func (r *adapterRecordingRunner) Run(_ context.Context, repoPath string, args ...string) (string, error) {
 	key := strings.Join(args, " ")
 	r.calls = append(r.calls, key)
+	if strings.HasPrefix(key, "stash push") {
+		return "No local changes to save", nil
+	}
 	if err := r.errs[key]; err != nil {
 		return "", err
 	}
@@ -43,8 +46,6 @@ func adapterRunnerOutput(repoPath, key string) string {
 		return "worktree " + repoPath + "\nHEAD abcdef1234567890\nbranch refs/heads/main\n\n"
 	case "rev-parse --git-dir":
 		return ".git"
-	case "stash push -u -m arcanum-auto-stash":
-		return "No local changes to save"
 	case "symbolic-ref refs/remotes/origin/HEAD", "rev-parse --symbolic-full-name @{upstream}":
 		return "refs/remotes/origin/main"
 	case "fetch --all", "fetch --all --prune", "merge --ff-only @{upstream}", "add -A", "commit --amend --message updated":
@@ -67,7 +68,7 @@ func TestDefaultGitServiceMethodsDelegateToGitPackage(t *testing.T) {
 	}{
 		{name: "get repo info", act: func(s defaultGitService) error { _, err := s.GetRepoInfo(t.Context(), repoPath); return err }, wantCall: "rev-parse --abbrev-ref HEAD"},
 		{name: "fetch", act: func(s defaultGitService) error { return s.Fetch(t.Context(), repoPath) }, wantCall: "fetch --all"},
-		{name: "pull", act: func(s defaultGitService) error { return s.Pull(t.Context(), repoPath) }, wantCall: "pull --ff-only . refs/remotes/origin/main"},
+		{name: "pull", act: func(s defaultGitService) error { return s.Pull(t.Context(), repoPath) }, wantCall: "pull --ff-only --no-recurse-submodules . refs/remotes/origin/main"},
 		{name: "amend without push", act: func(s defaultGitService) error { return s.AmendAndPush(t.Context(), repoPath, "updated", false) }, wantCall: "commit --amend --message updated"},
 		{name: "last commit", act: func(s defaultGitService) error { _, err := s.GetLastCommitMessage(t.Context(), repoPath); return err }, wantCall: "log -1 --format=%s"},
 		{name: "sync repo", act: func(s defaultGitService) error { _, err := s.SyncRepo(t.Context(), repoPath); return err }, wantCall: "merge --ff-only @{upstream}"},

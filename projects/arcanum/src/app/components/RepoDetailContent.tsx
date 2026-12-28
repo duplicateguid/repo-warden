@@ -63,6 +63,7 @@ const statusIcons: Record<string, typeof CheckCircle> = {
   behind: Download,
   diverged: GitBranch,
   conflict: AlertCircle,
+  unreadable: AlertCircle,
 };
 
 const statusColors: Record<string, string> = {
@@ -72,6 +73,7 @@ const statusColors: Record<string, string> = {
   behind: 'text-[var(--arc-accent-blue)]',
   diverged: 'text-[var(--arc-accent-purple)]',
   conflict: 'text-[var(--arc-accent-red)]',
+  unreadable: 'text-[var(--arc-accent-red)]',
 };
 
 /** One value of the overview summary strip; the field name is its only label. */
@@ -127,6 +129,9 @@ function OverviewSummary({ repo }: Readonly<{ repo: Repository }>) {
         <span className="text-[var(--arc-text-secondary)] truncate flex-1 min-w-0 font-mono" title={repo.path}>{repo.path}</span>
         <CopyButton text={repo.path} />
       </div>
+      {repo.error && (
+        <p role="alert" className="break-words text-[var(--arc-accent-red)]">This repository could not be read: {repo.error}</p>
+      )}
     </div>
   );
 }

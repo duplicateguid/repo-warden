@@ -270,6 +270,20 @@ func (r *halfStashRunner) Run(ctx context.Context, repoPath string, args ...stri
 	return out, err
 }
 
+const untrackedLink = "link"
+
+// link has the untracked symbolic link lead to target.
+func (e *sharedBranchEnv) link(target string) {
+	e.t.Helper()
+	name := filepath.Join(e.mine, untrackedLink)
+	if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+		e.t.Fatal(err)
+	}
+	if err := os.Symlink(target, name); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
 // TestStashStoppedBeforeTheWorkingTreeIsCleared covers the untracked files that
 // are both in the entry and in the working tree, where they keep it from being
 // popped.
@@ -278,11 +292,14 @@ func TestStashStoppedBeforeTheWorkingTreeIsCleared(t *testing.T) {
 	tests := []struct {
 		name string
 		// now is what the untracked file holds when the changes are put back.
-		now          string
+		now string
+		// link is where the untracked symbolic link leads then.
+		link         string
 		wantStranded bool
 	}{
-		{name: "unchanged", now: contentWIP},
-		{name: "changed since", now: later, wantStranded: true},
+		{name: "unchanged", now: contentWIP, link: fileShared},
+		{name: "changed since", now: later, link: fileShared, wantStranded: true},
+		{name: "link changed since", now: contentWIP, link: fileWIP, wantStranded: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -291,9 +308,11 @@ func TestStashStoppedBeforeTheWorkingTreeIsCleared(t *testing.T) {
 				e.write(fileShared, contentSlowWIP)
 				e.write(fileWIP, tt.now)
 				e.write("path with spaces.txt", "x\n")
+				e.link(tt.link)
 			}
 			restore()
 			e.write(fileWIP, contentWIP)
+			e.link(fileShared)
 			useRunner(t, &halfStashRunner{Runner: execRunner{}, after: restore})
 
 			res, err := SyncRepo(t.Context(), e.mine)
@@ -305,68 +324,15 @@ func TestStashStoppedBeforeTheWorkingTreeIsCleared(t *testing.T) {
 			if got := e.read(fileWIP); got != tt.now {
 				t.Errorf("untracked file = %q, want %q", got, tt.now)
 			}
+			if got, err := os.Readlink(filepath.Join(e.mine, untrackedLink)); err != nil || got != tt.link {
+				t.Errorf("untracked link = %q, %v, want %q", got, err, tt.link)
+			}
 			stash := gitRun(t, e.mine, "stash", "list")
 			if (stash != "") != tt.wantStranded {
 				t.Errorf("stash = %q", stash)
 			}
 			if !tt.wantStranded && (e.read(fileShared) != contentSlowWIP || e.read("path with spaces.txt") != "x\n") {
 				t.Error("the other changes are not back")
-			}
-		})
-	}
-}
-
-// TestUndoStashLeavesOtherEntriesAlone has someone else store an entry while
-// ours fails.
-func TestUndoStashLeavesOtherEntriesAlone(t *testing.T) {
-	e := newSharedBranchEnv(t)
-	e.addWIP()
-	gitRun(t, e.mine, "stash", "push", "-u", "-m", "someone else's")
-	if err := undoStash(t.Context(), e.mine, ""); err != nil {
-		t.Errorf("undoStash() = %v", err)
-	}
-	if stash := gitRun(t, e.mine, "stash", "list"); stash == "" {
-		t.Error("the entry was popped")
-	}
-}
-
-// TestUndoStashWithoutAnAnswer checks that not knowing whether the changes were
-// put away is reported and not taken for "no".
-func TestUndoStashWithoutAnAnswer(t *testing.T) {
-	const lookUp = testRepo + " rev-parse --verify --quiet refs/stash"
-	useMock(t, newMock(map[string]resp{lookUp: {err: errStopped}}))
-	var stranded *strandedError
-	if err := undoStash(t.Context(), testRepo, ""); !errors.As(err, &stranded) || !errors.Is(err, errStopped) {
-		t.Errorf("undoStash() = %v, want it reported", err)
-	}
-	if _, err := stashChanges(t.Context(), testRepo); !errors.Is(err, errStopped) {
-		t.Errorf("stashChanges() = %v, want nothing stashed without knowing what was there", err)
-	}
-}
-
-// TestRestoreStash covers a pop that fails at the end of a sync.
-func TestRestoreStash(t *testing.T) {
-	synced := &SyncResult{Status: SyncStatusSynced}
-	tests := []struct {
-		name         string
-		popErr, err  error
-		wantStranded bool
-	}{
-		{name: "popped"},
-		{name: "stopped after a sync that went well", popErr: errStopped, wantStranded: true},
-		{name: "failed after a sync that did not", popErr: errTest, err: errStopped, wantStranded: true},
-		{name: "conflict after a sync that went well", popErr: errTest},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			useMock(t, newMock(map[string]resp{testRepo + " stash pop": {err: tt.popErr}}))
-			res, err := restoreStash(t.Context(), testRepo, synced, tt.err)
-			var stranded *strandedError
-			if errors.As(err, &stranded) != tt.wantStranded || (tt.err != nil && !errors.Is(err, tt.err)) {
-				t.Fatalf("restoreStash() = %+v, %v", res, err)
-			}
-			if tt.wantStranded && (res != nil || !strings.Contains(err.Error(), stashRef)) {
-				t.Errorf("restoreStash() = %+v, %v, want an error that names the stash", res, err)
 			}
 		})
 	}

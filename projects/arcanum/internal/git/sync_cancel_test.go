@@ -234,7 +234,7 @@ func TestSyncRepo_UnansweredQuestions(t *testing.T) {
 		testRepo + " symbolic-ref refs/remotes/origin/HEAD": {output: "refs/remotes/origin/main"},
 		testRepo + " fetch --all --prune":                   {},
 		testRepo + " config --get branch.feature.remote":    {output: "origin"},
-		testRepo + " checkout main":                         {},
+		testRepo + " checkout --no-recurse-submodules main": {},
 		testRepo + " merge --ff-only @{upstream}":           {},
 	}
 	tests := []struct {

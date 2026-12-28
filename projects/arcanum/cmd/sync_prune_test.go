@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"udit.ca/arcanum/internal/config"
+	"udit.ca/arcanum/internal/git"
 )
 
 // prunableRepo makes a repository in a temporary directory with one orphaned
@@ -41,8 +42,12 @@ func prunableRepo(t *testing.T) (repo, tree string) {
 
 // listed reports whether git still has an entry for the worktree at tree.
 func listed(t *testing.T, repo, tree string) bool {
-	for _, wt := range listedWorktrees(t.Context(), repo) {
-		if filepath.Base(wt.Path) == filepath.Base(tree) {
+	paths, err := git.WorktreePaths(t.Context(), repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range paths {
+		if filepath.Base(path) == filepath.Base(tree) {
 			return true
 		}
 	}
@@ -112,9 +117,31 @@ func TestAutoPruneAfterSyncLeavesParkedWorktrees(t *testing.T) {
 	}
 }
 
-func TestListedWorktreesOfMissingRepo(t *testing.T) {
-	if got := listedWorktrees(t.Context(), filepath.Join(t.TempDir(), "gone")); len(got) != 0 {
-		t.Fatalf("got %v", got)
+// TestAutoPruneAfterSyncNeedsEveryRepository has a second tracked repository
+// that git cannot list, so that a worktree of it may be inside the orphaned one.
+// One whose directory is gone has none.
+func TestAutoPruneAfterSyncNeedsEveryRepository(t *testing.T) {
+	for name, broken := range map[string]bool{"cannot be listed": true, "is gone": false} {
+		t.Run(name, func(t *testing.T) {
+			repo, tree := prunableRepo(t)
+			useRegistry(t, nil)
+			other := filepath.Join(t.TempDir(), "other")
+			if broken {
+				if err := os.MkdirAll(filepath.Join(other, ".git"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cfg := &config.Config{Repos: []config.RepoEntry{{Path: repo}, {Path: other}}, WorktreeAutoPrune: true}
+
+			out := captureStdout(t, func() { autoPruneAfterSync(t.Context(), cfg, []string{repo}, nil, false) })
+
+			if kept := listed(t, repo, tree); kept != broken {
+				t.Errorf("worktree kept = %v, want %v (output %q)", kept, broken, out)
+			}
+			if broken && !strings.Contains(out, "the worktrees of "+other+" could not be listed") {
+				t.Errorf("output = %q, want the reason", out)
+			}
+		})
 	}
 }
 

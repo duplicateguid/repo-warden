@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -275,5 +276,35 @@ func TestAttachWorktreeSummarySingle(t *testing.T) {
 	attachWorktreeSummary(t.Context(), info, "repo")
 	if info.Worktrees != nil {
 		t.Errorf("single worktree repo should not attach worktrees, got %+v", info.Worktrees)
+	}
+}
+
+func TestWorktreePaths(t *testing.T) {
+	const list = " worktree list --porcelain"
+	repo, empty := t.TempDir(), t.TempDir()
+	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name    string
+		dir     string
+		answer  resp
+		want    []string
+		wantErr bool
+	}{
+		{name: "listed", dir: repo, answer: resp{output: "worktree /a\nHEAD 1\n\nworktree /b c\nHEAD 2\n"}, want: []string{"/a", "/b c"}},
+		{name: "cannot be listed", dir: repo, answer: resp{err: errStopped}, wantErr: true},
+		{name: "no repository there", dir: empty, answer: resp{err: errTest}},
+		{name: "nothing there", dir: filepath.Join(empty, "gone"), answer: resp{err: errTest}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// No status of a worktree is asked for: the mock would refuse it.
+			useMock(t, newMock(map[string]resp{tt.dir + list: tt.answer}))
+			got, err := WorktreePaths(t.Context(), tt.dir)
+			if (err != nil) != tt.wantErr || !slices.Equal(got, tt.want) {
+				t.Errorf("WorktreePaths() = %v, %v, want %v, error %v", got, err, tt.want, tt.wantErr)
+			}
+		})
 	}
 }

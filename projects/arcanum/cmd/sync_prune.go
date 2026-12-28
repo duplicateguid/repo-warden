@@ -29,9 +29,9 @@ func autoPruneAfterSync(ctx context.Context, cfg *config.Config, synced, failed 
 			return git.RemoveWorktree(ctx, repoPath, worktreePath, false)
 		},
 		StaleAfter: cfg.WorktreeStaleAfter(),
-		Protected: func(repoPath string) []string {
-			return familiar.ProtectedDirs(cfg.RepoPaths(), repoPath, func(path string) []git.WorktreeInfo {
-				return listedWorktrees(ctx, path)
+		Protected: func(repoPath string) ([]string, error) {
+			return familiar.ProtectedDirs(cfg.RepoPaths(), repoPath, func(path string) ([]string, error) {
+				return git.WorktreePaths(ctx, path)
 			})
 		},
 	}
@@ -45,11 +45,4 @@ func autoPruneAfterSync(ctx context.Context, cfg *config.Config, synced, failed 
 	for _, repoPath := range synced {
 		pruner.ReportPrune(ctx, os.Stdout, repoPath)
 	}
-}
-
-// listedWorktrees are the worktrees of a repository, none when it cannot be
-// listed: its own directory is still protected.
-func listedWorktrees(ctx context.Context, repoPath string) []git.WorktreeInfo {
-	worktrees, _ := git.ListWorktrees(ctx, repoPath)
-	return worktrees
 }

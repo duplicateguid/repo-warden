@@ -57,7 +57,7 @@ func TestPruneAFreshWorktree(t *testing.T) {
 					return git.RemoveWorktree(ctx, repoPath, path, false)
 				},
 				Sessions:      func() (Snapshot, error) { return Snapshot{}, nil },
-				Protected:     func(string) []string { return nil },
+				Protected:     func(string) ([]string, error) { return nil, nil },
 				StaleAfter:    time.Nanosecond,
 				IncludeParked: tt.includeParked,
 			}

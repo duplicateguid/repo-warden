@@ -174,11 +174,11 @@ func TestCheckoutBranch(t *testing.T) {
 	}{
 		{
 			name: "success",
-			mock: map[string]resp{testRepo + " checkout main": {output: ""}},
+			mock: map[string]resp{testRepo + " checkout --no-recurse-submodules main": {output: ""}},
 		},
 		{
 			name:    "failure",
-			mock:    map[string]resp{testRepo + " checkout main": {output: "error", err: fmt.Errorf("fail")}},
+			mock:    map[string]resp{testRepo + " checkout --no-recurse-submodules main": {output: "error", err: fmt.Errorf("fail")}},
 			wantErr: true,
 		},
 	}
@@ -213,33 +213,6 @@ func TestDeleteLocalBranch(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
 			err := deleteLocalBranch(t.Context(), testRepo, "feature")
-			if (err != nil) != tt.wantErr {
-				t.Errorf("error = %v, wantErr %v", err, tt.wantErr)
-			}
-		})
-	}
-}
-
-func TestFetchWithPrune(t *testing.T) {
-	tests := []struct {
-		name    string
-		mock    map[string]resp
-		wantErr bool
-	}{
-		{
-			name: "success",
-			mock: map[string]resp{testRepo + " fetch --all --prune": {output: ""}},
-		},
-		{
-			name:    "failure",
-			mock:    map[string]resp{testRepo + " fetch --all --prune": {output: "fatal", err: fmt.Errorf("fail")}},
-			wantErr: true,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			useMock(t, newMock(tt.mock))
-			err := fetchWithPrune(t.Context(), testRepo)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("error = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -319,11 +292,11 @@ func TestHardReset(t *testing.T) {
 	}{
 		{
 			name: "success",
-			mock: map[string]resp{testRepo + " reset --hard abc123": {output: ""}},
+			mock: map[string]resp{testRepo + " reset --hard --no-recurse-submodules abc123": {output: ""}},
 		},
 		{
 			name:    "failure",
-			mock:    map[string]resp{testRepo + " reset --hard abc123": {output: "error", err: fmt.Errorf("fail")}},
+			mock:    map[string]resp{testRepo + " reset --hard --no-recurse-submodules abc123": {output: "error", err: fmt.Errorf("fail")}},
 			wantErr: true,
 		},
 	}
@@ -532,9 +505,9 @@ func TestSafeAbortRebase(t *testing.T) {
 		dir := t.TempDir()
 		os.MkdirAll(filepath.Join(dir, ".git", "rebase-merge"), 0o755)
 		useMock(t, newMock(map[string]resp{
-			dir + " rebase --abort":      {output: "", err: fmt.Errorf("fail")},
-			dir + " rev-parse --git-dir": {output: ".git"},
-			dir + " reset --hard abc123": {output: ""},
+			dir + " rebase --abort":                              {output: "", err: fmt.Errorf("fail")},
+			dir + " rev-parse --git-dir":                         {output: ".git"},
+			dir + " reset --hard --no-recurse-submodules abc123": {output: ""},
 		}))
 		safeAbortRebase(t.Context(), dir, "abc123")
 	})

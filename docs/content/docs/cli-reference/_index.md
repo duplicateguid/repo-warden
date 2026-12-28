@@ -34,7 +34,7 @@ Git never asks for a user name or password. For an HTTPS remote, set up a creden
 Ctrl-C ends the command and starts no further repository, and the exit code is non-zero. What git is doing at that moment decides what happens first:
 
 - Reads, fetches, pushes, commits, rebases and merges that need a commit are stopped. A rebase is undone; a stopped merge is left as git leaves it.
-- Fast-forwards, checkouts, resets and stashing finish, since stopping them would leave half of the files changed.
+- Fast-forwards, checkouts, resets and stashing finish, since stopping them would leave half of the files changed. So does checking out submodule commits that were already fetched; fetching or cloning a submodule stops.
 
 A [sync](sync/) then puts back the changes it had set aside. A second Ctrl-C ends `arc` without that, and can leave your changes in the stash.
 

@@ -49,7 +49,7 @@ func TestSyncTaskBranch(t *testing.T) {
 		rebaseRemote = testRepo + " rebase origin/feature"
 		rebaseMain   = testRepo + " rebase origin/main"
 		pushKey      = testRepo + " push origin --force-with-lease=feature:remote1 HEAD:refs/heads/feature"
-		resetKey     = testRepo + " reset --hard saved1"
+		resetKey     = testRepo + " reset --hard --no-recurse-submodules saved1"
 		abortKey     = testRepo + " rebase --abort"
 		gitDirKey    = testRepo + " rev-parse --git-dir"
 		logFmt       = " log --no-merges --date=raw --format=%an|%ae|%ad "
@@ -247,7 +247,7 @@ func TestSyncTaskBranch(t *testing.T) {
 				resetKey: ok,
 			},
 			wantStatus: SyncStatusSkipped, wantDetail: "diverged from origin/feature; resolve manually",
-			wantCalled: []string{"reset --hard saved1"},
+			wantCalled: []string{"reset --hard --no-recurse-submodules saved1"},
 			wantNot:    []string{"push", "rebase origin/main"},
 		},
 		{
@@ -307,7 +307,7 @@ func TestSyncTaskBranch(t *testing.T) {
 				abortKey: ok, gitDirKey: {{output: "/nonexistent"}}, resetKey: ok,
 			},
 			wantStatus: SyncStatusFailed, wantDetail: "auto-aborted",
-			wantCalled: []string{"reset --hard saved1"},
+			wantCalled: []string{"reset --hard --no-recurse-submodules saved1"},
 			wantNot:    []string{"push"},
 		},
 		{
@@ -338,7 +338,7 @@ func TestSyncTaskBranch(t *testing.T) {
 				abortKey: ok, gitDirKey: {{output: "/nonexistent"}}, resetKey: ok,
 			},
 			wantStatus: SyncStatusFailed, wantDetail: "rev-parse HEAD",
-			wantCalled: []string{"reset --hard saved1"},
+			wantCalled: []string{"reset --hard --no-recurse-submodules saved1"},
 		},
 		{
 			name: "push failure reverts to saved head",
@@ -349,7 +349,7 @@ func TestSyncTaskBranch(t *testing.T) {
 				resetKey: ok,
 			},
 			wantStatus: SyncStatusFailed, wantDetail: "push failed (reverted)",
-			wantCalled: []string{"reset --hard saved1"},
+			wantCalled: []string{"reset --hard --no-recurse-submodules saved1"},
 		},
 		{
 			name: "unsafe merge in the default rebase range is skipped and head restored",
@@ -360,7 +360,7 @@ func TestSyncTaskBranch(t *testing.T) {
 				resetKey: ok,
 			},
 			wantStatus: SyncStatusSkipped, wantDetail: "not rebasing onto origin/main",
-			wantCalled: []string{"reset --hard saved1"},
+			wantCalled: []string{"reset --hard --no-recurse-submodules saved1"},
 			wantNot:    []string{"rebase origin/main", "push"},
 		},
 		{

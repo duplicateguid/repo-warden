@@ -12,17 +12,19 @@ func TestKindOf(t *testing.T) {
 	tests := map[commandKind][]string{
 		networkCall: {
 			"fetch --all --prune", "pull", "pull --ff-only", "push --force-with-lease", "push origin HEAD:refs/heads/x",
-			"-c a=b fetch",
+			"-c a=b fetch", "-c a=b submodule update --init --recursive --",
 		},
 		localRead: {
 			"status --porcelain", "rev-parse --abbrev-ref HEAD", "rev-list --count a..b", "log -1 --format=%s",
 			"for-each-ref refs/heads/", "merge-base --is-ancestor a b", "merge-tree --write-tree a b",
 			"symbolic-ref refs/remotes/origin/HEAD", "remote get-url origin", "worktree list --porcelain",
 			"config --get branch.x.remote", "reflog show HEAD", "ls-tree -r a", "-c a=b status",
+			"stash list --format=%H", "cat-file blob a", "diff --name-status HEAD --", "submodule status --recursive", "config --get --type=bool a.b",
 		},
 		localWrite: {
 			"add -A", "merge --ff-only @{upstream}", "pull . origin/x", "pull --ff-only . origin/x", "hash-object -- a", "commit --amend --no-edit", "rebase origin/main", "rebase --abort", "checkout main",
-			"branch -D x", "branch -f x origin/x", "reset --hard HEAD", "stash push -u", "stash pop",
+			"branch -D x", "branch -f x origin/x", "reset --hard HEAD", "stash push -u", "stash apply x", "stash drop stash@{0}",
+			"submodule update --no-fetch --recursive --", "submodule add x",
 			"remote set-url origin x", "worktree remove -- /wt", "-c a=b worktree remove -- /wt",
 			"symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main", "config user.name x",
 			"reflog expire --all", "unknown", "worktree", "-c a=b", "",
@@ -81,11 +83,11 @@ func TestCommandKindBounds(t *testing.T) {
 func TestMayPrompt(t *testing.T) {
 	tests := map[bool][]string{
 		true: {
-			"fetch --all", "push origin x", "pull", "commit --amend --message --abort", "rebase origin/main",
+			"fetch --all", "submodule update --init", "push origin x", "pull", "commit --amend --message --abort", "rebase origin/main",
 			"pull . refs/remotes/origin/x", "unknown", "",
 		},
 		false: {
-			"status", "rev-parse HEAD", "stash push -u", "stash pop", "reset --hard x", "checkout main", "branch -D x",
+			"status", "rev-parse HEAD", "stash push -u", "stash apply x", "submodule update --no-fetch", "reset --hard x", "checkout main", "branch -D x",
 			"merge --ff-only @{upstream}", "pull --ff-only . refs/remotes/origin/x", "rebase --abort", "add -A",
 			"-c a=b worktree remove -- /wt",
 		},

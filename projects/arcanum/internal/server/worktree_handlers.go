@@ -181,9 +181,9 @@ func (s *Server) handlePruneWorktrees(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	pruner := s.pruner()
-	pruner.IncludeParked = options.IncludeParked
 	ctx := changeContext(r)
+	pruner := s.pruner(ctx)
+	pruner.IncludeParked = options.IncludeParked
 	removed, skipped, err := pruner.Prune(ctx, repoPath)
 	var refused *familiar.PruneRefusedError
 	if errors.As(err, &refused) {

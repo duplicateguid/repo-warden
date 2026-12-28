@@ -193,6 +193,12 @@ describe('RepoDetailContent overview', () => {
     expect(screen.queryByText('Ahead')).not.toBeInTheDocument();
   });
 
+  it('says why a repository could not be read', () => {
+    render(<Overview repo={makeRepo({ status: 'unreadable', error: 'git status: stopped after 30s' })} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('git status: stopped after 30s');
+    expect(screen.getByText('unreadable')).toBeInTheDocument();
+  });
+
   it('renders status totals and copies the repo path', async () => {
     const user = userEvent.setup();
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);

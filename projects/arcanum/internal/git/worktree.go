@@ -2,8 +2,11 @@ package git
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -97,6 +100,36 @@ func listWorktreesRaw(ctx context.Context, repoPath string) ([]WorktreeInfo, err
 		worktrees[i].IsMain = i == 0
 	}
 	return worktrees, nil
+}
+
+// WorktreePaths returns the directories of the worktrees linked to the
+// repository at repoPath, the main one included. It asks nothing of the
+// worktrees themselves, so one that does not answer does not keep the others
+// from being known. There are none where there is no repository.
+func WorktreePaths(ctx context.Context, repoPath string) ([]string, error) {
+	worktrees, err := listWorktreesRaw(ctx, repoPath)
+	if err != nil && !mayBeRepository(repoPath) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	paths := make([]string, len(worktrees))
+	for i, wt := range worktrees {
+		paths[i] = wt.Path
+	}
+	return paths, nil
+}
+
+// mayBeRepository is false only when a directory certainly holds neither a
+// checkout nor a bare repository.
+func mayBeRepository(dir string) bool {
+	for _, name := range []string{".git", gitRefHead} {
+		if _, err := os.Lstat(filepath.Join(dir, name)); !errors.Is(err, fs.ErrNotExist) {
+			return true
+		}
+	}
+	return false
 }
 
 // parseWorktreeList parses the output of `git worktree list --porcelain`.

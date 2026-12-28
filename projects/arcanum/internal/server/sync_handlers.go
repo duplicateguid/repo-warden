@@ -19,6 +19,9 @@ import (
 )
 
 func (s *Server) handleRefreshStatus(w http.ResponseWriter, r *http.Request) {
+	// The dashboard polls this, so an edit of the file reaches the schedule even
+	// while no run is due.
+	s.reloadConfigIfChanged()
 	var interval int
 	s.readConfig(func() { interval = s.cfg.RefreshInterval })
 	resp := map[string]any{

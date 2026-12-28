@@ -119,6 +119,18 @@ describe('column builders', () => {
     expect(counts.previousElementSibling).toHaveClass('truncate', 'min-w-0');
   });
 
+  it('lets the counts give way first, then the mark before them, and never the one after', () => {
+    const marks = () => ({ before: <i>before</i>, after: <i>after</i> });
+    const [[, name]] = renderRows([WAITING], { ...SPEC, name: { ...SPEC.name, marks, aheadBehind: () => ({ ahead: 4, behind: 2 }) } });
+    const text = within(name).getByText('Choose a default theme');
+    // What does not fit beside the name's basis wraps out of the clipped line, the last first.
+    expect(text).toHaveClass('basis-28', 'grow', 'max-w-max');
+    const line = text.parentElement!;
+    expect(line).toHaveClass('h-5', 'flex-wrap', 'overflow-clip');
+    expect(Array.from(line.children, (child) => child.textContent)).toEqual(['Choose a default theme', 'before', '↑4 ↓2']);
+    expect(line.nextElementSibling).toHaveTextContent('after');
+  });
+
   it.each([undefined, { ahead: 0, behind: 0 }])('shows no counts for %o', (value) => {
     const [[, name]] = renderRows([WAITING], { ...SPEC, name: { ...SPEC.name, aheadBehind: () => value } });
     expect(within(name).queryByRole('img')).not.toBeInTheDocument();

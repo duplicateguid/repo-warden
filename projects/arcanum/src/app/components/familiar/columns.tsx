@@ -34,7 +34,7 @@ export interface ColumnsSpec<Row> {
     secondary?: (row: Row) => string | undefined;
     /** Commits ahead of and behind the upstream, shown after the main line unless both are zero. */
     aheadBehind?: (row: Row) => AheadBehind | undefined;
-    /** Small marks around the counts on the main line; the line's text gives way to them. */
+    /** Small marks around the counts on the main line. In a tight cell the counts give way first, then `before`; `after` stays. */
     marks?: (row: Row) => { before?: ReactNode; after?: ReactNode };
     /** A control before the two lines, such as a selection checkbox. */
     leading?: (row: Row) => ReactNode;
@@ -94,7 +94,9 @@ interface TwoLinesProps {
   primary: string;
   secondary?: string;
   leading?: ReactNode;
-  /** Follows the main line, which truncates before this gives up any width. */
+  /** Follow the main line while it keeps `NAME_ROOM`; the last is dropped first. */
+  yielding?: ReactNode;
+  /** Follows those, and always stays. */
   trailing?: ReactNode;
   keepSecondaryEnd?: boolean;
   note?: ReactNode;
@@ -120,13 +122,30 @@ function SecondLine({ text, note, keepEnd }: SecondLineProps) {
   );
 }
 
-function TwoLines({ primary, secondary, leading, trailing, keepSecondaryEnd, note, after }: Readonly<TwoLinesProps>) {
+/** The width a name keeps beside its marks; a shorter one takes its own. */
+const NAME_ROOM = 'min-w-0 max-w-max grow basis-28';
+
+/**
+ * The name and the marks that give way to it. What does not fit beside
+ * `NAME_ROOM` wraps under the line and is clipped there, so the name takes its
+ * place while assistive technology still reads it.
+ */
+function MainLine({ text, children }: Readonly<{ text: string; children?: ReactNode }>) {
   return (
-    <span className="arc-wt-lines flex min-w-0 items-center gap-2">
+    <span className="flex h-5 min-w-0 flex-wrap content-start items-baseline gap-x-1.5 overflow-clip">
+      <Line text={text} className={`${NAME_ROOM} leading-5 font-semibold`} />
+      {children}
+    </span>
+  );
+}
+
+function TwoLines({ primary, secondary, leading, yielding, trailing, keepSecondaryEnd, note, after }: Readonly<TwoLinesProps>) {
+  return (
+    <span className="arc-wt-lines @container/name flex min-w-0 items-center gap-2">
       {leading}
       <span className="block min-w-0 flex-1">
         <span className="flex items-baseline gap-1.5">
-          <Line text={primary} className="min-w-0 leading-5 font-semibold" />
+          <MainLine text={primary}>{yielding}</MainLine>
           {trailing}
         </span>
         {after ? (
@@ -177,13 +196,13 @@ export function nameColumn<Row>(spec: ColumnsSpec<Row>): DataColumn<Row> {
           primary={name.primary(row)}
           secondary={name.secondary?.(row)}
           leading={name.leading?.(row)}
-          trailing={
+          yielding={
             <>
               {marks?.before}
               <Counts value={name.aheadBehind?.(row)} />
-              {marks?.after}
             </>
           }
+          trailing={marks?.after}
           note={name.note?.(row)?.node}
           after={name.after?.(row)}
           keepSecondaryEnd

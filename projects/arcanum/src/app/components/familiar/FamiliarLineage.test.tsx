@@ -47,6 +47,10 @@ describe('FamiliarTable grouped by lineage', () => {
 
     const guides = names().map((cell) => Array.from(cell.querySelectorAll('[data-guide]'), (guide) => guide.getAttribute('data-guide')));
     expect(guides.slice(0, 4)).toEqual([[], ['elbow'], ['blank', 'tee'], ['blank', 'elbow']]);
+    // Their width follows the name cell, so every row of a table has the same.
+    const guide = names()[1].querySelector('[data-guide]')!;
+    expect(guide).toHaveClass('w-[22px]', '@max-[16.5rem]/name:w-[12px]');
+    expect(guide.closest('.arc-wt-lines')).toHaveClass('@container/name');
     expect(rowOf('block/one')).toHaveTextContent('Subagent worktree · agent-a11111');
     expect(rowOf('block/one')).toHaveTextContent('Under Coordinate.');
     expect(rowOf('Check export')).toHaveTextContent('· parent in app');

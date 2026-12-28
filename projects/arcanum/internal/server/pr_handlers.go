@@ -14,6 +14,7 @@ import (
 	"udit.ca/arcanum/internal/git"
 	gh "udit.ca/arcanum/internal/github"
 	"udit.ca/arcanum/internal/notification"
+	"udit.ca/arcanum/internal/shellenv"
 )
 
 const (
@@ -91,13 +92,13 @@ func (s *Server) handleListPRs(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) fetchPRs() ([]prItem, error) {
-	expandedPath := buildExpandedPath()
+	expandedPath := shellenv.ExpandedPath()
 	ghPath, err := lookPathFn("gh", expandedPath)
 	if err != nil {
 		return nil, fmt.Errorf(errGHNotFound)
 	}
 
-	env := buildCmdEnv(expandedPath)
+	env := shellenv.CommandEnv(expandedPath)
 	ctx, cancel := ghReadContext()
 	defer cancel()
 	prs, err := gh.SearchAssignedPRs(ctx, ghPath, env)
@@ -189,14 +190,14 @@ func (s *Server) handleBulkPRAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	expandedPath := buildExpandedPath()
+	expandedPath := shellenv.ExpandedPath()
 	ghPath, err := lookPathFn("gh", expandedPath)
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, errorBody(errGHNotFound))
 		return
 	}
 
-	env := buildCmdEnv(expandedPath)
+	env := shellenv.CommandEnv(expandedPath)
 
 	// The request's own context, so a client that gives up stops the bulk run
 	// rather than leaving it to finish approving PRs nobody is waiting on.
@@ -270,14 +271,14 @@ func (s *Server) handleRepoPR(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	expandedPath := buildExpandedPath()
+	expandedPath := shellenv.ExpandedPath()
 	ghPath, err := lookPathFn("gh", expandedPath)
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, errorBody(errGHNotFound))
 		return
 	}
 
-	env := buildCmdEnv(expandedPath)
+	env := shellenv.CommandEnv(expandedPath)
 	branch := r.URL.Query().Get("branch")
 	if branch == "" {
 		branch = info.Branch

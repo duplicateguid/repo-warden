@@ -8,6 +8,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"udit.ca/arcanum/internal/docserver"
+	"udit.ca/arcanum/internal/shellenv"
 )
 
 // handleDocsStatus reports the docs server: which repository it serves, where,
@@ -26,7 +27,7 @@ func (s *Server) handleStartDocs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	state, err := s.docs.Start(id, filepath.Base(repoPath), repoPath, buildCmdEnv(buildExpandedPath()))
+	state, err := s.docs.Start(id, filepath.Base(repoPath), repoPath, shellenv.CommandEnv(shellenv.ExpandedPath()))
 	if errors.Is(err, docserver.ErrNoDocs) {
 		writeJSON(w, http.StatusBadRequest, errorBody(err.Error()))
 		return

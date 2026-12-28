@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"udit.ca/arcanum/internal/shellenv"
 )
 
 // DefaultZellijReapInterval is how often the daemon sweeps for orphaned Zellij
@@ -318,12 +320,12 @@ func (s *Server) zellijMinAge() time.Duration {
 // ReapZellijSessions sweeps for and deletes orphaned/dead Zellij sessions once.
 // It is a no-op (returns 0) when zellij is not installed.
 func (s *Server) ReapZellijSessions() int {
-	expandedPath := buildExpandedPath()
+	expandedPath := shellenv.ExpandedPath()
 	zellijPath, err := lookPathFn("zellij", expandedPath)
 	if err != nil {
 		return 0
 	}
-	return reapZellijSessions(zellijPath, buildCmdEnv(expandedPath), s.logWriter, s.zellijMinAge())
+	return reapZellijSessions(zellijPath, shellenv.CommandEnv(expandedPath), s.logWriter, s.zellijMinAge())
 }
 
 // StartZellijReaper launches a background loop that reaps orphaned Zellij

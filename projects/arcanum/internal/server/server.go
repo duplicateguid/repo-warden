@@ -22,9 +22,14 @@ import (
 	"udit.ca/arcanum/internal/scheduler"
 	"udit.ca/arcanum/internal/security"
 	"udit.ca/arcanum/internal/session"
+	"udit.ca/arcanum/internal/shellenv"
 	"udit.ca/arcanum/internal/terminal"
 	"udit.ca/arcanum/internal/usage"
 )
+
+// lookPathFn is the function used to find executables. Tests can swap it to
+// prevent real binary discovery and side-effects.
+var lookPathFn = shellenv.LookPath
 
 type Server struct {
 	cfg     *config.Config

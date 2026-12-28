@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"udit.ca/arcanum/internal/shellenv"
 )
 
 // golemCluster represents a cluster entry in golem config.
@@ -82,13 +84,13 @@ func runGolemClusterStatus(ctx context.Context) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, golemStatusTimeout)
 	defer cancel()
 
-	expandedPath := buildExpandedPath()
+	expandedPath := shellenv.ExpandedPath()
 	golPath, err := lookPathFn(cmdGol, expandedPath)
 	if err != nil {
 		return nil, err
 	}
 	cmd := exec.CommandContext(ctx, golPath, "cluster", "status", "--json")
-	cmd.Env = buildCmdEnv(expandedPath)
+	cmd.Env = shellenv.CommandEnv(expandedPath)
 	cmd.WaitDelay = golemStatusWaitDelay
 	out, err := cmd.Output()
 	if ctxErr := ctx.Err(); ctxErr != nil {

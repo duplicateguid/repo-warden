@@ -1,4 +1,4 @@
-package server
+package shellenv
 
 import (
 	"fmt"
@@ -25,10 +25,10 @@ func withoutZellijEnv(env []string) []string {
 	return kept
 }
 
-// buildExpandedPath returns a PATH that includes common user-local directories
+// ExpandedPath returns a PATH that includes common user-local directories
 // in addition to the system PATH, so executables can be found when running as a
 // systemd service with a minimal environment.
-func buildExpandedPath() string {
+func ExpandedPath() string {
 	// os.UserHomeDir falls back to USERPROFILE on Windows, where HOME is
 	// normally unset. Reading HOME directly would silently drop every extra
 	// directory, including the ~/bin that commonly holds gol and grype.
@@ -36,14 +36,20 @@ func buildExpandedPath() string {
 	if err != nil {
 		home = os.Getenv("HOME")
 	}
-	return expandedPathFrom(home, os.Getenv("PATH"), isExistingDir)
+	return expandedPathFrom(home, os.Getenv("PATH"), dirExists)
 }
 
 // userHomeDirFn is the home directory lookup. Tests swap it to exercise the
 // failure path deterministically on any host.
 var userHomeDirFn = os.UserHomeDir
 
-// expandedPathFrom is the testable core of buildExpandedPath.
+// dirExists reports whether name is an existing directory.
+func dirExists(name string) bool {
+	info, err := os.Stat(name)
+	return err == nil && info.IsDir()
+}
+
+// expandedPathFrom is the testable core of ExpandedPath.
 func expandedPathFrom(home, basePath string, isDir func(string) bool) string {
 	var extraDirs []string
 	if home != "" {
@@ -70,15 +76,11 @@ func expandedPathFrom(home, basePath string, isDir func(string) bool) string {
 	return strings.Join(dirs, string(os.PathListSeparator))
 }
 
-// lookPathFn is the function used to find executables. Tests can swap it to
-// prevent real binary discovery and side-effects.
-var lookPathFn = lookPathExpandedImpl
-
 // defaultPathExt mirrors the Windows default when PATHEXT is unset.
 const defaultPathExt = `.COM;.EXE;.BAT;.CMD`
 
-// lookPathExpandedImpl finds an executable by name, searching the given PATH string.
-func lookPathExpandedImpl(name, pathEnv string) (string, error) {
+// LookPath finds an executable by name, searching the given PATH string.
+func LookPath(name, pathEnv string) (string, error) {
 	return lookPathExpanded(name, pathEnv, runtime.GOOS, os.Getenv("PATHEXT"), isExecutableFile)
 }
 
@@ -115,7 +117,7 @@ func pathExtensions(goos, pathext string) []string {
 	return exts
 }
 
-// lookPathExpanded is the testable core of lookPathExpandedImpl.
+// lookPathExpanded is the testable core of LookPath.
 func lookPathExpanded(name, pathEnv, goos, pathext string, isFile func(string) bool) (string, error) {
 	exts := pathExtensions(goos, pathext)
 	for _, dir := range filepath.SplitList(pathEnv) {
@@ -129,10 +131,10 @@ func lookPathExpanded(name, pathEnv, goos, pathext string, isFile func(string) b
 	return "", fmt.Errorf("%s not found", name)
 }
 
-// buildCmdEnv returns an environment for child processes that includes the
+// CommandEnv returns an environment for child processes that includes the
 // expanded PATH plus session-critical variables (XDG_RUNTIME_DIR, DISPLAY) that
 // systemd services don't inherit but GUI apps and Zellij need.
-func buildCmdEnv(expandedPath string) []string {
+func CommandEnv(expandedPath string) []string {
 	env := withoutZellijEnv(os.Environ())
 	env = append(env, "PATH="+expandedPath)
 

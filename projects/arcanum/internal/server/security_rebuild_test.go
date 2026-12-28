@@ -225,7 +225,7 @@ func TestHandleTriggerSecurityScan_RebuildOption(t *testing.T) {
 }
 
 // TestTriggerSecurityScans_RebuildOnlyForUpdatedRepos verifies that the sync
-// path (server.go's triggerSecurityScans) passes Rebuild=true only for repos
+// path (scan_handlers.go's triggerSecurityScans) passes Rebuild=true only for repos
 // that were actually updated by the sync, even though a repo scanned for the
 // first time (or retried after failure) is still queued for scanning.
 func TestTriggerSecurityScans_RebuildOnlyForUpdatedRepos(t *testing.T) {

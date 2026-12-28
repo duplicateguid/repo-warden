@@ -12,6 +12,7 @@ import (
 
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/git"
+	"udit.ca/arcanum/internal/shellenv"
 )
 
 func writeFakeExecutable(t *testing.T, name, script string) string {
@@ -35,7 +36,7 @@ func TestHandleListPRs(t *testing.T) {
 		lookPathFn = func(name, path string) (string, error) {
 			return "", fmt.Errorf("not found")
 		}
-		defer func() { lookPathFn = lookPathExpandedImpl }()
+		defer func() { lookPathFn = shellenv.LookPath }()
 
 		ts := newTestServer(&config.Config{}, &mockGit{}, &mockScanner{}, nil)
 		defer ts.Close()
@@ -64,7 +65,7 @@ echo '{"data":{"search":{"nodes":[]}}}'
 		lookPathFn = func(name, path string) (string, error) {
 			return fakeGH, nil
 		}
-		defer func() { lookPathFn = lookPathExpandedImpl }()
+		defer func() { lookPathFn = shellenv.LookPath }()
 
 		ts := newTestServer(&config.Config{}, &mockGit{}, &mockScanner{}, nil)
 		defer ts.Close()
@@ -104,7 +105,7 @@ fi
 		lookPathFn = func(name, path string) (string, error) {
 			return fakeGH, nil
 		}
-		defer func() { lookPathFn = lookPathExpandedImpl }()
+		defer func() { lookPathFn = shellenv.LookPath }()
 
 		originalRunner := git.DefaultRunner()
 		git.SetRunner(&fakeGitHubRunner{})
@@ -171,7 +172,7 @@ func TestHandleBulkPRAction(t *testing.T) {
 				lookPathFn = func(name, path string) (string, error) {
 					return "", fmt.Errorf("not found")
 				}
-				t.Cleanup(func() { lookPathFn = lookPathExpandedImpl })
+				t.Cleanup(func() { lookPathFn = shellenv.LookPath })
 			},
 			wantStatus: http.StatusServiceUnavailable,
 			wantError:  errGHNotFound,
@@ -248,7 +249,7 @@ exit 0
 			lookPathFn = func(name, path string) (string, error) {
 				return fakeGH, nil
 			}
-			defer func() { lookPathFn = lookPathExpandedImpl }()
+			defer func() { lookPathFn = shellenv.LookPath }()
 
 			ts := newTestServer(&config.Config{}, &mockGit{}, &mockScanner{}, nil)
 			defer ts.Close()

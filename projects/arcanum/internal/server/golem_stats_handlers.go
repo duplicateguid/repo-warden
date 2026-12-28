@@ -14,6 +14,7 @@ import (
 
 	"udit.ca/arcanum/internal/git"
 	"udit.ca/arcanum/internal/golemstats"
+	"udit.ca/arcanum/internal/shellenv"
 )
 
 const (
@@ -45,12 +46,12 @@ func golemStatsDays(r *http.Request) int {
 func golemStatsFromGol(ctx context.Context, repoPath string, days int) (golemstats.Report, error) {
 	// gol runs inside the repository, so only absolute PATH entries are
 	// searched or handed on: a relative one would name a place in it.
-	path := absolutePathList(buildExpandedPath())
+	path := absolutePathList(shellenv.ExpandedPath())
 	golPath, err := lookPathFn(cmdGol, path)
 	if err != nil {
 		return golemstats.Report{}, err
 	}
-	gol := golemstats.Gol{Path: golPath, Env: buildCmdEnv(path)}
+	gol := golemstats.Gol{Path: golPath, Env: shellenv.CommandEnv(path)}
 	return gol.Stats(ctx, repoPath, days)
 }
 

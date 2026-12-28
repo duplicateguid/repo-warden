@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"udit.ca/arcanum/internal/cluster"
+	"udit.ca/arcanum/internal/shellenv"
 )
 
 // --- Types ---
@@ -106,7 +107,7 @@ func (s *Server) activeKubeContext() (string, error) {
 func runKubectl(kubeCtx string, args ...string) ([]byte, error) {
 	allArgs := append([]string{"--context", kubeCtx}, args...)
 	cmd := exec.Command(cmdKubectl, allArgs...)
-	cmd.Env = buildCmdEnv(buildExpandedPath())
+	cmd.Env = shellenv.CommandEnv(shellenv.ExpandedPath())
 	return cmd.Output()
 }
 
@@ -114,13 +115,13 @@ func runKubectl(kubeCtx string, args ...string) ([]byte, error) {
 func runHelm(kubeCtx string, args ...string) ([]byte, error) {
 	allArgs := append([]string{"--kube-context", kubeCtx}, args...)
 	cmd := exec.Command("helm", allArgs...)
-	cmd.Env = buildCmdEnv(buildExpandedPath())
+	cmd.Env = shellenv.CommandEnv(shellenv.ExpandedPath())
 	return cmd.Output()
 }
 
 // toolAvailable checks whether a CLI tool can be found on the expanded PATH.
 func toolAvailable(name string) bool {
-	_, err := lookPathFn(name, buildExpandedPath())
+	_, err := lookPathFn(name, shellenv.ExpandedPath())
 	return err == nil
 }
 
@@ -267,7 +268,7 @@ func golemVersionResolver() cluster.VersionResolver {
 	return func(repoPath string) string {
 		cmd := exec.Command(cmdGol, "repo-version")
 		cmd.Dir = repoPath
-		cmd.Env = buildCmdEnv(buildExpandedPath())
+		cmd.Env = shellenv.CommandEnv(shellenv.ExpandedPath())
 		out, err := cmd.Output()
 		if err != nil {
 			return ""

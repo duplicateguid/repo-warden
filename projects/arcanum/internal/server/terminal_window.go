@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"udit.ca/arcanum/internal/familiar"
+	"udit.ca/arcanum/internal/shellenv"
 )
 
 const (
@@ -42,7 +43,7 @@ func (s *Server) openTerminalWindow(dir string, argv ...string) (terminal string
 	s.readConfig(func() { terminal = s.cfg.TerminalEmulator })
 	terminal = cmp.Or(terminal, defaultTerminalEmulator)
 
-	expandedPath := buildExpandedPath()
+	expandedPath := shellenv.ExpandedPath()
 	path, err := lookPathFn(terminal, expandedPath)
 	if err != nil {
 		return "", fmt.Errorf(errTerminalNotFoundFmt, terminal)
@@ -54,7 +55,7 @@ func (s *Server) openTerminalWindow(dir string, argv ...string) (terminal string
 	name, args := outsideService(path, args, expandedPath)
 	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
-	cmd.Env = buildCmdEnv(expandedPath)
+	cmd.Env = shellenv.CommandEnv(expandedPath)
 	if err := startWindow(cmd); err != nil {
 		return "", fmt.Errorf(errTerminalFailedFmt, err)
 	}

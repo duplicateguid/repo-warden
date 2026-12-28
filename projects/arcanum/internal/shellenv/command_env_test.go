@@ -1,4 +1,4 @@
-package server
+package shellenv
 
 import (
 	"errors"
@@ -29,7 +29,7 @@ func TestLookPathExpanded(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p, err := lookPathExpandedImpl(tt.cmd, tt.pathEnv)
+			p, err := LookPath(tt.cmd, tt.pathEnv)
 			if tt.wantErr {
 				if err == nil {
 					t.Fatal("want error, got nil")
@@ -47,9 +47,9 @@ func TestLookPathExpanded(t *testing.T) {
 }
 
 func TestBuildExpandedPath(t *testing.T) {
-	p := buildExpandedPath()
+	p := ExpandedPath()
 	if p == "" {
-		t.Fatal("buildExpandedPath returned empty string")
+		t.Fatal("ExpandedPath returned empty string")
 	}
 	// Should contain the system PATH.
 	sysPath := os.Getenv("PATH")
@@ -73,21 +73,21 @@ func TestBuildExpandedPathUsesPlatformDelimiter(t *testing.T) {
 	}
 	t.Setenv("PATH", filepath.Join("/usr", "bin"))
 
-	got := buildExpandedPath()
+	got := ExpandedPath()
 	sep := string(os.PathListSeparator)
 	parts := strings.Split(got, sep)
 
 	// The home-based directory leads and the inherited PATH trails, whatever
 	// system directories happen to exist on the host in between.
 	if len(parts) < 2 || parts[0] != extra {
-		t.Fatalf("buildExpandedPath() = %q, want it to start with %q", got, extra)
+		t.Fatalf("ExpandedPath() = %q, want it to start with %q", got, extra)
 	}
 	if parts[len(parts)-1] != filepath.Join("/usr", "bin") {
-		t.Fatalf("buildExpandedPath() = %q, want it to end with the inherited PATH", got)
+		t.Fatalf("ExpandedPath() = %q, want it to end with the inherited PATH", got)
 	}
 	for _, p := range parts {
 		if p == "" {
-			t.Fatalf("buildExpandedPath() = %q, want no empty entries", got)
+			t.Fatalf("ExpandedPath() = %q, want no empty entries", got)
 		}
 	}
 }
@@ -134,8 +134,8 @@ func TestBuildExpandedPathHomeLookup(t *testing.T) {
 			userHomeDirFn = tc.lookup
 			t.Cleanup(func() { userHomeDirFn = original })
 
-			if got := strings.Contains(buildExpandedPath(), extra); got != tc.want {
-				t.Fatalf("buildExpandedPath() contains %q = %v, want %v", extra, got, tc.want)
+			if got := strings.Contains(ExpandedPath(), extra); got != tc.want {
+				t.Fatalf("ExpandedPath() contains %q = %v, want %v", extra, got, tc.want)
 			}
 		})
 	}
@@ -220,7 +220,7 @@ func TestLookPathExpandedAppliesPathExt(t *testing.T) {
 }
 
 func TestBuildCmdEnv(t *testing.T) {
-	env := buildCmdEnv("/usr/bin:/usr/local/bin")
+	env := CommandEnv("/usr/bin:/usr/local/bin")
 	found := false
 	for _, e := range env {
 		if strings.HasPrefix(e, "PATH=/usr/bin:/usr/local/bin") {
@@ -228,7 +228,7 @@ func TestBuildCmdEnv(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatal("buildCmdEnv should include the expanded PATH")
+		t.Fatal("CommandEnv should include the expanded PATH")
 	}
 }
 
@@ -237,7 +237,7 @@ func TestBuildCmdEnv_EmptyHome(t *testing.T) {
 	os.Setenv("HOME", "")
 	t.Cleanup(func() { os.Setenv("HOME", saved) })
 
-	env := buildCmdEnv("/usr/bin")
+	env := CommandEnv("/usr/bin")
 	if len(env) == 0 {
 		t.Fatal("expected non-empty env")
 	}
@@ -254,9 +254,9 @@ func TestWithoutZellijEnv(t *testing.T) {
 
 func TestBuildCmdEnv_DropsInheritedZellijSession(t *testing.T) {
 	t.Setenv("ZELLIJ_SESSION_NAME", "long-gone")
-	for _, entry := range buildCmdEnv("/usr/bin") {
+	for _, entry := range CommandEnv("/usr/bin") {
 		if entry == staleZellijSession {
-			t.Fatalf("buildCmdEnv kept %q", entry)
+			t.Fatalf("CommandEnv kept %q", entry)
 		}
 	}
 }

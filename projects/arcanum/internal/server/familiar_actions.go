@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"udit.ca/arcanum/internal/familiar"
+	"udit.ca/arcanum/internal/shellenv"
 )
 
 const (
@@ -134,7 +135,7 @@ func (s *Server) resumeRefusal(id string, ended familiar.Session, known, startin
 // resumeInWindow resumes the session in a new terminal window in dir and
 // returns the terminal emulator's name. id must match sessionIDPattern.
 func (s *Server) resumeInWindow(dir, id string) (terminal string, err error) {
-	claude, err := lookPathFn(cmdClaude, buildExpandedPath())
+	claude, err := lookPathFn(cmdClaude, shellenv.ExpandedPath())
 	if err != nil {
 		return "", err
 	}

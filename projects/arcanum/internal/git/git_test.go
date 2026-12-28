@@ -223,9 +223,7 @@ func TestPathToID(t *testing.T) {
 
 // ":" and "\" are ordinary filename bytes on POSIX, so they must be escaped
 // rather than collapsed to a dash. Collapsing them made "/tmp/a:b" and
-// "/tmp/a/b" share an ID, which routed one repository's requests to the other
-// and let one repository's legacy state file be mistaken for the other's
-// migration destination.
+// "/tmp/a/b" share an ID, which routed one repository's requests to the other.
 func TestPathToIDDoesNotCollapsePosixFilenameBytes(t *testing.T) {
 	tests := []struct{ a, b string }{
 		{"/tmp/a:b", "/tmp/a/b"},
@@ -276,8 +274,7 @@ func TestPathToIDTruncationDoesNotCollide(t *testing.T) {
 // found by search. These two inputs are a real collision found against the
 // earlier 8-hex-character (32-bit) suffix: both produced
 // "aaa...aaa-609a1509", which made findRepoByID route them to the same
-// repository and let the ID migration discard one repository's state as an
-// already-occupied destination.
+// repository.
 func TestPathToIDTruncationResistsBirthdaySearch(t *testing.T) {
 	tail := strings.Repeat("a", 70)
 	tests := []struct {
@@ -328,46 +325,17 @@ func TestPathToIDTruncationIsStableAndSuffixSensitive(t *testing.T) {
 	}
 }
 
-// LegacyPathToID must keep reproducing the pre-escaping format exactly: it is
-// only used to find state persisted under the old key, so any drift silently
-// orphans that state instead of migrating it.
-func TestLegacyPathToID(t *testing.T) {
-	tests := []struct {
-		name string
-		path string
-		want string
-	}{
-		{"typical path", "/home/user/repo", "home-user-repo"},
-		// The released version mapped only "/" and "." — backslash and colon
-		// were left literal, and existing Windows keys contain them.
-		{"windows path keeps backslash and colon", `C:\git\MyApp`, `C:\git\MyApp`},
-		{"posix path with a backslash", `/a\b`, `a\b`},
-		{"posix path with a colon", "/a:b", "a:b"},
-		{"space was left literal", "/my repo", "my repo"},
-		{"non-ascii was left literal", "/caf\u00e9", "caf\u00e9"},
-		{"at sign was left literal", `C:\src\foo@bar`, `C:\src\foo@bar`},
-		{"long path truncated to 64", "/" + strings.Repeat("a", 100), strings.Repeat("a", 64)},
+// IDs are durable storage keys, so a path made only of safe characters must
+// keep the same ID from one release to the next.
+func TestPathToIDIsStableForPlainPaths(t *testing.T) {
+	tests := []struct{ path, want string }{
+		{"/home/user/repo", "home-user-repo"},
+		{"/home/user/my_repo", "home-user-my_repo"},
+		{"/home/user/repo-name", "home-user-repo-name"},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := LegacyPathToID(tt.path); got != tt.want {
-				t.Errorf("LegacyPathToID(%q) = %q, want %q", tt.path, got, tt.want)
-			}
-		})
-	}
-}
-
-// Paths made only of characters that were already safe must keep their ID, so
-// the overwhelming majority of installs need no migration at all.
-func TestPathToIDIsStableForPlainPaths(t *testing.T) {
-	paths := []string{
-		"/home/user/repo",
-		"/home/user/my_repo",
-		"/home/user/repo-name",
-	}
-	for _, p := range paths {
-		if got, want := PathToID(p), LegacyPathToID(p); got != want {
-			t.Errorf("PathToID(%q) = %q, want it unchanged from the legacy %q", p, got, want)
+		if got := PathToID(tt.path); got != tt.want {
+			t.Errorf("PathToID(%q) = %q, want %q", tt.path, got, tt.want)
 		}
 	}
 }

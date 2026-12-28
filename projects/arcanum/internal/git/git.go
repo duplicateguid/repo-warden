@@ -463,27 +463,6 @@ func idByteAllowed(c byte) bool {
 	}
 }
 
-// LegacyPathToID reproduces the ID format used before IDs were made invariant
-// under URL encoding. It exists so state persisted under the old key can be
-// migrated rather than silently orphaned; nothing should generate new IDs with
-// it.
-//
-// It must stay byte-for-byte faithful to the released implementation, which
-// mapped only "/" and "." — notably not "\" or ":", both of which are legal in
-// a POSIX filename and were therefore left literal in existing keys.
-func LegacyPathToID(p string) string {
-	var b strings.Builder
-	b.Grow(len(p))
-	for i := 0; i < len(p); i++ {
-		c := p[i]
-		if c == '/' || c == '.' {
-			c = '-'
-		}
-		_ = b.WriteByte(c)
-	}
-	return truncateID(b.String())
-}
-
 // maxIDLen caps a repository ID so it stays a comfortable URL path segment.
 const maxIDLen = 64
 
@@ -498,21 +477,9 @@ const maxIDLen = 64
 // and an earlier 8-character form did collide in practice: "/prefix33273/"
 // and "/prefix58725/", each followed by 70 "a" bytes, both produced
 // "aaa...aaa-609a1509". A collision is not cosmetic here — findRepoByID
-// routes both paths to whichever repository is configured first, and the ID
-// migration treats the shared destination as occupied and discards the other
-// repository's session, scan and fix state.
+// routes both paths to whichever repository is configured first, and they
+// share one set of session, scan and fix state.
 const idHashLen = 32
-
-// truncateID trims the leading dashes left by an absolute path and caps the
-// length, keeping the most specific (trailing) part of the path. It is used
-// only for the legacy format, whose output has no multi-byte tokens.
-func truncateID(id string) string {
-	id = strings.TrimLeft(id, "-")
-	if len(id) > maxIDLen {
-		id = id[len(id)-maxIDLen:]
-	}
-	return id
-}
 
 // truncateEscapedID caps id at maxIDLen without ever splitting a "~XX" escape,
 // and disambiguates the result with a digest of the untruncated ID.

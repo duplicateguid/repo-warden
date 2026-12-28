@@ -205,44 +205,6 @@ func (s *Store) Delete(ids []string) error {
 	return s.save()
 }
 
-// MigrateRepoIDs rewrites persisted repository IDs through byLegacy, reporting
-// whether anything changed.
-//
-// RepoID is a durable reference to a repository, not display text: the panel
-// hands it straight to repo navigation. Changing the ID alphabet therefore
-// leaves every stored notification pointing at a repository that no longer
-// resolves, so the history has to be migrated alongside the state files.
-//
-// Only IDs the caller could map unambiguously are rewritten. An unknown ID may
-// belong to a repository the user has not re-added yet, and a contested one
-// names no single repository, so both are preserved as they are rather than
-// repointed at a guess.
-func (s *Store) MigrateRepoIDs(byLegacy map[string]string) (bool, error) {
-	if len(byLegacy) == 0 {
-		return false, nil
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if err := s.ensureLoaded(); err != nil {
-		return false, fmt.Errorf(errLoadingStoreFmt, err)
-	}
-
-	changed := false
-	for i := range s.items {
-		current, ok := byLegacy[s.items[i].RepoID]
-		if !ok {
-			continue
-		}
-		s.items[i].RepoID = current
-		changed = true
-	}
-	if !changed {
-		return false, nil
-	}
-	return true, s.save()
-}
-
 // UnreadCount returns the number of unread notifications.
 func (s *Store) UnreadCount() int {
 	s.mu.RLock()

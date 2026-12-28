@@ -262,9 +262,8 @@ func TestEstimateSize(t *testing.T) {
 	}
 }
 
-// Append must record the repository path, not just the ID. The repo-ID
-// migration uses its presence to tell a live session from state written by a
-// version that predates the migration.
+// Append must record the repository path, not just the ID, so that a session
+// file says which repository it belongs to.
 func TestAppendRecordsTheRepoPath(t *testing.T) {
 	dir := t.TempDir()
 	s := NewStoreWithDir(dir, 1)

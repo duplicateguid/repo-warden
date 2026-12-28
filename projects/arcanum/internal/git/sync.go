@@ -25,6 +25,9 @@ const (
 type SyncResult struct {
 	Status string `json:"status"` // one of the SyncStatus constants
 	Detail string `json:"detail"`
+	// Busy says that no sync ran, because the repository was being changed
+	// already. SyncRepo leaves it false: it is for its callers to set.
+	Busy bool `json:"busy,omitempty"`
 }
 
 // GetDefaultBranch returns the default branch name (e.g. "main", "master",

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 
@@ -28,8 +29,8 @@ func (s *Server) handleRepoAmend(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := changeContext(r)
-	amend := func() error { return s.git.AmendAndPush(ctx, repoPath, body.Message, body.Push) }
-	if err := s.whileHeld(ctx, repoPath, amend); err != nil {
+	amend := func(ctx context.Context) error { return s.git.AmendAndPush(ctx, repoPath, body.Message, body.Push) }
+	if err := s.whileHeld(r, repoPath, amend); err != nil {
 		writeChangeError(w, err)
 		return
 	}

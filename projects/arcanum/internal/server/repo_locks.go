@@ -10,13 +10,16 @@ import (
 
 // whileHeld runs change with the repository at repoPath held. The error is
 // repolock.ErrBusy, and change does not run, when it is being changed already.
-func (s *Server) whileHeld(ctx context.Context, repoPath string, change func() error) error {
-	release, err := s.locks.Acquire(ctx, repoPath)
+//
+// A request that has to wait its turn gives up when it ends, and change does not
+// run then either. Once change runs, it does not end with the request.
+func (s *Server) whileHeld(r *http.Request, repoPath string, change func(ctx context.Context) error) error {
+	release, err := s.locks.Acquire(r.Context(), repoPath)
 	if err != nil {
 		return err
 	}
 	defer release()
-	return change()
+	return change(changeContext(r))
 }
 
 // writeChangeError answers a change to a repository that failed, or that did not

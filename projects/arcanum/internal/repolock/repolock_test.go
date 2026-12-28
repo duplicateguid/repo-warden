@@ -124,3 +124,32 @@ func TestAcquireStopsWaitingWhenTheContextEnds(t *testing.T) {
 		acquire(t, l, "/repo/linked")()
 	})
 }
+
+// endedRunner answers like git, which does not start under a context that has
+// ended.
+type endedRunner struct{ commonDirRunner }
+
+func (r endedRunner) Run(ctx context.Context, repoPath string, args ...string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	return r.commonDirRunner.Run(ctx, repoPath, args...)
+}
+
+func TestAcquireWithAnEndedContext(t *testing.T) {
+	git.SetRunner(endedRunner{})
+	t.Cleanup(func() { git.SetRunner(nil) })
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	l := New()
+
+	release, err := l.Acquire(ctx, "/repo/main")
+	if err != nil {
+		t.Fatalf("Acquire() of a free repository = %v, want it had", err)
+	}
+	defer release()
+	// Its sibling still has to wait, and so gives up.
+	if _, err := l.Acquire(ctx, "/repo/linked"); !errors.Is(err, context.Canceled) {
+		t.Errorf("Acquire() of a sibling = %v, want the context's error", err)
+	}
+}

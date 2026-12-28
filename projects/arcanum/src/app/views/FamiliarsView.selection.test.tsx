@@ -6,6 +6,7 @@ import { api, type Familiar, type FamiliarsResponse } from '../api/client';
 import { BULK_SELECTION_LABEL } from '../components/familiar/FamiliarBulkSelection';
 import { DETAILS_LABEL } from '../components/familiar/FamiliarDetails';
 import { UNSELECTABLE_PREFIX } from '../components/familiar/familiarColumns';
+import { useEscapeToHome } from '../hooks/useEscapeToHome';
 import { ShellProvider } from '../shell/ShellContext';
 import { FIXTURE_FAMILIARS } from '../skins/fixtureFamiliars';
 import type { FamiliarsState } from './useFamiliars';
@@ -49,15 +50,23 @@ const data = (rows: Familiar[] = [a, b, c, busy], unattached: Familiar[] = [loos
 const reload = vi.fn();
 const state = (response: FamiliarsResponse): FamiliarsState => ({ data: response, available: true, loading: false, error: '', reload });
 
-function Search() {
-  return <span data-testid="search">{useLocation().search}</span>;
+/** The address, and the app's own use of Escape. */
+function Address() {
+  useEscapeToHome();
+  const { pathname, search } = useLocation();
+  return (
+    <>
+      <span data-testid="path">{pathname}</span>
+      <span data-testid="search">{search}</span>
+    </>
+  );
 }
 
 const page = (response: FamiliarsResponse) => (
   <ShellProvider>
     <MemoryRouter initialEntries={['/familiars?group=repo']}>
       <FamiliarsView familiars={state(response)} />
-      <Search />
+      <Address />
     </MemoryRouter>
   </ShellProvider>
 );
@@ -76,6 +85,7 @@ const bulk = () => screen.queryByRole('complementary', { name: BULK_SELECTION_LA
 const button = (name: string) => within(bulk()!).getByRole('button', { name });
 const click = (element: Element, keys: { ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean } = {}) =>
   fireEvent.click(element, keys);
+const path = () => screen.getByTestId('path').textContent;
 const url = () => screen.getByTestId('search').textContent;
 
 const remove = () => vi.mocked(api.removeWorktree);
@@ -142,6 +152,33 @@ describe('FamiliarsView with several rows selected', () => {
     click(branch(b));
     expect(bulk()).toBeNull();
     expect(selected()).toEqual(['branch-b']);
+  });
+
+  it.each([
+    { where: 'on a row', target: () => branch(c) },
+    { where: 'nowhere', target: () => document.body },
+  ])('stays on the page for the Escape that ends the selection, with the focus $where', async ({ target }) => {
+    await show();
+    click(branch(a));
+    click(branch(c), { ctrlKey: true });
+    fireEvent.keyDown(target(), { key: 'Escape' });
+    expect(bulk()).toBeNull();
+    expect(path()).toBe('/familiars');
+    fireEvent.keyDown(target(), { key: 'Escape' });
+    expect(path()).toBe('/');
+  });
+
+  it('keeps the selection for an Escape that closes a dialog', async () => {
+    await show();
+    click(branch(a));
+    click(branch(c), { ctrlKey: true });
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'alertdialog');
+    dialog.dataset.state = 'open';
+    document.body.append(dialog);
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    dialog.remove();
+    expect(selected()).toEqual(['branch-a', 'branch-c']);
   });
 
   it.each([

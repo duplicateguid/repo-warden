@@ -133,7 +133,7 @@ Several worktrees can be removed at once. A line under the column headings says 
 | Ctrl-click (Cmd-click on macOS) | Adds a row to the selection, or takes it out |
 | Shift-click | Selects the rows from the last selected one to this one |
 | Space | Adds or takes out the focused row. The arrow keys then move without changing the selection |
-| Escape, or a plain click | Returns to one row |
+| Escape, or a plain click | Returns to one row. The next Escape goes to Repositories, as on any page |
 
 Only a linked worktree without a live session can be added. Hover the name of another row to see why it cannot. A row that a session moves into, or that a filter or a collapsed tree hides, leaves the selection.
 

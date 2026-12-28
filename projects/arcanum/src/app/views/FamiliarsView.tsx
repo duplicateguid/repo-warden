@@ -1,4 +1,4 @@
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { type Familiar, type Repository, type WorktreeState } from '../api/client';
 import { CleanUp } from '../components/familiar/CleanUp';
@@ -7,6 +7,7 @@ import { FamiliarBulkSelection } from '../components/familiar/FamiliarBulkSelect
 import { FamiliarFreshness } from '../components/familiar/FamiliarFreshness';
 import { FAMILIAR_GROUPINGS, familiarName, matchesFamiliar, type FamiliarGroupBy } from '../components/familiar/familiarRows';
 import { Pill } from '../components/familiar/Pill';
+import { usePageEscape } from '../hooks/useEscapeToHome';
 import { useTopbar } from '../shell/ShellContext';
 import { SkinSlot } from '../skins/SkinSlot';
 import { useFamiliarActions, type FamiliarActions } from './useFamiliarActions';
@@ -75,10 +76,6 @@ function startedBy({ selected, parent, parentShown, select }: Selection): Starte
   return { name, onShow: parent && parentShown ? () => select(parent) : undefined };
 }
 
-const onEscape = ({ markedIds, clearMarks }: Selection) => (event: KeyboardEvent) => {
-  if (event.key === 'Escape' && markedIds) clearMarks();
-};
-
 interface PaneProps {
   selection: Selection;
   actions: FamiliarActions;
@@ -142,6 +139,7 @@ export function FamiliarsView({ familiars, repos = NO_REPOS }: Readonly<{
     writeRow: (row) => set({ row }),
   });
   const { selected } = selection;
+  usePageEscape(selection.markedIds !== undefined, selection.clearMarks);
   const [measure, wide] = useIsWide(WIDE_PAGE_PX);
 
   useTopbar(
@@ -174,7 +172,7 @@ export function FamiliarsView({ familiars, repos = NO_REPOS }: Readonly<{
       </div>
       {/* A size container, so that the pane is never taller than the room it sticks in. */}
       <div className="flex-1 overflow-y-auto px-4 py-3 [container-type:size]">
-        <div className="flex items-start gap-3" onKeyDown={onEscape(selection)}>
+        <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <SkinSlot
               name="familiarList"

@@ -25,4 +25,4 @@ The bar at the top of every view holds the same things.
 
 Some icons are shown only when they have something to offer: Familiars and Clusters follow their [aspects](../plugins/aspects/), and Achievements also needs a tracked repository built with golem.
 
-Two keys work throughout: `Esc` returns to Repositories (unless you are typing or a dialog is open), and `Ctrl+K` (`Cmd+K` on macOS) opens the [cantrip palette](cantrip-palette/).
+Two keys work throughout: `Esc` returns to Repositories (unless you are typing, a dialog is open or several [familiars](familiars/) are marked), and `Ctrl+K` (`Cmd+K` on macOS) opens the [cantrip palette](cantrip-palette/).

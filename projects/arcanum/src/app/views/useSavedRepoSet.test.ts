@@ -21,7 +21,7 @@ describe('useSavedRepoSet', () => {
 
   it.each(['pinned_repos', 'auto_sync_excluded_repos'] as const)('saves the whole list under %s', async (key) => {
     const { result } = render(key);
-    act(() => result.current.load(['r1']));
+    act(() => result.current.beginLoad()(['r1']));
 
     await act(() => result.current.toggle('r2'));
 
@@ -35,7 +35,7 @@ describe('useSavedRepoSet', () => {
   ])('restores the loaded list and says "$verb" when the save fails', async ({ verb, loaded }) => {
     apiMock.updateConfig.mockRejectedValueOnce(new Error('boom'));
     const { result } = render();
-    act(() => result.current.load(loaded));
+    act(() => result.current.beginLoad()(loaded));
 
     await act(() => result.current.toggle('r1'));
 
@@ -52,5 +52,19 @@ describe('useSavedRepoSet', () => {
 
     expect(apiMock.updateConfig).toHaveBeenLastCalledWith({ pinned_repos: ['r2'] });
     expect(sorted(result.current.ids)).toEqual(['r2']);
+  });
+
+  it.each([
+    { outcome: 'confirmed', save: () => Promise.resolve(), after: ['r1'] },
+    { outcome: 'refused', save: () => Promise.reject(new Error('boom')), after: ['r2'] },
+  ])('handles a list whose read began before a save that was $outcome', async ({ save, after }) => {
+    apiMock.updateConfig.mockImplementationOnce(save);
+    const { result } = render();
+    const publish = result.current.beginLoad();
+
+    await act(() => result.current.toggle('r1'));
+    act(() => publish(['r2']));
+
+    expect(sorted(result.current.ids)).toEqual(after);
   });
 });

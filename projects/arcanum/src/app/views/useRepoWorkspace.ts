@@ -41,9 +41,9 @@ export function useRepoWorkspace(searchQuery: string) {
   const [sortMode, setSortMode] = useState<SortMode>(() =>
     (localStorage.getItem('arcanum-sort') as SortMode) || 'attention',
   );
-  const { ids: pinnedIds, load: loadPinned, toggle: togglePin } =
+  const { ids: pinnedIds, beginLoad: beginPinnedLoad, toggle: togglePin } =
     useSavedRepoSet('pinned_repos', 'pin', 'unpin');
-  const { ids: frozenIds, load: loadFrozen, toggle: toggleFreeze } =
+  const { ids: frozenIds, beginLoad: beginFrozenLoad, toggle: toggleFreeze } =
     useSavedRepoSet('auto_sync_excluded_repos', 'freeze', 'unfreeze');
   const [showSortMenu, setShowSortMenu] = useState(false);
   const [refreshStatus, setRefreshStatus] = useState<RefreshStatus | null>(null);
@@ -109,6 +109,8 @@ export function useRepoWorkspace(searchQuery: string) {
 
   const fetchRepos = useCallback(async () => {
     const request = ++latestLoad.current;
+    const loadPinned = beginPinnedLoad();
+    const loadFrozen = beginFrozenLoad();
     try {
       const [repos, cfg, mergedCantrips] = await Promise.all([api.listRepos(), api.getConfig(), api.getCantrips()]);
       if (request !== latestLoad.current) return;
@@ -121,12 +123,9 @@ export function useRepoWorkspace(searchQuery: string) {
         const prevById = new Map(prev.map(r => [r.id, r]));
         return repos.map(r => (inFlight.has(r.id) && prevById.has(r.id) ? prevById.get(r.id)! : r));
       });
-      if (cfg.pinned_repos?.length) {
-        loadPinned(cfg.pinned_repos);
-      }
-      if (cfg.auto_sync_excluded_repos) {
-        loadFrozen(cfg.auto_sync_excluded_repos);
-      }
+      // The server sends null for a list that the config file does not have.
+      loadPinned(cfg.pinned_repos ?? []);
+      loadFrozen(cfg.auto_sync_excluded_repos ?? []);
       if (cfg.pr_display) {
         setPrDisplayFields(cfg.pr_display);
       }
@@ -136,7 +135,7 @@ export function useRepoWorkspace(searchQuery: string) {
       toast.error(`Failed to load repositories: ${errorMessage(err)}`);
     }
     setLoading(false);
-  }, [loadPinned, loadFrozen]);
+  }, [beginPinnedLoad, beginFrozenLoad]);
 
   useEffect(() => {
     fetchRepos();

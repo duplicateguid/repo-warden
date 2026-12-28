@@ -233,8 +233,8 @@ Each linked worktree has one of seven states, listed here from most to least urg
 | Active | A session in it is busy |
 | Resting | A session in it is idle |
 | At risk | Unfinished work, no session, and the last commit is `worktree_stale_after_days` (default 7) or more old |
-| Parked | No session, and nothing that puts it in another state |
-| Landed | No session, nothing uncommitted, and its commit is already in the default branch |
+| Parked | No session, and nothing that puts it in another state. A [new worktree with no commits](#new-worktrees-with-no-commits) is parked |
+| Landed | No session, nothing uncommitted, its commit is already in the default branch, and it is not [new](#new-worktrees-with-no-commits) |
 | Orphaned | No session, and its directory is gone, git no longer recognises it, or its upstream branch was deleted |
 
 **Unfinished work** means uncommitted or untracked files, conflicts, or commits that are not pushed. Untracked files count whatever `status.showUntrackedFiles` is set to. Ignored files do not count.
@@ -243,22 +243,35 @@ With live sessions, the most urgent session decides the state. Without one, the 
 
 1. The directory is gone, or git no longer recognises it as a worktree: **orphaned**.
 2. There are uncommitted changes or conflicts: **at risk** or **parked**, by the age of the last commit.
-3. The commit is in the default branch: **landed**.
-4. The upstream branch was deleted: **orphaned**.
-5. There are unpushed commits: **at risk** or **parked**, by age.
-6. Otherwise: **parked**.
+3. It is [new, with no commits](#new-worktrees-with-no-commits): **parked**.
+4. The commit is in the default branch: **landed**.
+5. The upstream branch was deleted: **orphaned**.
+6. There are unpushed commits: **at risk** or **parked**, by age.
+7. Otherwise: **parked**.
 
 Some results may be unexpected:
 
-- A **new worktree with no commits and no session is landed**, because its commit is already in the default branch. A prune removes it.
 - The age is that of the last commit, not of the latest edit. Uncommitted work on an old commit is at risk straight away.
 - A squash-merged or rebase-merged branch is not landed. It becomes orphaned once its remote branch is deleted and a pruning fetch has run, even if it has later commits that were never pushed. The branch and its commits are kept when the worktree is removed.
 
 The main checkout has a state only while a session is in it. A session is placed in the deepest worktree that contains its directory.
 
+### New worktrees with no commits
+
+A worktree that was made and not yet committed to reads **No commits yet** and is parked, although its commit is already in the default branch. Neither Prune nor the automatic clean-up removes it. [Clean up](#cleaning-up-every-repository) does when its box for parked worktrees is ticked. Removing it loses no commit, but still deletes its [git-ignored files](#one-repository-at-a-time).
+
+Arcanum treats a worktree as new when all of these hold:
+
+- it is not the main checkout, and has nothing uncommitted;
+- its commit is in the default branch;
+- the branch's reflog has one entry, its creation;
+- the branch's upstream is not the branch of the same name on a remote. An upstream of `origin/main`, as `git worktree add -b <branch> <path> origin/main` sets, does not count.
+
+Otherwise the other rules apply, so it can be landed: for example a detached worktree, one whose reflog is missing or turned off, a checkout of an existing branch that tracks its remote copy, or a branch that was since reset, rebased or pulled.
+
 ### Parked worktrees with nothing to lose
 
-A parked worktree reads **Nothing to lose** when removing it loses no work: it is clean (no modified, staged, untracked or conflicted files), its branch has an upstream and is not ahead of it, no commit is missing from every remote, it is not locked, no other worktree or tracked repository is inside it, and no live session is in it. It is typically a branch with an open pull request, or paused work. It stays parked, and neither Prune nor the automatic clean-up removes it. [Clean up](#cleaning-up-every-repository) does when its box is ticked, as does a prune request that sets [`includeParked`](../../api-reference/).
+A parked worktree reads **Nothing to lose** when removing it loses no work: it is clean (no modified, staged, untracked or conflicted files), its branch has an upstream and is not ahead of it and no commit is missing from every remote (a [new worktree](#new-worktrees-with-no-commits) needs neither, having no commits of its own), it is not locked, no other worktree or tracked repository is inside it, and no live session is in it. It is typically a branch with an open pull request, or paused work. It stays parked, and neither Prune nor the automatic clean-up removes it. [Clean up](#cleaning-up-every-repository) does when its box is ticked, as does a prune request that sets [`includeParked`](../../api-reference/).
 
 The Familiars page says so in the **Why** column and in the row's details.
 

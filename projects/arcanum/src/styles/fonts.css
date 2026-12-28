@@ -1,0 +1,21 @@
+/* ── Bundled card title font ─────────────────────────────────────────────────
+ * IM Fell English (SIL OFL 1.1), upright and italic, Latin only. Declared here
+ * rather than through the @fontsource stylesheets, which also list a .woff
+ * fallback that no supported browser needs and that would be embedded in the
+ * binary.
+ */
+@font-face {
+  font-family: 'IM Fell English';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('@fontsource/im-fell-english/files/im-fell-english-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'IM Fell English';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 400;
+  src: url('@fontsource/im-fell-english/files/im-fell-english-latin-400-italic.woff2') format('woff2');
+}

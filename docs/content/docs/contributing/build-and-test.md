@@ -24,6 +24,26 @@ service, runs all three, reinstalls or restarts the service, and runs
 
 The frontend is embedded in the Go binary via `//go:embed all:dist`, so the first two stages run in that order. `task build-arcanum` clears `artifacts/projects/arcanum/` first and leaves the binary and its `SHA256SUMS` there, with the frontend coverage report in `test-results/lcov.info`. To use containerized builders instead of the host toolchain, run `task build-arcanum LOCAL_BUILD_ARG=`.
 
+## Fast Checks
+
+While you work, check only what you changed. These tasks build no bundle and no binary, and never touch the service, its files in `~/.config/arcanum`, `~/bin` or system setup, so they are safe to run while Arcanum is in use:
+
+```bash
+task check-go PKG=./internal/git/...   # vet and test one Go package
+task check-ui FILES=src/app/hooks      # typecheck, then run vitest on one path
+task check                             # both, on the whole tree
+```
+
+`PKG` and `FILES` are relative to `projects/arcanum`. To pass several values, quote them: `PKG="./internal/git/... ./internal/tls/..."`. An empty value or a path that does not exist is an error; a `FILES` path that exists but holds no tests is skipped as long as another one has some. Each task stops at the first failure, exits non-zero, and ends by printing its wall time.
+
+They work in a fresh checkout once `task setup` has provisioned the toolchain. The frontend checks install the locked dependencies into `node_modules` if they are missing. If no UI bundle is built, the Go checks compile against a temporary placeholder and leave `internal/server/dist` as it is.
+
+The Go tests run with a temporary home directory, which is removed afterwards, because some of them write Arcanum's configuration or start `gh` and `copilot`. Only the tools' own caches and state, such as the Go build cache and the pnpm store, are written outside the checkout. `task build-arcanum` has no such isolation: its Go tests write to your real `~/.config/arcanum`.
+
+Like every task in this repository, they first run `gol repo-version`, and Golem may update itself when it starts.
+
+The fast checks do not replace `task build-arcanum`, which also builds the bundle and the binary: run it before you open a pull request.
+
 ## Task Commands
 
 | Command | Description |
@@ -33,6 +53,9 @@ The frontend is embedded in the Go binary via `//go:embed all:dist`, so the firs
 | `task dev` | Build, install to `~/bin/arc`, restart the daemon service, and run host setup |
 | `task host-setup` | One-time privileged host setup; prompts for sudo only if something is missing |
 | `task host-setup-check` | Report outstanding host setup without changing anything |
+| `task check-go PKG=<package>` | Vet and test Go packages, without a UI bundle |
+| `task check-ui FILES=<path>` | Typecheck the frontend and run vitest on a path |
+| `task check` | Run both checks on the whole tree, without building the bundle or the binary |
 | `task build-arcanum` | Lint, test and build through Golem's local pnpm and Go builders, then produce the binary with the embedded dist |
 | `task install-arcanum` | Install binary + generate completion |
 | `task reset-frontend` | Wipe and reinstall frontend `node_modules` (fixes post-upgrade pnpm hangs) |

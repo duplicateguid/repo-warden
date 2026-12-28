@@ -103,10 +103,14 @@ export function useRepoWorkspace(searchQuery: string) {
   // removed outside the UI (`arc scan` in a terminal) without re-running the
   // expensive per-repo git status on every poll.
   const trackedReposKeyRef = useRef<string | null>(null);
+  // Only the newest load may publish, so a slow one cannot undo a later one.
+  const latestLoad = useRef(0);
 
   const fetchRepos = useCallback(async () => {
+    const request = ++latestLoad.current;
     try {
       const [repos, cfg, mergedCantrips] = await Promise.all([api.listRepos(), api.getConfig(), api.getCantrips()]);
+      if (request !== latestLoad.current) return;
       trackedReposKeyRef.current = trackedReposKey(cfg.repos);
       // Preserve the local (optimistic) copy of any repo that has an action
       // in flight so a background refresh doesn't clobber pending UI state.
@@ -127,10 +131,10 @@ export function useRepoWorkspace(searchQuery: string) {
       }
       setCantrips(mergedCantrips);
     } catch (err) {
+      if (request !== latestLoad.current) return;
       toast.error(`Failed to load repositories: ${errorMessage(err)}`);
-    } finally {
-      setLoading(false);
     }
+    setLoading(false);
   }, [loadFrozen]);
 
   useEffect(() => {

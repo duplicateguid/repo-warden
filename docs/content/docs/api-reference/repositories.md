@@ -44,6 +44,10 @@ tags = ["api", "repositories"]
 
 `status` is `clean`, `uncommitted`, `ahead`, `behind`, `diverged`, `conflict`, `missing` (its directory is gone) or `unreadable` (git failed or did not answer in time). The list sends the last two with only `id`, `name` and `path` filled in and `branch` set to `unknown`; for `unreadable`, `error` has the reason. These fields appear only where they apply: `securitySummary`, `securityStatus`, `ecosystems`, `ecosystemPaths`, `mainRepoPath`, `worktrees` (see [Worktrees](../worktrees/)) and `version`. `worktreeCount` (linked worktrees) and `worktreeState` (the most urgent [state](../familiars/#states)) are sent by the list only.
 
+## One change at a time
+
+Sync, pull, amend and branch refresh hold the repository while they run, and so does the scheduled sync. A request for a checkout that is held does not queue: a sync answers `200` with a `result` of `status` `skipped`, `detail` `already syncing` and `busy` `true`, and the others answer `409` with the error `already syncing`. A request for another worktree of the same repository waits its turn, so it can take longer. Closing the request while it waits gives up; a change that has started runs to its end. An [`arc` command](../../cli-reference/) run beside the server is not held off.
+
 ## Sync Repository
 
 ```

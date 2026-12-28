@@ -23,6 +23,9 @@ func autoPruneAfterSync(ctx context.Context, cfg *config.Config, synced, failed 
 	for _, repoPath := range failed {
 		familiar.ReportSyncFailed(os.Stdout, repoPath)
 	}
+	worktreePaths := familiar.ListOnce(func(path string) ([]string, error) {
+		return git.WorktreePaths(ctx, path)
+	})
 	pruner := familiar.Pruner{
 		ListWorktrees: git.ListWorktrees,
 		RemoveWorktree: func(ctx context.Context, repoPath, worktreePath string) error {
@@ -30,9 +33,7 @@ func autoPruneAfterSync(ctx context.Context, cfg *config.Config, synced, failed 
 		},
 		StaleAfter: cfg.WorktreeStaleAfter(),
 		Protected: func(repoPath string) ([]string, error) {
-			return familiar.ProtectedDirs(cfg.RepoPaths(), repoPath, func(path string) ([]string, error) {
-				return git.WorktreePaths(ctx, path)
-			})
+			return familiar.ProtectedDirs(cfg.RepoPaths(), repoPath, worktreePaths)
 		},
 	}
 	dir, err := sessionRegistryFn()

@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { toast } from 'sonner';
 import { api, type RefreshStatus } from '../api/client';
 import type { Repository } from '../components/RepoCard';
-import { type RepoActionContext, replaceRepoById } from './repoActions';
+import { type RepoActionContext, clearSyncError, replaceRepoById } from './repoActions';
 import { showSyncFailures, type SyncFailure } from './repoSyncToast';
 import { errorMessage } from '../lib/errorMessage';
 
@@ -48,7 +48,7 @@ export function useRepoGlobalActions({
       try {
         const { result, repo: updated } = await api.syncRepo(repo.id);
         if (updated) setRepositories(prev => replaceRepoById(prev, repo.id, updated));
-        setSyncErrors(prev => { const next = new Map(prev); next.delete(repo.id); return next; });
+        clearSyncError(setSyncErrors, repo.id, result);
 
         if (result.status === 'synced') counts.synced++;
         else if (result.status === 'cleaned') counts.cleaned++;

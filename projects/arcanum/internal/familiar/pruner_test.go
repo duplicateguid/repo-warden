@@ -213,3 +213,36 @@ func assertDecision(t *testing.T, got, want Cleanup) {
 		t.Errorf("decision = %+v, want %+v", got, want)
 	}
 }
+
+func TestListOnce(t *testing.T) {
+	asked := map[string]int{}
+	list := ListOnce(func(path string) ([]string, error) {
+		asked[path]++
+		if path == "/silent" {
+			return nil, errPrunerBoom
+		}
+		return []string{path + "-tree"}, nil
+	})
+	tests := []struct {
+		path    string
+		want    []string
+		wantErr error
+	}{
+		{path: "/a", want: []string{"/a-tree"}},
+		{path: "/b", want: []string{"/b-tree"}},
+		{path: "/silent", wantErr: errPrunerBoom},
+	}
+	for range 2 {
+		for _, tt := range tests {
+			got, err := list(tt.path)
+			if !slices.Equal(got, tt.want) || !errors.Is(err, tt.wantErr) {
+				t.Errorf("list(%q) = %v, %v", tt.path, got, err)
+			}
+		}
+	}
+	for _, tt := range tests {
+		if asked[tt.path] != 1 {
+			t.Errorf("%s was asked %d times, want once", tt.path, asked[tt.path])
+		}
+	}
+}

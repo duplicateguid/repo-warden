@@ -2,7 +2,9 @@ package refresh
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -10,6 +12,7 @@ import (
 
 	"udit.ca/arcanum/internal/git"
 	"udit.ca/arcanum/internal/parallel"
+	"udit.ca/arcanum/internal/repolock"
 )
 
 // BranchStatus describes the outcome of a branch update attempt.
@@ -37,6 +40,8 @@ type RepoResult struct {
 	Path     string         `json:"path"`
 	Branches []BranchResult `json:"branches"`
 	Error    string         `json:"error,omitempty"`
+	// Busy says that the repository was left to another operation under way.
+	Busy bool `json:"-"`
 }
 
 // Summary holds the aggregate result of refreshing multiple repositories.
@@ -111,19 +116,31 @@ func PreviewRepo(ctx context.Context, repoPath string, r git.Runner) *RepoResult
 	return result
 }
 
+// NotRun is the result of a repository that could not be had from
+// repolock.Locks.Acquire, given the error of that. One that is busy counts as
+// skipped, not as failed.
+func NotRun(repoPath string, err error) RepoResult {
+	if !errors.Is(err, repolock.ErrBusy) {
+		return RepoResult{Path: repoPath, Error: err.Error()}
+	}
+	skipped := BranchResult{Name: filepath.Base(repoPath), Status: StatusSkipped, Detail: err.Error()}
+	return RepoResult{Path: repoPath, Branches: []BranchResult{skipped}, Busy: true}
+}
+
 // RefreshAll refreshes every repo in the list and returns an aggregate summary.
-func RefreshAll(ctx context.Context, repos []string, r git.Runner) *Summary {
+// It holds each in locks while at it.
+func RefreshAll(ctx context.Context, repos []string, r git.Runner, locks *repolock.Locks) *Summary {
 	// Each RefreshRepo runs a network fetch plus several git subprocesses, so
 	// wall time in a serial loop is the sum of every repo. Fan the per-repo work
 	// out across a bounded pool; results are index-ordered and aggregated
-	// single-threaded below, so counts and ordering stay deterministic. A keyed
-	// lock keeps aliases of the same repository (symlinks, duplicate entries,
-	// linked worktrees) serial so their mutating git ops never race on the same
-	// lock files, while distinct repositories still run concurrently.
-	km := parallel.NewKeyedMutex()
+	// single-threaded below, so counts and ordering stay deterministic.
 	results := parallel.Map(repos, func(_ int, repoPath string) *RepoResult {
-		unlock := km.Lock(git.CanonicalRepoKey(ctx, repoPath))
-		defer unlock()
+		release, err := locks.Acquire(ctx, repoPath)
+		if err != nil {
+			result := NotRun(repoPath, err)
+			return &result
+		}
+		defer release()
 		return RefreshRepo(ctx, repoPath, r)
 	})
 

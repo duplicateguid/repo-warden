@@ -60,6 +60,7 @@ With the setting off, which is git's default, submodules are not touched.
 - A conflicting rebase is aborted and the original state restored. A failed push also reverts to the pre-rebase state, unless you committed on the branch while it was pushed: the branch then stays rebased, with your commit on top, and the result says so.
 - A sync that is interrupted, or that meets a [time limit](../../cli-reference/#time-limits-and-interrupts), aborts its rebase and restores your changes like any other failure. The next sync starts over. If they cannot be restored then, the result names the stash that holds them.
 - Nothing is pushed if the branch already matches the remote.
+- The daemon runs [one change at a time](../../api-reference/repositories/#one-change-at-a-time) on a repository. That does not reach this command, so a sync here can overlap one of the daemon's.
 - If a push times out after the remote accepted it, the next sync reports the branch as diverged. Once you have confirmed the remote tip is yours, reset the local branch to `origin/<branch>`.
 
 ## Uncommitted changes

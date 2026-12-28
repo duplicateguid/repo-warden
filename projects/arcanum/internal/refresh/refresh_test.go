@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"udit.ca/arcanum/internal/repolock"
 )
 
 // mockRunner records calls and returns pre-configured output. It is safe for
@@ -187,7 +189,7 @@ func TestRefreshAll_MultipleRepos(t *testing.T) {
 		r.set(repo, "merge --ff-only @{upstream}", "")
 	}
 
-	summary := RefreshAll(t.Context(), []string{"/repo1", "/repo2"}, r)
+	summary := RefreshAll(t.Context(), []string{"/repo1", "/repo2"}, r, repolock.New())
 
 	if summary.TotalRepos != 2 {
 		t.Errorf("expected 2 repos, got %d", summary.TotalRepos)
@@ -213,7 +215,7 @@ func TestRefreshAll_MixedResults(t *testing.T) {
 	// Repo2: fetch fails
 	r.setErr("/repo2", "fetch --all --prune", "", fmt.Errorf("timeout"))
 
-	summary := RefreshAll(t.Context(), []string{"/repo1", "/repo2"}, r)
+	summary := RefreshAll(t.Context(), []string{"/repo1", "/repo2"}, r, repolock.New())
 
 	if summary.TotalRepos != 2 {
 		t.Errorf("expected 2 repos, got %d", summary.TotalRepos)
@@ -281,8 +283,8 @@ func (r *trackingRunner) Run(_ context.Context, _ string, args ...string) (strin
 
 // TestRefreshAll_SerializesAliasedRepos is the regression test for the review
 // finding that two config entries aliasing the same repository could fetch and
-// rebase concurrently. A real directory and a symlink to it canonicalize to the
-// same key, so RefreshAll must run them one at a time.
+// rebase concurrently. A real directory and a symlink to it are one checkout,
+// so RefreshAll must never run them at once.
 func TestRefreshAll_SerializesAliasedRepos(t *testing.T) {
 	tmp := t.TempDir()
 	real := filepath.Join(tmp, "real")
@@ -295,7 +297,7 @@ func TestRefreshAll_SerializesAliasedRepos(t *testing.T) {
 	}
 
 	r := &trackingRunner{}
-	summary := RefreshAll(t.Context(), []string{real, link}, r)
+	summary := RefreshAll(t.Context(), []string{real, link}, r, repolock.New())
 	if len(summary.Repos) != 2 {
 		t.Fatalf("want 2 repo results, got %d", len(summary.Repos))
 	}
@@ -328,7 +330,7 @@ func TestRefreshAll_RunsDistinctReposConcurrently(t *testing.T) {
 		close(r.release)
 	}()
 
-	summary := RefreshAll(t.Context(), repos, r)
+	summary := RefreshAll(t.Context(), repos, r, repolock.New())
 	if len(summary.Repos) != len(repos) {
 		t.Fatalf("want %d repo results, got %d", len(repos), len(summary.Repos))
 	}

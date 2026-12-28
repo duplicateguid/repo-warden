@@ -151,13 +151,15 @@ func CanonicalRepoKey(ctx context.Context, repoPath string) string {
 			if !filepath.IsAbs(dir) {
 				dir = filepath.Join(repoPath, dir)
 			}
-			return canonicalizePath(dir)
+			return CanonicalPath(dir)
 		}
 	}
-	return canonicalizePath(repoPath)
+	return CanonicalPath(repoPath)
 }
 
-func canonicalizePath(p string) string {
+// CanonicalPath is p as an absolute path with its symlinks resolved, or as far
+// as that can be done.
+func CanonicalPath(p string) string {
 	abs, err := filepath.Abs(p)
 	if err != nil {
 		abs = p

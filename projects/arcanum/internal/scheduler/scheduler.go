@@ -15,6 +15,7 @@ import (
 	"udit.ca/arcanum/internal/notification"
 	"udit.ca/arcanum/internal/parallel"
 	"udit.ca/arcanum/internal/refresh"
+	"udit.ca/arcanum/internal/repolock"
 )
 
 const logTimeLayout = "2006/01/02 15:04:05"
@@ -33,6 +34,7 @@ type Scheduler struct {
 	running       bool
 	cancel        context.CancelFunc
 	eventBus      *notification.EventBus
+	locks         *repolock.Locks
 }
 
 // New creates a scheduler. It does not start automatically — call Start().
@@ -43,6 +45,7 @@ func New(runner git.Runner, logWriter io.Writer) *Scheduler {
 	return &Scheduler{
 		runner:    runner,
 		logWriter: logWriter,
+		locks:     repolock.New(),
 	}
 }
 
@@ -135,6 +138,14 @@ func (s *Scheduler) SetAfterSync(afterSync func(ctx context.Context, synced, fai
 	s.afterSync = afterSync
 }
 
+// SetLocks has the scheduled syncs hold each repository in locks, which is
+// shared with whatever else changes repositories in this process.
+func (s *Scheduler) SetLocks(locks *repolock.Locks) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.locks = locks
+}
+
 // SetEventBus sets the event bus for publishing refresh notifications.
 func (s *Scheduler) SetEventBus(bus *notification.EventBus) {
 	s.mu.Lock()
@@ -210,11 +221,13 @@ func (s *Scheduler) doRefresh(ctx context.Context) {
 }
 
 // splitSynced separates the repositories of a run into those synced and those
-// whose sync failed, leaving out the excluded ones.
+// whose sync failed, leaving out the excluded ones and the busy ones, which the
+// run did not sync.
 func splitSynced(summary *refresh.Summary, excluded func(string) bool) (synced, failed []string) {
 	for _, repo := range summary.Repos {
 		switch {
 		case excluded != nil && excluded(repo.Path):
+		case repo.Busy:
 		case repo.Error != "":
 			failed = append(failed, repo.Path)
 		default:
@@ -230,11 +243,8 @@ func (s *Scheduler) syncAllRepos(ctx context.Context, repos []string, excluded f
 	// git.SyncRepo runs a network fetch plus a rebase per repo and touches only
 	// per-repo state, so fan the work out across a bounded pool. Results are
 	// index-ordered and aggregated single-threaded, keeping counts deterministic.
-	// A keyed lock serializes aliases of the same repository so their mutating
-	// git ops never race on shared lock files, while distinct repos stay parallel.
-	km := parallel.NewKeyedMutex()
 	s.mu.RLock()
-	bus := s.eventBus
+	bus, locks := s.eventBus, s.locks
 	s.mu.RUnlock()
 	results := parallel.Map(repos, func(_ int, repoPath string) refresh.RepoResult {
 		if excluded != nil && excluded(repoPath) {
@@ -243,14 +253,7 @@ func (s *Scheduler) syncAllRepos(ctx context.Context, repos []string, excluded f
 				Detail: config.AutoSyncExcludedDetail,
 			}, nil)
 		}
-		unlock := km.Lock(git.CanonicalRepoKey(ctx, repoPath))
-		defer unlock()
-		result, err := git.SyncRepo(ctx, repoPath)
-		if err == nil && result.Status == git.SyncStatusUnrestored {
-			// Now, since a run that is stopped reports nothing at its end.
-			notification.PublishIfBus(bus, notification.Unrestored(git.PathToID(repoPath), filepath.Base(repoPath), result.Detail))
-		}
-		return syncResultToRepoResult(repoPath, result, err)
+		return syncHeld(ctx, repoPath, locks, bus)
 	})
 
 	summary := &refresh.Summary{Repos: make([]refresh.RepoResult, 0, len(repos))}
@@ -280,6 +283,23 @@ func (s *Scheduler) syncAllRepos(ctx context.Context, repos []string, excluded f
 	summary.TotalRepos = len(repos)
 	summary.FinishedAt = time.Now()
 	return summary
+}
+
+// syncHeld syncs one repository while holding it. The lock keeps worktrees of
+// one repository from running at once, and a checkout that someone else is
+// changing is left to them.
+func syncHeld(ctx context.Context, repoPath string, locks *repolock.Locks, bus *notification.EventBus) refresh.RepoResult {
+	release, err := locks.Acquire(ctx, repoPath)
+	if err != nil {
+		return refresh.NotRun(repoPath, err)
+	}
+	defer release()
+	result, err := git.SyncRepo(ctx, repoPath)
+	if err == nil && result.Status == git.SyncStatusUnrestored {
+		// Now, since a run that is stopped reports nothing at its end.
+		notification.PublishIfBus(bus, notification.Unrestored(git.PathToID(repoPath), filepath.Base(repoPath), result.Detail))
+	}
+	return syncResultToRepoResult(repoPath, result, err)
 }
 
 // syncResultToRepoResult maps a git.SyncResult to a refresh.RepoResult so the
@@ -355,7 +375,7 @@ func (s *Scheduler) emitRepoEvents(bus *notification.EventBus, repo *refresh.Rep
 	}
 
 	for _, branch := range repo.Branches {
-		if branch.Status == refresh.StatusSkipped {
+		if branch.Status == refresh.StatusSkipped && !repo.Busy {
 			notification.PublishIfBus(bus, notification.New(
 				notification.EventRefreshDiverged,
 				notification.SeverityWarning,

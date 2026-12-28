@@ -74,6 +74,26 @@ func ProtectedDirs(paths []string, repoPath string, worktreesOf func(path string
 	return dirs, nil
 }
 
+// ListOnce is worktreesOf asking about each path once, and giving the first
+// answer, error or not, from then on. It serves the prunes of one pass: each
+// asks about every other repository, and one that does not answer takes as long
+// to say so every time. It is not safe for concurrent use.
+func ListOnce(worktreesOf func(path string) ([]string, error)) func(path string) ([]string, error) {
+	type answer struct {
+		worktrees []string
+		err       error
+	}
+	answers := map[string]answer{}
+	return func(path string) ([]string, error) {
+		got, asked := answers[path]
+		if !asked {
+			got.worktrees, got.err = worktreesOf(path)
+			answers[path] = got
+		}
+		return got.worktrees, got.err
+	}
+}
+
 // Pruner removes the landed and orphaned worktrees of a repository, and on
 // request the parked ones with nothing to lose.
 type Pruner struct {

@@ -110,8 +110,9 @@ func (s *Server) handleRepoPull(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := changeContext(r)
-	if err := s.git.Pull(ctx, repoPath); err != nil {
-		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+	pull := func(ctx context.Context) error { return s.git.Pull(ctx, repoPath) }
+	if err := s.whileHeld(r, repoPath, pull); err != nil {
+		writeChangeError(w, err)
 		return
 	}
 
@@ -143,8 +144,15 @@ func (s *Server) handleRepoRefreshBranches(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	runner := git.DefaultRunner()
-	result := refresh.RefreshRepo(changeContext(r), repoPath, runner)
+	var result *refresh.RepoResult
+	err := s.whileHeld(r, repoPath, func(ctx context.Context) error {
+		result = refresh.RefreshRepo(ctx, repoPath, git.DefaultRunner())
+		return nil
+	})
+	if err != nil {
+		writeChangeError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, result)
 }
 

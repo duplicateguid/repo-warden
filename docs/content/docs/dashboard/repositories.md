@@ -73,7 +73,7 @@ Pins and frozen repositories are saved in the configuration, so they apply in ev
 
 ### Syncing
 
-Sync sets uncommitted changes aside and restores them afterwards. On the default branch it fast-forwards. On a task branch it rebases onto the remote branch and the default branch, then pushes with a lease. A branch that was deleted on the remote is cleaned up and the default branch checked out. If a step conflicts, the repository is left as it was. See [`arc sync`](../../cli-reference/sync/).
+Sync sets uncommitted changes aside when the branch has to move, and restores them afterwards. If they conflict with the update, the card and a notification name the stash that keeps them. On the default branch it fast-forwards. On a task branch it rebases onto the remote branch and the default branch, then pushes with a lease. A branch that was deleted on the remote is cleaned up and the default branch checked out. If a step conflicts, the repository is left as it was. See [`arc sync`](../../cli-reference/sync/).
 
 ### Amending
 

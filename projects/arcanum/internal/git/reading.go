@@ -20,6 +20,24 @@ func run(ctx context.Context, repoPath string, args ...string) (string, error) {
 	return out, err
 }
 
+type answerOnlyKey struct{}
+
+// answer is run for a command whose output is parsed. When git succeeds, it
+// returns only what git wrote to standard output, not trimmed. A warning, such
+// as one about settings that cannot be read or a broken ref, is left out, where
+// run has it in the middle of the output.
+//
+// A Runner other than git itself may return more: it is asked through ctx, which
+// a Runner that wraps git passes on.
+func answer(ctx context.Context, repoPath string, args ...string) (string, error) {
+	return run(context.WithValue(ctx, answerOnlyKey{}, true), repoPath, args...)
+}
+
+func wantsAnswerOnly(ctx context.Context) bool {
+	only, _ := ctx.Value(answerOnlyKey{}).(bool)
+	return only
+}
+
 // packageRunner is run as a Runner, for what takes one.
 type packageRunner struct{}
 

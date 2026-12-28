@@ -60,7 +60,7 @@ Syncs according to the current branch:
 { "result": { "status": "synced", "detail": "rebased onto origin/main" }, "repo": { "id": "home-user-Git-my-project" } }
 ```
 
-`status` is `synced`, `cleaned`, `skipped` or `failed`. `repo` is a full repository object. See also [Sync and Scan](../sync-and-scan/).
+`status` is `synced`, `cleaned`, `skipped`, `failed` or `unrestored`. The last means that [uncommitted changes](../../cli-reference/sync/#uncommitted-changes) are in a stash instead of the working tree: `detail` says what became of the sync, and names the stash. `repo` is a full repository object. See also [Sync and Scan](../sync-and-scan/).
 
 ## Refresh Branches
 

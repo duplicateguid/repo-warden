@@ -24,37 +24,16 @@ func TestSyncRepo(t *testing.T) {
 	}{
 		// Pre-flight checks
 		{
-			name: "auto-stash with uncommitted changes then sync",
-			setup: func(t *testing.T) string {
-				t.Helper()
-				return testRepo
-			},
+			name:  "stash fails skips sync",
+			setup: func(t *testing.T) string { t.Helper(); return testRepo },
 			mock: func(rp string) map[string]resp {
 				return map[string]resp{
-					rp + " rev-parse --git-dir":                   {output: "/nonexistent"},
-					rp + " stash push -u -m arcanum-auto-stash":   {output: "Saved working directory and index state On main: arcanum-auto-stash"},
-					rp + " stash list --format=%H %gs":            {output: "5a5 On main: arcanum-auto-stash"},
-					rp + " symbolic-ref refs/remotes/origin/HEAD": {output: "refs/remotes/origin/main"},
-					rp + " rev-parse --abbrev-ref HEAD":           {output: "main"},
-					rp + " fetch --all --prune":                   {output: ""},
-					rp + " merge --ff-only @{upstream}":           {output: "Already up to date."},
-					rp + " stash apply 5a5":                       {output: ""},
-				}
-			},
-			wantStatus: SyncStatusSynced,
-			detailSub:  "fast-forwarded main",
-		},
-		{
-			name: "stash fails skips sync",
-			setup: func(t *testing.T) string {
-				t.Helper()
-				return testRepo
-			},
-			mock: func(rp string) map[string]resp {
-				return map[string]resp{
-					rp + " rev-parse --git-dir":                 {output: "/nonexistent"},
-					rp + " stash push -u -m arcanum-auto-stash": {output: "error", err: fmt.Errorf("stash failed")},
-					rp + " stash list --format=%H %gs":          {output: ""},
+					rp + " rev-parse --git-dir":                              {output: "/nonexistent"},
+					rp + " symbolic-ref refs/remotes/origin/HEAD":            {output: "refs/remotes/origin/main"},
+					rp + " rev-parse --abbrev-ref HEAD":                      {output: "main"},
+					rp + " fetch --all --prune":                              {output: ""},
+					rp + " rev-list --left-right --count HEAD...@{upstream}": {output: "0\t1"},
+					rp + " stash create":                                     {output: "error", err: fmt.Errorf("stash failed")},
 				}
 			},
 			wantStatus: SyncStatusSkipped,
@@ -74,7 +53,7 @@ func TestSyncRepo(t *testing.T) {
 				}
 			},
 			wantStatus: SyncStatusSkipped,
-			detailSub:  "rebase or merge in progress",
+			detailSub:  detailInProgress,
 		},
 		{
 			name: "merge in progress",
@@ -91,7 +70,7 @@ func TestSyncRepo(t *testing.T) {
 				}
 			},
 			wantStatus: SyncStatusSkipped,
-			detailSub:  "rebase or merge in progress",
+			detailSub:  detailInProgress,
 		},
 		// Phase 1 — default branch
 		{
@@ -99,12 +78,12 @@ func TestSyncRepo(t *testing.T) {
 			setup: func(t *testing.T) string { t.Helper(); return testRepo },
 			mock: func(rp string) map[string]resp {
 				return map[string]resp{
-					rp + " stash push -u -m arcanum-auto-stash":   {output: "No local changes to save"},
-					rp + " rev-parse --git-dir":                   {output: "/nonexistent"},
-					rp + " symbolic-ref refs/remotes/origin/HEAD": {output: "refs/remotes/origin/main"},
-					rp + " rev-parse --abbrev-ref HEAD":           {output: "main"},
-					rp + " fetch --all --prune":                   {output: ""},
-					rp + " merge --ff-only @{upstream}":           {output: "Already up to date."},
+					rp + " rev-parse --git-dir":                               {output: "/nonexistent"},
+					rp + " symbolic-ref refs/remotes/origin/HEAD":             {output: "refs/remotes/origin/main"},
+					rp + " rev-parse --abbrev-ref HEAD":                       {output: "main"},
+					rp + " fetch --all --prune":                               {output: ""},
+					rp + " rev-list --left-right --count HEAD...@{upstream}":  {output: "0\t1"},
+					rp + " merge --ff-only --no-overwrite-ignore @{upstream}": {output: "Already up to date."},
 				}
 			},
 			wantStatus: SyncStatusSynced,
@@ -115,12 +94,12 @@ func TestSyncRepo(t *testing.T) {
 			setup: func(t *testing.T) string { t.Helper(); return testRepo },
 			mock: func(rp string) map[string]resp {
 				return map[string]resp{
-					rp + " stash push -u -m arcanum-auto-stash":   {output: "No local changes to save"},
-					rp + " rev-parse --git-dir":                   {output: "/nonexistent"},
-					rp + " symbolic-ref refs/remotes/origin/HEAD": {output: "refs/remotes/origin/main"},
-					rp + " rev-parse --abbrev-ref HEAD":           {output: "main"},
-					rp + " fetch --all --prune":                   {output: ""},
-					rp + " merge --ff-only @{upstream}":           {output: "fatal: not possible", err: fmt.Errorf("exit 1")},
+					rp + " rev-parse --git-dir":                               {output: "/nonexistent"},
+					rp + " symbolic-ref refs/remotes/origin/HEAD":             {output: "refs/remotes/origin/main"},
+					rp + " rev-parse --abbrev-ref HEAD":                       {output: "main"},
+					rp + " fetch --all --prune":                               {output: ""},
+					rp + " rev-list --left-right --count HEAD...@{upstream}":  {output: "0\t1"},
+					rp + " merge --ff-only --no-overwrite-ignore @{upstream}": {output: "fatal: not possible", err: fmt.Errorf("exit 1")},
 				}
 			},
 			wantStatus: SyncStatusSkipped,
@@ -132,16 +111,16 @@ func TestSyncRepo(t *testing.T) {
 			setup: func(t *testing.T) string { t.Helper(); return testRepo },
 			mock: func(rp string) map[string]resp {
 				return map[string]resp{
-					rp + " stash push -u -m arcanum-auto-stash":            {output: "No local changes to save"},
-					rp + " rev-parse --git-dir":                            {output: "/nonexistent"},
-					rp + " symbolic-ref refs/remotes/origin/HEAD":          {output: "refs/remotes/origin/main"},
-					rp + " rev-parse --abbrev-ref HEAD":                    {output: "feature"},
-					rp + " fetch --all --prune":                            {output: ""},
-					rp + " rev-parse --verify refs/remotes/origin/feature": {err: fmt.Errorf("not found")},
-					rp + " config --get branch.feature.remote":             {output: "origin"},
-					rp + " checkout --no-recurse-submodules main":          {output: ""},
-					rp + " branch -D feature":                              {output: ""},
-					rp + " merge --ff-only @{upstream}":                    {output: "Already up to date."},
+					rp + " rev-parse --git-dir":                                         {output: "/nonexistent"},
+					rp + " symbolic-ref refs/remotes/origin/HEAD":                       {output: "refs/remotes/origin/main"},
+					rp + " rev-parse --abbrev-ref HEAD":                                 {output: "feature"},
+					rp + " fetch --all --prune":                                         {output: ""},
+					rp + " rev-parse --verify refs/remotes/origin/feature":              {err: fmt.Errorf("not found")},
+					rp + " config --get branch.feature.remote":                          {output: "origin"},
+					rp + " checkout --no-recurse-submodules --no-overwrite-ignore main": {output: ""},
+					rp + " branch -D feature":                                           {output: ""},
+					rp + " rev-list --left-right --count HEAD...@{upstream}":            {output: "0\t1"},
+					rp + " merge --ff-only --no-overwrite-ignore @{upstream}":           {output: "Already up to date."},
 				}
 			},
 			wantStatus: SyncStatusCleaned,
@@ -152,14 +131,13 @@ func TestSyncRepo(t *testing.T) {
 			setup: func(t *testing.T) string { t.Helper(); return testRepo },
 			mock: func(rp string) map[string]resp {
 				return map[string]resp{
-					rp + " stash push -u -m arcanum-auto-stash":            {output: "No local changes to save"},
-					rp + " rev-parse --git-dir":                            {output: "/nonexistent"},
-					rp + " symbolic-ref refs/remotes/origin/HEAD":          {output: "refs/remotes/origin/main"},
-					rp + " rev-parse --abbrev-ref HEAD":                    {output: "feature"},
-					rp + " fetch --all --prune":                            {output: ""},
-					rp + " rev-parse --verify refs/remotes/origin/feature": {err: fmt.Errorf("not found")},
-					rp + " config --get branch.feature.remote":             {output: "origin"},
-					rp + " checkout --no-recurse-submodules main":          {output: "error", err: fmt.Errorf("checkout failed")},
+					rp + " rev-parse --git-dir":                                         {output: "/nonexistent"},
+					rp + " symbolic-ref refs/remotes/origin/HEAD":                       {output: "refs/remotes/origin/main"},
+					rp + " rev-parse --abbrev-ref HEAD":                                 {output: "feature"},
+					rp + " fetch --all --prune":                                         {output: ""},
+					rp + " rev-parse --verify refs/remotes/origin/feature":              {err: fmt.Errorf("not found")},
+					rp + " config --get branch.feature.remote":                          {output: "origin"},
+					rp + " checkout --no-recurse-submodules --no-overwrite-ignore main": {output: "error", err: fmt.Errorf("checkout failed")},
 				}
 			},
 			wantStatus: SyncStatusFailed,
@@ -171,7 +149,6 @@ func TestSyncRepo(t *testing.T) {
 			setup: func(t *testing.T) string { t.Helper(); return testRepo },
 			mock: func(rp string) map[string]resp {
 				return map[string]resp{
-					rp + " stash push -u -m arcanum-auto-stash":                                   {output: "No local changes to save"},
 					rp + " rev-parse --git-dir":                                                   {output: "/nonexistent"},
 					rp + " symbolic-ref refs/remotes/origin/HEAD":                                 {output: "refs/remotes/origin/main"},
 					rp + " rev-parse --abbrev-ref HEAD":                                           {output: "feature"},
@@ -188,14 +165,13 @@ func TestSyncRepo(t *testing.T) {
 				}
 			},
 			wantStatus: SyncStatusSynced,
-			detailSub:  "rebased onto origin/main",
+			detailSub:  "pushed to origin/feature",
 		},
 		{
 			name:  "task branch push target is a fork",
 			setup: func(t *testing.T) string { t.Helper(); return testRepo },
 			mock: func(rp string) map[string]resp {
 				return map[string]resp{
-					rp + " stash push -u -m arcanum-auto-stash":            {output: "No local changes to save"},
 					rp + " rev-parse --git-dir":                            {output: "/nonexistent"},
 					rp + " symbolic-ref refs/remotes/origin/HEAD":          {output: "refs/remotes/origin/main"},
 					rp + " rev-parse --abbrev-ref HEAD":                    {output: "feature"},
@@ -213,7 +189,6 @@ func TestSyncRepo(t *testing.T) {
 			setup: func(t *testing.T) string { t.Helper(); return testRepo },
 			mock: func(rp string) map[string]resp {
 				return map[string]resp{
-					rp + " stash push -u -m arcanum-auto-stash":            {output: "No local changes to save"},
 					rp + " rev-parse --git-dir":                            {output: "/nonexistent"},
 					rp + " symbolic-ref refs/remotes/origin/HEAD":          {output: "refs/remotes/origin/main"},
 					rp + " rev-parse --abbrev-ref HEAD":                    {output: "feature"},
@@ -231,7 +206,6 @@ func TestSyncRepo(t *testing.T) {
 			setup: func(t *testing.T) string { t.Helper(); return testRepo },
 			mock: func(rp string) map[string]resp {
 				return map[string]resp{
-					rp + " stash push -u -m arcanum-auto-stash":            {output: "No local changes to save"},
 					rp + " rev-parse --git-dir":                            {output: "/nonexistent"},
 					rp + " symbolic-ref refs/remotes/origin/HEAD":          {output: "refs/remotes/origin/main"},
 					rp + " rev-parse --abbrev-ref HEAD":                    {output: "feature"},
@@ -248,7 +222,6 @@ func TestSyncRepo(t *testing.T) {
 			setup: func(t *testing.T) string { t.Helper(); return testRepo },
 			mock: func(rp string) map[string]resp {
 				return map[string]resp{
-					rp + " stash push -u -m arcanum-auto-stash":            {output: "No local changes to save"},
 					rp + " rev-parse --git-dir":                            {output: "/nonexistent"},
 					rp + " symbolic-ref refs/remotes/origin/HEAD":          {output: "refs/remotes/origin/main"},
 					rp + " rev-parse --abbrev-ref HEAD":                    {output: "feature"},
@@ -272,7 +245,6 @@ func TestSyncRepo(t *testing.T) {
 			setup: func(t *testing.T) string { t.Helper(); return testRepo },
 			mock: func(rp string) map[string]resp {
 				return map[string]resp{
-					rp + " stash push -u -m arcanum-auto-stash":                                   {output: "No local changes to save"},
 					rp + " rev-parse --git-dir":                                                   {output: "/nonexistent"},
 					rp + " symbolic-ref refs/remotes/origin/HEAD":                                 {output: "refs/remotes/origin/main"},
 					rp + " rev-parse --abbrev-ref HEAD":                                           {output: "feature"},
@@ -286,7 +258,7 @@ func TestSyncRepo(t *testing.T) {
 					rp + " rev-list --merges --parents origin/main..HEAD":                         {output: ""},
 					rp + " rebase origin/main":                                                    {output: ""},
 					rp + " push origin --force-with-lease=feature:def456 HEAD:refs/heads/feature": {output: "rejected", err: fmt.Errorf("push failed")},
-					rp + " reset --hard --no-recurse-submodules abc123":                           {output: ""},
+					rp + " reset --keep --no-recurse-submodules abc123":                           {output: ""},
 				}
 			},
 			wantStatus: SyncStatusFailed,
@@ -298,7 +270,6 @@ func TestSyncRepo(t *testing.T) {
 			setup: func(t *testing.T) string { t.Helper(); return testRepo },
 			mock: func(rp string) map[string]resp {
 				return map[string]resp{
-					rp + " stash push -u -m arcanum-auto-stash":   {output: "No local changes to save"},
 					rp + " rev-parse --git-dir":                   {output: "/nonexistent"},
 					rp + " symbolic-ref refs/remotes/origin/HEAD": {err: fmt.Errorf("fail")},
 					rp + " rev-parse --verify origin/main":        {err: fmt.Errorf("fail")},
@@ -313,7 +284,6 @@ func TestSyncRepo(t *testing.T) {
 			setup: func(t *testing.T) string { t.Helper(); return testRepo },
 			mock: func(rp string) map[string]resp {
 				return map[string]resp{
-					rp + " stash push -u -m arcanum-auto-stash":   {output: "No local changes to save"},
 					rp + " rev-parse --git-dir":                   {output: "/nonexistent"},
 					rp + " symbolic-ref refs/remotes/origin/HEAD": {output: "refs/remotes/origin/main"},
 					rp + " rev-parse --abbrev-ref HEAD":           {err: fmt.Errorf("detached")},
@@ -327,7 +297,6 @@ func TestSyncRepo(t *testing.T) {
 			setup: func(t *testing.T) string { t.Helper(); return testRepo },
 			mock: func(rp string) map[string]resp {
 				return map[string]resp{
-					rp + " stash push -u -m arcanum-auto-stash":   {output: "No local changes to save"},
 					rp + " rev-parse --git-dir":                   {output: "/nonexistent"},
 					rp + " symbolic-ref refs/remotes/origin/HEAD": {output: "refs/remotes/origin/main"},
 					rp + " rev-parse --abbrev-ref HEAD":           {output: "main"},

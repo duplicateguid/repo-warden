@@ -47,8 +47,9 @@ func (r *syncFakeRunner) Run(_ context.Context, repoPath string, args ...string)
 		return r.revParse(repoPath, args)
 	case "symbolic-ref":
 		return "refs/remotes/origin/main", nil
-	case "stash":
-		return "No local changes to save", nil
+	case "rev-list":
+		// One commit behind the upstream.
+		return "0\t1", nil
 	case "fetch":
 		r.trackFetch(repoPath)
 		return "", nil

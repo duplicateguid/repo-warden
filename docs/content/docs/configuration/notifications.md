@@ -49,12 +49,12 @@ When you write this block by hand:
 
 | Category | In the dashboard | Covers | Event types |
 |----------|------------------|--------|-------------|
-| `refresh` | **Git** | Sync runs and divergence | `refresh.complete`, `refresh.error`, `refresh.diverged` |
+| `refresh` | **Git** | Sync runs, divergence, and uncommitted changes left in a stash | `refresh.complete`, `refresh.error`, `refresh.diverged`, `refresh.unrestored` |
 | `security` | **Security** | Vulnerability scans and automated fixes | `security.scan.complete`, `security.scan.failed`, `security.fix.complete`, `security.fix.failed` |
 | `command` | **Commands** | Long-running command completion | `command.complete` |
 | `system` | **System** | Daemon, self-update and agent sessions waiting for you | `system.update`, `session_waiting` |
 
-The event types are the values `muted_types` accepts. A command is reported only when it was run from the dashboard and took 30 seconds or more; a failed one is a `command.complete` with `error` severity.
+The event types are the values `muted_types` accepts. A `refresh.unrestored` has `error` severity and its detail names [the stash that keeps your changes](../../cli-reference/sync/#uncommitted-changes). A command is reported only when it was run from the dashboard and took 30 seconds or more; a failed one is a `command.complete` with `error` severity.
 
 Each category has:
 

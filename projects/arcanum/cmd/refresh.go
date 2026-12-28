@@ -115,7 +115,7 @@ func printRefreshBranch(br refresh.BranchResult) {
 		fmt.Printf(refreshBranchRowFormat, ui.Warning.Render("⚠"), br.Name, ui.Warning.Render(br.Detail))
 	case refresh.StatusNoUpstream:
 		fmt.Printf(refreshBranchRowFormat, ui.Dim.Render("-"), br.Name, ui.Dim.Render(br.Detail))
-	case refresh.StatusError:
+	case refresh.StatusError, refresh.StatusUnrestored:
 		fmt.Printf(refreshBranchRowFormat, ui.Error.Render("✗"), br.Name, ui.Error.Render(br.Detail))
 	}
 }

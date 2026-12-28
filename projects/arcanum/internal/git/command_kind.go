@@ -50,7 +50,7 @@ var networkSubcommands = map[string]bool{
 // can do both, such as remote or worktree, is in readActions with the action
 // that only reads.
 var readSubcommands = map[string]bool{
-	"cat-file": true, "diff": true, "for-each-ref": true, "log": true, "ls-tree": true, "merge-base": true,
+	gitSubcmdCatFile: true, "diff": true, gitSubcmdForEachRef: true, "log": true, gitSubcmdLsFiles: true, "merge-base": true,
 	"merge-tree": true, "rev-list": true, gitSubcmdRevParse: true, "status": true,
 }
 
@@ -73,11 +73,14 @@ func kindOf(args []string) commandKind {
 	switch name := args[0]; {
 	case name == gitSubcmdPull && slices.Contains(args, thisRepository):
 		return localWrite
-	case name == gitSubcmdSubmodule && slices.Contains(args, "--init"):
+	case name == gitSubcmdSubmodule && slices.Contains(args, submoduleUpdate) && !slices.Contains(args, flagNoFetch):
 		return networkCall
 	case networkSubcommands[name]:
 		return networkCall
 	case readSubcommands[name]:
+		return localRead
+	case name == gitSubcmdHashObject && !slices.Contains(args, "-w"):
+		// With -w it would store the object.
 		return localRead
 	case name == "symbolic-ref" && len(args) == 2:
 		// With a second name it would set the ref.
@@ -92,7 +95,7 @@ func kindOf(args []string) commandKind {
 // promptless are the local writes that have nothing to ask the user. The others
 // can sign a commit, for which gpg or ssh may want a passphrase.
 var promptless = map[string]bool{
-	"add": true, "branch": true, "checkout": true, "hash-object": true, "reset": true,
+	"add": true, "branch": true, "checkout": true, gitSubcmdUpdateRef: true, "reset": true,
 	gitSubcmdRemote: true, gitSubcmdStash: true, gitSubcmdSubmodule: true, gitSubcmdWorktree: true,
 }
 

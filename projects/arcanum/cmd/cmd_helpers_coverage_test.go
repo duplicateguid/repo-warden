@@ -29,7 +29,7 @@ func newGitStubRunner() *gitStubRunner {
 }
 
 func (r *gitStubRunner) Run(_ context.Context, repoPath string, args ...string) (string, error) {
-	if len(args) > 2 && args[0] == "stash" && args[1] == "push" {
+	if len(args) > 2 && args[0] == "stash" && args[1] == "create" {
 		// The message is different each time.
 		args = args[:2]
 	}
@@ -110,9 +110,10 @@ func seedPullSuccess(r *gitStubRunner, repoPath string) {
 
 func seedSyncSuccess(r *gitStubRunner, repoPath string) {
 	r.set(repoPath, ".git", nil, "rev-parse", "--git-dir")
-	r.set(repoPath, "No local changes to save", nil, "stash", "push")
+	r.set(repoPath, "", nil, "stash", "create")
+	r.set(repoPath, "0\t1", nil, "rev-list", "--left-right", "--count", "HEAD...@{upstream}")
 	r.set(repoPath, "refs/remotes/origin/main", nil, "symbolic-ref", "refs/remotes/origin/HEAD")
 	r.set(repoPath, "main", nil, "rev-parse", "--abbrev-ref", "HEAD")
 	r.set(repoPath, "", nil, "fetch", "--all", "--prune")
-	r.set(repoPath, "", nil, "merge", "--ff-only", "@{upstream}")
+	r.set(repoPath, "", nil, "merge", "--ff-only", "--no-overwrite-ignore", "@{upstream}")
 }

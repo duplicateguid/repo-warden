@@ -12,6 +12,7 @@ import (
 const (
 	gitSubcmdSubmodule = "submodule"
 	submoduleStatus    = "status"
+	submoduleUpdate    = "update"
 	// flagNoFetch has a submodule update use only what is already here.
 	flagNoFetch = "--no-fetch"
 	// flagNoRecurse keeps submodule.recurse from extending a command to the
@@ -30,7 +31,9 @@ const (
 // `git add -A` would then commit the old submodule commits.
 //
 // A submodule that was at another commit than the repository records, or not
-// checked out, before the update is left as it is: that is the user's doing.
+// checked out, before the update is left as it is: that is the user's doing. So
+// is one whose commit the user has staged, which a sync takes out of the index
+// until it is done. One that the update adds is not cloned, which a pull does not do either.
 // Uncommitted edits in a submodule stay, and stop its update when they are in
 // the way.
 type Submodules struct {
@@ -39,6 +42,11 @@ type Submodules struct {
 	follow   bool
 	// kept are the submodules to leave alone.
 	kept []string
+	// staged are those of them whose commit in the index is not that of HEAD.
+	staged []string
+	// behind are those of them that are still at another commit than the
+	// repository records after the update.
+	behind []string
 	// err is why it is not known which those are.
 	err error
 }
@@ -52,7 +60,11 @@ func ReadSubmodules(ctx context.Context, r Runner, repoPath string) *Submodules 
 		return s
 	}
 	states, err := s.states(ctx)
+	if err == nil {
+		s.staged, err = s.stagedAmong(ctx, states)
+	}
 	s.err = err
+	s.kept = slices.Clone(s.staged)
 	for _, state := range states {
 		// A nested one that is not checked out is no reason to keep the
 		// submodule it is in from moving.
@@ -61,6 +73,25 @@ func ReadSubmodules(ctx context.Context, r Runner, repoPath string) *Submodules 
 		}
 	}
 	return s
+}
+
+// stagedAmong returns the submodules whose commit in the index is not that of
+// HEAD. `git submodule status` has nothing to say of them, since it compares
+// with the index.
+func (s *Submodules) stagedAmong(ctx context.Context, states []submoduleState) ([]string, error) {
+	out, err := s.runner.Run(context.WithValue(ctx, answerOnlyKey{}, true), s.repoPath,
+		"diff", "--cached", "--name-only", flagNul, "--no-renames", "--ignore-submodules=none")
+	if err != nil {
+		return nil, fmt.Errorf(gitOutputErrorFormat, err, out)
+	}
+	changed := nulSeparated(out)
+	var staged []string
+	for _, state := range states {
+		if state.path == state.top && slices.Contains(changed, state.path) {
+			staged = append(staged, state.path)
+		}
+	}
+	return staged, nil
 }
 
 // Update checks out the commits the repository now records. It does nothing
@@ -83,9 +114,9 @@ func (s *Submodules) update(ctx context.Context) error {
 	if err := s.checkOutFetched(ctx); err != nil {
 		return err
 	}
-	// What is left needs the remote: a new submodule, or a commit that the fetch
-	// of the repository did not bring.
-	args := []string{gitSubcmdSubmodule, "update", "--init", "--recursive", endOfOptions}
+	// What is left needs the remote: a commit that the fetch of the repository did
+	// not bring.
+	args := []string{gitSubcmdSubmodule, submoduleUpdate, "--recursive", endOfOptions}
 	for _, path := range s.kept {
 		args = append(args, ":(top,exclude,literal)"+path)
 	}
@@ -100,14 +131,20 @@ func (s *Submodules) checkOutFetched(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	args := []string{gitSubcmdSubmodule, "update", flagNoFetch, "--recursive", endOfOptions}
-	behind := len(args)
+	args := []string{gitSubcmdSubmodule, submoduleUpdate, flagNoFetch, "--recursive", endOfOptions}
+	options := len(args)
 	for _, state := range states {
-		if state.mark == submoduleMoved && !slices.Contains(s.kept, state.top) {
+		switch {
+		case state.mark != submoduleMoved:
+		case slices.Contains(s.staged, state.top):
+			// It is at the staged commit again once the index is restored.
+		case slices.Contains(s.kept, state.top):
+			s.behind = append(s.behind, state.path)
+		default:
 			args = append(args, ":(top,literal)"+state.top)
 		}
 	}
-	if len(args) == behind {
+	if len(args) == options {
 		return nil
 	}
 	// A commit that is not here fails it, and the next update fetches that.
@@ -171,6 +208,11 @@ func parseSubmoduleStatus(line string) (submoduleState, bool) {
 func submodulesResult(ctx context.Context, submodules *Submodules, result *SyncResult) (*SyncResult, error) {
 	err := submodules.Update(ctx)
 	if err == nil {
+		// Said each time, since an update that failed once leaves the submodule
+		// looking like one the user moved.
+		if len(submodules.behind) > 0 {
+			result.Detail += "; not at the recorded commit, left as is: " + strings.Join(submodules.behind, ", ")
+		}
 		return result, nil
 	}
 	if ctx.Err() != nil && boundedexec.Interrupted(err) {

@@ -227,12 +227,14 @@ describe('useRepoWorkspace render actions', () => {
     ['cleaned', 'toast.success', 'repo-one: already up to date', ['r1']],
     ['skipped', 'toast.info', 'repo-one: no upstream', []],
     ['failed', 'toast.error', 'repo-one: merge conflict', []],
+    ['unrestored', 'toast.error', 'repo-one: in a stash', []],
   ] as const)('reports a %s sync result', async (status, toastKind, message, postSyncIds) => {
     const detailByStatus = {
       synced: 'rebased and pushed',
       cleaned: 'already up to date',
       skipped: 'no upstream',
       failed: 'merge conflict',
+      unrestored: 'in a stash',
     } as const;
     const detail = detailByStatus[status];
     apiMock.syncRepo.mockResolvedValue({ result: { status, detail }, repo: updatedRepo({ status: 'clean' }) });

@@ -37,10 +37,6 @@ func (r *hookRunner) Run(ctx context.Context, repoPath string, args ...string) (
 	return r.Runner.Run(ctx, repoPath, args...)
 }
 
-func isStash(args []string, action string) bool {
-	return len(args) > 1 && args[0] == gitSubcmdStash && args[1] == action
-}
-
 // addSibling links a worktree to mine that has an edit and an untracked file.
 func (e *sharedBranchEnv) addSibling() string {
 	e.t.Helper()
@@ -66,49 +62,20 @@ func assertFile(t *testing.T, dir, name, want string) {
 	}
 }
 
-// TestStashFailsWhileASiblingStores has the push fail, storing nothing, as it
-// does on a leftover index.lock, while a sync of another worktree stores its
-// own entry.
-func TestStashFailsWhileASiblingStores(t *testing.T) {
-	e := newSharedBranchEnv(t)
-	sibling := e.addSibling()
-	e.write(fileShared, mineEdit)
-	e.write(fileWIP, mineEdit)
-	useRunner(t, &hookRunner{Runner: execRunner{}, dir: e.mine, before: func(args []string) (bool, string, error) {
-		if !isStash(args, "push") {
-			return false, "", nil
-		}
-		if _, err := stashChanges(t.Context(), sibling); err != nil {
-			t.Errorf("stashing in the sibling: %v", err)
-		}
-		return true, "Unable to create index.lock", errTest
-	}})
-
-	res, err := SyncRepo(t.Context(), e.mine)
-
-	if err != nil || res.Status != SyncStatusSkipped {
-		t.Errorf("SyncRepo() = %+v, %v, want it skipped", res, err)
-	}
-	assertFile(t, e.mine, fileShared, mineEdit)
-	assertFile(t, e.mine, fileWIP, mineEdit)
-	if stash := gitRun(t, e.mine, "stash", "list"); strings.Count(stash, stashMessage) != 1 {
-		t.Errorf("stash = %q, want the entry of the sibling", stash)
-	}
-}
-
-// TestRestoreTakesItsOwnEntry has the user push onto the stash, from another
-// worktree, at each step of a sync that restores its changes.
-func TestRestoreTakesItsOwnEntry(t *testing.T) {
+// TestUsersStashIsLeftAlone has the user push onto the stash, from another
+// worktree, at each step of a sync that puts changes aside and restores them.
+func TestUsersStashIsLeftAlone(t *testing.T) {
 	const message = "the user's own"
-	for _, step := range []string{stashList, "apply", "drop"} {
+	for _, step := range []string{"stash create", "update-ref refs/", "reset --hard", "stash apply", "update-ref -d"} {
 		t.Run("before "+step, func(t *testing.T) {
 			e := newSharedBranchEnv(t)
+			e.advanceMain()
 			sibling := e.addSibling()
 			e.write(fileShared, mineEdit)
 			e.write(fileWIP, mineEdit)
 			pushed := false
 			useRunner(t, &hookRunner{Runner: execRunner{}, dir: e.mine, before: func(args []string) (bool, string, error) {
-				if isStash(args, step) && !pushed {
+				if strings.HasPrefix(strings.Join(args, " "), step) && !pushed {
 					pushed = true
 					gitRun(t, sibling, "stash", "push", "-u", "-m", message)
 				}
@@ -121,6 +88,9 @@ func TestRestoreTakesItsOwnEntry(t *testing.T) {
 
 			assertFile(t, e.mine, fileShared, mineEdit)
 			assertFile(t, e.mine, fileWIP, mineEdit)
+			if refs := gitRun(t, e.mine, "for-each-ref", autoStashRefs); refs != "" || !pushed {
+				t.Errorf("auto-stash left behind: %q", refs)
+			}
 			if stash := gitRun(t, sibling, "stash", "list"); stash != "stash@{0}: On sibling: "+message {
 				t.Fatalf("stash = %q, want only the user's entry", stash)
 			}
@@ -137,22 +107,28 @@ func TestConcurrentSyncsOfWorktrees(t *testing.T) {
 	const worktrees, rounds = 5, 4
 	e := newSharedBranchEnv(t)
 	gitRun(t, e.mine, "config", "gc.auto", "0")
+	e.advanceMain()
 	dirs := make([]string, worktrees)
 	for i := range dirs {
 		dirs[i] = filepath.Join(t.TempDir(), "tree")
-		gitRun(t, e.mine, "worktree", "add", "-b", fmt.Sprintf("tree-%d", i), dirs[i])
+		branch := fmt.Sprintf("tree-%d", i)
+		gitRun(t, e.mine, "worktree", "add", "-b", branch, dirs[i])
+		gitRun(t, dirs[i], "push", "-u", "origin", branch)
 		writeTestFile(t, dirs[i], fileShared, dirs[i])
 		writeTestFile(t, dirs[i], fileWIP, dirs[i])
 	}
 	var wg sync.WaitGroup
 	for _, dir := range dirs {
 		wg.Go(func() {
-			for range rounds {
-				// Git may refuse a fetch or a stash while another one holds a
-				// lock. Only what becomes of the changes matters.
-				_, err := SyncRepo(t.Context(), dir)
-				if stranded := (*strandedError)(nil); errors.As(err, &stranded) {
-					t.Errorf("sync of %s: %v", dir, err)
+			for round := range rounds {
+				// Each time there is something to rebase again.
+				if round > 0 {
+					gitRun(t, dir, "reset", "--soft", "origin/main~1")
+				}
+				// Git may refuse a fetch while another one holds a lock. Only
+				// what becomes of the changes matters.
+				if res, err := SyncRepo(t.Context(), dir); err == nil && res.Status == SyncStatusUnrestored {
+					t.Errorf("sync of %s: %+v", dir, res)
 					return
 				}
 			}
@@ -163,104 +139,42 @@ func TestConcurrentSyncsOfWorktrees(t *testing.T) {
 		assertFile(t, dir, fileShared, dir)
 		assertFile(t, dir, fileWIP, dir)
 	}
-	if stash := gitRun(t, e.mine, "stash", "list"); stash != "" {
-		t.Errorf("stash left behind: %s", stash)
-	}
+	e.assertNoStash()
 }
 
-// TestUndoKeepsLaterEdits has the entry stored and the working tree not
-// cleared, and the user edit a file before the sync puts things right. The
-// stash does not have that edit, so it must not be reset away.
-func TestUndoKeepsLaterEdits(t *testing.T) {
-	const later = "edited later\n"
-	e := newSharedBranchEnv(t)
-	e.write(fileShared, mineEdit)
-	useRunner(t, &halfStashRunner{Runner: execRunner{}, after: func() { e.write(fileShared, later) }})
-
-	_, err := SyncRepo(t.Context(), e.mine)
-
-	assertFile(t, e.mine, fileShared, later)
-	sha := gitRun(t, e.mine, "rev-parse", "refs/stash")
-	if err == nil || !strings.Contains(err.Error(), sha) {
-		t.Errorf("SyncRepo() = %v, want an error that names stash %s", err, sha)
-	}
-	if got := gitRun(t, e.mine, "show", sha+":"+fileShared); got != strings.TrimSpace(mineEdit) {
-		t.Errorf("stashed file = %q", got)
-	}
-}
-
-// TestStashLock checks which of two uses of the stash wait for each other.
+// TestStashLock checks that a recovery and a sync that uses a stash keep out of
+// each other's way, across worktrees, and that syncs do not wait for each other.
 func TestStashLock(t *testing.T) {
 	setTimeout(t, &stashLockWait, 50*time.Millisecond)
-	tests := []struct {
-		name         string
-		first, then  bool
-		wantBusy     bool
-		canceledWait bool
-	}{
-		{name: "two pushes"},
-		{name: "a push after a drop", first: true, wantBusy: true},
-		{name: "a drop after a push", then: true, wantBusy: true},
-		{name: "a canceled wait", first: true, canceledWait: true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			e := newSharedBranchEnv(t)
-			sibling := e.addSibling()
-			release, err := lockStash(t.Context(), e.mine, tt.first)
-			if err != nil {
-				t.Fatal(err)
-			}
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
-			if tt.canceledWait {
-				time.AfterFunc(5*time.Millisecond, cancel)
-				setTimeout(t, &stashLockWait, cancelBudget)
-			}
-			second, err := lockStash(ctx, sibling, tt.then)
-			if errors.Is(err, errStashBusy) != tt.wantBusy || errors.Is(err, context.Canceled) != tt.canceledWait {
-				t.Errorf("lockStash() = %v, want busy %v", err, tt.wantBusy)
-			}
-			if err == nil {
-				second()
-			}
-			release()
-			if again, err := lockStash(t.Context(), sibling, true); err != nil {
-				t.Errorf("lockStash() = %v after the release", err)
-			} else {
-				again()
-			}
-		})
-	}
-}
-
-// TestSyncWithTheStashInUse checks that a sync that cannot stash changes
-// nothing, and that one that cannot drop its entry only leaves it.
-func TestSyncWithTheStashInUse(t *testing.T) {
-	setTimeout(t, &stashLockWait, 50*time.Millisecond)
 	e := newSharedBranchEnv(t)
-	e.write(fileShared, mineEdit)
-	release, err := lockStash(t.Context(), e.mine, true)
+	sibling := e.addSibling()
+
+	release, err := holdStashes(t.Context(), e.mine)
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := SyncRepo(t.Context(), e.mine)
-	if err != nil || res.Status != SyncStatusSkipped || !strings.Contains(res.Detail, errStashBusy.Error()) {
-		t.Errorf("SyncRepo() = %+v, %v, want it skipped", res, err)
+	second, err := holdStashes(t.Context(), sibling)
+	if err != nil {
+		t.Fatalf("a second sync: %v", err)
 	}
 	release()
-	assertFile(t, e.mine, fileShared, mineEdit)
+	if _, claimed := claimStashes(t.Context(), e.mine); claimed {
+		t.Error("claimed while a sync uses a stash")
+	}
+	second()
 
-	release, err = lockStash(t.Context(), e.mine, false)
-	if err != nil {
-		t.Fatal(err)
+	release, claimed := claimStashes(t.Context(), sibling)
+	if !claimed {
+		t.Fatal("not claimed after the release")
 	}
 	defer release()
-	if res, err := SyncRepo(t.Context(), e.mine); err != nil || res.Status != SyncStatusSynced {
-		t.Errorf("SyncRepo() = %+v, %v", res, err)
+	if _, err := holdStashes(t.Context(), e.mine); !errors.Is(err, errStashBusy) {
+		t.Errorf("holdStashes() = %v during a recovery", err)
 	}
-	assertFile(t, e.mine, fileShared, mineEdit)
-	if entries, err := listStash(t.Context(), e.mine); err != nil || len(entries) != 1 {
-		t.Errorf("stash = %+v, %v, want the entry left", entries, err)
+	ctx, cancel := context.WithCancel(t.Context())
+	setTimeout(t, &stashLockWait, cancelBudget)
+	time.AfterFunc(100*time.Millisecond, cancel)
+	if _, err := holdStashes(ctx, e.mine); !errors.Is(err, context.Canceled) {
+		t.Errorf("holdStashes() = %v, want the wait canceled", err)
 	}
 }

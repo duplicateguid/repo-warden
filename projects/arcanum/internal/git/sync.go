@@ -2,7 +2,6 @@ package git
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -16,11 +15,15 @@ const (
 	SyncStatusSkipped = "skipped"
 	SyncStatusFailed  = "failed"
 	SyncStatusCleaned = "cleaned"
+	// SyncStatusUnrestored means that uncommitted changes which a sync put aside
+	// did not all go back into the working tree. The detail names the stash that
+	// has them, and what else became of the sync.
+	SyncStatusUnrestored = "unrestored"
 )
 
 // SyncResult holds the outcome of a sync operation on a single repo.
 type SyncResult struct {
-	Status string `json:"status"` // synced | skipped | failed | cleaned
+	Status string `json:"status"` // one of the SyncStatus constants
 	Detail string `json:"detail"`
 }
 
@@ -75,15 +78,28 @@ func HasUncommittedChanges(ctx context.Context, repoPath string) bool {
 	return strings.TrimSpace(out) != ""
 }
 
-// operationInProgress reports whether a rebase or a merge is under way. A git
-// that was stopped before it answered is an error, not a no.
+// detailInProgress is why a sync leaves a repository alone that is in the
+// middle of something.
+const detailInProgress = "rebase, merge, cherry-pick or revert in progress"
+
+// operationHeads are the files that git keeps while a merge, a cherry-pick or a
+// revert waits for the user.
+var operationHeads = []string{"MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"}
+
+// operationInProgress reports whether a rebase, a merge, a cherry-pick or a
+// revert is under way. A git that was stopped before it answered is an error,
+// not a no.
 func operationInProgress(ctx context.Context, repoPath string) (bool, error) {
 	dir, err := gitDir(ctx, repoPath)
 	if err != nil {
 		return false, onlyInterrupted(err)
 	}
-	_, err = os.Stat(filepath.Join(dir, "MERGE_HEAD"))
-	return err == nil || holdsRebase(dir), nil
+	for _, name := range operationHeads {
+		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
+			return true, nil
+		}
+	}
+	return holdsRebase(dir), nil
 }
 
 // remoteRefExists reports whether the given remote-tracking ref exists. The
@@ -104,8 +120,9 @@ func onlyInterrupted(err error) error {
 }
 
 // checkoutBranch switches to the given branch, and leaves the submodules alone.
+// It fails when an ignored file is where the branch has one.
 func checkoutBranch(ctx context.Context, repoPath, branch string) error {
-	out, err := run(ctx, repoPath, "checkout", flagNoRecurse, branch)
+	out, err := run(ctx, repoPath, "checkout", flagNoRecurse, flagKeepIgnored, branch)
 	if err != nil {
 		return fmt.Errorf("checkout %s: %w: %s", branch, err, out)
 	}
@@ -143,9 +160,19 @@ func GetCurrentBranch(ctx context.Context, repoPath string) (string, error) {
 // hardReset resets HEAD, index, and working tree to the given commit. It leaves
 // the submodules alone: no stash holds what is uncommitted there.
 func hardReset(ctx context.Context, repoPath, commit string) error {
-	out, err := run(ctx, repoPath, "reset", "--hard", flagNoRecurse, commit)
+	return reset(ctx, repoPath, "--hard", commit)
+}
+
+// keepReset is a hardReset that fails, and changes nothing, when a file that it
+// has to write has uncommitted changes.
+func keepReset(ctx context.Context, repoPath, commit string) error {
+	return reset(ctx, repoPath, "--keep", commit)
+}
+
+func reset(ctx context.Context, repoPath, mode, commit string) error {
+	out, err := run(ctx, repoPath, "reset", mode, flagNoRecurse, commit)
 	if err != nil {
-		return fmt.Errorf("hard reset to %s: %w: %s", commit, err, out)
+		return fmt.Errorf("reset %s to %s: %w: %s", mode, commit, err, out)
 	}
 	return nil
 }
@@ -163,9 +190,10 @@ func hasUpstreamConfigured(ctx context.Context, repoPath, branch string) bool {
 
 // SyncRepo performs a smart sync pipeline:
 //
-//  1. If there are uncommitted changes, auto-stash them (restored after sync)
+//  1. fetch --all --prune, and by name what that skips but the sync needs
 //
-//  2. fetch --all --prune, and by name what that skips but the sync needs
+//  2. If HEAD has to move for what follows, and only then, put uncommitted
+//     changes to tracked files aside; they are restored at the end
 //
 //  3. If on the default branch → merge --ff-only (refresh behavior)
 //
@@ -185,7 +213,10 @@ func hasUpstreamConfigured(ctx context.Context, repoPath, branch string) bool {
 //  6. If submodule.recurse is on, check out the submodule commits of the result
 //
 // On any rebase or push failure, the repo is restored to its original state.
-// Skips repos with an active rebase or merge in progress.
+// Skips repos with a rebase, merge, cherry-pick or revert in progress, and those
+// where an ignored file is in the place of one that the update adds. When the uncommitted
+// changes cannot all be restored, the result is SyncStatusUnrestored, whatever
+// else happened.
 //
 // Ending ctx stops the sync: a fetch or push under way is stopped, a local
 // change to the repository finishes first, and what the sync still owes the
@@ -194,17 +225,17 @@ func hasUpstreamConfigured(ctx context.Context, repoPath, branch string) bool {
 // reaches git as well, and stops a rebase at once; it is aborted like one that
 // failed.
 func SyncRepo(ctx context.Context, repoPath string) (*SyncResult, error) {
-	result, err := syncRepo(ctx, repoPath)
+	if left, err := recoverStashes(ctx, repoPath); left != nil || err != nil {
+		return left, err
+	}
+	tree := &workTree{repoPath: repoPath}
+	result, err := skippedUnstashed(syncRepo(ctx, tree))
 	if ctxErr := ctx.Err(); ctxErr != nil && !syncDone(result, err) {
 		// What git could not be asked any more reads as an answer, such as "no
 		// upstream branch", so the result does not hold.
-		interrupted := fmt.Errorf("sync interrupted: %w", ctxErr)
-		if stranded := (*strandedError)(nil); errors.As(err, &stranded) {
-			return nil, errors.Join(interrupted, stranded)
-		}
-		return nil, interrupted
+		result, err = nil, fmt.Errorf("sync interrupted: %w", ctxErr)
 	}
-	return result, err
+	return tree.giveBack(ctx, result, err)
 }
 
 // syncDone reports whether a sync did what it is for.
@@ -212,27 +243,15 @@ func syncDone(result *SyncResult, err error) bool {
 	return err == nil && (result.Status == SyncStatusSynced || result.Status == SyncStatusCleaned)
 }
 
-func syncRepo(ctx context.Context, repoPath string) (result *SyncResult, err error) {
+func syncRepo(ctx context.Context, tree *workTree) (*SyncResult, error) {
+	repoPath := tree.repoPath
 	busy, err := operationInProgress(ctx, repoPath)
 	if err != nil {
 		return nil, err
 	}
 	if busy {
-		return &SyncResult{Status: SyncStatusSkipped, Detail: "rebase or merge in progress"}, nil
+		return &SyncResult{Status: SyncStatusSkipped, Detail: detailInProgress}, nil
 	}
-
-	// Auto-stash uncommitted changes so they don't block git operations.
-	stashed, stashErr := stashChanges(ctx, repoPath)
-	if stranded := (*strandedError)(nil); errors.As(stashErr, &stranded) {
-		return nil, stashErr
-	}
-	if stashErr != nil {
-		return &SyncResult{Status: SyncStatusSkipped, Detail: fmt.Sprintf("stash failed: %s", stashErr)}, nil
-	}
-	if stashed != nil {
-		defer func() { result, err = restoreStash(ctx, repoPath, stashed, result, err) }()
-	}
-
 	defaultBranch, err := GetDefaultBranch(ctx, repoPath)
 	if err != nil {
 		return nil, fmt.Errorf("detecting default branch: %w", err)
@@ -245,7 +264,7 @@ func syncRepo(ctx context.Context, repoPath string) (result *SyncResult, err err
 		return nil, err
 	}
 	submodules := ReadSubmodules(ctx, packageRunner{}, repoPath)
-	result, err = syncFetched(ctx, repoPath, currentBranch, defaultBranch)
+	result, err := syncFetched(ctx, tree, currentBranch, defaultBranch)
 	if !syncDone(result, err) {
 		return result, err
 	}
@@ -253,9 +272,10 @@ func syncRepo(ctx context.Context, repoPath string) (result *SyncResult, err err
 }
 
 // syncFetched updates the checked-out branch from what was just fetched.
-func syncFetched(ctx context.Context, repoPath, currentBranch, defaultBranch string) (*SyncResult, error) {
+func syncFetched(ctx context.Context, tree *workTree, currentBranch, defaultBranch string) (*SyncResult, error) {
+	repoPath := tree.repoPath
 	if currentBranch == defaultBranch {
-		return syncDefaultBranch(ctx, repoPath, defaultBranch)
+		return syncDefaultBranch(ctx, tree, defaultBranch)
 	}
 	pushed, err := remoteRefExists(ctx, repoPath, currentBranch)
 	if err != nil {
@@ -267,7 +287,7 @@ func syncFetched(ctx context.Context, repoPath, currentBranch, defaultBranch str
 		if !hasUpstreamConfigured(ctx, repoPath, currentBranch) {
 			return &SyncResult{Status: SyncStatusSkipped, Detail: detailNoUpstream}, nil
 		}
-		return syncMergedBranch(ctx, repoPath, currentBranch, defaultBranch)
+		return syncMergedBranch(ctx, tree, currentBranch, defaultBranch)
 	}
 	if !HasUpstream(ctx, repoPath) {
 		return &SyncResult{Status: SyncStatusSkipped, Detail: detailNoUpstream}, nil
@@ -275,5 +295,5 @@ func syncFetched(ctx context.Context, repoPath, currentBranch, defaultBranch str
 	if !pushTargetIsOrigin(ctx, repoPath, currentBranch) {
 		return &SyncResult{Status: SyncStatusSkipped, Detail: unsupportedPushTargetDetail(currentBranch)}, nil
 	}
-	return syncTaskBranch(ctx, repoPath, currentBranch, defaultBranch)
+	return syncTaskBranch(ctx, tree, currentBranch, defaultBranch)
 }

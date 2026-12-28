@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"strconv"
 
 	"github.com/spf13/cobra"
 	"udit.ca/arcanum/internal/git"
@@ -28,7 +29,9 @@ func syncCmd() *cobra.Command {
     rebase onto the default branch and push with --force-with-lease pinned to the
     fetched remote commit. Nothing is pushed when the branch already matches the remote.
 
-Uncommitted changes are stashed before the sync and restored afterwards.
+Uncommitted changes to tracked files are stashed when the branch has to move, and
+restored afterwards. If they conflict with the update, the result starts with ⚠
+and names the stash that keeps them. Untracked files stay where they are.
 Skips repos with an active rebase or merge, and task branches with no upstream.
 
 With worktree_auto_prune on, each synced repository then has its landed and
@@ -69,6 +72,9 @@ orphaned worktrees removed, along with their git-ignored files.`,
 				synced, failed = nil, synced
 			}
 			autoPruneAfterSync(ctx, cfg, synced, failed, dryRun)
+			if !ok {
+				return interruption(ctx)
+			}
 			return nil
 		},
 	}
@@ -78,7 +84,29 @@ orphaned worktrees removed, along with their git-ignored files.`,
 	return cmd
 }
 
-// syncOneRepo syncs one repository. ok is false when the sync failed.
+// syncSucceeded reports whether a repository is as the sync should leave it. One
+// that was skipped is.
+func syncSucceeded(result *git.SyncResult) bool {
+	return result.Status != git.SyncStatusFailed && result.Status != git.SyncStatusUnrestored
+}
+
+func printSyncResult(result *git.SyncResult) {
+	switch result.Status {
+	case git.SyncStatusSynced:
+		fmt.Println(ui.Success.Render("✓ " + result.Detail))
+	case git.SyncStatusCleaned:
+		fmt.Println(ui.CyanText.Render("♻ " + result.Detail))
+	case git.SyncStatusSkipped:
+		fmt.Println(ui.Warning.Render("⏭ " + result.Detail))
+	case git.SyncStatusUnrestored:
+		fmt.Println(ui.Error.Render("⚠ " + result.Detail))
+	case git.SyncStatusFailed:
+		fmt.Println(ui.Error.Render("✗ " + result.Detail))
+	}
+}
+
+// syncOneRepo syncs one repository. ok is false when the sync failed, or left
+// uncommitted changes in a stash.
 func syncOneRepo(ctx context.Context, repoPath, name string, dryRun bool) (ok bool, err error) {
 	if dryRun {
 		return true, dryRunSync(ctx, repoPath, name)
@@ -91,17 +119,8 @@ func syncOneRepo(ctx context.Context, repoPath, name string, dryRun bool) (ok bo
 		return false, err
 	}
 
-	switch result.Status {
-	case git.SyncStatusSynced:
-		fmt.Println(ui.Success.Render("✓ " + result.Detail))
-	case git.SyncStatusCleaned:
-		fmt.Println(ui.CyanText.Render("♻ " + result.Detail))
-	case git.SyncStatusSkipped:
-		fmt.Println(ui.Warning.Render("⏭ " + result.Detail))
-	case git.SyncStatusFailed:
-		fmt.Println(ui.Error.Render("✗ " + result.Detail))
-	}
-	return result.Status != git.SyncStatusFailed, nil
+	printSyncResult(result)
+	return syncSucceeded(result), nil
 }
 
 func dryRunSync(ctx context.Context, repoPath, name string) error {
@@ -129,7 +148,7 @@ func dryRunSync(ctx context.Context, repoPath, name string) error {
 		detail = fmt.Sprintf("✓ would fast-forward %s", defaultBranch)
 	}
 	if git.HasUncommittedChanges(ctx, repoPath) {
-		detail += " (will auto-stash)"
+		detail += " (auto-stash if needed)"
 	}
 	fmt.Println(ui.Success.Render(detail))
 	return nil
@@ -138,11 +157,11 @@ func dryRunSync(ctx context.Context, repoPath, name string) error {
 // syncAllRepos syncs every repository and returns the paths of those synced and
 // of those that failed. Both are empty on a dry run.
 func syncAllRepos(ctx context.Context, repos []string, dryRun bool) (ok, notOK []string) {
-	synced, cleaned, skipped, failed := 0, 0, 0, 0
+	counts := map[string]int{}
 	for repoPath := range untilDone(ctx, repos) {
 		info, err := git.GetRepoInfo(ctx, repoPath)
 		if err != nil {
-			skipped++
+			counts[git.SyncStatusSkipped]++
 			notOK = append(notOK, repoPath)
 			continue
 		}
@@ -156,41 +175,36 @@ func syncAllRepos(ctx context.Context, repos []string, dryRun bool) (ok, notOK [
 		result, err := git.SyncRepo(ctx, repoPath)
 		if err != nil {
 			fmt.Println(ui.Error.Render("✗ ERROR: " + err.Error()))
-			failed++
+			counts[git.SyncStatusFailed]++
 			notOK = append(notOK, repoPath)
 			continue
 		}
-		if result.Status == git.SyncStatusFailed {
-			notOK = append(notOK, repoPath)
-		} else {
+		printSyncResult(result)
+		counts[result.Status]++
+		if syncSucceeded(result) {
 			ok = append(ok, repoPath)
-		}
-
-		switch result.Status {
-		case git.SyncStatusSynced:
-			fmt.Println(ui.Success.Render("✓ " + result.Detail))
-			synced++
-		case git.SyncStatusCleaned:
-			fmt.Println(ui.CyanText.Render("♻ " + result.Detail))
-			cleaned++
-		case git.SyncStatusSkipped:
-			fmt.Println(ui.Warning.Render("⏭ " + result.Detail))
-			skipped++
-		case git.SyncStatusFailed:
-			fmt.Println(ui.Error.Render("✗ " + result.Detail))
-			failed++
+		} else {
+			notOK = append(notOK, repoPath)
 		}
 	}
 
 	if !dryRun {
 		fmt.Println()
-		summary := fmt.Sprintf("  %s synced, %s cleaned, %s skipped, %s failed",
-			ui.Success.Render(fmt.Sprintf("%d", synced)),
-			ui.CyanText.Render(fmt.Sprintf("%d", cleaned)),
-			ui.Dim.Render(fmt.Sprintf("%d", skipped)),
-			ui.Error.Render(fmt.Sprintf("%d", failed)))
-		fmt.Println(summary)
+		fmt.Println("  " + syncSummary(counts))
 		fmt.Println()
 	}
 	return ok, notOK
+}
+
+// syncSummary renders how many repositories ended with each status.
+func syncSummary(counts map[string]int) string {
+	summary := fmt.Sprintf("%s synced, %s cleaned, %s skipped, %s failed",
+		ui.Success.Render(strconv.Itoa(counts[git.SyncStatusSynced])),
+		ui.CyanText.Render(strconv.Itoa(counts[git.SyncStatusCleaned])),
+		ui.Dim.Render(strconv.Itoa(counts[git.SyncStatusSkipped])),
+		ui.Error.Render(strconv.Itoa(counts[git.SyncStatusFailed])))
+	if unrestored := counts[git.SyncStatusUnrestored]; unrestored > 0 {
+		summary += fmt.Sprintf(", %s with uncommitted changes left in a stash", ui.Error.Render(strconv.Itoa(unrestored)))
+	}
+	return summary
 }

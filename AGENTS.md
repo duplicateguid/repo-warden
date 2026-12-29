@@ -24,7 +24,7 @@ Run these from the repository root, after `task setup` has provisioned the toolc
 
 ## Map
 
-Outside the application: `plugins/` (published copies of the bundled plugins), `codex.yaml` (their index), `docs/` (the Hugo site), `scripts/` (what the tasks call).
+Outside the application: `plugins/` (published copies of the bundled plugins), `codex.yaml` (their index), `docs/` (the Hugo site), `scripts/` (what the tasks and CI call).
 
 In `projects/arcanum`, Go:
 

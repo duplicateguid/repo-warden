@@ -10,8 +10,12 @@ import { Surface } from '../../skins/primitives/Surface';
 import { toast } from 'sonner';
 import { isAutoReloadEnabled, setAutoReloadEnabled } from '../../hooks/useAutoReloadOnUpdate';
 import { errorMessage } from '../../lib/errorMessage';
+import { TOOLBAR_SECONDARY } from '../../lib/controls';
+import { useCapabilities } from '../../hooks/useCapabilities';
 
 const SOFTWARE_UPDATES_TITLE = 'Software Updates';
+const UNSUPPORTED_REASON_ID = 'in-app-update-unsupported';
+const DARWIN = 'darwin';
 
 /** How long the "Updated" message stays readable before the first version check. */
 const RELOAD_DELAY_MS = 2000;
@@ -33,6 +37,17 @@ async function serverRunsVersion(version: string): Promise<boolean> {
   }
 }
 
+/** Why the update controls are disabled, and what to do instead. */
+function UnsupportedUpdateNotice({ os }: Readonly<{ os: string }>) {
+  const platform = os === DARWIN ? 'macOS' : 'this platform';
+  return (
+    <p id={UNSUPPORTED_REASON_ID} className="text-xs text-[var(--arc-text-secondary)]">
+      Arcanum cannot update itself on {platform}. Run{' '}
+      <code className="font-mono text-[var(--arc-text-primary)]">arc update</code> in a terminal, then restart Arcanum.
+    </p>
+  );
+}
+
 export function UpdatesSettings({
   config,
   onSaveConfig,
@@ -44,6 +59,10 @@ export function UpdatesSettings({
   const [autoReload, setAutoReload] = useState(isAutoReloadEnabled);
   const [updating, setUpdating] = useState(false);
   const [updateResult, setUpdateResult] = useState<string | null>(null);
+  const capabilities = useCapabilities();
+  // Only an explicit false disables: an older server does not report the field.
+  const unsupported = capabilities?.in_app_update === false;
+  const describedBy = unsupported ? UNSUPPORTED_REASON_ID : undefined;
 
   useEffect(() => {
     setAutoUpdate(config?.auto_update !== false);
@@ -130,6 +149,7 @@ export function UpdatesSettings({
       <div className="space-y-1">
         <h3 className="text-sm font-medium text-[var(--arc-text-primary)]">{SOFTWARE_UPDATES_TITLE}</h3>
         <p className="text-xs text-[var(--arc-text-muted)]">Configure how Arcanum checks for and applies updates.</p>
+        {unsupported && <UnsupportedUpdateNotice os={capabilities.os} />}
       </div>
 
       <div className="space-y-4">
@@ -138,7 +158,12 @@ export function UpdatesSettings({
             <Label className="text-sm text-[var(--arc-text-primary)]">Auto-update</Label>
             <p className="text-xs text-[var(--arc-text-muted)]">Automatically check for and install updates</p>
           </div>
-          <Switch checked={autoUpdate} onCheckedChange={handleAutoUpdateToggle} />
+          <Switch
+            checked={!unsupported && autoUpdate}
+            disabled={unsupported}
+            aria-describedby={describedBy}
+            onCheckedChange={handleAutoUpdateToggle}
+          />
         </Surface>
 
         <Surface as="div" {...searchable()} className={`${BLOCK_PANEL_CLASS} flex items-center justify-between`}>
@@ -154,7 +179,7 @@ export function UpdatesSettings({
             <Label className="text-sm text-[var(--arc-text-primary)]">Check frequency</Label>
             <p className="text-xs text-[var(--arc-text-muted)]">How often the daemon checks for new versions</p>
           </div>
-          <span className="text-sm text-[var(--arc-text-secondary)]">Every 24 hours</span>
+          <span className="text-sm text-[var(--arc-text-secondary)]">{unsupported ? 'Never' : 'Every 24 hours'}</span>
         </Surface>
 
         <Surface as="div" {...searchable()} className={`${BLOCK_PANEL_CLASS} space-y-2`}>
@@ -165,8 +190,9 @@ export function UpdatesSettings({
             </div>
             <Button
               onClick={handleForceUpdate}
-              disabled={updating}
-              className="border border-[var(--arc-border)] bg-[var(--arc-bg-surface)] text-[var(--arc-text-primary)] hover:bg-[var(--arc-border)]"
+              disabled={updating || unsupported}
+              aria-describedby={describedBy}
+              className={TOOLBAR_SECONDARY}
             >
               {updating ? <LoaderCircle className="w-4 h-4 animate-spin mr-1.5" /> : <Download className="w-4 h-4 mr-1.5" />}
               {updating ? 'Checking...' : 'Check for Updates'}

@@ -15,7 +15,7 @@ tags = ["api", "update", "daemon"]
 | `GET /api/health` | `{ "status": "ok" }` (no token) |
 | `GET /api/version` | `{ "version": "...", "capabilities": { ... } }` (no token) |
 | `GET /api/version/changelog?tag=` | `{ "body": "<release notes>" }`; `tag` defaults to the running version |
-| `POST /api/update` | `{ "status": "updated", "version": "..." }` or `"up_to_date"` |
+| `POST /api/update` | `{ "status": "updated", "version": "..." }` or `"up_to_date"`; `409` with an `error` where `in_app_update` is `false` (macOS) |
 
 `capabilities` says which platform-dependent features work on the server's operating system. Linux has all of them; macOS has none.
 

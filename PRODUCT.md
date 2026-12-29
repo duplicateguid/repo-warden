@@ -22,7 +22,7 @@ beat decoration; a screen that takes two seconds to parse has failed.
 ## Product Purpose
 
 Arcanum is a single Go binary (`arc`) with an embedded React dashboard, served over trusted
-HTTPS at `https://arcanum/` as a local systemd service. It discovers, monitors, and manages
+HTTPS at `https://arcanum/` as a local systemd service on Linux. It discovers, monitors, and manages
 every cloned git repository on the machine — plus the PRs, clusters, and security findings
 attached to them — with no database and no cloud dependency.
 

@@ -25,15 +25,23 @@ Later starts replace its files only when Arcanum bundles a newer version, and ke
 ## Installing and managing runes
 
 ```bash
-arc rune install <source>         # install from a local path, git or a release
-arc rune list [--json]            # list installed runes
-arc rune info <name>              # manifest, source and commands
-arc rune update <name>            # update one rune
-arc rune update                   # update all runes
-arc rune disable <name>           # disable without removing
+arc rune install <source>
+arc rune list [--json]
+arc rune info <name>
+arc rune update <name>
+arc rune update
+arc rune disable <name>
 arc rune enable <name>
-arc rune remove <name> [--yes]    # asks first unless --yes
+arc rune remove <name> [--yes]
 ```
+
+- `arc rune install <source>`: install from a local path, git or a release
+- `arc rune list [--json]`: list installed runes
+- `arc rune info <name>`: manifest, source and commands
+- `arc rune update <name>`: update one rune
+- `arc rune update`: update all runes
+- `arc rune disable <name>`: disable without removing
+- `arc rune remove <name> [--yes]`: asks first unless `--yes`
 
 ## Sources
 

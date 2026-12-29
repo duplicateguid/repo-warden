@@ -15,9 +15,12 @@ Shows the open pull request for the current branch of each tracked repository. M
 {{< cli "pr" >}}
 
 ```bash
-arc pr              # only repositories with an open PR
-arc pr atlas-api    # one repository
+arc pr
+arc pr atlas-api
 ```
+
+- `arc pr`: only repositories with an open PR
+- `arc pr atlas-api`: one repository
 
 | Argument / Flag | Description |
 |-----------------|-------------|

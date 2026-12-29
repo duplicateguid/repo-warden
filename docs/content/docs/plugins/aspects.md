@@ -16,10 +16,12 @@ An **Aspect** is a plugin for the web dashboard: it adds a view and can be turne
 Use the **Codex** view in the dashboard, or the command line:
 
 ```bash
-arc aspect list                  # what is installed, and whether it is enabled
+arc aspect list
 arc aspect enable clusters
 arc aspect disable achievements
 ```
+
+- `arc aspect list`: what is installed, and whether it is enabled
 
 Four aspects ship with Arcanum. They are written to `~/.config/arcanum/aspects/` when the daemon starts, and cannot be removed.
 
@@ -35,10 +37,13 @@ The repository page's **Security** tab is built in and is not an aspect.
 ## Installing your own aspect
 
 ```bash
-arc aspect install <source>      # local path, git or a release
-arc aspect update <name>         # or --all
+arc aspect install <source>
+arc aspect update <name>
 arc aspect remove <name> [--yes]
 ```
+
+- `arc aspect install <source>`: local path, git or a release
+- `arc aspect update <name>`: or `--all`
 
 `install` and `update` work from the source's `aspect.yaml`, take the same [sources and safety rules as runes](../runes/#sources), and use release assets named `arc-aspect-*` and per-plugin tags `aspects/<name>/…`. An aspect you install yourself is listed in the Codex and can be enabled or disabled, but **the dashboard does not load or render its UI**.
 

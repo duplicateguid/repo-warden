@@ -33,6 +33,7 @@ All paths are under `projects/arcanum/`.
 | `internal/daemon/`, `internal/health/`, `internal/hostsetup/` | systemd user service, health probe, checks for the bare `arcanum` URL |
 | `internal/git/`, `internal/github/` | Git operations and worktrees; pull requests through `gh` |
 | `internal/scanner/`, `internal/refresh/`, `internal/scheduler/` | Repository discovery, fetch and fast-forward, periodic sync |
+| `internal/platform/` | What works on each operating system |
 | `internal/repolock/` | One change at a time to a repository |
 | `internal/background/` | Background work that is stopped and waited for together |
 | `internal/notification/` | Event bus, digest, stored history and live push |
@@ -72,5 +73,6 @@ The dashboard is React and TypeScript, styled with Tailwind CSS and built with V
 | [020](../../adrs/020-auto-stash-under-its-own-ref/) | Auto-stash under its own ref |
 | [021](../../adrs/021-one-lock-per-repository/) | One lock per repository |
 | [022](../../adrs/022-drain-before-stopping/) | Drain before stopping |
+| [023](../../adrs/023-platform-support/) | Linux first, macOS with stated gaps, Windows through WSL |
 
 The [full list](../../adrs/) has the rest.

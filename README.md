@@ -22,13 +22,16 @@ Arcanum keeps every git repository you have cloned in view: which are clean, beh
 
 ## Install
 
-Download `arc` from the [latest release](https://github.com/duplicateguid/repo-warden/releases/latest) (Linux x64), make it executable and put it on your `PATH`, then:
+Download the binary from the [latest release](https://github.com/duplicateguid/repo-warden/releases/latest): `arc` for Linux x64, `arc-darwin-arm64` or `arc-darwin-amd64` for macOS. Make it executable, name it `arc` and put it on your `PATH`, then:
 
 ```bash
-arc scan ~/Git        # discover repositories
-arc status            # see everything
-arc daemon install    # run the dashboard in the background and open it
+arc scan ~/Git
+arc status
 ```
+
+`arc scan` discovers the repositories under a directory and `arc status` shows them all. On Linux, `arc daemon install` then runs the dashboard in the background and opens it.
+
+On [macOS](https://duplicateguid.github.io/repo-warden/docs/getting-started/install/#macos), the binaries are not notarized, so remove the quarantine mark from one that a browser downloaded. There is no background service: install mkcert (`brew install mkcert`), run `arc tls trust`, then `arc daemon foreground`. Arcanum does not update itself there; run `arc update`. There is no Windows binary; use WSL. [Platform support](https://duplicateguid.github.io/repo-warden/docs/getting-started/platform-support/) lists what works where.
 
 [Getting Started](https://duplicateguid.github.io/repo-warden/docs/getting-started/) walks through each step, and [Contributing](https://duplicateguid.github.io/repo-warden/docs/contributing/setup/) covers building from source.
 

@@ -12,6 +12,8 @@ tags = ["cli", "daemon", "service"]
 
 Runs the dashboard server, either in the foreground or as a systemd **user** service.
 
+The service is available on Linux only. On macOS, `foreground` is the only subcommand.
+
 | Subcommand | Description |
 |------------|-------------|
 | [`install`](#arc-daemon-install) | Set up HTTPS, then install, enable and start the service |

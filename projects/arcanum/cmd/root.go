@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"udit.ca/arcanum/internal/config"
+	"udit.ca/arcanum/internal/platform"
 )
 
 // Injected by release builds via ldflags.
@@ -88,7 +89,7 @@ func init() {
 	rootCmd.AddCommand(prCmd())
 	rootCmd.AddCommand(syncCmd())
 	rootCmd.AddCommand(sshCmd())
-	rootCmd.AddCommand(daemonCmd())
+	rootCmd.AddCommand(daemonCmd(platform.Current()))
 	rootCmd.AddCommand(newRuneCmd())
 	rootCmd.AddCommand(newCantripCmd())
 	rootCmd.AddCommand(newAspectCmd())

@@ -102,6 +102,8 @@ var typeFiles = []outputFile{
 	{name: "repos", types: []entry{
 		{"git.RepoStatus", "RepoStatus"},
 		{"git.RemoteProtocol", "RemoteProtocol"},
+		{"git.SyncBlockReason", "SyncBlockReason"},
+		{"git.SyncBlock", "SyncBlock"},
 		{"git.RepoInfo", "RepoInfo"},
 		{"familiar.RepoSummary", "RepoSummary"},
 		{"server.scanResponse", "ScanResult"},

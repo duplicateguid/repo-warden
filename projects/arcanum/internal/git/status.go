@@ -60,6 +60,9 @@ type RepoInfo struct {
 	Version         string                `json:"version,omitempty"`
 	// Error is why the repository could not be read. The rest is then not known.
 	Error string `json:"error,omitempty"`
+	// SyncBlocked says why the repository could not be synced. It stays until a
+	// sync succeeds.
+	SyncBlocked *SyncBlock `json:"syncBlocked,omitempty"`
 }
 
 func determineStatus(uncommitted int, ahead, behind int) RepoStatus {

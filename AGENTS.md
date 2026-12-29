@@ -44,6 +44,7 @@ In `projects/arcanum`, Go:
 | `internal/familiar/`, `internal/agentcli/`, `internal/copilotmodels/` | Agent sessions and their worktrees; AI CLI command lines; Copilot's models |
 | `internal/plugin/`, `internal/codex/`, `internal/cantrip/` | Installing and running runes and aspects; the registry of bundled plugins; cantrip scripts |
 | `internal/security/` | Vulnerability scans and fixes |
+| `internal/syncstate/` | Why a repository cannot be synced, kept on disk until a sync succeeds |
 | `internal/terminal/`, `internal/session/`, `internal/shellenv/` | Browser terminal; saved command output; the shell and environment commands run in |
 | `internal/daemon/`, `internal/health/`, `internal/hostsetup/`, `internal/updater/` | systemd service; health probe; host setup report; self-update |
 | `internal/platform/` | What `arc` can do on each operating system, taken from `GOOS` |

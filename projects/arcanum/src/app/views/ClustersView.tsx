@@ -5,13 +5,14 @@ import { api, type GolemCluster, type GolemClusterStatus } from '../api/client';
 import { SessionOutputPane } from '../components/SessionOutputPane';
 import { type OutputLine } from '../lib/session-output';
 import { streamCommand, buildStreamCallbacks, nowTimestamp } from '../lib/command-stream';
-import { EMPTY_CACHE, type ClusterSubTab, type ClusterDataCache } from '../components/cluster/types';
+import type { ClusterSubTab, ClusterDataCache } from '../components/cluster/types';
 import { ClusterDeploys } from '../components/cluster/ClusterDeploys';
 import { ClusterHealth } from '../components/cluster/ClusterHealth';
 import type { SecondaryNavItem } from '../shell/SecondaryRail';
 import { ShellRail } from '../shell/skinnedNav';
 import { useTopbar } from '../shell/ShellContext';
 import { SkinSlot } from '../skins/SkinSlot';
+import { useClusterData } from './useClusterData';
 import { UNKNOWN_CAUSE, errorMessage } from '../lib/errorMessage';
 
 const SUBTABS: SecondaryNavItem[] = [
@@ -42,6 +43,16 @@ function PaneSpinner() {
     <div className="flex items-center justify-center py-12 text-[var(--arc-text-secondary)]">
       <Loader2 className="w-5 h-5 animate-spin" />
     </div>
+  );
+}
+
+/** Names what the last read did not get, so that an old or empty list is not taken for the current one. */
+function FailedReads({ names }: Readonly<{ names: string[] }>) {
+  if (names.length === 0) return null;
+  return (
+    <output className="block px-4 py-2 text-xs text-[var(--arc-accent-gold)]">
+      Could not read {names.join(', ')}. What is shown for them may be missing or out of date.
+    </output>
   );
 }
 
@@ -117,9 +128,8 @@ export function ClustersView() {
   const [clustersLoading, setClustersLoading] = useState(true);
   const [error, setError] = useState('');
   const [subTab, setSubTab] = useState<ClusterSubTab>('overview');
-  const [refreshKey, setRefreshKey] = useState(0);
   const [pollInterval, setPollInterval] = useState(300);
-  const [cache, setCache] = useState<ClusterDataCache>(EMPTY_CACHE);
+  const { cache, failedReads } = useClusterData(pollInterval);
   const outputRef = useRef<HTMLDivElement>(null);
 
   useTopbar(
@@ -145,37 +155,6 @@ export function ClustersView() {
       .finally(() => setClustersLoading(false));
   }, []);
 
-  const fetchClusterData = useCallback(() => {
-    Promise.all([
-      api.getClusterHealth(),
-      api.getClusterCharts(),
-      api.getClusterHelmReleases(),
-      api.getClusterDeployDrift(),
-      api.getClusterPodProblems(),
-      api.getClusterNodeResources(),
-      api.getClusterEvents(),
-    ])
-      .then(([health, charts, releases, drift, pods, nodes, events]) => {
-        setCache({
-          health,
-          charts: charts.charts || [],
-          releases: releases.releases || [],
-          drifts: drift.available ? (drift.drifts || []) : [],
-          problemPods: pods.pods || [],
-          nodeResources: nodes.nodes || [],
-          events: events.events || [],
-          loaded: true,
-        });
-      })
-      .catch(() => {
-        setCache(prev => ({
-          ...prev,
-          health: { available: false, error: 'Failed to fetch', nodes: { total: 0, ready: 0 }, pods: { running: 0, pending: 0, failed: 0, total: 0 } },
-          loaded: true,
-        }));
-      });
-  }, []);
-
   useEffect(() => {
     api.getConfig().then(cfg => {
       if (cfg.cluster_poll_interval !== undefined) {
@@ -186,20 +165,7 @@ export function ClustersView() {
 
   useEffect(() => {
     fetchClusters();
-    fetchClusterData();
-  }, [fetchClusters, fetchClusterData]);
-
-  useEffect(() => {
-    if (refreshKey > 0) fetchClusterData();
-  }, [refreshKey, fetchClusterData]);
-
-  useEffect(() => {
-    if (pollInterval === 0) return;
-    const interval = setInterval(() => {
-      setRefreshKey(k => k + 1);
-    }, pollInterval * 1000);
-    return () => clearInterval(interval);
-  }, [pollInterval]);
+  }, [fetchClusters]);
 
   const callbacks = buildStreamCallbacks(setOutput);
 
@@ -249,6 +215,7 @@ export function ClustersView() {
       >
         <ShellRail items={SUBTABS} aria-label="Cluster sections" />
         <div className="flex-1 min-w-0 min-h-0 overflow-hidden flex flex-col">
+          <FailedReads names={failedReads} />
           <ClusterPanes
             clustersLoading={clustersLoading}
             error={error}

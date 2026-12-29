@@ -51,7 +51,7 @@ For each cluster Arcanum shows the name, kube-context and registries, sorted by 
 
 ## Using the view
 
-The view has four subtabs: [Overview](#overview), [Deploys](#deploys), [Health](#health) and **Output**, which shows the output of a cluster switch. The data is fetched when the view opens, is kept while it stays open, and is read again every [`cluster_poll_interval`](#refresh-interval) seconds.
+The view has four subtabs: [Overview](#overview), [Deploys](#deploys), [Health](#health) and **Output**, which shows the output of a cluster switch. The data is fetched when the view opens, is kept while it stays open, and is read again every [`cluster_poll_interval`](#refresh-interval) seconds while the tab is visible.
 
 ## Overview
 

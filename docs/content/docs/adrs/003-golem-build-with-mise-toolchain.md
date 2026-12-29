@@ -31,9 +31,10 @@ Chosen option: **golem builders on a host toolchain pinned by mise**, because go
 
 `task build-arcanum` in `taskfile.yml` runs, in this order:
 
-1. `gol build pnpm arcanum`, which writes the dashboard to `internal/server/dist`.
-2. `gol build go arcanum --binary-name arc`, which embeds it.
-3. A step that stages the frontend coverage report. It is last because the Go build recreates the artifacts directory.
+1. `scripts/check.sh darwin`, which vets the Go code for macOS.
+2. `gol build pnpm arcanum`, which writes the dashboard to `internal/server/dist`.
+3. `gol build go arcanum --binary-name arc`, which embeds it.
+4. Steps that stage the frontend coverage report and write `SHA256SUMS`. They are last because the Go build recreates the artifacts directory.
 
 Both builders receive `--local` by default. Setting `LOCAL_BUILD_ARG=` to an empty value selects golem's containerized builders. `mise.toml` pins Go, Node, pnpm and jq, and the CI workflow turns on mise for the same reason.
 

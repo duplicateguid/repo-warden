@@ -27,25 +27,42 @@ tasks:
     # two seams MUST run in order: the pnpm build produces internal/server/dist
     # (the embed input), then the Go build embeds it. Both builders run on the
     # host by default; containerized builds remain available through LOCAL_BUILD_ARG.
+    vars:
+      # Built every time. The linux/amd64 binary is named arc, any other one
+      # arc-<os>-<arch>.
+      PLATFORMS: linux/amd64
+      # Added in CI on main only, where releases come from. Keep in step with
+      # release-files in .github/workflows/ci.yaml.
+      MACOS_PLATFORMS: darwin/arm64,darwin/amd64
     cmds:
       - task: clean-project
         vars:
           PROJECT_NAME: arcanum
+      # Pull request builds have no macOS binary, so this is what stops one that
+      # breaks the macOS build.
+      - cmd: |-
+          if [ -z "{{.SKIP_VALIDATION_ARG}}" ]; then ./scripts/check.sh darwin; fi
+        silent: true
       # `--env VITEST_MAX_WORKERS` preserves the CI worker cap across the
       # container boundary and is skipped by --local builds when unset.
       - cmd: |-
           if [ -n "${CI:-}" ] && [ -z "${VITEST_MAX_WORKERS:-}" ]; then export VITEST_MAX_WORKERS=4; fi
           gol build pnpm arcanum --env VITEST_MAX_WORKERS {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}} {{.LOCAL_BUILD_ARG}}
       # This recreates artifacts/projects/arcanum/, so stage frontend lcov last.
-      - cmd: gol build go arcanum --binary-name arc --platforms linux/amd64 {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}} {{.LOCAL_BUILD_ARG}}
+      - cmd: |-
+          platforms={{.PLATFORMS}}
+          case "${GITHUB_EVENT_NAME:-} ${GITHUB_REF:-}" in
+            "push refs/heads/main" | "workflow_dispatch refs/heads/main") platforms="$platforms,{{.MACOS_PLATFORMS}}" ;;
+          esac
+          gol build go arcanum --binary-name arc --platforms "$platforms" {{.SKIP_VALIDATION_ARG}} {{.VERBOSE_ARG}} {{.LOCAL_BUILD_ARG}}
       - cmd: |-
           set -e
           # Prefix vitest's project-relative SF paths so they resolve from the repository root.
           mkdir -p artifacts/projects/arcanum/test-results
           sed 's#^SF:#SF:projects/arcanum/#' projects/arcanum/coverage/lcov.info > artifacts/projects/arcanum/test-results/lcov.info
         silent: true
-      # Published next to arc by golem's release job.
-      - cmd: cd artifacts/projects/arcanum && sha256sum arc > SHA256SUMS
+      # Covers every binary built; published next to them by golem's release job.
+      - cmd: cd artifacts/projects/arcanum && sha256sum arc* > SHA256SUMS
         silent: true
 
   # ─── Fast Checks ────────────────────────────────────────────

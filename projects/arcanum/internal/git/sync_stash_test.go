@@ -37,6 +37,7 @@ func (r *recordingRunner) index(prefix string) int {
 }
 
 func TestSyncRepo_StashesOnlyWhenHeadMoves(t *testing.T) {
+	t.Parallel()
 	toMain := func(e *sharedBranchEnv) { gitRun(e.t, e.mine, "checkout", "main") }
 	tests := []struct {
 		name       string
@@ -77,12 +78,13 @@ func TestSyncRepo_StashesOnlyWhenHeadMoves(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			e := newSharedBranchEnv(t)
 			tt.setup(e)
 			e.write(fileShared, mineEdit)
 			e.addWIP()
 			r := &recordingRunner{Runner: execRunner{}}
-			useRunner(t, r)
+			routeRunner(t, r)
 
 			res, err := SyncRepo(t.Context(), e.mine)
 
@@ -106,11 +108,12 @@ func TestSyncRepo_StashesOnlyWhenHeadMoves(t *testing.T) {
 // TestFailedPushKeepsWhatWasNotStashed has the push fail on a branch that did not
 // have to move, so that the changes are in no stash when the sync backs out.
 func TestFailedPushKeepsWhatWasNotStashed(t *testing.T) {
+	t.Parallel()
 	e := newSharedBranchEnv(t)
 	writeAndCommit(t, e.mine, fileMine, "mine\n", "own change")
 	e.write(fileShared, mineEdit)
 	head := e.head()
-	useRunner(t, &hookRunner{Runner: execRunner{}, dir: e.mine, before: func(args []string) (bool, string, error) {
+	routeRunner(t, &hookRunner{Runner: execRunner{}, dir: e.mine, before: func(args []string) (bool, string, error) {
 		return args[0] == "push", "rejected", errTest
 	}})
 
@@ -128,11 +131,12 @@ func TestFailedPushKeepsWhatWasNotStashed(t *testing.T) {
 // TestFailedPushKeepsLaterEdits has the user edit a file that the sync brought
 // in, while it pushes. Backing out must not take that edit away.
 func TestFailedPushKeepsLaterEdits(t *testing.T) {
+	t.Parallel()
 	e := newSharedBranchEnv(t)
 	writeAndCommit(t, e.mine, fileMine, "mine\n", "own change")
 	e.advanceMain()
 	e.write(fileShared, mineEdit)
-	useRunner(t, &hookRunner{Runner: execRunner{}, dir: e.mine, before: func(args []string) (bool, string, error) {
+	routeRunner(t, &hookRunner{Runner: execRunner{}, dir: e.mine, before: func(args []string) (bool, string, error) {
 		if args[0] != "push" {
 			return false, "", nil
 		}
@@ -164,6 +168,7 @@ func (e *sharedBranchEnv) changes() string {
 // TestSyncRepo_ChangesComeBackAsTheyWere checks every kind of change, staged and
 // not.
 func TestSyncRepo_ChangesComeBackAsTheyWere(t *testing.T) {
+	t.Parallel()
 	e := newSharedBranchEnv(t)
 	for _, name := range []string{"staged", "partly", "deleted", "removed", "renamed", "script"} {
 		writeAndCommit(t, e.mine, name, name+"\n", "add "+name)
@@ -199,6 +204,7 @@ func TestSyncRepo_ChangesComeBackAsTheyWere(t *testing.T) {
 // TestSyncRepo_UntrackedInTheWay has an untracked file, or several, where a
 // tracked one belongs. A reset would delete them without a word.
 func TestSyncRepo_UntrackedInTheWay(t *testing.T) {
+	t.Parallel()
 	const dir, inDir = "dir", "dir/file.txt"
 	remove := func(e *sharedBranchEnv, name string) {
 		if err := os.RemoveAll(filepath.Join(e.mine, name)); err != nil {
@@ -250,6 +256,7 @@ func TestSyncRepo_UntrackedInTheWay(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			e := newSharedBranchEnv(t)
 			writeTestFile(t, e.mine, ".gitignore", "*.log\n")
 			mkdir(e, dir)
@@ -278,6 +285,7 @@ func TestSyncRepo_UntrackedInTheWay(t *testing.T) {
 // TestSyncRepo_UntrackedFileThatTheUpdateAdds has the remote add a file that is
 // there already, untracked and with other content.
 func TestSyncRepo_UntrackedFileThatTheUpdateAdds(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		setup      func(e *sharedBranchEnv)
@@ -289,6 +297,7 @@ func TestSyncRepo_UntrackedFileThatTheUpdateAdds(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			e := newSharedBranchEnv(t)
 			e.advanceMain()
 			tt.setup(e)

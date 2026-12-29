@@ -65,16 +65,18 @@ func assertFile(t *testing.T, dir, name, want string) {
 // TestUsersStashIsLeftAlone has the user push onto the stash, from another
 // worktree, at each step of a sync that puts changes aside and restores them.
 func TestUsersStashIsLeftAlone(t *testing.T) {
+	t.Parallel()
 	const message = "the user's own"
 	for _, step := range []string{"stash create", "update-ref refs/", "reset --hard", "stash apply", "update-ref -d"} {
 		t.Run("before "+step, func(t *testing.T) {
+			t.Parallel()
 			e := newSharedBranchEnv(t)
 			e.advanceMain()
 			sibling := e.addSibling()
 			e.write(fileShared, mineEdit)
 			e.write(fileWIP, mineEdit)
 			pushed := false
-			useRunner(t, &hookRunner{Runner: execRunner{}, dir: e.mine, before: func(args []string) (bool, string, error) {
+			routeRunner(t, &hookRunner{Runner: execRunner{}, dir: e.mine, before: func(args []string) (bool, string, error) {
 				if strings.HasPrefix(strings.Join(args, " "), step) && !pushed {
 					pushed = true
 					gitRun(t, sibling, "stash", "push", "-u", "-m", message)
@@ -104,6 +106,7 @@ func TestUsersStashIsLeftAlone(t *testing.T) {
 // TestConcurrentSyncsOfWorktrees syncs worktrees of one repository at once and
 // over again, and expects each to keep its own changes.
 func TestConcurrentSyncsOfWorktrees(t *testing.T) {
+	t.Parallel()
 	const worktrees, rounds = 5, 4
 	e := newSharedBranchEnv(t)
 	gitRun(t, e.mine, "config", "gc.auto", "0")

@@ -22,6 +22,7 @@ func (e *sharedBranchEnv) commitMine(content string) {
 }
 
 func TestSyncRepo_SaysWhetherItChangedAnything(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		setup       func(e *sharedBranchEnv)
@@ -113,6 +114,7 @@ func TestSyncRepo_SaysWhetherItChangedAnything(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			e := newSharedBranchEnv(t)
 			tt.setup(e)
 			before := e.head()
@@ -153,6 +155,7 @@ func (r *failingRunner) Run(ctx context.Context, repoPath string, args ...string
 // another commit than before. The next sync has nothing to do, so this one has to
 // say that the repository has changed.
 func TestSyncRepo_FailedAfterTheBranchMoved(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		refused     []string
@@ -163,9 +166,10 @@ func TestSyncRepo_FailedAfterTheBranchMoved(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			e := newSharedBranchEnv(t)
 			e.advanceMain()
-			useRunner(t, &failingRunner{Runner: execRunner{}, prefixes: tt.refused})
+			routeRunner(t, &failingRunner{Runner: execRunner{}, prefixes: tt.refused})
 
 			res, err := SyncRepo(t.Context(), e.mine)
 

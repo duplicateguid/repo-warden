@@ -21,6 +21,7 @@ func (e *sharedBranchEnv) mergeMainWithExtra() {
 }
 
 func TestSyncRepoNamesTheDivergedBranch(t *testing.T) {
+	t.Parallel()
 	localChange := func(e *sharedBranchEnv) {
 		writeAndCommit(e.t, e.mine, fileMine, "mine\n", "local change")
 	}
@@ -116,6 +117,7 @@ func TestSyncRepoNamesTheDivergedBranch(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			e := newSharedBranchEnv(t)
 			tt.setup(e)
 

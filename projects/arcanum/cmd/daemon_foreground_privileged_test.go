@@ -192,6 +192,7 @@ func TestBindPrivilegedListenerUsesSeam(t *testing.T) {
 }
 
 func TestServePrivilegedListener(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		bind       bool
@@ -205,6 +206,7 @@ func TestServePrivilegedListener(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			port := freeTCPPort(t)
 
 			var ln net.Listener

@@ -5,7 +5,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"udit.ca/arcanum/internal/notification"
 )
@@ -52,7 +51,7 @@ func TestFixer_EmitsFixCompleteEvent(t *testing.T) {
 	}
 	f.emitFixCompleteEvent(job, "my-repo")
 
-	time.Sleep(200 * time.Millisecond)
+	unsub() // returns once the handler has had every event
 
 	mu.Lock()
 	defer mu.Unlock()
@@ -95,7 +94,7 @@ func TestFixer_EmitsFixCompleteEventNoPR(t *testing.T) {
 	job := &FixJob{status: FixDone, prURL: ""}
 	f.emitFixCompleteEvent(job, "my-repo")
 
-	time.Sleep(200 * time.Millisecond)
+	unsub() // returns once the handler has had every event
 
 	mu.Lock()
 	defer mu.Unlock()
@@ -130,7 +129,7 @@ func TestFixer_EmitsFixFailedEvent(t *testing.T) {
 
 	f.emitFixFailedEvent("my-repo", "copilot crashed")
 
-	time.Sleep(200 * time.Millisecond)
+	unsub() // returns once the handler has had every event
 
 	mu.Lock()
 	defer mu.Unlock()
@@ -184,7 +183,7 @@ func TestFixer_FailJobEmitsEvent(t *testing.T) {
 	job := &FixJob{status: FixFixing, step: 3, output: []string{}}
 	f.failJob(job, "my-repo", 3, fmt.Errorf("worktree creation failed"))
 
-	time.Sleep(200 * time.Millisecond)
+	unsub() // returns once the handler has had every event
 
 	mu.Lock()
 	defer mu.Unlock()

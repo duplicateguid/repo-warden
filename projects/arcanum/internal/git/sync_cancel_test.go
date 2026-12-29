@@ -67,6 +67,7 @@ func (e *sharedBranchEnv) assertNothingStranded() {
 // command, then after the second, and so on until the sync completes, and syncs
 // again each time.
 func TestSyncRepo_CanceledAfterEachCommand(t *testing.T) {
+	t.Parallel()
 	scenarios := []struct {
 		name  string
 		setup func(e *sharedBranchEnv)
@@ -117,6 +118,7 @@ func TestSyncRepo_CanceledAfterEachCommand(t *testing.T) {
 	}
 	for _, sc := range scenarios {
 		t.Run(sc.name, func(t *testing.T) {
+			t.Parallel()
 			for n, finished := 1, false; !finished; n++ {
 				e := newSharedBranchEnv(t)
 				sc.setup(e)
@@ -125,10 +127,10 @@ func TestSyncRepo_CanceledAfterEachCommand(t *testing.T) {
 
 				ctx, cancel := context.WithCancel(t.Context())
 				r := &cancelingRunner{Runner: execRunner{}, count: n, cancel: cancel}
-				useRunner(t, r)
+				unroute := routeRunner(t, r)
 				res, err := SyncRepo(ctx, e.mine)
 				cancel()
-				SetRunner(execRunner{})
+				unroute()
 				finished = r.count > 0
 
 				e.assertNothingStranded()
@@ -271,6 +273,7 @@ func TestRealignDefaultBranchTimeout(t *testing.T) {
 // TestReadsEndWithTheContext checks that a read made of several commands does
 // not present the zero values of those that did not run as an answer.
 func TestReadsEndWithTheContext(t *testing.T) {
+	t.Parallel()
 	e := newSharedBranchEnv(t)
 	gitRun(t, e.mine, "worktree", "add", "-b", "extra", filepath.Join(t.TempDir(), "extra"))
 	reads := map[string]func(ctx context.Context) error{
@@ -282,7 +285,7 @@ func TestReadsEndWithTheContext(t *testing.T) {
 			for n, finished := 1, false; !finished; n++ {
 				ctx, cancel := context.WithCancel(t.Context())
 				r := &cancelingRunner{Runner: execRunner{}, count: n, cancel: cancel}
-				useRunner(t, r)
+				routeRunner(t, r)
 				err := read(ctx)
 				cancel()
 				finished = r.count > 0
@@ -316,6 +319,7 @@ func (r *stoppedRunner) Run(ctx context.Context, repoPath string, args ...string
 // command that takes too long, such as the status of a worktree on a disk that
 // does not answer. The worktree must not be reported as clean.
 func TestReadsFailWhenACommandIsStopped(t *testing.T) {
+	t.Parallel()
 	e := newSharedBranchEnv(t)
 	gitRun(t, e.mine, "worktree", "add", "-b", "extra", filepath.Join(t.TempDir(), "extra"))
 	reads := map[string]func() error{
@@ -326,7 +330,7 @@ func TestReadsFailWhenACommandIsStopped(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			for n, finished := 1, false; !finished; n++ {
 				r := &stoppedRunner{Runner: execRunner{}, count: n}
-				useRunner(t, r)
+				routeRunner(t, r)
 				err := read()
 				finished = r.count > 0
 				if finished != (err == nil) || (err != nil && !errors.Is(err, errStopped)) {

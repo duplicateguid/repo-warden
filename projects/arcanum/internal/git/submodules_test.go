@@ -27,6 +27,7 @@ type submoduleEnv struct {
 
 func newSubmoduleEnv(t *testing.T) *submoduleEnv {
 	t.Helper()
+	isolateGitEnv(t)
 	e := &submoduleEnv{sharedBranchEnv: newSharedBranchEnv(t)}
 	gitRun(t, e.mine, "config", "--global", "protocol.file.allow", "always")
 	root := t.TempDir()

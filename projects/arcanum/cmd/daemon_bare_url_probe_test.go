@@ -48,6 +48,7 @@ func TestArcanumHealthOK(t *testing.T) {
 }
 
 func TestProbeArcanumSucceedsAndGivesUp(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
 	}))

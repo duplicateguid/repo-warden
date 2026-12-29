@@ -20,7 +20,7 @@ It needs a golem cluster configuration, `gol`, `kubectl` and `helm`. See [Cluste
 
 ![The Clusters view: the active cluster, its nodes and applications, and any problem pods](../../../screenshots/clusters.jpg)
 
-The subtitle names the active cluster. A rail switches between four tabs. Data is read when you open the view and then every `cluster_poll_interval` seconds (300 by default; set it under [General](../settings/#general), where 0 turns polling off).
+The subtitle names the active cluster. A rail switches between four tabs. Data is read when you open the view and then every `cluster_poll_interval` seconds (300 by default; set it under [General](../settings/#general), where 0 turns polling off). A hidden tab reads nothing; it catches up when you return to it. If part of the data cannot be read, a line above the tab names it and the rest stays current.
 
 ## Overview
 

@@ -20,7 +20,7 @@ function StateCard({ state, label, count, pressed, choose }: Readonly<StateFilte
       onClick={choose}
       aria-pressed={pressed}
       aria-label={`${label} ${count}`}
-      // `data-pinned` is the card finish's gilt rim (skins/tarot.css).
+      // `data-pinned` is the card finish's gilt rim (skins/tarot-cards.css).
       data-pinned={pressed || undefined}
       className={cn(paperClassName(true), 'arc-state-card flex w-[76px] shrink-0 flex-col items-center gap-0.5 rounded-md px-1 pt-1.5 pb-1 text-[var(--arc-text-primary)]')}
     >

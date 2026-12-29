@@ -34,7 +34,7 @@ This supersedes the card-style setting of ADR 014: the `card_style` setting is r
 - A **skin** is the overall look. A **theme** is the colour palette ([ADR 012](../012-themes-as-css-custom-properties/)). Any skin works with any theme.
 - `src/app/skins/registry.ts` holds `SKINS`, one `SkinDefinition` each. There are two: `ledger` (flat panels, wide cards) and `tarot` (tall framed paper cards; tables and settings drawn open on the theme's ground). `tarot` is the default, and each skin names the theme it ships with.
 - A skin changes the look in two layers:
-  - **Stylesheet.** Views use primitives (`Surface`, `SurfaceHeader`, `DataTable`, `EntityCard`, `Slip`) that render semantic classes, and `src/styles/skins/<id>.css` styles them under `[data-skin='<id>']`.
+  - **Stylesheet.** Views use primitives (`Surface`, `SurfaceHeader`, `DataTable`, `EntityCard`, `Slip`) that render semantic classes, and `src/styles/skins/<id>.css` (with further `<id>-*.css` sheets when it is long) styles them under `[data-skin='<id>']`.
   - **Presenters.** Where the layout differs, the view renders `<SkinSlot name="...">`. A presenter takes data and callbacks and fetches nothing. The repository cards are the exception: their pull request badge loads its own data. The slots and their props are listed in `src/app/skins/slots.ts`.
 - Ledger fills every slot, so it is both the contract and the fallback: a slot a skin leaves out is drawn by Ledger's presenter.
 - A view does not ask which skin is active. A difference belongs in a primitive, a slot or a field of the definition, and a test scans the sources for comparisons of the skin id.

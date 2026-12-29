@@ -6,6 +6,8 @@
 // differs between the supported CLIs (binary name, flags, model handling, the
 // commit co-author trailer) lives here so callers never branch on the CLI
 // themselves.
+//
+// Entry points: Parse, Normalize, CLI.Command and CLI.PromptCommand.
 package agentcli
 
 import (

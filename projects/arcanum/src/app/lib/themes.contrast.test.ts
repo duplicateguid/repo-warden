@@ -2,8 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { readAppStyles } from './appStylesFixture';
-import { collectSources, jsxElementAt, rendersWords, stripComments } from './jsxScan';
+import { readAppStyles } from '../../testing/appStylesFixture';
+import { collectSources, jsxElementAt, rendersWords, stripComments } from '../../testing/jsxScan';
 import { THEMES, type ArcanumTheme } from './themes';
 import {
   contrastRatio,
@@ -11,7 +11,7 @@ import {
   oklchChroma,
   oklchHue,
   perceptualLightness,
-} from './contrast';
+} from '../../testing/contrast';
 
 /**
  * Contrast regression guard.

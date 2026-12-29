@@ -1,6 +1,8 @@
 // Package atomicfile replaces files so that a failure never leaves one half
 // written: the data goes to a temporary file beside the target, which is renamed
 // over it once it is on disk.
+//
+// Entry points: Write and Update.
 package atomicfile
 
 import (

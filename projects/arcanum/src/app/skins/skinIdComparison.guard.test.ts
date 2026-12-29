@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { relative, sep } from 'node:path';
-import { collectSources, stripComments } from '../lib/jsxScan';
+import { collectSources, stripComments } from '../../testing/jsxScan';
 
 /**
  * A view never asks which skin is active: a difference belongs in a primitive, a

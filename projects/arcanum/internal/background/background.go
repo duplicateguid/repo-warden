@@ -1,5 +1,7 @@
 // Package background runs goroutines that can be stopped and waited for
 // together, so that a process can end without cutting its own work off.
+//
+// Entry points: NewGroup, Group.Go, Group.Stop and Wait.
 package background
 
 import (

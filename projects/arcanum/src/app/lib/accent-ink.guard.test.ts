@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { relative } from 'node:path';
-import { collectSources, glyphTags, jsxElementAt, rendersWords, stripComments } from './jsxScan';
+import { collectSources, glyphTags, jsxElementAt, rendersWords, stripComments } from '../../testing/jsxScan';
 
 /**
  * Drift guard: no element may paint a *label* in the same accent that tints its

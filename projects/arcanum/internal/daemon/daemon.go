@@ -4,6 +4,8 @@
 // unit, so installing, starting, stopping and updating it never requires
 // sudo. Lingering is enabled so the service still starts at boot and survives
 // logout, which is the one behaviour a user unit does not get for free.
+//
+// Entry points: Install, Remove, Start, Stop and RequestRestart.
 package daemon
 
 import (

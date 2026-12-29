@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest';
 
 import { WORKTREE_STATES } from '../api/client';
 import { STATE_META } from '../components/familiar/stateMeta';
-import { readAppStyles } from '../lib/appStylesFixture';
-import { contrastRatio, formatHexColor, fromOklab, parseHexColor, toOklab } from '../lib/contrast';
-import { TEXT_MIN, NON_TEXT_MIN } from '../lib/stateContrast';
-import { stripComments } from '../lib/jsxScan';
+import { readAppStyles } from '../../testing/appStylesFixture';
+import { contrastRatio, formatHexColor, fromOklab, parseHexColor, toOklab } from '../../testing/contrast';
+import { TEXT_MIN, NON_TEXT_MIN } from '../../testing/stateContrast';
+import { stripComments } from '../../testing/jsxScan';
 import { CSS_VAR_MAP, THEMES, type ArcanumTheme } from '../lib/themes';
 import { SKINS, type SkinId } from './registry';
 import { readSkinStyles } from './skinStylesFixture';

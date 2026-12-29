@@ -12,7 +12,7 @@ import {
   resolveToken,
   type ColorSpec,
 } from './stateContrast';
-import { THEMES } from './themes';
+import { THEMES } from '../app/lib/themes';
 
 const THEME_COUNT = Object.keys(THEMES).length;
 

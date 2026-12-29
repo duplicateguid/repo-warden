@@ -1,5 +1,7 @@
 // Package familiar describes live agent sessions ("familiars") and the
 // worktrees they are in. src/app/api/types/familiars.ts mirrors these types.
+//
+// Entry points: NewCache, Join, ReadLineage and PlanPrune.
 package familiar
 
 import (

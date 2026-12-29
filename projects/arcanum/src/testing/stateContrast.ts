@@ -48,7 +48,7 @@
  */
 
 import { contrastRatio, formatHexColor, mixOklab, parseHexColor } from './contrast';
-import { CSS_VAR_MAP, THEMES, type ArcanumTheme } from './themes';
+import { CSS_VAR_MAP, THEMES, type ArcanumTheme } from '../app/lib/themes';
 
 /** WCAG 1.4.11 floor for non-text UI state and boundaries. */
 export const NON_TEXT_MIN = 3;

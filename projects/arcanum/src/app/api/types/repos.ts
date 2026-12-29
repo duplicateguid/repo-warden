@@ -10,6 +10,8 @@ export type {
   RepoStatus,
   ScanResult,
   SyncResponse,
+  SyncBlock,
+  SyncBlockReason,
   SyncResult,
 } from '../generated/repos';
 

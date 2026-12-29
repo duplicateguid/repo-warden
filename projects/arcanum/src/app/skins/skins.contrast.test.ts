@@ -107,6 +107,7 @@ interface PaperElement {
 const scoped = (skin: SkinId, selector: string) => `[data-skin='${skin}'] ${selector}`;
 const CARD_FROZEN = '.arc-paper-card[data-frozen]';
 const CARD_SICK = '.arc-paper-card[data-sick]';
+const CARD_BLOCKED = '.arc-paper-card[data-blocked]';
 const CARD_CRITICAL = ".arc-paper-card[data-sick='critical']";
 
 const ELEMENTS: PaperElement[] = [
@@ -115,6 +116,7 @@ const ELEMENTS: PaperElement[] = [
   { name: 'frozen card', selectors: (skin) => [scoped(skin, CARD_FROZEN)], hovers: false },
   { name: 'sick card', selectors: (skin) => [scoped(skin, CARD_SICK)], hovers: false },
   { name: 'critical card', selectors: (skin) => [scoped(skin, CARD_SICK), scoped(skin, CARD_CRITICAL)], hovers: false },
+  { name: 'blocked card', selectors: (skin) => [scoped(skin, CARD_BLOCKED)], hovers: false },
 ];
 
 const paperSelector = (skin: SkinId) => `${scoped(skin, '.arc-paper')}, ${scoped(skin, '.arc-surface')}`;
@@ -220,6 +222,10 @@ describe('paper skins clear the contrast floors in every theme', () => {
     expect(CONTROL_PAIRS.flatMap(([ink, fill]) => failures(values, [ink], fill, TEXT_MIN))).toEqual([]);
   });
 
+  it.each(cases)('$skin, $theme, $element: the band of a blocked repository is at least 4.5:1', ({ tokens }) => {
+    expect(failures(tokens(), ['--arc-bg-deep'], '--arc-accent-red', TEXT_MIN)).toEqual([]);
+  });
+
   it.each(paperSkins)('$id: a dark-theme panel ground is the rule the panel cases measure', ({ id }) => {
     const grounds = [...rulesOf(id)].filter(([selector, own]) => selector.startsWith('html.dark') && '--arc-paper' in own);
     expect(grounds.map(([selector]) => selector).filter((selector) => selector !== nightSelector(id))).toEqual([]);
@@ -228,6 +234,15 @@ describe('paper skins clear the contrast floors in every theme', () => {
   it.each(paperSkins)('$id draws the whole-card focus ring in the theme ink, on the page', ({ id }) => {
     const ring = declarationsOf(rulesOf(id), scoped(id, '.arc-paper-card > button:focus-visible'));
     expect(ring['outline-color']).toBe('var(--arc-raw-text-primary)');
+  });
+});
+
+describe('a blocked repository on a panel', () => {
+  it.each(Object.values(THEMES))('$id: its band and its headline are at least 4.5:1', (theme) => {
+    const values = Object.fromEntries(CSS_VAR_MAP.map(([name, key]) => [name, theme[key] as string]));
+    const token = (name: string) => values[name];
+    expect(failures(token, ['--arc-bg-deep'], '--arc-accent-red', TEXT_MIN)).toEqual([]);
+    expect(failures(token, ['--arc-accent-red'], '--arc-bg-surface', TEXT_MIN)).toEqual([]);
   });
 });
 

@@ -109,6 +109,15 @@ function Overview(props: Omit<OverviewProps, 'onRepoAction' | 'busy'> & Partial<
   return <OverviewTab onRepoAction={repoAction} busy={false} {...props} />;
 }
 
+describe('OverviewTab of a blocked repository', () => {
+  it('says why it cannot be synced', () => {
+    const syncBlocked = { reason: 'in-the-way' as const, branch: 'main', detail: 'the whole story', files: ['a.ts'], fileCount: 1, since: '2026-01-01T00:00:00Z' };
+    render(<MemoryRouter><Overview repo={makeRepo({ syncBlocked })} /></MemoryRouter>);
+    expect(screen.getByRole('region', { name: "Can't sync" })).toHaveTextContent('1 file in the way');
+    expect(screen.getByText('the whole story')).toBeInTheDocument();
+  });
+});
+
 function renderRepoDetail(repo: Repository, initialTab = 'overview', achievementsEnabled = false) {
   function Harness() {
     const [activeTab, setActiveTab] = useState(initialTab);

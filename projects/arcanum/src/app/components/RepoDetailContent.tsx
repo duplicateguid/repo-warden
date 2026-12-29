@@ -11,6 +11,7 @@ import { GolemStatsPanel } from './GolemStatsPanel';
 import { RepoAchievementsTab } from './RepoAchievementsTab';
 import { ACHIEVEMENTS_TITLE } from '../skins/golemParts';
 import { useSkin } from '../skins/useSkin';
+import { SyncBlockPanel } from './SyncBlockPanel';
 import { RepoLabelEditor } from './RepoLabelEditor';
 import { tarotTitle } from './RepoCardTarot';
 import { GolemOpsTab } from './GolemOpsTab';
@@ -155,6 +156,8 @@ export function OverviewTab({ repo, achievementsEnabled = false, familiars, busy
       {cardStyle === 'tarot' && (
         <RepoLabelEditor repoId={repo.id} repoName={repo.name} stateTitle={tarotTitle(repo.status, false, false)} />
       )}
+
+      <SyncBlockPanel repo={repo} />
 
       <OverviewSummary repo={repo} />
 

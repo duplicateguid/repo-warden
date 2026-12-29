@@ -2,8 +2,8 @@ import { defineConfig } from 'vite'
 import path from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { chunkFor } from './src/app/lib/chunks'
-import { precompress } from './src/app/lib/precompress'
+import { chunkFor } from './src/tooling/chunks'
+import { precompress } from './src/tooling/precompress'
 
 export default defineConfig({
   plugins: [

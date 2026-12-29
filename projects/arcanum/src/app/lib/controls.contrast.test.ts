@@ -2,9 +2,9 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve as resolvePath } from 'node:path';
-import { collectSources, jsxElementAt, rendersWords, stripComments } from './jsxScan';
+import { collectSources, jsxElementAt, rendersWords, stripComments } from '../../testing/jsxScan';
 import { THEMES, type ArcanumTheme } from './themes';
-import { contrastRatio, mixOklab, perceptualLightness } from './contrast';
+import { contrastRatio, mixOklab, perceptualLightness } from '../../testing/contrast';
 import {
   ACCENT_FILL_HOVER_PERCENT,
   ACCENT_FILL_PERCENT,

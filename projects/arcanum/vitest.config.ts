@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import react from '@vitejs/plugin-react';
 
-import { detectCpuLimit, describeWorkerPool, parseWorkerOverride, resolveWorkerCap } from './src/app/lib/cpuQuota';
+import { detectCpuLimit, describeWorkerPool, parseWorkerOverride, resolveWorkerCap } from './src/tooling/cpuQuota';
 
 // CI runs this suite inside a Kubernetes pod,
 // where `os.availableParallelism()` reports the *node's* cores rather than the

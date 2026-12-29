@@ -52,7 +52,7 @@ A card shows the name (the path is in the tooltip), the branch and the last pull
 | Security | The result of the last [security scan](../repository-detail/#security). Selecting it opens the Security tab |
 | Sync failed | The last sync failed. The tooltip says why |
 
-A GitHub repository with an open pull request also shows its number, review and CI state, size, age and target branch.
+A GitHub repository with an open pull request also shows its number, review and CI state, size, age and target branch. These are cached for up to [`pr_cache_ttl_minutes`](../../configuration/pull-requests/#pr_cache_ttl_minutes), so a pull request just opened or closed may take that long to show. To fetch them again now, use **Refresh** on [Pull Requests](../pull-requests/).
 
 The git state of a repository is one of: Clean, Uncommitted, Ahead of Remote, Behind Remote, Diverged or Conflict.
 

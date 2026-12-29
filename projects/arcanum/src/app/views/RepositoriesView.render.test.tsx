@@ -11,6 +11,10 @@ vi.mock('../components/RepoCardTarot', () => ({
   RepoCardTarot: (props: any) => <div data-testid="tarot-card">{props.repo?.name}</div>,
 }));
 
+vi.mock('../context/PRBadgesContext', () => ({
+  PRBadgesProvider: (props: any) => <div data-testid="pr-badges">{props.children}</div>,
+}));
+
 vi.mock('../components/FleetMenu', () => ({
   FleetMenu: (props: any) => <div data-testid="fleet-menu" data-compact={String(!!props.compact)} />,
 }));
@@ -172,6 +176,14 @@ describe('RepositoriesView rendering', () => {
     expect(screen.getAllByTestId('repo-card')).toHaveLength(3);
     expect(container.querySelector('.arc-skeleton')).toBeNull();
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { loading: true, loaded: 0 },
+    { loading: false, loaded: 1 },
+  ])('loads the badges only with the cards, loading=$loading', ({ loading, loaded }) => {
+    renderView({ loading });
+    expect(screen.queryAllByTestId('pr-badges')).toHaveLength(loaded);
   });
 
   it.each<[string, Partial<RepoWorkspace>]>([

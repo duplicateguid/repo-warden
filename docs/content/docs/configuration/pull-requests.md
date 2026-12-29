@@ -56,4 +56,4 @@ Shows the first lines of each pull request's description below its title.
 
 ## `pr_cache_ttl_minutes`
 
-How long the cross-repository pull request list is cached before it is fetched again. `0` or less means the default. The Settings field accepts 5 to 1440.
+How long the cross-repository pull request list is cached before it is fetched again. It also limits how long the pull request on a repository card is remembered. `0` or less means the default. The Settings field accepts 5 to 1440.

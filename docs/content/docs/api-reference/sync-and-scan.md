@@ -21,7 +21,7 @@ Both sync every tracked repository as [Sync Repository](../repositories/#sync-re
 [{ "repoId": "home-user-Git-my-project", "name": "my-project", "result": { "status": "synced", "detail": "fast-forwarded main" } }]
 ```
 
-An entry that could not be synced carries `error`. Several repositories are synced at once; the entries are in the order of the tracked repositories.
+An entry that could not be synced carries `error`. One whose sync is [blocked](../repositories/#blocked-repositories) has the `status` `blocked` and `result.blocked`, and counts as an error of the refresh. Several repositories are synced at once; the entries are in the order of the tracked repositories.
 
 ### What follows a sync
 

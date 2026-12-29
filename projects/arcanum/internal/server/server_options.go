@@ -31,13 +31,14 @@ func WithHostsPinned(pinned bool) ServerOption {
 type TestOption func(*testOptions)
 
 type testOptions struct {
-	runeDir     string
-	aspectDir   string
-	sessionDir  string
-	securityDir string
-	version     string
-	authToken   string
-	terminals   *terminal.Manager
+	runeDir      string
+	aspectDir    string
+	sessionDir   string
+	securityDir  string
+	syncStateDir string
+	version      string
+	authToken    string
+	terminals    *terminal.Manager
 
 	capabilities  platform.Capabilities
 	sessionSource familiar.Source
@@ -63,6 +64,14 @@ func WithSessionDir(dir string) TestOption {
 func WithSecurityDir(dir string) TestOption {
 	return func(o *testOptions) {
 		o.securityDir = dir
+	}
+}
+
+// WithSyncStateDir overrides the directory of the blocked repositories' records
+// (useful for test isolation).
+func WithSyncStateDir(dir string) TestOption {
+	return func(o *testOptions) {
+		o.syncStateDir = dir
 	}
 }
 

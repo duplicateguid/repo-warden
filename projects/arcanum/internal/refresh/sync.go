@@ -11,6 +11,7 @@ import (
 	"udit.ca/arcanum/internal/notification"
 	"udit.ca/arcanum/internal/parallel"
 	"udit.ca/arcanum/internal/repolock"
+	"udit.ca/arcanum/internal/syncstate"
 )
 
 // errNoResult is the error of a sync that returned neither a result nor an error.
@@ -32,9 +33,17 @@ func (r SyncedRepo) Attempted() bool {
 	return !r.Excluded && (r.Result == nil || !r.Result.Busy)
 }
 
-// Failed reports whether the sync failed, or left uncommitted changes in a stash.
+// Failed reports whether the sync failed, was blocked, or left uncommitted
+// changes in a stash.
 func (r SyncedRepo) Failed() bool {
-	return r.Err != nil || r.Result.Status == git.SyncStatusFailed || r.Result.Status == git.SyncStatusUnrestored
+	if r.Err != nil {
+		return true
+	}
+	switch r.Result.Status {
+	case git.SyncStatusFailed, git.SyncStatusUnrestored, git.SyncStatusBlocked:
+		return true
+	}
+	return false
 }
 
 // SyncAll runs sync for each of repos, several at once, and returns what came of
@@ -69,23 +78,36 @@ func NotStarted(err error) *git.SyncResult {
 	return &git.SyncResult{Status: git.SyncStatusSkipped, Detail: err.Error(), Busy: true}
 }
 
-// SyncHeld runs sync with the repository at repoPath held in locks, and tells bus
-// when it left the user's uncommitted changes in a stash. Every sync of the
-// daemon goes through it. ctx is for the wait until the repository is free: when
-// that fails, sync does not run, and the error is that of
+// SyncHeld runs sync with the repository at repoPath held in locks, keeps in
+// states whether the repository is blocked, and tells bus when it has just become
+// so, or when the sync left the user's uncommitted changes in a stash. Every sync
+// of the daemon goes through it. ctx is for the wait until the repository is
+// free: when that fails, sync does not run, and the error is that of
 // repolock.Locks.Acquire.
-func SyncHeld(ctx context.Context, locks *repolock.Locks, bus *notification.EventBus, repoPath string, sync func() (*git.SyncResult, error)) (*git.SyncResult, error) {
+func SyncHeld(ctx context.Context, locks *repolock.Locks, bus *notification.EventBus, states *syncstate.Store, repoPath string, sync func() (*git.SyncResult, error)) (*git.SyncResult, error) {
 	release, err := locks.Acquire(ctx, repoPath)
 	if err != nil {
 		return nil, err
 	}
 	defer release()
 	result, err := sync()
-	if err == nil && result != nil && result.Status == git.SyncStatusUnrestored {
-		// Now, since a run that is stopped reports nothing at its end.
-		notification.PublishIfBus(bus, notification.Unrestored(git.PathToID(repoPath), filepath.Base(repoPath), result.Detail))
+	if err == nil && result != nil {
+		keep(bus, states, repoPath, result)
 	}
 	return result, err
+}
+
+// keep records what came of a sync, and publishes what the user is to know at
+// once, since a run that is stopped reports nothing at its end.
+func keep(bus *notification.EventBus, states *syncstate.Store, repoPath string, result *git.SyncResult) {
+	id, name := git.PathToID(repoPath), filepath.Base(repoPath)
+	if states.Record(id, result) {
+		block := result.Blocked
+		notification.PublishIfBus(bus, notification.Blocked(id, name, block.Detail, block.Files, block.FileCount))
+	}
+	if result.Status == git.SyncStatusUnrestored {
+		notification.PublishIfBus(bus, notification.Unrestored(id, name, result.Detail))
+	}
 }
 
 // ChangedPaths returns the repositories in which a sync changed something, which
@@ -121,7 +143,7 @@ func SummarizeSyncs(synced []SyncedRepo) *Summary {
 				summary.TotalSkipped++
 			case StatusNoUpstream:
 				summary.TotalNoUpstream++
-			case StatusError, StatusUnrestored:
+			case StatusError, StatusUnrestored, StatusBlocked:
 				// Counted by the error of the repository.
 			}
 		}
@@ -152,6 +174,9 @@ func (r SyncedRepo) repoResult() RepoResult {
 		repo.Error = r.Result.Detail
 	case git.SyncStatusUnrestored:
 		branch.Status = StatusUnrestored
+		repo.Error = r.Result.Detail
+	case git.SyncStatusBlocked:
+		branch.Status = StatusBlocked
 		repo.Error = r.Result.Detail
 	}
 	repo.Branches = []BranchResult{branch}

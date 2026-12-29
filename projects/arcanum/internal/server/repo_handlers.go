@@ -31,7 +31,7 @@ func (s *Server) handleListRepos(w http.ResponseWriter, r *http.Request) {
 		eco := ecoIndex[repoPath]
 		info.Ecosystems = eco.Ecosystems
 		info.EcosystemPaths = eco.Paths
-		s.attachSecurityInfo(info)
+		s.attachStoredState(info)
 	}
 	writeJSON(w, http.StatusOK, s.summariseRepos(repoPaths, repos))
 }
@@ -76,7 +76,7 @@ func (s *Server) writeReadRepoInfo(w http.ResponseWriter, repoPath string, info 
 
 	info.Ecosystems, info.EcosystemPaths = s.repoEcosystems(repoPath)
 
-	s.attachSecurityInfo(info)
+	s.attachStoredState(info)
 	writeJSON(w, http.StatusOK, info)
 }
 
@@ -198,6 +198,7 @@ func (s *Server) handleDeleteRepo(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(errSaveFailed))
 		return
 	}
+	s.syncStates.Forget(repoPath)
 
 	writeJSON(w, http.StatusOK, map[string]string{"deleted": repoPath})
 }

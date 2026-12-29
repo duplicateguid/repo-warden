@@ -25,6 +25,7 @@ const (
 	StatusNoUpstream                     // No upstream tracking branch configured
 	StatusError                          // Git operation failed
 	StatusUnrestored                     // A sync left uncommitted changes in a stash; a refresh never does
+	StatusBlocked                        // Files in the working tree stop a sync; a refresh never says so
 )
 
 // BranchResult holds the outcome for a single branch.
@@ -165,7 +166,7 @@ func RefreshAll(ctx context.Context, repos []string, r git.Runner, locks *repolo
 				s.TotalNoUpstream++
 			case StatusError:
 				s.TotalErrors++
-			case StatusUnrestored:
+			case StatusUnrestored, StatusBlocked:
 			}
 		}
 	}

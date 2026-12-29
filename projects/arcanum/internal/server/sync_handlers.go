@@ -60,7 +60,7 @@ func (s *Server) handleRefreshStatus(w http.ResponseWriter, r *http.Request) {
 // is for the wait until another worktree of the repository is done; once the sync
 // runs, only the end of the server stops it. See whileHeld for the errors.
 func (s *Server) syncHeld(waiting context.Context, repoPath string, read func(ctx context.Context)) (*git.SyncResult, error) {
-	return refresh.SyncHeld(waiting, s.locks, s.eventBus, repoPath, func() (*git.SyncResult, error) {
+	return refresh.SyncHeld(waiting, s.locks, s.eventBus, s.syncStates, repoPath, func() (*git.SyncResult, error) {
 		ctx := s.changeContext()
 		result, err := s.git.SyncRepo(ctx, repoPath)
 		if err != nil {
@@ -169,6 +169,7 @@ func (s *Server) handleRepoSync(w http.ResponseWriter, r *http.Request) {
 	if infoErr != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody("sync finished, but "+errReadRepoState+infoErr.Error()))
 	} else {
+		s.attachStoredState(info)
 		writeJSON(w, http.StatusOK, syncResponse{Result: result, Repo: info})
 	}
 

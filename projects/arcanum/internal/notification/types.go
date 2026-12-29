@@ -112,6 +112,9 @@ const (
 	EventRefreshComplete EventType = "refresh.complete"
 	EventRefreshError    EventType = "refresh.error"
 	EventRefreshDiverged EventType = "refresh.diverged"
+	// EventRefreshBlocked is emitted at once by every sync that the server runs,
+	// when a repository becomes blocked. See Blocked.
+	EventRefreshBlocked EventType = "refresh.blocked"
 	// EventRefreshUnrestored is emitted at once by every sync that the server
 	// runs, scheduled or not. See Unrestored.
 	EventRefreshUnrestored EventType = "refresh.unrestored"

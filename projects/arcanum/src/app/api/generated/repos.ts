@@ -10,6 +10,26 @@ export type RepoStatus = 'clean' | 'uncommitted' | 'ahead' | 'behind' | 'diverge
 /** `RemoteProtocol` is how a remote URL reaches its host. */
 export type RemoteProtocol = 'ssh' | 'https' | 'unknown';
 
+/** `SyncBlockReason` says why a repository cannot be synced. */
+export type SyncBlockReason = 'uncommitted' | 'in-the-way' | 'hidden' | 'partial';
+
+/** `SyncBlock` is why a repository cannot be synced. */
+export interface SyncBlock {
+  reason: SyncBlockReason;
+  /** `branch` is the branch that was checked out. */
+  branch: string;
+  detail: string;
+  /** `files` holds at most MaxBlockedFiles paths from the top of the repository. */
+  files: string[];
+  /** `fileCount` is the number of files, also of those that `files` leaves out. */
+  fileCount: number;
+  /**
+   * `since` is when the repository became blocked. The store of the records sets
+   * it.
+   */
+  since: string;
+}
+
 /**
  * `RepoInfo` is a repository as the API sends it. The repository list adds a
  * familiar.RepoSummary to each.
@@ -42,6 +62,11 @@ export interface RepoInfo {
   version?: string;
   /** `error` is why the repository could not be read. The rest is then not known. */
   error?: string;
+  /**
+   * `syncBlocked` says why the repository could not be synced. It stays until a
+   * sync succeeds.
+   */
+  syncBlocked?: SyncBlock;
 }
 
 /**
@@ -122,10 +147,15 @@ export interface RefreshStatus {
 export interface SyncResult {
   /**
    * `status` is one of the SyncStatus constants: "synced", "unchanged",
-   * "cleaned", "skipped", "failed" or "unrestored".
+   * "cleaned", "skipped", "failed", "unrestored" or "blocked".
    */
   status: string;
   detail: string;
+  /**
+   * `blocked` says why the repository cannot be synced. It is set exactly when
+   * `status` is "blocked".
+   */
+  blocked?: SyncBlock;
   /**
    * `busy` says that no sync ran, because the repository was being changed
    * already. SyncRepo leaves it false: it is for its callers to set.

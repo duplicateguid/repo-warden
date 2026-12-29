@@ -28,9 +28,12 @@ const (
 // SyncResult holds the outcome of a sync operation on a single repo.
 type SyncResult struct {
 	// Status is one of the SyncStatus constants: "synced", "unchanged",
-	// "cleaned", "skipped", "failed" or "unrestored".
+	// "cleaned", "skipped", "failed", "unrestored" or "blocked".
 	Status string `json:"status"`
 	Detail string `json:"detail"`
+	// Blocked says why the repository cannot be synced. It is set exactly when
+	// Status is "blocked".
+	Blocked *SyncBlock `json:"blocked,omitempty"`
 	// Busy says that no sync ran, because the repository was being changed
 	// already. SyncRepo leaves it false: it is for its callers to set.
 	Busy bool `json:"busy,omitempty"`

@@ -21,6 +21,9 @@ export interface Scene {
   h: number;
   glyphs: Glyph[];
   pGlyphs: PluginGlyph[];
+  /** Glyphs by id. `indexGlyphs` refreshes both maps whenever the lists have changed. */
+  glyphIndex: Map<number, Glyph>;
+  pluginIndex: Map<number, PluginGlyph>;
   motes: DustMote[];
   orbs: Orb[];
   bursts: BurstParticle[];
@@ -41,6 +44,8 @@ export function createScene(ctx: CanvasRenderingContext2D, settings: Scene['sett
     h: 0,
     glyphs: [],
     pGlyphs: [],
+    glyphIndex: new Map(),
+    pluginIndex: new Map(),
     motes: [],
     orbs: [],
     bursts: [],
@@ -54,8 +59,19 @@ export function createScene(ctx: CanvasRenderingContext2D, settings: Scene['sett
   };
 }
 
-export function glyphById(s: Scene, id: number): Glyph | undefined { return s.glyphs.find(g => g.id === id); }
-export function pluginGlyphById(s: Scene, id: number): PluginGlyph | undefined { return s.pGlyphs.find(pg => pg.glyphId === id); }
+/**
+ * Refresh the id maps. Drawing looks both ends of every connection up on every
+ * frame, which is too often to search the lists.
+ */
+export function indexGlyphs(s: Scene) {
+  s.glyphIndex.clear();
+  for (const g of s.glyphs) s.glyphIndex.set(g.id, g);
+  s.pluginIndex.clear();
+  for (const pg of s.pGlyphs) s.pluginIndex.set(pg.glyphId, pg);
+}
+
+export function glyphById(s: Scene, id: number): Glyph | undefined { return s.glyphIndex.get(id); }
+export function pluginGlyphById(s: Scene, id: number): PluginGlyph | undefined { return s.pluginIndex.get(id); }
 export function anyGlyphById(s: Scene, id: number): Glyph | PluginGlyph | undefined {
   return glyphById(s, id) ?? pluginGlyphById(s, id);
 }

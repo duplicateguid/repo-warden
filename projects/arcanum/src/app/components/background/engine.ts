@@ -7,7 +7,7 @@ import { rand } from './math';
 import { MOTE_COUNT, drawMotes, spawnMote, updateMotes } from './motes';
 import { drawOrbs, spawnOrb, updateOrbs } from './orbs';
 import { drawPluginGlyphs, reconcilePluginGlyphs, updatePluginGlyphs } from './pluginGlyphs';
-import { createScene, type Scene } from './scene';
+import { createScene, indexGlyphs, type Scene } from './scene';
 import type { AnimationLayers, PluginGlyph } from './types';
 
 function shouldRenderFrame(s: Scene, time: number): boolean {
@@ -18,6 +18,7 @@ function updateFrameState(s: Scene, L: AnimationLayers): Connection[] {
   if (L.pluginGlyphs && s.frame % 60 === 0) reconcilePluginGlyphs(s);
   if (L.pluginGlyphs) updatePluginGlyphs(s);
   if (L.glyphs) updateGlyphs(s);
+  indexGlyphs(s);
   const connections = L.connections && L.glyphs ? getConnections(s) : [];
   if (L.dustMotes) updateMotes(s);
   if (L.orbs && L.glyphs && L.connections) updateOrbs(s, connections);
@@ -79,6 +80,7 @@ function seedScene(s: Scene) {
     }
     s.motes.push(m);
   }
+  indexGlyphs(s);
   // Seed a few orbs on existing connections.
   const initConns = getConnections(s);
   for (let i = 0; i < 4 && initConns.length > 0; i++) {

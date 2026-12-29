@@ -18,10 +18,18 @@ import (
 	"udit.ca/arcanum/internal/security"
 )
 
-// detectEcosystemsAsync runs ecosystem detection for allPaths in a background
-// goroutine and persists the results to config. After detection completes it
-// triggers security scans only for updatedPaths (repos whose branch changed).
-func (s *Server) detectEcosystemsAsync(allPaths, updatedPaths []string) {
+// followSyncs does what is due after syncs, in the background: it detects the
+// ecosystems of the repositories in detect again, and then scans those in
+// changed, the ones in which a sync changed something. A repository that did not
+// change is not scanned, whatever its last scan came to.
+func (s *Server) followSyncs(detect, changed []string) {
+	s.detectEcosystemsAsync(detect, func(ctx context.Context) { s.scanChanged(ctx, changed) })
+}
+
+// detectEcosystemsAsync runs ecosystem detection for repoPaths in a background
+// goroutine, persists the results to config and then calls next, unless the
+// server is stopped first.
+func (s *Server) detectEcosystemsAsync(repoPaths []string, next func(ctx context.Context)) {
 	s.startBG(func(ctx context.Context) {
 		defer func() {
 			if r := recover(); r != nil {
@@ -33,14 +41,14 @@ func (s *Server) detectEcosystemsAsync(allPaths, updatedPaths []string) {
 			return
 		}
 		_, _ = fmt.Fprintf(s.logWriter, "%s Ecosystem detection: starting for %d repos\n",
-			time.Now().Format(logTimeLayout), len(allPaths))
+			time.Now().Format(logTimeLayout), len(repoPaths))
 
 		// Detection walks every repo on disk, so it runs outside the config
 		// lock; only the resulting mutation is taken under it.
-		detected := make(map[string]git.EcosystemResult, len(allPaths))
-		for _, repoPath := range allPaths {
+		detected := make(map[string]git.EcosystemResult, len(repoPaths))
+		for _, repoPath := range repoPaths {
 			if ctx.Err() != nil {
-				return // the server is stopping; the next sync detects them again
+				return // the server is stopping
 			}
 			detected[repoPath] = git.DetectEcosystemsDeep(repoPath)
 		}
@@ -59,7 +67,7 @@ func (s *Server) detectEcosystemsAsync(allPaths, updatedPaths []string) {
 		}
 
 		_, _ = fmt.Fprintf(s.logWriter, "%s Ecosystem detection: complete for %d repos (changed=%v)\n",
-			time.Now().Format(logTimeLayout), len(allPaths), changed)
+			time.Now().Format(logTimeLayout), len(repoPaths), changed)
 
 		// Ecosystem detection is background housekeeping the user never acts
 		// on, so it is broadcast as a silent signal rather than a notification:
@@ -67,54 +75,43 @@ func (s *Server) detectEcosystemsAsync(allPaths, updatedPaths []string) {
 		notification.PublishIfBus(s.eventBus, notification.New(
 			notification.EventEcosystemComplete,
 			notification.SeverityInfo,
-			fmt.Sprintf("Ecosystem detection complete for %d repos", len(allPaths)),
+			fmt.Sprintf("Ecosystem detection complete for %d repos", len(repoPaths)),
 			notification.AsSilent(),
 		))
 
-		// Trigger security scans for updated repos or repos never scanned.
-		s.triggerSecurityScans(ctx, updatedPaths, allPaths)
+		next(ctx)
 	})
 }
 
-// triggerSecurityScans starts background security scans for repos that were
-// updated (branch changed) or have never been scanned before.
-func (s *Server) triggerSecurityScans(ctx context.Context, updatedPaths, allPaths []string) {
-	updatedSet := make(map[string]bool, len(updatedPaths))
-	for _, p := range updatedPaths {
-		updatedSet[p] = true
+// scanChanged queues a scan of each of repoPaths, which a sync has changed. Their
+// SBOMs are of the code before, so those are built again.
+func (s *Server) scanChanged(ctx context.Context, repoPaths []string) {
+	for _, repoPath := range repoPaths {
+		s.queueScan(ctx, repoPath, "changed by a sync", security.ScanOptions{Rebuild: true, Repeat: true})
 	}
+}
 
-	triggered := 0
-	for _, repoPath := range allPaths {
-		repoID := git.PathToID(repoPath)
-		wasUpdated := updatedSet[repoPath]
-		scanStatus := s.securityScanner.Status(repoID)
-		neverScanned := scanStatus == security.StatusIdle
-		previouslyFailed := scanStatus == security.StatusFailed
-
-		if !wasUpdated && !neverScanned && !previouslyFailed {
-			continue
+// scanUnscanned queues a scan of those of repoPaths that have never been scanned,
+// or whose last scan failed. SBOMs that are there already are used.
+func (s *Server) scanUnscanned(ctx context.Context, repoPaths []string) {
+	for _, repoPath := range repoPaths {
+		switch s.securityScanner.Status(git.PathToID(repoPath)) {
+		case security.StatusIdle:
+			s.queueScan(ctx, repoPath, "first scan", security.ScanOptions{})
+		case security.StatusFailed:
+			s.queueScan(ctx, repoPath, "retry after failure", security.ScanOptions{})
+		case security.StatusBuilding, security.StatusScanning, security.StatusComplete:
 		}
+	}
+}
 
-		branch := currentBranch(ctx, repoPath)
-		reason := "updated"
-		if neverScanned {
-			reason = "first scan"
-		} else if previouslyFailed {
-			reason = "retry after failure"
-		}
-		_, _ = fmt.Fprintf(s.logWriter, "%s Security scan: queuing %s (branch: %s, reason: %s)\n",
-			time.Now().Format(logTimeLayout), filepath.Base(repoPath), branch, reason)
-		// Rebuild only for repos the sync actually pulled changes for; repos
-		// scanned for the first time or retried after a failure reuse
-		// existing SBOMs unless they were also updated.
-		s.securityScanner.ScanAsync(repoID, repoPath, branch, security.ScanOptions{HasGolem: s.repoHasGolem(repoPath), Rebuild: wasUpdated})
-		triggered++
-	}
-	if triggered > 0 {
-		_, _ = fmt.Fprintf(s.logWriter, "%s Security scan: triggered %d scans\n",
-			time.Now().Format(logTimeLayout), triggered)
-	}
+// queueScan queues a scan of one repository, and logs why.
+func (s *Server) queueScan(ctx context.Context, repoPath, reason string, opts security.ScanOptions) {
+	branch := currentBranch(ctx, repoPath)
+	_, _ = fmt.Fprintf(s.logWriter, "%s Security scan: queuing %s (branch: %s, reason: %s)\n",
+		time.Now().Format(logTimeLayout), filepath.Base(repoPath), branch, reason)
+	opts.HasGolem = s.repoHasGolem(repoPath)
+	s.securityScanner.ScanAsync(git.PathToID(repoPath), repoPath, branch, opts)
 }
 
 // currentBranch returns the current git branch for a repo path.
@@ -171,9 +168,8 @@ func (s *Server) handleScan(w http.ResponseWriter, r *http.Request) {
 		"missing": found.missing,
 	})
 
-	// Detect ecosystems for scanned repos in the background.
-	// No sync happened, so no repos were "updated" — skip security scans.
-	s.detectEcosystemsAsync(found.repos, nil)
+	// No sync happened, so only repositories without a scan get one.
+	s.detectEcosystemsAsync(found.repos, func(ctx context.Context) { s.scanUnscanned(ctx, found.repos) })
 }
 
 // scanRejection returns the reason a scan must be refused outright, or "" when

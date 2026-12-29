@@ -283,7 +283,7 @@ func TestFixAsyncDoesNotCrashOnPanic(t *testing.T) {
 		store:   nil,
 		running: make(map[string]*scanJob),
 		log:     func(string, ...any) {},
-		queue:   make(chan scanRequest, 1),
+		queue:   make(chan *scanRequest, 1),
 	}
 
 	panicLogged := false

@@ -21,7 +21,13 @@ Both sync every tracked repository as [Sync Repository](../repositories/#sync-re
 [{ "repoId": "home-user-Git-my-project", "name": "my-project", "result": { "status": "synced", "detail": "fast-forwarded main" } }]
 ```
 
-An entry that could not be synced carries `error`.
+An entry that could not be synced carries `error`. Several repositories are synced at once; the entries are in the order of the tracked repositories.
+
+### What follows a sync
+
+Every sync of the daemon, whether from these requests, for [one repository](../repositories/#sync-repository) or on the [schedule](../../configuration/repositories-and-sync/#automatic-sync), queues a security scan for a repository only when it changed something there: the checked-out commit is another one, a merged branch was removed, or commits were pushed. A golem repository is built first, so that its SBOMs match the code. That also goes for a sync that ended as `failed` or `unrestored` after it had moved the branch.
+
+A repository in which nothing changed is neither built nor scanned, also when it was never scanned or its last scan failed. Uncommitted changes, and a fetch that only moved other branches, do not count. Scans run one at a time.
 
 ## Refresh Status
 
@@ -49,6 +55,8 @@ With `{ "path": "~/Git" }`, scans that directory and remembers it as a scan root
 { "found": 25, "added": 3, "removed": 1, "repos": ["/home/user/Git/project-alpha"], "missing": [] }
 ```
 
+Afterwards a security scan is queued for each repository found that was never scanned or whose last scan failed.
+
 `missing` lists roots that no longer exist; their repositories are kept. `400` when the path is not a directory, no root is configured, or no root exists.
 
 ## Post-Sync
@@ -57,4 +65,4 @@ With `{ "path": "~/Git" }`, scans that directory and remembers it as a scan root
 POST /api/post-sync
 ```
 
-Body `{ "updatedRepoIds": ["..."] }`. Starts ecosystem detection and security scans for those repositories in the background. Returns `202` with `{ "status": "accepted" }`.
+For repositories that something other than the daemon has changed, such as `arc sync`: the syncs above do this by themselves. Body `{ "updatedRepoIds": ["..."] }`. Starts ecosystem detection and security scans for those repositories in the background. Returns `202` with `{ "status": "accepted" }`.

@@ -138,17 +138,24 @@ func requireNone[T any](t *testing.T, what string, from <-chan T) {
 	}
 }
 
+// repoWithWorktree makes a repository with a linked worktree. Only one of them can
+// be held at a time.
+func repoWithWorktree(t *testing.T) (repo, worktree string) {
+	t.Helper()
+	repo = gitfixture.Repo(t, 1)
+	worktrees, err := git.WorktreePaths(t.Context(), repo)
+	if err != nil || len(worktrees) != 2 {
+		t.Fatalf("worktrees = %v, %v", worktrees, err)
+	}
+	return repo, worktrees[1]
+}
+
 // TestDrainLetsASyncFinish drains during a sync of every repository: the one
 // under way is finished, and nothing else is started. The other is a worktree of
 // the same repository, so it waits for its turn.
 func TestDrainLetsASyncFinish(t *testing.T) {
 	g := newSlowSync()
-	first := gitfixture.Repo(t, 1)
-	worktrees, err := git.WorktreePaths(t.Context(), first)
-	if err != nil || len(worktrees) != 2 {
-		t.Fatalf("worktrees = %v, %v", worktrees, err)
-	}
-	second := worktrees[1]
+	first, second := repoWithWorktree(t)
 	srv, _ := newDrainServer(t, g, first, second)
 	all := inBackground(func() *httptest.ResponseRecorder {
 		return serveRecorder(srv, http.MethodPost, "/api/sync", "")
@@ -406,7 +413,7 @@ func TestNothingStartsAfterClose(t *testing.T) {
 	if srv.startBG(func(context.Context) { t.Error("ran") }) {
 		t.Error("startBG() = true")
 	}
-	srv.detectEcosystemsAsync([]string{t.TempDir()}, nil)
+	srv.followSyncs([]string{t.TempDir()}, nil)
 	srv.triggerPRRefresh()
 	if srv.prRefreshing {
 		t.Error("a refresh that did not start blocks the next")
@@ -422,7 +429,7 @@ func TestNothingStartsAfterClose(t *testing.T) {
 func TestDetectionOfAStoppedServer(t *testing.T) {
 	srv, log := newDrainServer(t, newSlowSync())
 	srv.stop()
-	srv.detectEcosystemsAsync([]string{t.TempDir()}, nil)
+	srv.followSyncs([]string{t.TempDir()}, nil)
 	srv.Close()
 	if strings.Contains(log.String(), "complete") {
 		t.Errorf("log = %q, want the detection to stop", log)

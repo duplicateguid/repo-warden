@@ -21,6 +21,10 @@ type ScanOptions struct {
 	// Rebuild forces the build step to run even when SBOMs already exist,
 	// which is what callers want after a sync has pulled new commits.
 	Rebuild bool
+	// Repeat has a scan that is under way be followed by this one, instead of
+	// this one being dropped. It is for a repository that has just changed: the
+	// scan under way may have read what was there before.
+	Repeat bool
 }
 
 // Scanner manages background security scans for repositories.
@@ -30,7 +34,7 @@ type Scanner struct {
 	running  map[string]*scanJob
 	log      func(format string, args ...any)
 	eventBus *notification.EventBus
-	queue    chan scanRequest  // serialises scans to one-at-a-time
+	queue    chan *scanRequest // serialises scans to one-at-a-time
 	work     *background.Group // runs the queue; its context ends the scans
 
 	buildTimeout time.Duration
@@ -41,6 +45,12 @@ type scanJob struct {
 	status    ScanStatus
 	cancel    context.CancelFunc
 	startedAt time.Time
+	// request is what the scan was asked for. Until begun is set, the scan waits
+	// for its turn and more can be asked of it.
+	request *scanRequest
+	begun   bool
+	// next is the scan to queue once this one has ended, if any.
+	next *scanRequest
 }
 
 // scanRequest is an item in the scan queue.
@@ -49,6 +59,19 @@ type scanRequest struct {
 	repoPath string
 	branch   string
 	opts     ScanOptions
+}
+
+// absorb has the scan do what a newer request for the same repository asks for as
+// well.
+func (r *scanRequest) absorb(newer *scanRequest) {
+	opts := newer.opts
+	opts.Rebuild = opts.Rebuild || r.opts.Rebuild
+	opts.Repeat = opts.Repeat || r.opts.Repeat
+	r.branch, r.opts = newer.branch, opts
+}
+
+func newScanJob(request *scanRequest) *scanJob {
+	return &scanJob{status: StatusBuilding, startedAt: time.Now(), request: request}
 }
 
 // NewScanner creates a Scanner backed by the given store.
@@ -63,7 +86,7 @@ func NewScanner(store *Store, logFn func(string, ...any)) *Scanner {
 		store:   store,
 		running: make(map[string]*scanJob),
 		log:     logFn,
-		queue:   make(chan scanRequest, 100),
+		queue:   make(chan *scanRequest, 100),
 		work:    background.NewGroup(),
 
 		buildTimeout: defaultBuildTimeout,
@@ -119,32 +142,66 @@ func (s *Scanner) Cancel(repoID string) {
 
 // ScanAsync enqueues a background security scan for a repo.
 // Scans run one-at-a-time to avoid CPU saturation.
-// If a scan is already running or queued for repoID, or the scanner was stopped,
-// the call is a no-op.
+// A scan of repoID that is still queued does what this one asks for as well. If
+// one is running, the call is a no-op; but see ScanOptions.Repeat. It is one too
+// if the scanner was stopped.
 func (s *Scanner) ScanAsync(repoID, repoPath, branch string, opts ScanOptions) {
-	stopped := s.work.Context().Done()
 	if s.work.Context().Err() != nil {
 		s.log("not scanning %s: %v", repoID, errRestarting)
 		return
 	}
-	s.mu.Lock()
-	_, running := s.running[repoID]
-	if running {
-		s.mu.Unlock()
-		s.log("scan already running for %s, skipping", repoID)
+	request := &scanRequest{repoID: repoID, repoPath: repoPath, branch: branch, opts: opts}
+	if outcome := s.register(request); outcome != "" {
+		s.log("scan already "+outcome, repoID)
 		return
 	}
-	s.running[repoID] = &scanJob{status: StatusBuilding, startedAt: time.Now()}
-	s.mu.Unlock()
-
 	// A queued scan is not news — the completion is. Logging it is enough.
 	s.log("queuing security scan for %s (branch: %s)", repoID, branch)
+	s.enqueue(request)
+}
 
-	select {
-	case s.queue <- scanRequest{repoID: repoID, repoPath: repoPath, branch: branch, opts: opts}:
-	case <-stopped: // nobody takes from the queue any more, and it can be full
-		s.removeJob(repoID)
+// What becomes of a request for a repository that has a scan already.
+const (
+	scanJoined   = "queued for %s, joining it"
+	scanRepeated = "running for %s, scanning it again after that"
+	scanSkipped  = "running for %s, skipping"
+)
+
+// register makes request the job of its repository. If there is a job already, it
+// returns what becomes of request instead.
+func (s *Scanner) register(request *scanRequest) (outcome string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	job, exists := s.running[request.repoID]
+	switch {
+	case !exists:
+		s.running[request.repoID] = newScanJob(request)
+		return ""
+	case !job.begun:
+		job.request.absorb(request)
+		return scanJoined
+	case job.next != nil:
+		job.next.absorb(request)
+		return scanRepeated
+	case request.opts.Repeat:
+		job.next = request
+		return scanRepeated
 	}
+	return scanSkipped
+}
+
+// enqueue puts a request that has a job in the queue, unless the scanner is
+// stopped first.
+func (s *Scanner) enqueue(request *scanRequest) {
+	stopped := s.work.Context()
+	if stopped.Err() == nil {
+		select {
+		case s.queue <- request:
+			return
+		case <-stopped.Done(): // nobody takes from the queue any more, and it can be full
+		}
+	}
+	s.removeJob(request.repoID)
 }
 
 // processQueue drains the scan queue one item at a time, until ctx ends or the
@@ -165,11 +222,11 @@ func (s *Scanner) processQueue(ctx context.Context) {
 }
 
 // runScan executes a single scan request with panic recovery.
-func (s *Scanner) runScan(ctx context.Context, req scanRequest) {
+func (s *Scanner) runScan(ctx context.Context, request *scanRequest) {
+	req := s.begin(request)
 	defer func() {
 		if r := recover(); r != nil {
 			s.log("PANIC in security scan for %s: %v\n%s", req.repoID, r, debug.Stack())
-			s.removeJob(req.repoID)
 			// Best-effort: persist a failed result so the UI can show the error.
 			func() {
 				defer func() { _ = recover() }()
@@ -181,21 +238,52 @@ func (s *Scanner) runScan(ctx context.Context, req scanRequest) {
 	_, _ = s.Scan(ctx, req.repoID, req.repoPath, req.branch, req.opts)
 }
 
-// ensureJob registers a job if one does not already exist (ScanAsync pre-registers).
+// begin returns what a queued scan is to do. From then on it is running, and a
+// newer request no longer joins it.
+func (s *Scanner) begin(request *scanRequest) scanRequest {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if job, exists := s.running[request.repoID]; exists {
+		job.begun = true
+	}
+	return *request
+}
+
+// ensureJob registers a running job if one does not already exist, for a scan
+// that did not come from the queue.
 func (s *Scanner) ensureJob(repoID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, exists := s.running[repoID]
-	if !exists {
-		s.running[repoID] = &scanJob{status: StatusBuilding, startedAt: time.Now()}
+	if _, exists := s.running[repoID]; !exists {
+		s.running[repoID] = &scanJob{status: StatusBuilding, startedAt: time.Now(), begun: true}
 	}
 }
 
-// removeJob deletes the repo entry from the running map.
+// removeJob ends the job of a repository. The scan that was to follow takes its
+// place at once, so that a request that comes now joins that one.
 func (s *Scanner) removeJob(repoID string) {
+	next := s.replaceJob(repoID)
+	if next == nil {
+		return
+	}
+	// Not here: the queue can be full, and this can be what empties it.
+	if !s.work.Go(func(context.Context) { s.enqueue(next) }) {
+		s.replaceJob(repoID)
+	}
+}
+
+// replaceJob puts the job that was to follow in the place of the one that ended,
+// and returns its request, or nil if there was none.
+func (s *Scanner) replaceJob(repoID string) (next *scanRequest) {
 	s.mu.Lock()
-	delete(s.running, repoID)
-	s.mu.Unlock()
+	defer s.mu.Unlock()
+	job, exists := s.running[repoID]
+	if !exists || job.next == nil {
+		delete(s.running, repoID)
+		return nil
+	}
+	s.running[repoID] = newScanJob(job.next)
+	return job.next
 }
 
 // setJobStatus updates the status field of a running job.

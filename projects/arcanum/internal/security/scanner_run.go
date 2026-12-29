@@ -186,8 +186,8 @@ func (s *Scanner) Scan(
 	opts ScanOptions,
 ) (*ScanResult, error) {
 	start := time.Now()
-	s.ensureJob(repoID)
 	defer s.removeJob(repoID)
+	s.ensureJob(repoID)
 
 	// Step 1: build (gated; failure is non-fatal)
 	buildWarning := ""

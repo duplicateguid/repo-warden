@@ -15,6 +15,8 @@
 #   scripts/check.sh all                       # both, whole tree
 #   scripts/check.sh darwin                    # vet the Go code for macOS only
 #
+# All but the last also fail when the generated API types are out of date.
+#
 # The second argument is relative to projects/arcanum and takes several
 # whitespace-separated values. Exit code: 2 for a bad argument, otherwise that
 # of the first check that failed.
@@ -23,6 +25,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT_DIR="$REPO_ROOT/projects/arcanum"
 DIST_DIR="$PROJECT_DIR/internal/server/dist"
+API_TYPES=./internal/tsgen
 MODE="${1:-}"
 WORK_DIR=""
 TARGETS=()
@@ -126,7 +129,16 @@ check_go() {
   overlay_missing_bundle
   pinned go vet ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"} "$@"
   vet_darwin "$@"
-  pinned go test ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"} "$@"
+  # With the API types, which a change to any package can put out of date.
+  pinned go test ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"} "$@" "$API_TYPES"
+  RUN_ENV=()
+}
+
+# The frontend's API types are generated from Go, so that only a Go test can tell
+# that one was edited by hand or not generated again.
+check_api_types() {
+  isolate_go
+  pinned go test "$API_TYPES"
   RUN_ENV=()
 }
 
@@ -148,6 +160,7 @@ case "$MODE" in
   ui)
     parse_targets "${2:-}" "FILES=src/app/hooks"
     require_paths "${TARGETS[@]}"
+    check_api_types
     check_ui "${TARGETS[@]}"
     ;;
   darwin)

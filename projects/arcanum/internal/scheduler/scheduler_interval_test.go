@@ -104,7 +104,7 @@ func TestSetIntervalLeavesARunUnderWay(t *testing.T) {
 				release := make(chan struct{})
 				var run context.Context
 				runs := 0
-				s.SetAfterSync(func(ctx context.Context, _, _ []string) {
+				s.SetAfterSync(func(ctx context.Context, _ Synced) {
 					run, runs = ctx, runs+1
 					<-release
 				})

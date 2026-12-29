@@ -174,7 +174,7 @@ func TestHandleSyncAll(t *testing.T) {
 			},
 		},
 		{
-			name:  "getRepoInfo_error",
+			name:  "status_is_not_read",
 			repos: []config.RepoEntry{{Path: repoA}},
 			getRepoInfo: func(string) (*git.RepoInfo, error) {
 				return nil, errors.New("info boom")
@@ -185,8 +185,8 @@ func TestHandleSyncAll(t *testing.T) {
 			wantStatus: http.StatusOK,
 			wantLen:    1,
 			checkResult: func(t *testing.T, results []map[string]any) {
-				if results[0][jsonKeyError] != "info boom" {
-					t.Fatalf("want 'info boom', got %v", results[0][jsonKeyError])
+				if r := results[0]; r[jsonKeyError] != nil || r["name"] != "repo-a" || r["repoId"] != git.PathToID(repoA) {
+					t.Fatalf("got %v, want repo-a synced without its status", r)
 				}
 			},
 		},

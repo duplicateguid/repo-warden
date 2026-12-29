@@ -11,7 +11,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/git"
 	"udit.ca/arcanum/internal/notification"
 	"udit.ca/arcanum/internal/refresh"
@@ -45,42 +44,49 @@ func (s *Server) handleRefreshStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
-// syncRepo syncs one repository for a request over many. One that is being
-// changed already is skipped, and the result says so. So is one that the request
-// gets to when the server is about to stop.
-func (s *Server) syncRepo(r *http.Request, repoPath string) (*git.SyncResult, error) {
-	result, err := s.syncHeld(r, repoPath, func(context.Context) {})
-	if errors.Is(err, repolock.ErrBusy) || errors.Is(err, repolock.ErrClosed) {
-		return notStarted(err), nil
-	}
-	return result, err
-}
-
-// notStarted is the result of a sync that did not start because of err.
-func notStarted(err error) *git.SyncResult {
-	return &git.SyncResult{Status: git.SyncStatusSkipped, Detail: err.Error(), Busy: true}
-}
-
-// syncHeld syncs one repository, and notifies the user when it leaves their
-// uncommitted changes in a stash. Every sync the server is asked for goes
-// through it; the scheduler does the same for its own. A sync without an error
-// is followed by read, with the repository still held. See whileHeld for the
-// errors, and for what the end of the request does.
+// syncHeld syncs one repository, for every sync the server is asked for. A sync
+// without an error is followed by read, with the repository still held. See
+// whileHeld for the errors, and for what the end of the request does.
 func (s *Server) syncHeld(r *http.Request, repoPath string, read func(ctx context.Context)) (*git.SyncResult, error) {
-	var result *git.SyncResult
-	err := s.whileHeld(r, repoPath, func(ctx context.Context) (err error) {
-		if result, err = s.git.SyncRepo(ctx, repoPath); err != nil {
-			return err
+	return refresh.SyncHeld(r.Context(), s.locks, s.eventBus, repoPath, func() (*git.SyncResult, error) {
+		ctx := s.changeContext()
+		result, err := s.git.SyncRepo(ctx, repoPath)
+		if err != nil {
+			return nil, err
 		}
 		reading, cancel := afterChange(ctx)
 		defer cancel()
 		read(reading)
-		return nil
+		return result, nil
 	})
-	if err == nil && result != nil && result.Status == git.SyncStatusUnrestored {
-		notification.PublishIfBus(s.eventBus, notification.Unrestored(git.PathToID(repoPath), filepath.Base(repoPath), result.Detail))
+}
+
+// syncAll syncs every one of repoPaths that is not excluded from auto-sync. One
+// that the request gets to when the server is about to stop is skipped.
+func (s *Server) syncAll(r *http.Request, repoPaths []string) []refresh.SyncedRepo {
+	excluded := func(repoPath string) bool { return s.IsAutoSyncExcluded(git.PathToID(repoPath)) }
+	return refresh.SyncAll(repoPaths, excluded, func(repoPath string) (*git.SyncResult, error) {
+		return s.syncHeld(r, repoPath, func(context.Context) {})
+	})
+}
+
+// repoSyncResult is the answer of a bulk sync for one repository.
+type repoSyncResult struct {
+	RepoID string          `json:"repoId"`
+	Name   string          `json:"name"`
+	Result *git.SyncResult `json:"result"`
+	Error  string          `json:"error,omitempty"`
+}
+
+func repoSyncResults(synced []refresh.SyncedRepo) []repoSyncResult {
+	results := make([]repoSyncResult, len(synced))
+	for i, repo := range synced {
+		results[i] = repoSyncResult{RepoID: git.PathToID(repo.Path), Name: filepath.Base(repo.Path), Result: repo.Result}
+		if repo.Err != nil {
+			results[i].Error = repo.Err.Error()
+		}
 	}
-	return result, err
+	return results
 }
 
 func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
@@ -90,79 +96,37 @@ func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	type repoSyncEntry struct {
-		RepoID string          `json:"repoId"`
-		Name   string          `json:"name"`
-		Result *git.SyncResult `json:"result"`
-		Error  string          `json:"error,omitempty"`
-	}
-
-	results := make([]repoSyncEntry, 0, len(repoPaths))
-	var updatedPaths []string
-	totalSynced, totalCleaned, totalSkipped, totalErrors := 0, 0, 0, 0
-
-	for _, repoPath := range repoPaths {
-		entry := repoSyncEntry{
-			RepoID: git.PathToID(repoPath),
-			Name:   filepath.Base(repoPath),
-		}
-		if s.IsAutoSyncExcluded(entry.RepoID) {
-			entry.Result = excludedSyncResult()
-			totalSkipped++
-			results = append(results, entry)
-			continue
-		}
-		result, err := s.syncRepo(r, repoPath)
-		entry.Result = result
-		if err != nil {
-			entry.Error = err.Error()
-			totalErrors++
-		} else if result != nil {
-			switch result.Status {
-			case git.SyncStatusSynced:
-				totalSynced++
-				updatedPaths = append(updatedPaths, repoPath)
-			case git.SyncStatusCleaned:
-				totalCleaned++
-				updatedPaths = append(updatedPaths, repoPath)
-			case git.SyncStatusSkipped:
-				totalSkipped++
-			case git.SyncStatusFailed, git.SyncStatusUnrestored:
-				totalErrors++
-			}
-		}
-		results = append(results, entry)
-	}
+	synced := s.syncAll(r, repoPaths)
 
 	// Update scheduler state so the UI reflects the manual trigger.
+	summary := refresh.SummarizeSyncs(synced)
 	if s.scheduler != nil {
-		summary := &refresh.Summary{
-			TotalRepos:    len(repoPaths),
-			TotalUpdated:  totalSynced + totalCleaned,
-			TotalSkipped:  totalSkipped,
-			TotalErrors:   totalErrors,
-			TotalUpToDate: len(repoPaths) - totalSynced - totalCleaned - totalSkipped - totalErrors,
-			FinishedAt:    time.Now(),
-		}
 		s.scheduler.SetLastResult(summary)
 	}
+	s.publishSyncComplete(synced, summary)
 
-	// Emit notification for manual sync completion.
-	sev := notification.SeveritySuccess
-	if totalErrors > 0 {
-		sev = notification.SeverityWarning
+	writeJSON(w, http.StatusOK, repoSyncResults(synced))
+	s.detectEcosystemsAsync(repoPaths, refresh.ChangedPaths(synced))
+}
+
+// publishSyncComplete notifies the user of the end of a sync they asked for.
+func (s *Server) publishSyncComplete(synced []refresh.SyncedRepo, summary *refresh.Summary) {
+	cleaned := 0
+	for _, repo := range synced {
+		if repo.Result != nil && repo.Result.Status == git.SyncStatusCleaned {
+			cleaned++
+		}
+	}
+	severity := notification.SeveritySuccess
+	if summary.TotalErrors > 0 {
+		severity = notification.SeverityWarning
 	}
 	notification.PublishIfBus(s.eventBus, notification.New(
 		notification.EventRefreshComplete,
-		sev,
-		fmt.Sprintf("Sync complete: %d synced, %d cleaned, %d skipped, %d errors across %d repos",
-			totalSynced, totalCleaned, totalSkipped, totalErrors, len(repoPaths)),
+		severity,
+		fmt.Sprintf("Sync complete: %d synced, %d cleaned, %d unchanged, %d skipped, %d errors across %d repos",
+			summary.TotalUpdated-cleaned, cleaned, summary.TotalUpToDate, summary.TotalSkipped, summary.TotalErrors, summary.TotalRepos),
 	))
-
-	writeJSON(w, http.StatusOK, results)
-
-	// Re-detect ecosystems after sync; only security-scan repos that changed.
-	s.detectEcosystemsAsync(repoPaths, updatedPaths)
 }
 
 func (s *Server) handleRepoSync(w http.ResponseWriter, r *http.Request) {
@@ -178,7 +142,7 @@ func (s *Server) handleRepoSync(w http.ResponseWriter, r *http.Request) {
 	read := func(ctx context.Context) { info, infoErr = s.git.GetRepoInfo(ctx, repoPath) }
 	result, err := s.syncHeld(r, repoPath, read)
 	if errors.Is(err, repolock.ErrBusy) {
-		result, err = notStarted(err), nil
+		result, err = refresh.NotStarted(err), nil
 		read(r.Context())
 	}
 	if err != nil {
@@ -198,94 +162,17 @@ func (s *Server) handleRepoSync(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, syncResponse{Result: result, Repo: info})
 	}
 
-	// Only run ecosystem detection + security scans for this single repo if it changed.
-	if result != nil && (result.Status == git.SyncStatusSynced || result.Status == git.SyncStatusCleaned) {
+	if result != nil && result.Changed {
 		s.detectEcosystemsAsync([]string{repoPath}, []string{repoPath})
 	}
 }
 
-// excludedSyncResult is the result reported for a repo skipped by a bulk sync
-// because it is excluded from auto-sync.
-func excludedSyncResult() *git.SyncResult {
-	return &git.SyncResult{Status: git.SyncStatusSkipped, Detail: config.AutoSyncExcludedDetail}
-}
-
-type repoSyncResult struct {
-	RepoID string          `json:"repoId"`
-	Name   string          `json:"name"`
-	Result *git.SyncResult `json:"result"`
-	Error  string          `json:"error,omitempty"`
-}
-
 func (s *Server) handleSyncAll(w http.ResponseWriter, r *http.Request) {
-	syncPaths := s.RepoPaths()
-	results := s.syncAllRepos(r, syncPaths)
+	repoPaths := s.RepoPaths()
+	synced := s.syncAll(r, repoPaths)
 
-	writeJSON(w, http.StatusOK, results)
-
-	// Re-detect ecosystems after sync; only security-scan repos that changed.
-	s.detectEcosystemsAsync(syncPaths, changedSyncPaths(results, syncPaths))
-}
-
-// syncAllRepos syncs every configured repo and returns a per-repo result,
-// capturing any error inline rather than aborting the whole batch.
-func (s *Server) syncAllRepos(r *http.Request, syncPaths []string) []repoSyncResult {
-	ctx := s.changeContext()
-	results := make([]repoSyncResult, 0, len(syncPaths))
-	for _, repoPath := range syncPaths {
-		if id := git.PathToID(repoPath); s.IsAutoSyncExcluded(id) {
-			results = append(results, repoSyncResult{
-				RepoID: id,
-				Name:   filepath.Base(repoPath),
-				Result: excludedSyncResult(),
-			})
-			continue
-		}
-		info, err := s.git.GetRepoInfo(ctx, repoPath)
-		if err != nil {
-			entry := repoSyncResult{RepoID: git.PathToID(repoPath), Name: filepath.Base(repoPath)}
-			if s.locks.Closed() { // the read failed because the server is stopping
-				entry.Result = notStarted(repolock.ErrClosed)
-			} else {
-				entry.Error = err.Error()
-			}
-			results = append(results, entry)
-			continue
-		}
-
-		result, err := s.syncRepo(r, repoPath)
-		entry := repoSyncResult{
-			RepoID: info.ID,
-			Name:   info.Name,
-			Result: result,
-		}
-		if err != nil {
-			entry.Error = err.Error()
-		}
-		results = append(results, entry)
-	}
-	return results
-}
-
-// changedSyncPaths returns the repo paths whose sync actually changed the
-// working tree (synced or cleaned), for triggering follow-up security scans.
-func changedSyncPaths(results []repoSyncResult, syncPaths []string) []string {
-	var updatedPaths []string
-	for _, entry := range results {
-		if entry.Result == nil {
-			continue
-		}
-		if entry.Result.Status != git.SyncStatusSynced && entry.Result.Status != git.SyncStatusCleaned {
-			continue
-		}
-		for _, rp := range syncPaths {
-			if git.PathToID(rp) == entry.RepoID {
-				updatedPaths = append(updatedPaths, rp)
-				break
-			}
-		}
-	}
-	return updatedPaths
+	writeJSON(w, http.StatusOK, repoSyncResults(synced))
+	s.detectEcosystemsAsync(repoPaths, refresh.ChangedPaths(synced))
 }
 
 func (s *Server) handlePostSync(w http.ResponseWriter, r *http.Request) {
@@ -310,7 +197,6 @@ func (s *Server) handlePostSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Detect ecosystems and trigger security scans only for updated repos.
 	s.detectEcosystemsAsync(updatedPaths, updatedPaths)
 
 	writeJSON(w, http.StatusAccepted, map[string]string{"status": "accepted"})

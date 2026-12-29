@@ -1,7 +1,9 @@
 package server
 
 import (
+	"context"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -182,5 +184,36 @@ func TestRefreshCountsWhatWasUnchanged(t *testing.T) {
 	want := refresh.Summary{TotalRepos: 5, TotalUpdated: 2, TotalUpToDate: 2, TotalErrors: 1}
 	if got == nil || got.TotalRepos != want.TotalRepos || got.TotalUpdated != want.TotalUpdated || got.TotalUpToDate != want.TotalUpToDate || got.TotalErrors != want.TotalErrors {
 		t.Errorf("last result = %+v, want %+v", got, want)
+	}
+}
+
+// TestBulkSyncOutlivesItsRequest has the client leave while one worktree is being
+// synced and the other waits for its turn.
+func TestBulkSyncOutlivesItsRequest(t *testing.T) {
+	for _, endpoint := range []string{"/api/sync", "/api/refresh"} {
+		t.Run(endpoint, func(t *testing.T) {
+			g := newSlowSync()
+			repo, worktree := repoWithWorktree(t)
+			srv, _ := newDrainServer(t, g, repo, worktree)
+			client, leave := context.WithCancel(t.Context())
+			answer := inBackground(func() *httptest.ResponseRecorder {
+				rr := httptest.NewRecorder()
+				srv.Handler().ServeHTTP(rr, newLocalRequest(http.MethodPost, endpoint, nil).WithContext(client))
+				return rr
+			})
+			first := awaitFrom(t, "first sync", g.started)
+
+			leave()
+			requireNone(t, "answered before the syncs were done", answer)
+			close(g.finish)
+
+			if second := awaitFrom(t, "second sync", g.started); second == first {
+				t.Errorf("synced %s twice", first)
+			}
+			body := awaitFrom(t, "answer", answer).Body.String()
+			if strings.Count(body, `"detail":"finished"`) != 2 || strings.Contains(body, `"error"`) {
+				t.Errorf("body = %s, want both synced", body)
+			}
+		})
 	}
 }

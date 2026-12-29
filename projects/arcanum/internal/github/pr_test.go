@@ -275,3 +275,19 @@ func TestGetPRForBranch(t *testing.T) {
 		}
 	})
 }
+
+func TestSearchPRInfoInfo(t *testing.T) {
+	t.Parallel()
+	want := PRInfo{
+		Number: 1, Title: "title", State: "OPEN", URL: "url", ReviewDecision: "APPROVED", CheckStatus: "pass",
+		HeadBranch: "head", IsDraft: true, CreatedAt: "then", Additions: 2, Deletions: 3, BaseBranch: "base",
+	}
+	searched := SearchPRInfo{
+		Number: 1, Title: "title", State: "OPEN", URL: "url", ReviewDecision: "APPROVED", CheckStatus: "pass",
+		HeadBranch: "head", IsDraft: true, CreatedAt: "then", Additions: 2, Deletions: 3, BaseBranch: "base",
+		RepoFullName: "test/repo", Author: "someone",
+	}
+	if got := searched.Info(); got != want {
+		t.Errorf("Info() = %+v, want %+v", got, want)
+	}
+}

@@ -77,6 +77,13 @@ func (c *processCounter) ghCalls(t *testing.T) int {
 	return strings.Count(string(data), "\n")
 }
 
+const (
+	listTarget   = "/api/repos"
+	prsTarget    = "/api/prs"
+	cardTarget   = "/api/repos/{id}/pr?branch=main"
+	badgesTarget = "/api/prs/badges"
+)
+
 // TestProcessCounts records what the dashboard's main requests cost. Read the
 // numbers with `go test -run TestProcessCounts -v`. Each limit is what was
 // measured when it was written: a change that needs fewer may lower it, and one
@@ -89,17 +96,22 @@ func TestProcessCounts(t *testing.T) {
 		name   string
 		repo   string
 		target string
-		// warmUp is requested first, uncounted, to fill a cache.
-		warmUp string
+		// warmUp is requested first, uncounted, to fill the caches.
+		warmUp []string
 		maxGit int
 		maxGH  int
 	}{
-		{name: "repos, per plain repository", repo: plain, target: "/api/repos", maxGit: 8, maxGH: 0},
-		{name: "repos, per repository with 2 linked worktrees", repo: busy, target: "/api/repos", maxGit: 29, maxGH: 0},
-		{name: "prs, cold cache, 1 repository", repo: plain, target: "/api/prs", maxGit: 2, maxGH: 3},
-		{name: "prs, warm cache, 1 repository", repo: plain, target: "/api/prs", warmUp: "/api/prs", maxGit: 1, maxGH: 0},
-		{name: "card mount, plain repository", repo: plain, target: "/api/repos/{id}/pr?branch=main", maxGit: 8, maxGH: 1},
-		{name: "card mount, 2 linked worktrees", repo: busy, target: "/api/repos/{id}/pr?branch=main", maxGit: 29, maxGH: 1},
+		{name: "repos, per plain repository", repo: plain, target: listTarget, maxGit: 8, maxGH: 0},
+		{name: "repos, per repository with 2 linked worktrees", repo: busy, target: listTarget, maxGit: 29, maxGH: 0},
+		{name: "prs, cold cache, 1 repository", repo: plain, target: prsTarget, maxGit: 1, maxGH: 3},
+		{name: "prs, cold cache, listed repository", repo: plain, target: prsTarget, warmUp: []string{listTarget}, maxGit: 0, maxGH: 3},
+		{name: "prs, warm cache, 1 repository", repo: plain, target: prsTarget, warmUp: []string{prsTarget}, maxGit: 1, maxGH: 0},
+		{name: "prs, warm cache, listed repository", repo: plain, target: prsTarget, warmUp: []string{listTarget, prsTarget}, maxGit: 0, maxGH: 0},
+		{name: "card mount, plain repository", repo: plain, target: cardTarget, warmUp: []string{listTarget, prsTarget}, maxGit: 0, maxGH: 1},
+		{name: "card mount, 2 linked worktrees", repo: busy, target: cardTarget, warmUp: []string{listTarget, prsTarget}, maxGit: 0, maxGH: 1},
+		{name: "card mount again", repo: busy, target: cardTarget, warmUp: []string{listTarget, prsTarget, cardTarget}, maxGit: 0, maxGH: 0},
+		{name: "card mount before the list", repo: plain, target: cardTarget, maxGit: 1, maxGH: 1},
+		{name: "badges, all cards", repo: busy, target: badgesTarget, warmUp: []string{listTarget, prsTarget, cardTarget}, maxGit: 0, maxGH: 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -112,14 +124,15 @@ func TestProcessCounts(t *testing.T) {
 				target = strings.Replace(target, "{id}", git.PathToID(tc.repo), 1)
 				requireStatus(t, serveRecorder(srv, http.MethodGet, target, ""), http.StatusOK)
 			}
-			if tc.warmUp != "" {
-				get(tc.warmUp)
+			for _, target := range tc.warmUp {
+				get(target)
 			}
 
 			gitCalls, ghCalls := counter.during(t, func() { get(tc.target) })
 
 			t.Logf("GET %s: %d git, %d gh", tc.target, gitCalls, ghCalls)
-			if gitCalls == 0 {
+			// A limit of 0 would also be met by a counter that counts nothing.
+			if tc.maxGit > 0 && gitCalls == 0 {
 				t.Error("no git command was counted")
 			}
 			if gitCalls > tc.maxGit || ghCalls > tc.maxGH {

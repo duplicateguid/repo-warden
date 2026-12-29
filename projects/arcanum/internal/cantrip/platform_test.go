@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"udit.ca/arcanum/internal/platform"
 )
 
 func TestClipboardCommand_NonEmpty(t *testing.T) {
@@ -127,5 +129,24 @@ func TestExpand_Open(t *testing.T) {
 	want := open + " https://example.com"
 	if got != want {
 		t.Errorf("Expand open: got %q, want %q", got, want)
+	}
+}
+
+func TestOpenCommandFor(t *testing.T) {
+	tests := []struct {
+		goos string
+		want string
+	}{
+		{goos: platform.Darwin, want: "open"},
+		{goos: platform.Linux, want: "xdg-open"},
+		{goos: "freebsd", want: "xdg-open"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.goos, func(t *testing.T) {
+			if got := OpenCommandFor(tc.goos); got != tc.want {
+				t.Errorf("OpenCommandFor(%q) = %q, want %q", tc.goos, got, tc.want)
+			}
+		})
 	}
 }

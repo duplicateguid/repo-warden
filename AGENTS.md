@@ -19,7 +19,7 @@ Run these from the repository root, after `task setup` has provisioned the toolc
 
 - `PKG` and `FILES` are relative to `projects/arcanum`; quote several values together.
 - **Never run `task dev` unless the user tells you to.** It stops, reinstalls and restarts the service the user is working with. `task install-arcanum`, `task host-setup` and `task clean-dev-certs` (which uses `sudo` to edit the system trust store) also change the machine: the same rule applies.
-- Go tests run with a temporary home directory however you start them, so they leave the real `~/.config/arcanum` alone. `internal/testenv` does this, and replaces `gh`, `copilot`, `claude`, `codex` and `xdg-open` with stand-ins that fail.
+- Go tests run with a temporary home directory however you start them, so they leave the real `~/.config/arcanum` alone. `internal/testenv` does this, and replaces `gh`, `copilot`, `claude`, `codex`, `xdg-open` and `open` with stand-ins that fail.
 - Cite only these tasks in a pull request's testing section. More: [Build and Test](docs/content/docs/contributing/build-and-test.md), [Troubleshooting](docs/content/docs/contributing/troubleshooting.md).
 
 ## Map

@@ -2,8 +2,11 @@ package plugin
 
 import (
 	"archive/tar"
+	"compress/gzip"
+	"io"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 )
 
@@ -116,6 +119,226 @@ func TestTarEntryConflicts(t *testing.T) {
 			writeTarGz(t, path, tc.entries)
 			if err := extractTarGz(path, filepath.Join(t.TempDir(), destName)); err == nil {
 				t.Fatal("extractTarGz() ignored the conflict")
+			}
+		})
+	}
+}
+
+func TestExtractTarGz(t *testing.T) {
+	tests := []struct {
+		name    string
+		entries []tarEntry
+		wantErr bool
+		want    string
+	}{
+		{name: "extracts regular file", entries: []tarEntry{{name: "plugin/run.sh", body: "echo ok", mode: 0o755}}, want: "plugin/run.sh"},
+		{name: "rejects traversal", entries: []tarEntry{{name: "../evil", body: "no", mode: 0o600}}, wantErr: true},
+		{name: "ignores unsupported type", entries: []tarEntry{{name: "link", mode: 0o600, typeFlag: tar.TypeSymlink}}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			tarPath := filepath.Join(dir, "plugin.tgz")
+			writeTarGz(t, tarPath, tc.entries)
+			dest := filepath.Join(dir, "dest")
+			if err := os.MkdirAll(dest, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			err := extractTarGz(tarPath, dest)
+			if tc.wantErr && err == nil {
+				t.Fatal("expected error, got nil")
+			}
+			if !tc.wantErr && err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if tc.want != "" {
+				if _, err := os.Stat(filepath.Join(dest, tc.want)); err != nil {
+					t.Fatalf("expected extracted file: %v", err)
+				}
+			}
+
+		})
+	}
+}
+
+type tarEntry struct {
+	name     string
+	body     string
+	mode     int64
+	typeFlag byte
+}
+
+func writeTarGz(t *testing.T, path string, entries []tarEntry) {
+	t.Helper()
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gz := gzip.NewWriter(f)
+	tw := tar.NewWriter(gz)
+	for _, entry := range entries {
+		typeFlag := entry.typeFlag
+		if typeFlag == 0 {
+			typeFlag = tar.TypeReg
+		}
+		header := &tar.Header{
+			Name:     entry.name,
+			Mode:     entry.mode,
+			Size:     int64(len(entry.body)),
+			Typeflag: typeFlag,
+		}
+		if err := tw.WriteHeader(header); err != nil {
+			t.Fatal(err)
+		}
+		if entry.body != "" {
+			if _, err := io.WriteString(tw, entry.body); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCopyDir(t *testing.T) {
+	src := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(src, "sub"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "file.txt"), []byte("hello"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "sub", "nested.txt"), []byte("world"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	dst := filepath.Join(t.TempDir(), "copy")
+	if err := copyDir(src, dst); err != nil {
+		t.Fatalf("copyDir error: %v", err)
+	}
+
+	data, err := os.ReadFile(filepath.Join(dst, "file.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "hello" {
+		t.Errorf("file.txt = %q, want %q", string(data), "hello")
+	}
+
+	data, err = os.ReadFile(filepath.Join(dst, "sub", "nested.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "world" {
+		t.Errorf("sub/nested.txt = %q, want %q", string(data), "world")
+	}
+}
+
+func TestInstallerFileHelperEdges(t *testing.T) {
+	t.Run("move dir rename error", func(t *testing.T) {
+		dir := t.TempDir()
+		src := filepath.Join(dir, "src")
+		dst := filepath.Join(dir, "dst")
+		if err := os.MkdirAll(src, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(dst, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dst, "existing"), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if moveDir(src, dst) == nil {
+			t.Fatal("expected error, got nil")
+		}
+	})
+
+	t.Run("copy file source missing", func(t *testing.T) {
+		dir := t.TempDir()
+		err := copyFile(filepath.Join(dir, "missing"), filepath.Join(dir, "out"), 0o600)
+		if err == nil {
+			t.Fatal("expected error, got nil")
+		}
+	})
+
+	t.Run("copy file destination is directory", func(t *testing.T) {
+		dir := t.TempDir()
+		src := filepath.Join(dir, "src")
+		if err := os.WriteFile(src, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if copyFile(src, dir, 0o600) == nil {
+			t.Fatal("expected error, got nil")
+		}
+	})
+
+	t.Run("extract tar creates directory", func(t *testing.T) {
+		dir := t.TempDir()
+		tarPath := filepath.Join(dir, "plugin.tgz")
+		writeTarGz(t, tarPath, []tarEntry{{name: "plugin-dir", mode: 0o755, typeFlag: tar.TypeDir}})
+		dest := filepath.Join(dir, "dest")
+		if err := extractTarGz(tarPath, dest); err != nil {
+			t.Fatalf("extractTarGz() error: %v", err)
+		}
+		if info, err := os.Stat(filepath.Join(dest, "plugin-dir")); err != nil || !info.IsDir() {
+			t.Fatalf("expected extracted directory, info=%v err=%v", info, err)
+		}
+	})
+}
+
+func TestCopyDirSkipsSpecialEntries(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(t *testing.T, src string)
+	}{
+		{
+			name: "symlink",
+			setup: func(t *testing.T, src string) {
+				t.Helper()
+				target := filepath.Join(src, "target")
+				err := os.WriteFile(target, []byte("x"), 0o600)
+				if err != nil {
+					t.Fatal(err)
+				}
+				err = os.Symlink(target, filepath.Join(src, "link"))
+				if err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+		{
+			name: "fifo",
+			setup: func(t *testing.T, src string) {
+				t.Helper()
+				err := syscall.Mkfifo(filepath.Join(src, "pipe"), 0o600)
+				if err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			src := filepath.Join(dir, "src")
+			dst := filepath.Join(dir, "dst")
+			err := os.MkdirAll(src, 0o755)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tc.setup(t, src)
+
+			err = copyDir(src, dst)
+			if err != nil {
+				t.Fatalf("copyDir() error: %v", err)
 			}
 		})
 	}

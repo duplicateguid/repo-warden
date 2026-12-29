@@ -165,7 +165,7 @@ const UNFIXED_BUDGET: Readonly<Record<string, number>> = {
   'src/app/shell/Dock.tsx': 2,
   'src/app/skins/ledger/CodexCatalog.tsx': 5,
   'src/app/skins/ledger/PullRequestList.tsx': 3,
-  'src/app/views/CodexView.tsx': 3,
+  'src/app/views/CodexCantripsTab.tsx': 3,
   'src/app/views/RepositoriesView.tsx': 1,
 };
 

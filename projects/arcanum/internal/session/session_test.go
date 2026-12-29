@@ -311,6 +311,30 @@ func TestLoadKeepsUnknownTab(t *testing.T) {
 	}
 }
 
+// Files saved before this hold null for a command that printed nothing.
+func TestLoadGivesNullOutputAnEmptyList(t *testing.T) {
+	tests := []struct{ name, entry string }{
+		{name: "null", entry: `{"id":"e1","output":null}`},
+		{name: "left out", entry: `{"id":"e1"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := tempStore(t, 2.0)
+			data := []byte(`{"repo_id":"r","entries":[` + tt.entry + `]}`)
+			if err := os.WriteFile(filepath.Join(s.dir, "r.json"), data, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			sess, err := s.Load("r")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(sess.Entries) != 1 || sess.Entries[0].Output == nil {
+				t.Errorf("entries = %+v, want one with an empty output", sess.Entries)
+			}
+		})
+	}
+}
+
 func TestLoadReturnsParseError(t *testing.T) {
 	s := tempStore(t, 2.0)
 	if err := os.WriteFile(filepath.Join(s.dir, "bad.json"), []byte("{"), 0o644); err != nil {

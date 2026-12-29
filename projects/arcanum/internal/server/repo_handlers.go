@@ -53,6 +53,8 @@ func (s *Server) repoInfoForList(ctx context.Context, repoPath string) *git.Repo
 			Branch: "unknown",
 			Status: status,
 			Error:  reason,
+
+			RemoteProtocol: git.ProtocolUnknown,
 		}
 	}
 	return info

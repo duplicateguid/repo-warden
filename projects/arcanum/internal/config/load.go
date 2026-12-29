@@ -61,6 +61,7 @@ func parse(data []byte) (*Config, error) {
 	if err := yaml.Unmarshal(data, cfg); err != nil {
 		return nil, err
 	}
+	useEmptyLists(cfg) // a file may say null
 
 	if cfg.ServerPort == 0 {
 		cfg.ServerPort = DefaultServerPort

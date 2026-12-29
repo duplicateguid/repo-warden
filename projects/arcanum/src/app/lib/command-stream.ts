@@ -9,6 +9,8 @@ export interface StreamCommandOptions {
   onOutput?: (text: string, stream: string) => void;
   onDone?: (exitCode: number, duration: string) => void;
   onError?: (message: string) => void;
+  /** Called last, once, however the command or its stream ended, and before the promise settles. */
+  onSettled?: () => void;
 }
 
 export interface StreamResult {
@@ -156,6 +158,14 @@ function handleCommandStreamEvent(
  * Returns collected output, entryId, exitCode, and duration on completion.
  */
 export async function streamCommand(opts: StreamCommandOptions): Promise<StreamResult> {
+  try {
+    return await readCommandStream(opts);
+  } finally {
+    opts.onSettled?.();
+  }
+}
+
+async function readCommandStream(opts: StreamCommandOptions): Promise<StreamResult> {
   ensureNotifPermission();
   let result: StreamResult = { exitCode: 0, duration: '0s', output: [] };
 
@@ -197,22 +207,37 @@ export async function streamCommand(opts: StreamCommandOptions): Promise<StreamR
 }
 
 /**
- * Helper to build common onDone/onError callbacks that append lines to output state.
- * Reduces boilerplate in consumers.
+ * Helper to build common callbacks that append lines to output state. Reduces
+ * boilerplate in consumers.
+ *
+ * Output lines are collected and appended once per animation frame: appending
+ * copies the whole output and re-renders the pane, too much to do for each line
+ * of a chatty command. A hidden tab gets no frames, so its lines wait until it is
+ * shown or the command ends. Pass every callback to streamCommand: `onSettled`
+ * appends what a broken stream left behind, ahead of the caller's own error line.
  */
 export function buildStreamCallbacks(
   setOutput: (fn: (prev: OutputLine[]) => OutputLine[]) => void,
 ) {
+  let waiting: OutputLine[] = [];
+  let frame: number | undefined;
+
+  const append = (...last: OutputLine[]) => {
+    if (frame !== undefined) cancelAnimationFrame(frame);
+    frame = undefined;
+    const lines = [...waiting, ...last];
+    waiting = [];
+    if (lines.length > 0) setOutput(prev => [...prev, ...lines]);
+  };
+
   return {
     onOutput: (text: string, stream: string) => {
-      setOutput(prev => [...prev, { text, stream }]);
+      waiting.push({ text, stream });
+      frame ??= requestAnimationFrame(() => append());
     },
-    onDone: (exitCode: number, dur: string) => {
-      setOutput(prev => [...prev, formatExitLine(exitCode, dur)]);
-    },
-    onError: (message: string) => {
-      setOutput(prev => [...prev, { text: `Error: ${message}`, stream: 'stderr' }]);
-    },
+    onDone: (exitCode: number, dur: string) => append(formatExitLine(exitCode, dur)),
+    onError: (message: string) => append({ text: `Error: ${message}`, stream: 'stderr' }),
+    onSettled: () => append(),
   };
 }
 

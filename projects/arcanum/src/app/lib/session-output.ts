@@ -90,6 +90,23 @@ export function groupOutputBlocks(output: OutputLine[]): OutputBlock[] {
   return blocks;
 }
 
+/**
+ * The index of the block that holds an output line, or -1 when none does.
+ * `blocks` is in output order, as groupOutputBlocks returns it, so this halves
+ * its way there instead of needing a map of every line.
+ */
+export function findBlockIndex(blocks: readonly OutputBlock[], line: number): number {
+  let low = 0;
+  let high = blocks.length - 1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    if (line < blocks[middle].startIndex) high = middle - 1;
+    else if (line > blocks[middle].endIndex) low = middle + 1;
+    else return middle;
+  }
+  return -1;
+}
+
 export function sourceBadge(source?: string): string {
   return source && source !== 'manual' ? `  [${source}]` : '';
 }

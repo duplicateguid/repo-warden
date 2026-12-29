@@ -73,7 +73,7 @@ To have each run also remove finished worktrees, see [`worktree_auto_prune`](../
 
 The command that opens when you ask the dashboard for a terminal window: on a repository, in a worktree, or to resume an agent session. Set it in **Settings → General**.
 
-The emulator must accept `--working-directory=<directory>`, and `-e <command> <arguments>` for resuming a session. Arcanum always opens a new window and does not use Zellij for it.
+The emulator must accept `--working-directory=<directory>`, and `-e <command> <arguments>` for resuming a session. Arcanum always opens a new window and does not use Zellij for it. Opening windows has not been tried on macOS, where the emulator's command must be on your `PATH`.
 
 When Arcanum runs as a systemd service, the window is started with `systemd-run --user --scope`, so restarting or updating Arcanum leaves it open. Without `systemd-run`, the windows close with the service.
 

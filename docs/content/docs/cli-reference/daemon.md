@@ -1,6 +1,6 @@
 +++
 title = "arc daemon"
-description = "Run the dashboard server and manage its systemd service."
+description = "Run the dashboard server and, on Linux, manage its systemd service."
 icon = "settings"
 draft = false
 toc = true
@@ -12,7 +12,7 @@ tags = ["cli", "daemon", "service"]
 
 Runs the dashboard server, either in the foreground or as a systemd **user** service.
 
-The service is available on Linux only. On macOS, `foreground` is the only subcommand.
+The service is available on Linux only. On macOS, `foreground` is the only subcommand, and the sections below about the other subcommands do not apply. See [Platform support](../../getting-started/platform-support/).
 
 | Subcommand | Description |
 |------------|-------------|

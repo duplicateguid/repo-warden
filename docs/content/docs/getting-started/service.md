@@ -8,6 +8,8 @@ weight = 140
 tags = ["getting-started", "daemon", "service", "update"]
 +++
 
+The service is for Linux, including WSL with systemd. macOS has no service: run [`arc daemon foreground`](../../getting-started/dashboard/#start-the-daemon) in a terminal, and see [Platform support](../platform-support/#macos-gaps-and-what-to-do). Of this page, only [Updates](#updates) from a terminal applies there.
+
 ## Manage the service
 
 ```bash
@@ -36,9 +38,9 @@ arc daemon restart
 
 Updating needs the [GitHub CLI](https://cli.github.com) (`gh`), signed in. Without `gh`, Arcanum does not update, and reports that it is already up to date.
 
-**Automatically.** The daemon checks for a new release shortly after it starts and then every 24 hours, installs it and restarts once a sync under way has finished. To turn this off, set `auto_update: false` in `~/.config/arcanum/config.yaml`, or switch off **Auto-update** in the dashboard's Settings.
+**Automatically** (not on macOS). The daemon checks for a new release shortly after it starts and then every 24 hours, installs it and restarts once a sync under way has finished. To turn this off, set `auto_update: false` in `~/.config/arcanum/config.yaml`, or switch off **Auto-update** in the dashboard's Settings.
 
-**From the dashboard.** Select **Check for Updates** in Settings.
+**From the dashboard** (not on macOS). Select **Check for Updates** in Settings.
 
 **From a terminal.** Run the update, then restart the service so that it uses the new binary:
 
@@ -47,7 +49,9 @@ arc update
 arc daemon restart
 ```
 
-**Going back to an earlier release.** Turn off automatic updates first, or the daemon will upgrade again. Then name the release, and restart the service:
+On macOS, run `arc update`, then stop `arc daemon foreground` and start it again.
+
+**Going back to an earlier release.** Turn off automatic updates first, or the daemon will upgrade again. Then name the release, and restart the service (on macOS, restart `arc daemon foreground`; releases before 1.10.0 have no macOS binary):
 
 ```bash
 arc update --version 1.7.1

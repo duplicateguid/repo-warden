@@ -44,7 +44,7 @@ func TestSyncRepo_StashesOnlyWhenHeadMoves(t *testing.T) {
 		wantStatus string
 		wantStash  bool
 	}{
-		{name: "default branch, current", setup: toMain, wantStatus: SyncStatusSynced},
+		{name: "default branch, current", setup: toMain, wantStatus: SyncStatusUnchanged},
 		{name: "default branch, behind", setup: func(e *sharedBranchEnv) { e.advanceMain(); toMain(e) }, wantStatus: SyncStatusSynced, wantStash: true},
 		{
 			name: "default branch, diverged",
@@ -55,7 +55,7 @@ func TestSyncRepo_StashesOnlyWhenHeadMoves(t *testing.T) {
 			},
 			wantStatus: SyncStatusSkipped,
 		},
-		{name: "task branch, current", setup: func(*sharedBranchEnv) {}, wantStatus: SyncStatusSynced},
+		{name: "task branch, current", setup: func(*sharedBranchEnv) {}, wantStatus: SyncStatusUnchanged},
 		{
 			name:       "task branch, only to push",
 			setup:      func(e *sharedBranchEnv) { writeAndCommit(e.t, e.mine, fileMine, "mine\n", "own change") },

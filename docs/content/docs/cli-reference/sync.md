@@ -116,7 +116,7 @@ The dashboard server's scheduled auto-sync (`refresh_interval`) prunes the same 
 
 | Line starts with | Meaning |
 |------------------|---------|
-| `✓` | Updated, or already up to date |
+| `✓` | Updated or pushed, or `up to date`. `--all` counts the latter as unchanged |
 | `♻` | Merged branch removed |
 | `⏭` | Skipped, with the reason |
 | `⚠` | Your [uncommitted changes](#uncommitted-changes) are in a stash, not all in your files. What else the sync did comes first |

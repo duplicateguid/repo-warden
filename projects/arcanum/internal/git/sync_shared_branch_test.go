@@ -258,8 +258,8 @@ func TestSyncRepo_SharedBranchUpToDateDoesNotPush(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SyncRepo: %v", err)
 	}
-	if res.Status != SyncStatusSynced || res.Detail != "up to date" {
-		t.Errorf("got %q/%q, want synced/up to date", res.Status, res.Detail)
+	if res.Status != SyncStatusUnchanged || res.Detail != "up to date" {
+		t.Errorf("got %q/%q, want unchanged/up to date", res.Status, res.Detail)
 	}
 	if got := e.remoteSHA(); got != before {
 		t.Errorf("remote moved from %s to %s", before, got)

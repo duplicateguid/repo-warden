@@ -92,6 +92,7 @@ export interface RefreshStatus {
 
 /** What a sync of one repository came to. */
 export interface SyncResult {
+  /** `synced`, `unchanged`, `cleaned`, `skipped`, `failed` or `unrestored`. */
   status: string;
   detail: string;
   /** No sync ran, because the repository was being changed already. */

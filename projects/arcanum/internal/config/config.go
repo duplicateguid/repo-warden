@@ -7,44 +7,47 @@ import (
 	"udit.ca/arcanum/internal/notification"
 )
 
+// Config is the contents of config.yaml, and of GET and PUT /api/config. A field
+// marked optional for TypeScript is always sent, but a client may leave it out of
+// an update.
 type Config struct {
 	Repos                     []RepoEntry              `yaml:"repos" json:"repos"`
 	ScanRoots                 []string                 `yaml:"scan_roots" json:"scan_roots"`
 	PinnedRepos               []string                 `yaml:"pinned_repos" json:"pinned_repos"`
-	AutoSyncExcludedRepos     []string                 `yaml:"auto_sync_excluded_repos,omitempty" json:"auto_sync_excluded_repos"`
+	AutoSyncExcludedRepos     []string                 `yaml:"auto_sync_excluded_repos,omitempty" json:"auto_sync_excluded_repos" ts:"string[] | null,optional"`
 	ServerPort                int                      `yaml:"server_port" json:"server_port"`
-	ListenAddress             string                   `yaml:"listen_address" json:"listen_address"`
-	TLS                       TLSConfig                `yaml:"tls,omitempty" json:"tls,omitempty"`
-	AllowedOrigins            []string                 `yaml:"allowed_origins,omitempty" json:"allowed_origins,omitempty"`
+	ListenAddress             string                   `yaml:"listen_address" json:"listen_address" ts:"-"`
+	TLS                       TLSConfig                `yaml:"tls,omitempty" json:"tls,omitempty" ts:"-"`
+	AllowedOrigins            []string                 `yaml:"allowed_origins,omitempty" json:"allowed_origins,omitempty" ts:"-"`
 	RefreshInterval           int                      `yaml:"refresh_interval" json:"refresh_interval"`
 	MaxSessionSizeMB          float64                  `yaml:"max_session_size_mb" json:"max_session_size_mb"`
 	TerminalEmulator          string                   `yaml:"terminal_emulator" json:"terminal_emulator"`
 	PRDisplay                 PRDisplayFields          `yaml:"pr_display" json:"pr_display"`
 	Cantrips                  map[string]Cantrip       `yaml:"cantrips,omitempty" json:"cantrips,omitempty"`
-	Codex                     CodexConfig              `yaml:"codex,omitempty" json:"codex,omitempty"`
+	Codex                     CodexConfig              `yaml:"codex,omitempty" json:"codex,omitempty" ts:"-"`
 	ClusterPollInterval       int                      `yaml:"cluster_poll_interval" json:"cluster_poll_interval"`
-	ZellijReapIntervalMinutes int                      `yaml:"zellij_reap_interval_minutes" json:"zellij_reap_interval_minutes"`
-	ZellijReapMinAgeMinutes   int                      `yaml:"zellij_reap_min_age_minutes" json:"zellij_reap_min_age_minutes"`
-	WorktreeStaleAfterDays    int                      `yaml:"worktree_stale_after_days" json:"worktree_stale_after_days"`
-	FamiliarPollInterval      int                      `yaml:"familiar_poll_interval" json:"familiar_poll_interval"`
+	ZellijReapIntervalMinutes int                      `yaml:"zellij_reap_interval_minutes" json:"zellij_reap_interval_minutes" ts:"-"`
+	ZellijReapMinAgeMinutes   int                      `yaml:"zellij_reap_min_age_minutes" json:"zellij_reap_min_age_minutes" ts:"-"`
+	WorktreeStaleAfterDays    int                      `yaml:"worktree_stale_after_days" json:"worktree_stale_after_days" ts:"-"`
+	FamiliarPollInterval      int                      `yaml:"familiar_poll_interval" json:"familiar_poll_interval" ts:"-"`
 	Theme                     string                   `yaml:"theme" json:"theme"`
-	NotificationPrefs         notification.Preferences `yaml:"notification_preferences,omitempty" json:"notification_preferences"`
+	NotificationPrefs         notification.Preferences `yaml:"notification_preferences,omitempty" json:"notification_preferences" ts:"-"`
 	AutoUpdate                *bool                    `yaml:"auto_update,omitempty" json:"auto_update,omitempty"`
-	PRCacheTTLMinutes         int                      `yaml:"pr_cache_ttl_minutes" json:"pr_cache_ttl_minutes"`
-	PRExpandedView            *bool                    `yaml:"pr_expanded_view,omitempty" json:"pr_expanded_view"`
-	PRLayout                  string                   `yaml:"pr_layout" json:"pr_layout"`
-	Appearance                AppearanceConfig         `yaml:"appearance,omitempty" json:"appearance"`
+	PRCacheTTLMinutes         int                      `yaml:"pr_cache_ttl_minutes" json:"pr_cache_ttl_minutes" ts:",optional"`
+	PRExpandedView            *bool                    `yaml:"pr_expanded_view,omitempty" json:"pr_expanded_view" ts:",optional"`
+	PRLayout                  string                   `yaml:"pr_layout" json:"pr_layout" ts:"PRLayout,optional"`
+	Appearance                AppearanceConfig         `yaml:"appearance,omitempty" json:"appearance" ts:",optional"`
 	// AgentCLI selects the AI coding CLI arcanum drives for agent workflows
 	// such as the Security tab's "Fix CVEs": "claude" (default) or "copilot".
-	AgentCLI string        `yaml:"agent_cli,omitempty" json:"agent_cli"`
-	Claude   ClaudeConfig  `yaml:"claude,omitempty" json:"claude"`
-	Copilot  CopilotConfig `yaml:"copilot,omitempty" json:"copilot"`
+	AgentCLI string        `yaml:"agent_cli,omitempty" json:"agent_cli" ts:"AgentCli,optional"`
+	Claude   ClaudeConfig  `yaml:"claude,omitempty" json:"claude" ts:",optional"`
+	Copilot  CopilotConfig `yaml:"copilot,omitempty" json:"copilot" ts:",optional"`
 	// RepoLabels holds the card label of each repository, keyed by repo path.
-	RepoLabels map[string]RepoLabel `yaml:"repo_labels,omitempty" json:"repo_labels,omitempty"`
+	RepoLabels map[string]RepoLabel `yaml:"repo_labels,omitempty" json:"repo_labels,omitempty" ts:"-"`
 	// WorktreeAutoPrune makes the scheduled sync and `arc sync` remove landed
 	// and orphaned worktrees. Off by default: a removed worktree takes its
 	// git-ignored files with it.
-	WorktreeAutoPrune bool `yaml:"worktree_auto_prune" json:"worktree_auto_prune"`
+	WorktreeAutoPrune bool `yaml:"worktree_auto_prune" json:"worktree_auto_prune" ts:",optional"`
 }
 
 // IsAutoUpdateEnabled returns whether auto-update is enabled (defaults to true).
@@ -97,7 +100,7 @@ type Cantrip struct {
 	Trigger     string `yaml:"trigger,omitempty"     json:"trigger,omitempty"`    // "manual" | "auto" | "badge" (default: "manual")
 	Ecosystem   string `yaml:"ecosystem,omitempty"   json:"ecosystem,omitempty"`  // ecosystem tag filter
 	Condition   string `yaml:"condition,omitempty"    json:"condition,omitempty"` // shell cmd; exit 0 = show
-	Reason      string `yaml:"reason,omitempty"       json:"reason,omitempty"`    // shown when the condition fails
+	Reason      string `yaml:"reason,omitempty"       json:"reason,omitempty"`    // shown in place of the cantrip when the condition fails
 	Confirm     bool   `yaml:"confirm,omitempty"      json:"confirm,omitempty"`   // require confirmation
 	Detach      bool   `yaml:"detach,omitempty"       json:"detach,omitempty"`    // fire-and-forget; don't wait for exit
 	Repos       string `yaml:"repos,omitempty"       json:"repos,omitempty"`      // glob filter on repo names

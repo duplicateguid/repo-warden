@@ -16,6 +16,7 @@ const (
 	cmdHelm             = "helm"
 	errCantripNotFound  = "cantrip not found"
 	errInvalidReqBody   = "invalid request body"
+	errHelmNotFound     = "helm not found in PATH"
 	errKubectlNotFound  = "kubectl not found in PATH"
 	k8sPhasePending     = "Pending"
 	statusStarted       = "started"

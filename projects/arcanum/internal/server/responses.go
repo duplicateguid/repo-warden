@@ -19,6 +19,15 @@ func errorBody(msg string) map[string]string {
 	return map[string]string{"error": msg}
 }
 
+// orEmpty returns list, or an empty one for nil, which JSON would have as null.
+// The dashboard's types say that a list is always sent.
+func orEmpty[T any](list []T) []T {
+	if list == nil {
+		return []T{}
+	}
+	return list
+}
+
 func writeJSON(w http.ResponseWriter, status int, data any) {
 	w.Header().Set(headerContentType, mimeApplicationJSON)
 	w.WriteHeader(status)

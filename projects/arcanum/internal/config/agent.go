@@ -11,7 +11,7 @@ type ClaudeConfig struct {
 	// Model is passed to the Claude CLI as --model: an alias such as "opus" or
 	// "sonnet", or a full model id. "default" passes no flag at all, leaving
 	// the choice to the CLI's own configuration.
-	Model string `yaml:"model,omitempty" json:"model"`
+	Model string `yaml:"model,omitempty" json:"model" ts:",optional"`
 }
 
 // DefaultAgentCLI is the agent CLI used when none is configured.
@@ -43,7 +43,7 @@ type CopilotConfig struct {
 	// offers; "auto" delegates the choice to the CLI. A model that is no longer
 	// offered is auto-corrected at runtime to the newest model in the same
 	// family.
-	Model string `yaml:"model,omitempty" json:"model"`
+	Model string `yaml:"model,omitempty" json:"model" ts:",optional"`
 }
 
 // DefaultCopilotModel is the model used when none is configured. Agent work

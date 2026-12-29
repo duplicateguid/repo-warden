@@ -19,32 +19,9 @@ func (s *Server) mergedCantrips() (merged map[string]config.Cantrip) {
 	return merged
 }
 
+// handleListCantrips answers with every cantrip, keyed by name.
 func (s *Server) handleListCantrips(w http.ResponseWriter, _ *http.Request) {
-	merged := s.mergedCantrips()
-
-	// Return as a flat map keyed by name — matches the frontend
-	// Record<string, Cantrip> type expected by getCantrips().
-	result := make(map[string]any, len(merged))
-	for name, c := range merged {
-		result[name] = map[string]any{
-			"description": c.Description,
-			"run":         c.Run,
-			"scope":       c.Scope,
-			"group":       c.Group,
-			"output":      c.Output,
-			"trigger":     c.Trigger,
-			"ecosystem":   c.Ecosystem,
-			"condition":   c.Condition,
-			"reason":      c.Reason,
-			"confirm":     c.Confirm,
-			"detach":      c.Detach,
-			"repos":       c.Repos,
-			"core":        c.Core,
-		}
-	}
-
-	w.Header().Set(headerContentType, mimeApplicationJSON)
-	_ = json.NewEncoder(w).Encode(result)
+	writeJSON(w, http.StatusOK, s.mergedCantrips())
 }
 
 func (s *Server) handleCheckCantrip(w http.ResponseWriter, r *http.Request) {

@@ -465,3 +465,38 @@ func TestAllSearchesFailedKeepsBothTheWordsAndTheSentinels(t *testing.T) {
 // errSearchSentinelNotPresent is a sentinel deliberately never used as a cause,
 // so the negative assertion above is testing the traversal rather than a typo.
 var errSearchSentinelNotPresent = errors.New("not one of the causes")
+
+func TestParseGraphQLResponseForkFields(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name      string
+		fields    string
+		fork, own bool
+	}{
+		{name: "absent"},
+		{name: "another's fork", fields: `,"isCrossRepository":true,"viewerDidAuthor":false`, fork: true},
+		{name: "the viewer's fork", fields: `,"isCrossRepository":true,"viewerDidAuthor":true`, fork: true, own: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			prs, err := parseGraphQLResponse(`{"data":{"search":{"nodes":[{"url":"u"`+tc.fields+`}]}}}`, RoleAuthor)
+			if err != nil || len(prs) != 1 {
+				t.Fatalf("prs = %+v, err = %v", prs, err)
+			}
+			if prs[0].IsCrossRepository != tc.fork || prs[0].ViewerDidAuthor != tc.own {
+				t.Errorf("fork %v, own %v; want %v, %v", prs[0].IsCrossRepository, prs[0].ViewerDidAuthor, tc.fork, tc.own)
+			}
+		})
+	}
+}
+
+// The fields are only filled when the query asks for them.
+func TestSearchQueryAsksForTheForkFields(t *testing.T) {
+	t.Parallel()
+	for _, field := range []string{"isCrossRepository", "viewerDidAuthor"} {
+		if !strings.Contains(graphQLQuery, field) {
+			t.Errorf("the query does not ask for %s", field)
+		}
+	}
+}

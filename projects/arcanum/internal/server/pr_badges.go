@@ -106,11 +106,16 @@ func localBranchKey(pr prItem) (prKey, bool) {
 	if pr.RepoFullName == "" || pr.HeadBranch == "" || pr.HeadBranch == pr.BaseBranch {
 		return prKey{}, false
 	}
+	// Someone else's fork has branches of its own, whatever they are named.
+	if pr.IsCrossRepository && !pr.ViewerDidAuthor {
+		return prKey{}, false
+	}
 	return prKey{repo: pr.RepoFullName, branch: pr.HeadBranch}, true
 }
 
 // lookup returns the pull request of a branch, nil for none, and false when it
-// is not known.
+// is not known. An empty remote is in no list, so only a remembered answer is
+// left for it.
 func (b badgeSource) lookup(repoPath, remote, branch string) (*gh.PRInfo, bool) {
 	if pr, ok := b.listed[prKey{repo: remote, branch: branch}]; ok {
 		return pr, true
@@ -149,7 +154,7 @@ func (s *Server) handlePRBadges(w http.ResponseWriter, _ *http.Request) {
 // cachedBadge is the badge of a repository as far as the caches can tell.
 func (s *Server) cachedBadge(source badgeSource, repoPath string) (prBadge, bool) {
 	state, ok := s.familiars.cache.Get(repoPath)
-	if !ok || state.Remote == "" {
+	if !ok || !state.IsGitHub {
 		return prBadge{}, false
 	}
 	branch, ok := checkedOutBranch(state.Worktrees)
@@ -178,13 +183,16 @@ func checkedOutBranch(worktrees []git.WorktreeInfo) (string, bool) {
 	return "", false
 }
 
-// githubRemote is the GitHub "owner/repo" of a repository's origin, "" when it
-// is not on GitHub. git is only asked about a repository not yet listed.
-func (s *Server) githubRemote(ctx context.Context, repoPath string) string {
+// githubRemote says whether a repository's origin is on GitHub, and gives its
+// "owner/repo", which is "" when the URL gives no name. git is only asked about
+// a repository not yet listed.
+func (s *Server) githubRemote(ctx context.Context, repoPath string) (name string, isGitHub bool) {
 	if state, ok := s.familiars.cache.Get(repoPath); ok && !state.Unlisted {
-		return state.Remote
+		return state.Remote, state.IsGitHub
 	}
-	return git.GetRepoFullName(ctx, repoPath)
+	// A repository without an origin remote has no URL, and is not on GitHub.
+	remoteURL, _ := git.GetRemoteURL(ctx, repoPath)
+	return git.GitHubFullName(remoteURL), git.IsGitHubURL(remoteURL)
 }
 
 func (s *Server) handleRepoPR(w http.ResponseWriter, r *http.Request) {
@@ -209,8 +217,8 @@ func (s *Server) handleRepoPR(w http.ResponseWriter, r *http.Request) {
 // branchPR returns the open pull request of a branch, of the checked-out one
 // when branch is empty, and nil when there is none.
 func (s *Server) branchPR(ctx context.Context, repoPath, branch string) (*gh.PRInfo, error) {
-	remote := s.githubRemote(ctx, repoPath)
-	if remote == "" {
+	remote, isGitHub := s.githubRemote(ctx, repoPath)
+	if !isGitHub {
 		return nil, nil
 	}
 	if branch == "" {

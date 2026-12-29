@@ -12,8 +12,12 @@ import (
 // RepoState is what a Cache keeps about one repository.
 type RepoState struct {
 	Worktrees []git.WorktreeInfo
-	// Remote is the GitHub "owner/repo" of the origin remote, empty otherwise.
+	// Remote is the GitHub "owner/repo" of the origin remote, empty when it is
+	// not on GitHub or its URL gives no name.
 	Remote string
+	// IsGitHub reports that the origin remote is on GitHub, whether or not
+	// Remote could be read from it.
+	IsGitHub bool
 	// Unlisted reports that Worktrees is empty because they could not be listed,
 	// and not because there are none.
 	Unlisted bool

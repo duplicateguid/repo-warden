@@ -241,7 +241,8 @@ func (s *Server) handleBulkPRAction(w http.ResponseWriter, r *http.Request) {
 // buildTrackedRepoSet returns a map of "owner/repo" → true for all tracked GitHub repos.
 func (s *Server) buildTrackedRepoSet(ctx context.Context) map[string]bool {
 	names := parallel.Map(s.RepoPaths(), func(_ int, repoPath string) string {
-		return s.githubRemote(ctx, repoPath)
+		name, _ := s.githubRemote(ctx, repoPath)
+		return name
 	})
 	tracked := make(map[string]bool)
 	for _, fullName := range names {

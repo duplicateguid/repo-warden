@@ -46,7 +46,7 @@ function FanCard({ dest, numeral, offset }: Readonly<FanCardProps>) {
       className="relative flex h-[var(--arc-dock-item)] w-[var(--arc-dock-item)] shrink-0 justify-center rounded-md aria-[current=page]:z-10"
     >
       {({ isActive }) => (
-        // `data-pinned` is the card finish's gilt rim (skins/tarot.css).
+        // `data-pinned` is the card finish's gilt rim (skins/tarot-cards.css).
         <span
           data-dock-card
           data-pinned={isActive || undefined}

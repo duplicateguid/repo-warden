@@ -76,7 +76,7 @@ const BARE_ACTION = 'flex h-6 w-6 shrink-0 items-center justify-center rounded-s
 const BARE_ICON = 'h-4 w-4';
 const GOLD_INK = 'text-[var(--arc-accent-gold)]';
 const MUTED_INK = 'text-[var(--arc-text-muted)]';
-// Hover motion lives in skins/tarot.css; a syncing sigil keeps its own spin and a frozen one stays still.
+// Hover motion lives in skins/tarot-cards.css; a syncing sigil keeps its own spin and a frozen one stays still.
 const SIGIL_BREATHE = 'arc-sigil-breathe';
 const PIN_LABEL = 'Pin to top';
 const UNPIN_LABEL = 'Unpin';

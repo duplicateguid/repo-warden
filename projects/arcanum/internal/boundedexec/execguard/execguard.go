@@ -1,13 +1,14 @@
-// Package execguard fails a package that starts subprocesses with os/exec
+// Package execguard fails a source tree that starts subprocesses with os/exec
 // directly instead of through boundedexec, where a new call could be written
 // without the bound and nothing would say so. It is for tests:
 //
 //	func TestNoFileReachesForExecDirectly(t *testing.T) {
-//		execguard.Check(t, nil)
+//		execguard.Check(t, moduleRoot, nil)
 //	}
 //
 // It reads the source, so it needs no list of calls that somebody has to keep
-// complete. What it cannot tell is whether a context has a deadline.
+// complete, and it reads the files of every platform. What it cannot tell is
+// whether a context has a deadline.
 package execguard
 
 import (
@@ -15,7 +16,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"os"
+	"io/fs"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -28,18 +29,21 @@ const (
 	goSuffix   = ".go"
 	testSuffix = "_test.go"
 	hint       = "build the command with boundedexec, or exempt the file with the reason"
+	// boundedPath is the one place that may use os/exec, relative to the root.
+	boundedPath = "internal/boundedexec"
 )
 
 // builders are the names in os/exec that make a command. Cmd counts where a
 // value of it is made, not where a type is named.
 var builders = map[string]bool{"Command": true, "CommandContext": true}
 
-// Check fails t for every file of the package under test that uses os/exec to
-// make a command. exempt maps the name of a file that may to the reason; an
-// entry that is not needed fails too. Test files are not checked.
-func Check(t *testing.T, exempt map[string]string) {
+// Check fails t for every Go file under root, outside internal/boundedexec,
+// that uses os/exec to make a command. exempt maps the slash path, relative to
+// root, of a file that may to the reason; an entry that is not needed fails
+// too. Test files are not checked.
+func Check(t *testing.T, root string, exempt map[string]string) {
 	t.Helper()
-	problems, err := inspect(".", exempt)
+	problems, err := inspect(root, exempt)
 	if err != nil {
 		t.Fatalf("execguard: %v", err)
 	}
@@ -48,11 +52,11 @@ func Check(t *testing.T, exempt map[string]string) {
 	}
 }
 
-// inspect returns what Check reports for the package in dir. A directory
-// without a file to check is an error, so that the guard cannot pass by looking
-// at nothing.
-func inspect(dir string, exempt map[string]string) ([]string, error) {
-	files, err := sourceFiles(dir)
+// inspect returns what Check reports for the tree under root. A tree without a
+// file to check is an error, so that the guard cannot pass by looking at
+// nothing.
+func inspect(root string, exempt map[string]string) ([]string, error) {
+	files, err := sourceFiles(root)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +64,7 @@ func inspect(dir string, exempt map[string]string) ([]string, error) {
 	needed := map[string]bool{}
 	checked := 0
 	for _, name := range files {
-		found, err := inspectFile(filepath.Join(dir, name))
+		found, err := inspectFile(filepath.Join(root, filepath.FromSlash(name)), name)
 		if err != nil {
 			return nil, err
 		}
@@ -72,30 +76,50 @@ func inspect(dir string, exempt map[string]string) ([]string, error) {
 		problems = append(problems, found...)
 	}
 	if checked == 0 {
-		return nil, fmt.Errorf("no files to check in %s", dir)
+		return nil, fmt.Errorf("no files to check in %s", root)
 	}
 	return append(problems, staleExemptions(exempt, needed)...), nil
 }
 
-// sourceFiles lists the Go files of dir that are not tests.
-func sourceFiles(dir string) ([]string, error) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, err
-	}
+// sourceFiles lists the Go files under root that are not tests, as slash paths
+// relative to it.
+func sourceFiles(root string) ([]string, error) {
 	var files []string
-	for _, entry := range entries {
-		name := entry.Name()
-		if !entry.IsDir() && strings.HasSuffix(name, goSuffix) && !strings.HasSuffix(name, testSuffix) {
-			files = append(files, name)
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
 		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		name := entry.Name()
+		switch {
+		case entry.IsDir() && skipped(rel, name):
+			return fs.SkipDir
+		case !entry.IsDir() && strings.HasSuffix(name, goSuffix) && !strings.HasSuffix(name, testSuffix):
+			files = append(files, rel)
+		}
+		return nil
+	})
+	return files, err
+}
+
+// skipped reports whether the directory is left out: boundedexec itself, and
+// what the go command does not build or did not come from this module.
+func skipped(rel, name string) bool {
+	if rel == "." {
+		return false
 	}
-	return files, nil
+	return rel == boundedPath || name == "node_modules" || name == "testdata" || name == "vendor" ||
+		strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")
 }
 
 // inspectFile returns a problem for each place where the file makes a command,
-// whether it calls the function or only passes it on.
-func inspectFile(path string) ([]string, error) {
+// whether it calls the function or only passes it on. rel names the file in a
+// problem.
+func inspectFile(path, rel string) ([]string, error) {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
 	if err != nil {
@@ -106,13 +130,13 @@ func inspectFile(path string) ([]string, error) {
 		return nil, nil
 	}
 	if name == "." {
-		return []string{fmt.Sprintf("%s dot-imports %s, which hides its use: %s", filepath.Base(path), execPath, hint)}, nil
+		return []string{fmt.Sprintf("%s dot-imports %s, which hides its use: %s", rel, execPath, hint)}, nil
 	}
 	var problems []string
 	ast.Inspect(file, func(node ast.Node) bool {
 		if used := builderIn(node, name); used != "" {
 			problems = append(problems, fmt.Sprintf("%s:%d uses exec.%s: %s",
-				filepath.Base(path), fset.Position(node.Pos()).Line, used, hint))
+				rel, fset.Position(node.Pos()).Line, used, hint))
 		}
 		return true
 	})

@@ -1,6 +1,6 @@
 // Package boundedexec starts subprocesses that cannot hang their caller. Code
 // that waits for another program builds the command here rather than with
-// os/exec, and execguard fails a package that does otherwise.
+// os/exec, and execguard fails a file that does otherwise.
 //
 //	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 //	defer cancel()

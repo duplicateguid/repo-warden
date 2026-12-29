@@ -90,6 +90,11 @@ func TestRenderTypes(t *testing.T) {
 			extra: []entry{{"sample.u", "U"}},
 			want:  "\n/** `T` is first. */\nexport interface T {\n}\n\nexport interface U {\n}\n",
 		},
+		{
+			name: "a struct that omitzero can leave out, and a pointer that omitempty can",
+			code: "type T struct {\n\tAt time.Time `json:\"at,omitempty,omitzero\"`\n\tP *time.Time `json:\"p,omitempty\"`\n}\n",
+			want: "\nexport interface T {\n  at?: string;\n  p?: string;\n}\n",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -120,6 +125,9 @@ func TestRenderTypesRefusesWhatItWouldLoosen(t *testing.T) {
 		{"a complex number", field("C complex128 `json:\"c\"`"), "cannot generate"},
 		{"a number sent as a string", field("N int `json:\"n,string\"`"), "not supported"},
 		{"an embedded string", "type u string\n\n" + field("u"), "must be a struct"},
+		{"an omitempty time", field("At time.Time `json:\"at,omitempty\"`"), "use omitzero"},
+		{"an omitempty struct", field("I other.Item `json:\"i,omitempty\"`"), "use omitzero"},
+		{"an omitempty struct with a tag", field("At time.Time `json:\"at,omitempty\" ts:\"string\"`"), "use omitzero"},
 		{"a tag with an unknown type", field("A string `json:\"a\" ts:\"Nowhere\"`"), "names Nowhere"},
 		{"source that does not parse", "type T struct {\n", "expected"},
 	}

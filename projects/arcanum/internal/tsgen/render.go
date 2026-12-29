@@ -237,6 +237,9 @@ func (r *renderer) field(field *types.Var, name, options, tag string) (string, e
 	if slices.Contains(strings.Split(options, ","), tsString) {
 		return "", errors.New("the json option string is not supported")
 	}
+	if neverOmitted(field.Type(), options) {
+		return "", errors.New("omitempty does not omit a struct, use omitzero")
+	}
 	override, forced := strings.CutSuffix(tag, tsTagOptional)
 	omitted := strings.Contains(options, "omitempty") || strings.Contains(options, "omitzero")
 
@@ -249,6 +252,15 @@ func (r *renderer) field(field *types.Var, name, options, tag string) (string, e
 		mark = "?"
 	}
 	return fmt.Sprintf("  %s%s: %s;\n", name, mark, typ), nil
+}
+
+// neverOmitted reports a field that asks to be left out when empty, which
+// encoding/json never does: omitempty has no empty value for a struct, such as a
+// time.Time.
+func neverOmitted(typ types.Type, options string) bool {
+	parts := strings.Split(options, ",")
+	_, isStruct := typ.Underlying().(*types.Struct)
+	return isStruct && slices.Contains(parts, "omitempty") && !slices.Contains(parts, "omitzero")
 }
 
 // fieldType is the type of a field: override when there is one. A nil pointer is

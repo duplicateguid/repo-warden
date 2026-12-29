@@ -30,6 +30,6 @@ The server sends `{ "type": "session", "data": "<id>" }`, then output as binary 
 wss://localhost:8420/ws/notifications?token=<token>
 ```
 
-The first message has `"type": "connected"`. Each [notification](../notifications/) then arrives as `{ "type": "notification", "data": { ... } }`, possibly with `push` and `inbox` flags saying how it should be shown. `familiar_changed` is a silent one (`"silent": true`) saying sessions or worktree states changed; it is not stored.
+The first message has `"type": "connected"`. Each [notification](../notifications/) then arrives as `{ "type": "notification", "data": { ... } }`, possibly with `push` and `inbox` flags saying how it should be shown. `familiar_changed` is a silent one (`"silent": true`) saying sessions or worktree states changed; it is not stored. `refresh.pr.complete` is silent too, and says that the [pull request list](../pull-requests/#list) was fetched again in the background; a `?refresh=true` request sends none.
 
 Nothing is replayed after a dropped connection. When you reconnect, fetch again whatever you keep up to date from these messages.

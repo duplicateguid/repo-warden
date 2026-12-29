@@ -14,7 +14,7 @@ tags = ["contributing", "build", "golem"]
 
 The build has these stages:
 
-1. **`gol build pnpm arcanum --local`** — installs the locked frontend dependencies, type-checks, compiles React to `internal/server/dist/`, and runs the vitest suite with coverage
+1. **`gol build pnpm arcanum --local`** — installs the locked frontend dependencies, type-checks, compiles React to `internal/server/dist/`, writes a brotli and a gzip copy of each script and stylesheet of a kilobyte or more beside it, and runs the vitest suite with coverage
 2. **`gol build go arcanum --local`** — tests the backend and compiles a single binary with `//go:embed all:dist`
 3. **`task install-arcanum`** — copies binary to `~/bin/arc`, generates bash completion
 

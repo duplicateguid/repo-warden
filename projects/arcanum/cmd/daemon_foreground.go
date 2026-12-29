@@ -14,6 +14,7 @@ import (
 	"udit.ca/arcanum/internal/daemon"
 	"udit.ca/arcanum/internal/health"
 	"udit.ca/arcanum/internal/hostsetup"
+	"udit.ca/arcanum/internal/platform"
 	arctls "udit.ca/arcanum/internal/tls"
 	"udit.ca/arcanum/internal/ui"
 )
@@ -22,12 +23,12 @@ import (
 // both by the systemd service (`ExecStart … daemon foreground`) and for manual
 // testing. When run interactively while the daemon is active, it stops the
 // daemon, serves in the foreground, and restores the daemon on exit.
-func daemonForegroundCmd() *cobra.Command {
+func daemonForegroundCmd(caps platform.Capabilities) *cobra.Command {
 	var port int
 
 	cmd := &cobra.Command{
 		Use:   "foreground",
-		Short: "Run the web dashboard in the foreground (manual testing / systemd)",
+		Short: foregroundShort(caps),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runDaemonForeground(commandContext(cmd), port)
 		},
@@ -35,6 +36,15 @@ func daemonForegroundCmd() *cobra.Command {
 
 	cmd.Flags().IntVarP(&port, "port", "p", 0, "Port to serve on (default: from config, or 8420)")
 	return cmd
+}
+
+// foregroundShort mentions systemd only where a service runs this command.
+func foregroundShort(caps platform.Capabilities) string {
+	const short = "Run the web dashboard in the foreground"
+	if caps.ServiceManagement {
+		return short + " (manual testing / systemd)"
+	}
+	return short
 }
 
 type foregroundTLSConfig struct {

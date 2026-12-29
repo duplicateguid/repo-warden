@@ -11,27 +11,50 @@ import (
 	"udit.ca/arcanum/internal/daemon"
 	"udit.ca/arcanum/internal/health"
 	"udit.ca/arcanum/internal/hostsetup"
+	"udit.ca/arcanum/internal/platform"
 	arctls "udit.ca/arcanum/internal/tls"
 	"udit.ca/arcanum/internal/ui"
 )
 
-func daemonCmd() *cobra.Command {
+// Help text of `arc daemon`, which depends on whether the platform has the
+// service commands.
+const (
+	daemonServiceShort = "Manage the arcanum background service"
+	daemonServiceLong  = "Install, remove, start, stop, restart the arcanum systemd service, or view its logs."
+	daemonOnlyShort    = "Run the arcanum server"
+	daemonOnlyLong     = "Run the arcanum server in the foreground. " +
+		"The service commands are not available on this platform."
+)
+
+// daemonCmd builds `arc daemon`. The service commands drive systemd, so they
+// are registered only on a platform with service management.
+func daemonCmd(caps platform.Capabilities) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "daemon",
-		Short: "Manage the arcanum background service",
-		Long:  "Install, remove, start, stop, restart the arcanum systemd service, or view its logs.",
+		Short: daemonOnlyShort,
+		Long:  daemonOnlyLong,
+	}
+	cmd.AddCommand(daemonForegroundCmd(caps))
+
+	if caps.ServiceManagement {
+		cmd.Short, cmd.Long = daemonServiceShort, daemonServiceLong
+		cmd.AddCommand(daemonServiceCmds()...)
 	}
 
-	cmd.AddCommand(daemonInstallCmd())
-	cmd.AddCommand(daemonForegroundCmd())
-	cmd.AddCommand(daemonRemoveCmd())
-	cmd.AddCommand(daemonStartCmd())
-	cmd.AddCommand(daemonStopCmd())
-	cmd.AddCommand(daemonRestartCmd())
-	cmd.AddCommand(daemonRefreshEnvCmd())
-	cmd.AddCommand(daemonLogsCmd())
-
 	return cmd
+}
+
+// daemonServiceCmds are the commands that control the background service.
+func daemonServiceCmds() []*cobra.Command {
+	return []*cobra.Command{
+		daemonInstallCmd(),
+		daemonRemoveCmd(),
+		daemonStartCmd(),
+		daemonStopCmd(),
+		daemonRestartCmd(),
+		daemonRefreshEnvCmd(),
+		daemonLogsCmd(),
+	}
 }
 
 func daemonInstallCmd() *cobra.Command {

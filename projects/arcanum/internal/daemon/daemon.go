@@ -16,6 +16,7 @@ import (
 
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/health"
+	"udit.ca/arcanum/internal/platform"
 )
 
 // ServiceName is the systemd unit name, without the .service suffix.
@@ -33,6 +34,8 @@ var (
 	healthyFn     = isServingImpl
 	loadConfigFn  = config.Load
 	healthProbeFn = health.ProbeLocal
+
+	capabilitiesFn = platform.Current
 )
 
 // Install writes the systemd user unit, then enables and starts the service.
@@ -217,8 +220,9 @@ func Stop() error { return systemctlFn("stop", ServiceName) }
 // Restart restarts the arcanum service.
 func Restart() error { return systemctlFn("restart", ServiceName) }
 
-// IsActive reports whether the service is currently running.
-func IsActive() bool { return isActiveFn() }
+// IsActive reports whether the service is currently running. It is false, and
+// systemctl is not run, on a platform without service management.
+func IsActive() bool { return capabilitiesFn().ServiceManagement && isActiveFn() }
 
 // LogPath returns the path to the daemon log file, falling back to the legacy
 // system path when the home directory cannot be determined.

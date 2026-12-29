@@ -4,11 +4,8 @@ package git
 // back onto what it brought in, with real git.
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"log"
-	"os"
 	"strings"
 	"testing"
 )
@@ -22,13 +19,6 @@ func (e *sharedBranchEnv) conflictingEdit() {
 	e.pushToMain(fileShared, upstreamEdit)
 	gitRun(e.t, e.mine, "checkout", "main")
 	e.write(fileShared, mineEdit)
-}
-
-func (e *sharedBranchEnv) pushToMain(name, content string) {
-	e.t.Helper()
-	gitRun(e.t, e.theirs, "checkout", "main")
-	writeAndCommit(e.t, e.theirs, name, content, "upstream change")
-	gitRun(e.t, e.theirs, "push", "origin", "main")
 }
 
 // assertUnrestored checks that a sync said that the changes are in the user's
@@ -49,15 +39,6 @@ func (e *sharedBranchEnv) assertUnrestored(res *SyncResult) (sha string) {
 		e.t.Errorf("auto-stash left behind: %s", refs)
 	}
 	return sha
-}
-
-// captureLog returns what is logged during the test.
-func captureLog(t *testing.T) *bytes.Buffer {
-	t.Helper()
-	var logged bytes.Buffer
-	log.SetOutput(&logged)
-	t.Cleanup(func() { log.SetOutput(os.Stderr) })
-	return &logged
 }
 
 // TestSyncRepo_ConflictingRestoreIsNotSynced is the fault this had: the sync
@@ -367,22 +348,6 @@ func TestSyncRepo_StoppedAtEachCommand(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// TestRecoverStashesFails checks that a look at the stashes that was stopped ends
-// the sync, and one that failed does not.
-func TestRecoverStashesFails(t *testing.T) {
-	const list = testRepo + " for-each-ref --format=%(objectname) %(refname) " + autoStashRefs
-	for _, want := range []error{errStopped, nil} {
-		listErr := want
-		if listErr == nil {
-			listErr = errTest
-		}
-		useMock(t, newMock(map[string]resp{list: {err: listErr}}))
-		if res, err := recoverStashes(t.Context(), testRepo); res != nil || !errors.Is(err, want) {
-			t.Errorf("recoverStashes() = %+v, %v, want %v", res, err, want)
-		}
 	}
 }
 

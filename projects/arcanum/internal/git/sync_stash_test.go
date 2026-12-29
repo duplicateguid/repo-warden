@@ -4,37 +4,11 @@ package git
 // to move, and only what git would overwrite.
 
 import (
-	"context"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 )
-
-// assertNoStash checks that no stash is left, neither one of a sync nor one that
-// was moved to the user's.
-func (e *sharedBranchEnv) assertNoStash() {
-	e.t.Helper()
-	if refs := gitRun(e.t, e.mine, "for-each-ref", autoStashRefs, "refs/stash"); refs != "" {
-		e.t.Errorf("stash left behind: %s", refs)
-	}
-}
-
-// recordingRunner notes the commands that run in the repository dir.
-type recordingRunner struct {
-	Runner
-	commands []string
-}
-
-func (r *recordingRunner) Run(ctx context.Context, repoPath string, args ...string) (string, error) {
-	r.commands = append(r.commands, strings.Join(args, " "))
-	return r.Runner.Run(ctx, repoPath, args...)
-}
-
-func (r *recordingRunner) index(prefix string) int {
-	return slices.IndexFunc(r.commands, func(command string) bool { return strings.HasPrefix(command, prefix) })
-}
 
 func TestSyncRepo_StashesOnlyWhenHeadMoves(t *testing.T) {
 	t.Parallel()
@@ -152,17 +126,6 @@ func TestFailedPushKeepsLaterEdits(t *testing.T) {
 	assertFile(t, e.mine, fileMain, "edited later\n")
 	assertFile(t, e.mine, fileShared, mineEdit)
 	e.assertNoStash()
-}
-
-// changes describes what is not committed: which files, and their content in the
-// index and in the working tree.
-func (e *sharedBranchEnv) changes() string {
-	e.t.Helper()
-	return strings.Join([]string{
-		gitRun(e.t, e.mine, "status", "--porcelain"),
-		gitRun(e.t, e.mine, "diff", "--cached"),
-		gitRun(e.t, e.mine, "diff"),
-	}, "\n---\n")
 }
 
 // TestSyncRepo_ChangesComeBackAsTheyWere checks every kind of change, staged and

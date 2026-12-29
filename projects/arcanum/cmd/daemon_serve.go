@@ -48,10 +48,7 @@ func serveForeground(parent context.Context, opts foregroundServeConfig) error {
 		server.WithHostsPinned(opts.hostsPinned))
 	sched := scheduler.New(git.DefaultRunner(), opts.logWriter)
 	srv.SetScheduler(sched)
-	life := &lifecycle{
-		srv: srv, logWriter: opts.logWriter, isService: opts.runningAsService,
-		capabilities: platform.Current(), hurry: hurry, fail: fail,
-	}
+	life := newLifecycle(opts, srv, hurry, fail)
 	srv.SetUpdateApplied(func(tag string) { life.restartAfterUpdate(ctx, tag) })
 	updateDone := startForegroundBackgroundWork(ctx, opts.cfg, sched, life)
 
@@ -63,6 +60,20 @@ func serveForeground(parent context.Context, opts foregroundServeConfig) error {
 	}
 	runForegroundHTTPServer(ctx, fail, httpServer, opts, func() { life.shutdown(httpServer, updateDone) })
 	return failure(ctx)
+}
+
+// newLifecycle is the lifecycle of the daemon that serves srv, with the
+// capabilities of this platform.
+func newLifecycle(
+	opts foregroundServeConfig,
+	srv *server.Server,
+	hurry context.Context,
+	fail context.CancelCauseFunc,
+) *lifecycle {
+	return &lifecycle{
+		srv: srv, logWriter: opts.logWriter, isService: opts.runningAsService,
+		capabilities: platform.Current(), hurry: hurry, fail: fail,
+	}
 }
 
 // failure is the error that ended ctx, nil if it was a signal.

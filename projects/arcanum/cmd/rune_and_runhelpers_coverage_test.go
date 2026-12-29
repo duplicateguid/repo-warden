@@ -14,6 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"udit.ca/arcanum/internal/config"
+	"udit.ca/arcanum/internal/platform"
 	"udit.ca/arcanum/internal/plugin"
 	"udit.ca/arcanum/internal/plugin/plugintest"
 	"udit.ca/arcanum/internal/scheduler"
@@ -594,10 +595,12 @@ func TestForegroundHelperCoverage(t *testing.T) {
 		t.Fatalf("startForegroundAutoRefresh() output = %q, want Auto-refresh", out.String())
 	}
 
-	done := startUpdateLoop(context.Background(), &config.Config{AutoUpdate: &disabled}, &lifecycle{logWriter: &out})
+	done := startUpdateLoop(context.Background(), &config.Config{AutoUpdate: &disabled}, &lifecycle{
+		logWriter: &out, capabilities: platform.For(platform.Linux),
+	})
 	<-done
-	if !strings.Contains(out.String(), "Auto-update") {
-		t.Fatalf("startUpdateLoop() output = %q, want Auto-update", out.String())
+	if row := autoUpdateRow(out.String()); !strings.Contains(row, "disabled") {
+		t.Fatalf("startUpdateLoop() row = %q, want disabled by the config", row)
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())

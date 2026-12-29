@@ -71,29 +71,56 @@ type StepFailures struct {
 	Count int    `json:"count"`
 }
 
+// AchievementGroup is the part of golem's stats an achievement belongs to.
+type AchievementGroup string
+
+const (
+	GroupRuns     AchievementGroup = "runs"
+	GroupSecurity AchievementGroup = "security"
+)
+
+// Tier is a level of an achievement, lowest first.
+type Tier string
+
+const (
+	TierBronze Tier = "bronze"
+	TierSilver Tier = "silver"
+	TierGold   Tier = "gold"
+)
+
 // Achievement is a milestone worked out from the saved runs.
 type Achievement struct {
-	ID          string  `json:"id"`
-	Title       string  `json:"title"`
-	Description string  `json:"description"`
-	Earned      bool    `json:"earned"`
-	Progress    float64 `json:"progress"` // 0 to 1
-	Detail      string  `json:"detail,omitempty"`
-	// The rest is only known when golem worked the achievement out.
-	Group string   `json:"group,omitempty"` // runs or security
-	Tier  string   `json:"tier,omitempty"`  // the tier reached
-	Tiers []string `json:"tiers,omitempty"`
-	Icon  string   `json:"icon,omitempty"` // the badge, as SVG
-	// EarnedAt is when the tier it now has was earned, as the stats plugin
-	// said; nil when it did not say. It is never worked out here.
+	ID          string `json:"id"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	Earned      bool   `json:"earned"`
+	// Progress is from 0 to 1.
+	Progress float64 `json:"progress"`
+	Detail   string  `json:"detail,omitempty"`
+	// Group and the fields below are set only when golem worked the achievement
+	// out.
+	Group AchievementGroup `json:"group,omitempty"`
+	// Tier is the tier reached, absent before the first one.
+	Tier Tier `json:"tier,omitempty"`
+	// Tiers is absent for an achievement without tiers.
+	Tiers []Tier `json:"tiers,omitempty"`
+	// Icon is the badge as SVG. Show it as an image from a data URI, never as
+	// markup.
+	Icon string `json:"icon,omitempty"`
+	// EarnedAt is when the tier it now has was earned. Only golem-stats 1.4.0 or
+	// later says; it is absent when not earned or unknown, and never worked out
+	// here.
 	EarnedAt *time.Time `json:"earnedAt,omitempty"`
 }
 
-// Summary is what the repo detail pane shows.
+// Summary is what the repo detail pane shows of the golem runs saved on this
+// machine for one repository.
 type Summary struct {
-	Days           int            `json:"days"` // 0 means every saved run
-	Runs           int            `json:"runs"`
-	PassRate       int            `json:"passRate"` // percent
+	// Days is the window in days; 0 covers every saved run.
+	Days int `json:"days"`
+	Runs int `json:"runs"`
+	// PassRate is the percentage of runs that passed.
+	PassRate       int            `json:"passRate"`
 	TotalSeconds   float64        `json:"totalSeconds"`
 	TypicalCommand string         `json:"typicalCommand,omitempty"`
 	TypicalSeconds float64        `json:"typicalSeconds"`

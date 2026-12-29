@@ -30,19 +30,19 @@ type RepoSession struct {
 type SessionEntry struct {
 	ID        string       `json:"id"`
 	Timestamp time.Time    `json:"timestamp"`
-	Tab       string       `json:"tab"`
+	Tab       string       `json:"tab"` // "terminal" or "golem"
 	Command   string       `json:"command"`
 	Output    []OutputLine `json:"output"`
 	ExitCode  int          `json:"exit_code"`
 	Duration  string       `json:"duration"`
-	Source    string       `json:"source"`
+	Source    string       `json:"source"` // "manual", "cantrip:{name}" or "golem:{action}"
 	Trimmed   bool         `json:"trimmed,omitempty"`
 }
 
 // OutputLine is a single line of command output.
 type OutputLine struct {
 	Text   string `json:"text"`
-	Stream string `json:"stream"`
+	Stream string `json:"stream"` // "stdout", "stderr" or "trimmed"
 }
 
 // Store manages session persistence for repos.

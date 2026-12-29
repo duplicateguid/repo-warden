@@ -24,13 +24,27 @@ type golemCluster struct {
 	Registries  []string `json:"registries"`
 }
 
+// golemClusterState is a state `gol cluster status` reports.
+type golemClusterState string
+
+const (
+	golemStateAligned         golemClusterState = "aligned"
+	golemStateDrifted         golemClusterState = "drifted"
+	golemStateUnknown         golemClusterState = "unknown"
+	golemStateNotApplicable   golemClusterState = "not-applicable"
+	golemStateNoActiveCluster golemClusterState = "no-active-cluster"
+	// golemStateUnavailable is reported when `gol cluster status` cannot run or
+	// prints no JSON (for example, the cluster plugin is missing).
+	golemStateUnavailable golemClusterState = "unavailable"
+)
+
 // golemClusterStatus reports whether golem's active-cluster and the kubectl
 // current-context agree, as reported by `gol cluster status --json`.
 type golemClusterStatus struct {
-	State           string `json:"state"`
-	CurrentContext  string `json:"currentContext"`
-	ExpectedContext string `json:"expectedContext"`
-	Remedy          string `json:"remedy"`
+	State           golemClusterState `json:"state"`
+	CurrentContext  string            `json:"currentContext"`
+	ExpectedContext string            `json:"expectedContext"`
+	Remedy          string            `json:"remedy"`
 }
 
 // golemClustersResponse is the JSON payload for GET /api/golem/clusters.
@@ -51,10 +65,6 @@ type golemConfigCluster struct {
 	Registries  []string `yaml:"registries"`
 }
 
-// golemStatusUnavailable is the state reported when `gol cluster status`
-// cannot run or prints no JSON (for example, the cluster plugin is missing).
-const golemStatusUnavailable = "unavailable"
-
 const (
 	// golemStatusTimeout bounds `gol cluster status`, so a stalled gol cannot
 	// block the cluster list.
@@ -66,10 +76,10 @@ const (
 
 // golemStatusOutput mirrors the keys of `gol cluster status --json` we use.
 type golemStatusOutput struct {
-	State           string `json:"state"`
-	CurrentContext  string `json:"current_context"`
-	ExpectedContext string `json:"expected_context"`
-	Remedy          string `json:"remedy"`
+	State           golemClusterState `json:"state"`
+	CurrentContext  string            `json:"current_context"`
+	ExpectedContext string            `json:"expected_context"`
+	Remedy          string            `json:"remedy"`
 }
 
 // golemStatusRunFn runs `gol cluster status --json` and returns its stdout.
@@ -105,7 +115,7 @@ func runGolemClusterStatus(ctx context.Context) ([]byte, error) {
 // golemStatus maps the status command's output onto the API shape, reporting
 // unavailable on any run or parse failure.
 func golemStatus(ctx context.Context) golemClusterStatus {
-	unavailable := golemClusterStatus{State: golemStatusUnavailable}
+	unavailable := golemClusterStatus{State: golemStateUnavailable}
 	out, err := golemStatusRunFn(ctx)
 	if err != nil {
 		return unavailable

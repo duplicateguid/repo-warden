@@ -48,6 +48,13 @@ type problemPod struct {
 	Age       string `json:"age"`
 }
 
+// problemPodsResponse is the JSON payload for GET /api/cluster/pods/problems.
+type problemPodsResponse struct {
+	Available bool         `json:"available"`
+	Error     string       `json:"error,omitempty"`
+	Pods      []problemPod `json:"pods"`
+}
+
 // nodeResources represents resource usage for one node.
 type nodeResources struct {
 	Name      string `json:"name"`
@@ -58,6 +65,13 @@ type nodeResources struct {
 	MemTotal  string `json:"memTotal"`
 	MemPct    int    `json:"memPct"`
 	Condition string `json:"condition"`
+}
+
+// nodeResourcesResponse is the JSON payload for GET /api/cluster/nodes/resources.
+type nodeResourcesResponse struct {
+	Available bool            `json:"available"`
+	Error     string          `json:"error,omitempty"`
+	Nodes     []nodeResources `json:"nodes"`
 }
 
 // warningEvent represents a Kubernetes warning event.
@@ -72,6 +86,13 @@ type warningEvent struct {
 	Namespace string `json:"namespace"`
 }
 
+// clusterEventsResponse is the JSON payload for GET /api/cluster/events.
+type clusterEventsResponse struct {
+	Available bool           `json:"available"`
+	Error     string         `json:"error,omitempty"`
+	Events    []warningEvent `json:"events"`
+}
+
 // helmRelease represents a Helm release from `helm list`.
 type helmRelease struct {
 	Name       string `json:"name"`
@@ -83,12 +104,31 @@ type helmRelease struct {
 	AppVersion string `json:"app_version"`
 }
 
+// helmReleasesResponse is the JSON payload for GET /api/cluster/helm/releases.
+type helmReleasesResponse struct {
+	Available bool          `json:"available"`
+	Error     string        `json:"error,omitempty"`
+	Releases  []helmRelease `json:"releases"`
+}
+
 // deployDrift represents a version mismatch between a chart and its repo.
 type deployDrift struct {
 	ChartName       string `json:"chartName"`
 	RepoName        string `json:"repoName"`
 	DeployedVersion string `json:"deployedVersion"`
 	RepoVersion     string `json:"repoVersion"`
+}
+
+// deployDriftResponse is the JSON payload for GET /api/cluster/deploys/drift.
+type deployDriftResponse struct {
+	Available bool          `json:"available"`
+	Error     string        `json:"error,omitempty"`
+	Drifts    []deployDrift `json:"drifts"`
+}
+
+// clusterChartsResponse is the JSON payload for GET /api/cluster/charts.
+type clusterChartsResponse struct {
+	Charts []cluster.ChartMapping `json:"charts"`
 }
 
 // --- Helpers ---
@@ -208,11 +248,7 @@ func clusterHealth(ctx context.Context, kubeCtx string) (clusterHealthResponse, 
 
 func (s *Server) handleClusterPodProblems(w http.ResponseWriter, r *http.Request) {
 	if !toolAvailable(cmdKubectl) {
-		writeJSON(w, http.StatusOK, map[string]any{
-			jsonKeyAvailable: false,
-			jsonKeyError:     errKubectlNotFound,
-			"pods":           []problemPod{},
-		})
+		writeJSON(w, http.StatusOK, problemPodsResponse{Error: errKubectlNotFound, Pods: []problemPod{}})
 		return
 	}
 
@@ -231,19 +267,12 @@ func (s *Server) handleClusterPodProblems(w http.ResponseWriter, r *http.Request
 	}
 
 	pods := parseProblemPods(data)
-	writeJSON(w, http.StatusOK, map[string]any{
-		jsonKeyAvailable: true,
-		"pods":           pods,
-	})
+	writeJSON(w, http.StatusOK, problemPodsResponse{Available: true, Pods: orEmpty(pods)})
 }
 
 func (s *Server) handleClusterNodeResources(w http.ResponseWriter, r *http.Request) {
 	if !toolAvailable(cmdKubectl) {
-		writeJSON(w, http.StatusOK, map[string]any{
-			jsonKeyAvailable: false,
-			jsonKeyError:     errKubectlNotFound,
-			jsonKeyNodes:     []nodeResources{},
-		})
+		writeJSON(w, http.StatusOK, nodeResourcesResponse{Error: errKubectlNotFound, Nodes: []nodeResources{}})
 		return
 	}
 
@@ -258,11 +287,7 @@ func (s *Server) handleClusterNodeResources(w http.ResponseWriter, r *http.Reque
 	// Get resource usage from kubectl top nodes
 	topData, err := runKubectl(ctx, kubeCtx, "top", jsonKeyNodes, "--no-headers")
 	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]any{
-			jsonKeyAvailable: true,
-			jsonKeyNodes:     []nodeResources{},
-			jsonKeyError:     topNodesFailure(err),
-		})
+		writeJSON(w, http.StatusOK, nodeResourcesResponse{Available: true, Error: topNodesFailure(err), Nodes: []nodeResources{}})
 		return
 	}
 
@@ -271,10 +296,7 @@ func (s *Server) handleClusterNodeResources(w http.ResponseWriter, r *http.Reque
 	conditions := parseNodeConditions(nodeData, err)
 
 	nodes := parseTopNodes(topData, conditions)
-	writeJSON(w, http.StatusOK, map[string]any{
-		jsonKeyAvailable: true,
-		jsonKeyNodes:     nodes,
-	})
+	writeJSON(w, http.StatusOK, nodeResourcesResponse{Available: true, Nodes: orEmpty(nodes)})
 }
 
 // topNodesFailure says why there is no resource use. Metrics-server is the usual
@@ -288,11 +310,7 @@ func topNodesFailure(err error) string {
 
 func (s *Server) handleClusterEvents(w http.ResponseWriter, r *http.Request) {
 	if !toolAvailable(cmdKubectl) {
-		writeJSON(w, http.StatusOK, map[string]any{
-			jsonKeyAvailable: false,
-			jsonKeyError:     errKubectlNotFound,
-			jsonKeyEvents:    []warningEvent{},
-		})
+		writeJSON(w, http.StatusOK, clusterEventsResponse{Error: errKubectlNotFound, Events: []warningEvent{}})
 		return
 	}
 
@@ -314,10 +332,7 @@ func (s *Server) handleClusterEvents(w http.ResponseWriter, r *http.Request) {
 	}
 
 	events := parseWarningEvents(data)
-	writeJSON(w, http.StatusOK, map[string]any{
-		jsonKeyAvailable: true,
-		jsonKeyEvents:    events,
-	})
+	writeJSON(w, http.StatusOK, clusterEventsResponse{Available: true, Events: events})
 }
 
 // repoVersion returns what `gol repo-version` prints in repoPath, and "" when it
@@ -355,25 +370,19 @@ func (s *Server) handleClusterCharts(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"charts": mappings,
-	})
+	writeJSON(w, http.StatusOK, clusterChartsResponse{Charts: orEmpty(mappings)})
 }
 
 // fetchHelmReleases performs the guard + fetch shared by the helm-backed cluster
-// endpoints: it checks helm availability (writing a 200 "unavailable" body with
-// the caller's emptyKey/emptyVal payload), resolves the active kube context, runs
+// endpoints: it checks helm availability (writing the caller's unavailable body
+// with a 200 when there is none), resolves the active kube context, runs
 // `helm list -A -o json`, and unmarshals the result. On any failure it writes the
 // response and returns ok=false so the caller can simply return.
 func (s *Server) fetchHelmReleases(
-	w http.ResponseWriter, r *http.Request, emptyKey string, emptyVal any,
+	w http.ResponseWriter, r *http.Request, unavailable any,
 ) ([]helmRelease, bool) {
 	if !toolAvailable(cmdHelm) {
-		writeJSON(w, http.StatusOK, map[string]any{
-			jsonKeyAvailable: false,
-			jsonKeyError:     "helm not found in PATH",
-			emptyKey:         emptyVal,
-		})
+		writeJSON(w, http.StatusOK, unavailable)
 		return nil, false
 	}
 
@@ -401,19 +410,16 @@ func (s *Server) fetchHelmReleases(
 }
 
 func (s *Server) handleClusterHelmReleases(w http.ResponseWriter, r *http.Request) {
-	releases, ok := s.fetchHelmReleases(w, r, "releases", []helmRelease{})
+	releases, ok := s.fetchHelmReleases(w, r, helmReleasesResponse{Error: errHelmNotFound, Releases: []helmRelease{}})
 	if !ok {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
-		jsonKeyAvailable: true,
-		"releases":       releases,
-	})
+	writeJSON(w, http.StatusOK, helmReleasesResponse{Available: true, Releases: orEmpty(releases)})
 }
 
 func (s *Server) handleClusterDeployDrift(w http.ResponseWriter, r *http.Request) {
-	releases, ok := s.fetchHelmReleases(w, r, "drifts", []deployDrift{})
+	releases, ok := s.fetchHelmReleases(w, r, deployDriftResponse{Error: errHelmNotFound, Drifts: []deployDrift{}})
 	if !ok {
 		return
 	}
@@ -430,8 +436,5 @@ func (s *Server) handleClusterDeployDrift(w http.ResponseWriter, r *http.Request
 	// Compare deployed vs. source versions
 	drifts := computeDeployDrift(releases, chartIndex)
 
-	writeJSON(w, http.StatusOK, map[string]any{
-		jsonKeyAvailable: true,
-		"drifts":         drifts,
-	})
+	writeJSON(w, http.StatusOK, deployDriftResponse{Available: true, Drifts: orEmpty(drifts)})
 }

@@ -34,13 +34,23 @@ const DefaultTheme = "arcanum"
 // DefaultPRCacheTTLMinutes is the default cache duration for the cross-repo PR list (2 hours).
 const DefaultPRCacheTTLMinutes = 120
 
-// DefaultPRLayout is the default Pull Requests list layout.
-const DefaultPRLayout = "current"
-
-// ValidPRLayouts lists the allowed values for PRLayout: the baseline "current"
-// layout plus the three alternative treatments (Refined List, Card, and
+// PRLayout is a selectable layout of the Pull Requests list: the baseline
+// "current" one, or an alternative treatment (Refined List, Card, and
 // Status-Forward Grid).
-var ValidPRLayouts = []string{"current", "a", "b", "c"}
+type PRLayout string
+
+const (
+	PRLayoutCurrent PRLayout = "current"
+	PRLayoutA       PRLayout = "a"
+	PRLayoutB       PRLayout = "b"
+	PRLayoutC       PRLayout = "c"
+)
+
+// DefaultPRLayout is the default Pull Requests list layout.
+const DefaultPRLayout = string(PRLayoutCurrent)
+
+// ValidPRLayouts lists the allowed values for Config.PRLayout.
+var ValidPRLayouts = []string{string(PRLayoutCurrent), string(PRLayoutA), string(PRLayoutB), string(PRLayoutC)}
 
 // validPRLayoutSet mirrors ValidPRLayouts as a set for O(1) membership checks
 // in NormalizePRLayout, which runs on every config load and update.

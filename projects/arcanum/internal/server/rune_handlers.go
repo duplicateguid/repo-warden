@@ -9,6 +9,7 @@ import (
 	"udit.ca/arcanum/internal/plugin"
 )
 
+// runeListEntry is one rune of GET /api/runes.
 type runeListEntry struct {
 	Name             string   `json:"name"`
 	Version          string   `json:"version"`

@@ -49,7 +49,7 @@ type RepoResult struct {
 
 // Summary holds the aggregate result of refreshing multiple repositories.
 type Summary struct {
-	Repos           []RepoResult `json:"repos"`
+	Repos           []RepoResult `json:"repos" ts:"-"`
 	TotalRepos      int          `json:"totalRepos"`
 	TotalUpdated    int          `json:"totalUpdated"`
 	TotalUpToDate   int          `json:"totalUpToDate"`

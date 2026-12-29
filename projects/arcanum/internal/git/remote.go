@@ -7,6 +7,7 @@ import (
 	"strings"
 )
 
+// RemoteProtocol is how a remote URL reaches its host.
 type RemoteProtocol string
 
 const (

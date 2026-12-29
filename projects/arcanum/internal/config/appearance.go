@@ -18,29 +18,29 @@ type AppearanceConfig struct {
 	TerminalFontSize int    `yaml:"terminal_font_size,omitempty" json:"terminal_font_size"`
 	// CardFont and CardFontSize set the typeface of the name, label and
 	// numerals on Tarot cards. Empty and zero mean unset.
-	CardFont        string `yaml:"card_font,omitempty" json:"card_font"`
-	CardFontSize    int    `yaml:"card_font_size,omitempty" json:"card_font_size"`
+	CardFont        string `yaml:"card_font,omitempty" json:"card_font" ts:",optional"`
+	CardFontSize    int    `yaml:"card_font_size,omitempty" json:"card_font_size" ts:",optional"`
 	SidebarIconSize string `yaml:"sidebar_icon_size,omitempty" json:"sidebar_icon_size"`
 	WorkspaceWidth  string `yaml:"workspace_width,omitempty" json:"workspace_width"`
 	Density         string `yaml:"density,omitempty" json:"density"`
 	// ShowVersion controls whether the resolved repo version is shown on repo
 	// cards. Nil means unset and defaults to true.
-	ShowVersion *bool `yaml:"show_version,omitempty" json:"show_version"`
+	ShowVersion *bool `yaml:"show_version,omitempty" json:"show_version" ts:",optional"`
 	// Skin is the id of the overall look of the dashboard. Loading and updating
 	// a config always settle it: see NormalizeSkin.
-	Skin string `yaml:"skin,omitempty" json:"skin"`
+	Skin string `yaml:"skin,omitempty" json:"skin" ts:",optional"`
 	// CardStyle is the repository card style that Skin replaced. It is still
 	// read, to choose the skin when none is set, and is empty otherwise.
-	CardStyle string `yaml:"card_style,omitempty" json:"card_style"`
+	CardStyle string `yaml:"card_style,omitempty" json:"card_style" ts:",optional"`
 	// LabelCustom, LabelAI and LabelState switch the three sources of a Tarot
 	// card's label on or off. The first one that has a text wins, in that
 	// order. Nil means unset and defaults to true.
-	LabelCustom *bool `yaml:"label_custom,omitempty" json:"label_custom"`
-	LabelAI     *bool `yaml:"label_ai,omitempty" json:"label_ai"`
-	LabelState  *bool `yaml:"label_state,omitempty" json:"label_state"`
+	LabelCustom *bool `yaml:"label_custom,omitempty" json:"label_custom" ts:",optional"`
+	LabelAI     *bool `yaml:"label_ai,omitempty" json:"label_ai" ts:",optional"`
+	LabelState  *bool `yaml:"label_state,omitempty" json:"label_state" ts:",optional"`
 	// BackgroundGlyphs selects the animated background's glyph set: "auto"
 	// (arcane with Tarot cards, classic otherwise), "classic" or "arcane".
-	BackgroundGlyphs string `yaml:"background_glyphs,omitempty" json:"background_glyphs"`
+	BackgroundGlyphs string `yaml:"background_glyphs,omitempty" json:"background_glyphs" ts:",optional"`
 }
 
 // DefaultBackgroundGlyphs is the background glyph setting used when none is configured.

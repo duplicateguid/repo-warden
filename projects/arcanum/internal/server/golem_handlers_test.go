@@ -129,9 +129,9 @@ func TestGolemStatus(t *testing.T) {
 		{name: "unknown", out: `{"state":"unknown","expected_context":"b"}`, want: golemClusterStatus{State: "unknown", ExpectedContext: "b"}},
 		{name: "not applicable", out: `{"state":"not-applicable"}`, want: golemClusterStatus{State: "not-applicable"}},
 		{name: "no active cluster", out: `{"state":"no-active-cluster"}`, want: golemClusterStatus{State: "no-active-cluster"}},
-		{name: "run failure", err: errors.New("exec: gol: not found"), want: golemClusterStatus{State: golemStatusUnavailable}},
-		{name: "not json", out: "Error: unknown command \"cluster\"", want: golemClusterStatus{State: golemStatusUnavailable}},
-		{name: "json without state", out: `{}`, want: golemClusterStatus{State: golemStatusUnavailable}},
+		{name: "run failure", err: errors.New("exec: gol: not found"), want: golemClusterStatus{State: golemStateUnavailable}},
+		{name: "not json", out: "Error: unknown command \"cluster\"", want: golemClusterStatus{State: golemStateUnavailable}},
+		{name: "json without state", out: `{}`, want: golemClusterStatus{State: golemStateUnavailable}},
 	}
 	original := golemStatusRunFn
 	t.Cleanup(func() { golemStatusRunFn = original })
@@ -240,7 +240,7 @@ func TestHandleGolemClustersReducedShape(t *testing.T) {
 			t.Fatalf("unexpected cluster key %q in %v", k, prod)
 		}
 	}
-	if got["status"].(map[string]any)["state"] != golemStatusUnavailable {
+	if got["status"].(map[string]any)["state"] != string(golemStateUnavailable) {
 		t.Fatalf("status = %v, want unavailable", got["status"])
 	}
 }

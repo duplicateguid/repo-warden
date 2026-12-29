@@ -184,7 +184,46 @@ describe('stream helper utilities', () => {
       { text: '✗ Exit 2 (3s)', stream: 'error' },
       { text: 'Error: kaput', stream: 'stderr' },
     ]);
-    expect(setOutput).toHaveBeenCalledTimes(3);
+    // The line and the exit line go in together.
+    expect(setOutput).toHaveBeenCalledTimes(2);
+  });
+
+  it('appends the lines of one frame together, and nothing for an empty end', async () => {
+    const { buildStreamCallbacks } = await loadModule();
+    const frames: (() => void)[] = [];
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => frames.push(run));
+    let output: Array<{ text: string; stream: string }> = [];
+    const setOutput = vi.fn((fn: (prev: typeof output) => typeof output) => { output = fn(output); });
+
+    const callbacks = buildStreamCallbacks(setOutput);
+    callbacks.onOutput('one', 'stdout');
+    callbacks.onOutput('two', 'stderr');
+    expect(setOutput).not.toHaveBeenCalled();
+    expect(frames).toHaveLength(1);
+
+    frames[0]();
+    callbacks.onSettled();
+
+    expect(setOutput).toHaveBeenCalledTimes(1);
+    expect(output).toEqual([{ text: 'one', stream: 'stdout' }, { text: 'two', stream: 'stderr' }]);
+    vi.unstubAllGlobals();
+  });
+
+  it('shows the lines of a broken stream before the caller reports the error', async () => {
+    const { buildStreamCallbacks, streamCommand } = await loadModule();
+    let output: string[] = [];
+    const callbacks = buildStreamCallbacks((fn) => {
+      output = fn(output.map((text) => ({ text, stream: '' }))).map((line) => line.text);
+    });
+    const read = vi.fn()
+      .mockResolvedValueOnce({ done: false, value: new TextEncoder().encode('event: output\ndata: {"line":"last","stream":"stdout"}\n') })
+      .mockRejectedValueOnce(new Error('connection lost'));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, body: { getReader: () => ({ read }) } }));
+
+    await expect(streamCommand({ command: 'x', repo: 'r', ...callbacks })).rejects.toThrow('connection lost');
+
+    expect(output).toEqual(['last']);
+    vi.unstubAllGlobals();
   });
 
   it('formats the current timestamp as a locale time string', async () => {

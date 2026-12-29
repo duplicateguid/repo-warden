@@ -6,6 +6,7 @@ import {
   formatExitLine,
   formatSessionDate,
   formatTime,
+  findBlockIndex,
   groupOutputBlocks,
   lineColor,
   linkifyHtml,
@@ -62,6 +63,25 @@ describe('session output formatting helpers', () => {
     expect(result).toContain('rel="noopener noreferrer"');
     expect(result).toContain('href="http://localhost:5173/path"');
     expect(result).toContain('</a>).');
+  });
+});
+
+describe('findBlockIndex', () => {
+  const line = (stream: string) => ({ text: stream, stream });
+  // 0 separator, 1-3 a command, 4 separator, 5 a command, 6-7 a command
+  const blocks = groupOutputBlocks([
+    line('separator'), line('command'), line('stdout'), line('success'),
+    line('separator'), line('command'), line('command'), line('stdout'),
+  ]);
+
+  it.each([
+    [0, -1], [1, 0], [2, 0], [3, 0], [4, -1], [5, 1], [6, 2], [7, 2], [8, -1],
+  ])('finds the block of line %i', (index, block) => {
+    expect(findBlockIndex(blocks, index)).toBe(block);
+  });
+
+  it('finds nothing without blocks', () => {
+    expect(findBlockIndex([], 0)).toBe(-1);
   });
 });
 

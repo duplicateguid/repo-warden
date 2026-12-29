@@ -154,7 +154,7 @@ const UNFIXED_BUDGET: Readonly<Record<string, number>> = {
   'src/app/components/notifications/NotificationPanel.tsx': 2,
   'src/app/components/pr/PRRows.tsx': 2,
   'src/app/components/PRBadge.tsx': 1,
-  'src/app/components/RepoCard.tsx': 7,
+  'src/app/components/repoCardParts.tsx': 5,
   'src/app/components/security/FixPanel.tsx': 1,
   'src/app/components/security/FixWorkflowPanel.tsx': 5,
   'src/app/components/security/ScanPanel.tsx': 1,

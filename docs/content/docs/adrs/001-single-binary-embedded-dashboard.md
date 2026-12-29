@@ -33,6 +33,8 @@ Chosen option: **one Go binary with the built dashboard embedded**, because inst
 - Vite writes its output to `projects/arcanum/internal/server/dist`.
 - `internal/server/embed.go` embeds that directory with `//go:embed all:dist`.
 - The server returns `index.html` for any path that is not an embedded file, so client-side routes survive a reload.
+- The build writes a brotli and a gzip copy next to each script and stylesheet of a kilobyte or more, and the server sends the one the browser accepts, so nothing is compressed while serving.
+- Files with a content hash in their name are sent as `immutable`. `index.html` carries the auth token and is sent as `no-store`.
 - During development, the Vite dev server proxies `/api` to a running daemon, so UI work does not need a Go rebuild.
 
 ## Consequences
@@ -47,4 +49,4 @@ Chosen option: **one Go binary with the built dashboard embedded**, because inst
 
 - The frontend must be built before the Go binary, so the two builds run in order. See [ADR 003](/docs/adrs/003-golem-build-with-mise-toolchain/).
 - A UI-only change still means shipping a new binary.
-- Fonts, images and scripts all count towards the binary's size.
+- Fonts, images, scripts and their compressed copies all count towards the binary's size.

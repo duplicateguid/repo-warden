@@ -84,7 +84,7 @@ request_ms() {
 
 response_headers() {
   local file
-  file=$(startup_files | grep -E '^assets/vendor-.*\.js$')
+  file=$(startup_files | grep -E '^assets/index-.*\.js$')
   printf '### Headers of %s\n\n```\n' "${file#assets/}"
   curl --silent --fail --header 'Accept-Encoding: gzip, br' --dump-header - --output /dev/null "$1/$file" |
     tr -d '\r' | grep -v '^Date:' | sed '/^$/d'

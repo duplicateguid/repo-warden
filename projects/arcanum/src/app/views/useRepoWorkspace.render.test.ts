@@ -32,6 +32,7 @@ const docsContextMock = vi.hoisted(() => ({
 }));
 const liveRefreshMock = vi.hoisted(() => vi.fn());
 const showSyncFailuresMock = vi.hoisted(() => vi.fn());
+const showSyncBlockedMock = vi.hoisted(() => vi.fn());
 
 vi.mock('../api/client', () => ({
   api: apiMock,
@@ -49,6 +50,7 @@ vi.mock('../hooks/useLiveRefresh', () => ({
 }));
 
 vi.mock('./repoSyncToast', () => ({
+  showSyncBlocked: showSyncBlockedMock,
   showSyncFailures: showSyncFailuresMock,
 }));
 
@@ -226,7 +228,6 @@ describe('useRepoWorkspace render actions', () => {
     ['cleaned', 'toast.success', 'repo-one: merged branch removed'],
     ['skipped', 'toast.info', 'repo-one: no upstream'],
     ['failed', 'toast.error', 'repo-one: merge conflict'],
-    ['blocked', 'toast.error', 'repo-one: in a stash'],
   ] as const)('reports a %s sync result', async (status, toastKind, message) => {
     const detailByStatus = {
       synced: 'rebased and pushed',
@@ -234,7 +235,6 @@ describe('useRepoWorkspace render actions', () => {
       cleaned: 'merged branch removed',
       skipped: 'no upstream',
       failed: 'merge conflict',
-      blocked: 'in a stash',
     } as const;
     const detail = detailByStatus[status];
     apiMock.syncRepo.mockResolvedValue({ result: { status, detail }, repo: updatedRepo({ status: 'clean' }) });
@@ -272,7 +272,7 @@ describe('useRepoWorkspace render actions', () => {
     { name: 'a skip on Sync All that did run clears', global: true, busy: false, want: undefined },
   ])('$name the earlier sync error', async ({ global, busy, want }) => {
     apiMock.syncRepo
-      .mockResolvedValueOnce({ result: { status: 'blocked', detail: 'a stash has your changes' }, repo: undefined })
+      .mockResolvedValueOnce({ result: { status: 'failed', detail: 'a stash has your changes' }, repo: undefined })
       .mockResolvedValueOnce({ result: { status: 'skipped', detail: 'skipped', busy }, repo: undefined });
     const rendered = await renderWorkspace();
     await runAction(rendered, 'sync');
@@ -285,6 +285,56 @@ describe('useRepoWorkspace render actions', () => {
 
     expect(apiMock.syncRepo).toHaveBeenCalledTimes(2);
     expect(rendered.result.current.syncErrors.get('r1')).toBe(want);
+  });
+
+  const BLOCK = { reason: 'uncommitted' as const, branch: 'main', detail: 'why', files: ['a.ts', 'b.ts', 'c.ts', 'd.ts'], fileCount: 5, since: '2026-01-01T00:00:00Z' };
+
+  it('names the files of a blocked sync, leaves syncErrors alone, and clears after a sync that succeeds', async () => {
+    apiMock.syncRepo
+      .mockResolvedValueOnce({ result: { status: 'blocked', detail: 'why', blocked: BLOCK }, repo: updatedRepo({ syncBlocked: BLOCK }) })
+      .mockResolvedValueOnce({ result: { status: 'synced', detail: 'ok' }, repo: updatedRepo({ status: 'clean' }) });
+    const rendered = await renderWorkspace();
+
+    await runAction(rendered, 'sync');
+
+    expect(toastMock.error).toHaveBeenCalledWith("Can't sync repo-one: 5 uncommitted changes: a.ts, b.ts, c.ts and 2 more", {
+      description: 'Commit or discard, then sync', duration: 15_000,
+    });
+    expect(rendered.result.current.syncErrors.size).toBe(0);
+    expect(rendered.result.current.repositories[0].syncBlocked).toEqual(BLOCK);
+    expect(rendered.result.current.statusCounts['needs-attention']).toBe(1);
+
+    await runAction(rendered, 'sync');
+    expect(rendered.result.current.repositories[0].syncBlocked).toBeUndefined();
+    expect(rendered.result.current.statusCounts['needs-attention']).toBe(0);
+  });
+
+  it('falls back to the detail of a blocked sync that does not say more', async () => {
+    apiMock.syncRepo.mockResolvedValue({ result: { status: 'blocked', detail: 'why' }, repo: undefined });
+    const rendered = await renderWorkspace();
+    await runAction(rendered, 'sync');
+    expect(toastMock.error).toHaveBeenCalledWith("Can't sync repo-one: why", { description: undefined, duration: 15_000 });
+  });
+
+  it('knows a blocked repository after a reload, from the list alone', async () => {
+    const rendered = await renderWorkspace([repo({ syncBlocked: BLOCK })]);
+    expect(rendered.result.current.repositories[0].syncBlocked).toEqual(BLOCK);
+    expect(rendered.result.current.statusCounts['needs-attention']).toBe(1);
+    expect(rendered.result.current.syncErrors.size).toBe(0);
+  });
+
+  it('lists blocked repositories apart from failures on Sync All', async () => {
+    apiMock.syncRepo.mockImplementation((id: string) => Promise.resolve(id === 'r1'
+      ? { result: { status: 'blocked', detail: 'why', blocked: BLOCK }, repo: undefined }
+      : { result: { status: 'odd', detail: 'broken' }, repo: undefined }));
+    const rendered = await renderWorkspace([repo(), repo({ id: 'r2', name: 'repo-two', path: '/x/r2' })]);
+
+    await act(async () => { await rendered.result.current.handleGlobalAction('syncAll'); });
+
+    expect(toastMock.warning).toHaveBeenCalledWith('Sync complete: 1 blocked, 1 failed', { id: 'toast-id' });
+    expect(showSyncBlockedMock).toHaveBeenCalledExactlyOnceWith([{ name: 'repo-one', detail: '5 uncommitted changes: a.ts, b.ts, c.ts and 2 more' }]);
+    expect(showSyncFailuresMock).toHaveBeenCalledExactlyOnceWith([{ name: 'repo-two', detail: 'broken' }]);
+    expect([...rendered.result.current.syncErrors]).toEqual([['r2', 'broken']]);
   });
 
   it('switches a repo to SSH, replaces it in state, and shows a success toast', async () => {

@@ -45,10 +45,11 @@ func (s *Server) handleRefreshStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 // syncHeld syncs one repository, for every sync the server is asked for. A sync
-// without an error is followed by read, with the repository still held. See
-// whileHeld for the errors, and for what the end of the request does.
-func (s *Server) syncHeld(r *http.Request, repoPath string, read func(ctx context.Context)) (*git.SyncResult, error) {
-	return refresh.SyncHeld(r.Context(), s.locks, s.eventBus, repoPath, func() (*git.SyncResult, error) {
+// without an error is followed by read, with the repository still held. waiting
+// is for the wait until another worktree of the repository is done; once the sync
+// runs, only the end of the server stops it. See whileHeld for the errors.
+func (s *Server) syncHeld(waiting context.Context, repoPath string, read func(ctx context.Context)) (*git.SyncResult, error) {
+	return refresh.SyncHeld(waiting, s.locks, s.eventBus, repoPath, func() (*git.SyncResult, error) {
 		ctx := s.changeContext()
 		result, err := s.git.SyncRepo(ctx, repoPath)
 		if err != nil {
@@ -61,12 +62,14 @@ func (s *Server) syncHeld(r *http.Request, repoPath string, read func(ctx contex
 	})
 }
 
-// syncAll syncs every one of repoPaths that is not excluded from auto-sync. One
-// that the request gets to when the server is about to stop is skipped.
-func (s *Server) syncAll(r *http.Request, repoPaths []string) []refresh.SyncedRepo {
+// syncAll syncs every one of repoPaths that is not excluded from auto-sync. It
+// does not end with the request, not even for a worktree that still waits for
+// another one of its repository. One that it gets to when the server is about to
+// stop is skipped.
+func (s *Server) syncAll(repoPaths []string) []refresh.SyncedRepo {
 	excluded := func(repoPath string) bool { return s.IsAutoSyncExcluded(git.PathToID(repoPath)) }
 	return refresh.SyncAll(repoPaths, excluded, func(repoPath string) (*git.SyncResult, error) {
-		return s.syncHeld(r, repoPath, func(context.Context) {})
+		return s.syncHeld(s.changeContext(), repoPath, func(context.Context) {})
 	})
 }
 
@@ -89,14 +92,14 @@ func repoSyncResults(synced []refresh.SyncedRepo) []repoSyncResult {
 	return results
 }
 
-func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleRefresh(w http.ResponseWriter, _ *http.Request) {
 	repoPaths := s.RepoPaths()
 	if len(repoPaths) == 0 {
 		writeJSON(w, http.StatusBadRequest, errorBody("no repos tracked"))
 		return
 	}
 
-	synced := s.syncAll(r, repoPaths)
+	synced := s.syncAll(repoPaths)
 
 	// Update scheduler state so the UI reflects the manual trigger.
 	summary := refresh.SummarizeSyncs(synced)
@@ -140,7 +143,7 @@ func (s *Server) handleRepoSync(w http.ResponseWriter, r *http.Request) {
 	var info *git.RepoInfo
 	var infoErr error
 	read := func(ctx context.Context) { info, infoErr = s.git.GetRepoInfo(ctx, repoPath) }
-	result, err := s.syncHeld(r, repoPath, read)
+	result, err := s.syncHeld(r.Context(), repoPath, read)
 	if errors.Is(err, repolock.ErrBusy) {
 		result, err = refresh.NotStarted(err), nil
 		read(r.Context())
@@ -171,9 +174,9 @@ func (s *Server) handleRepoSync(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) handleSyncAll(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleSyncAll(w http.ResponseWriter, _ *http.Request) {
 	repoPaths := s.RepoPaths()
-	synced := s.syncAll(r, repoPaths)
+	synced := s.syncAll(repoPaths)
 
 	writeJSON(w, http.StatusOK, repoSyncResults(synced))
 	s.followSyncs(repoPaths, refresh.ChangedPaths(synced))

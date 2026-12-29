@@ -118,7 +118,7 @@ export interface NotificationPreferences {
    * holds fully-qualified event types ("security.scan.failed"), never bare
    * category names.
    */
-  mutedTypes: string[];
+  mutedTypes: readonly string[];
   digest: DigestPreference;
   desktopWhenHidden: boolean;
   /**
@@ -143,4 +143,44 @@ export interface TestNotificationResult {
   delivered: boolean;
   desktop: boolean;
   digested: boolean;
+}
+
+/**
+ * `NotificationSocketMessage` is the top-level JSON wrapper sent over the WebSocket.
+ *
+ * Push and Inbox carry the server's two independent decisions about a
+ * notification. They are separate because they answer different questions and
+ * deliberately disagree: Inbox ignores channel subscription, so an unsubscribed
+ * channel is Inbox=true, Push=false — quietened, but never erased from the
+ * history.
+ *
+ * Both are sent because the server is the only party that knows the true
+ * preference state. A client re-deriving either from its own copy will
+ * disagree whenever that copy is stale — after a change in another tab, or
+ * when the preferences request failed and it is reasoning from defaults.
+ *
+ * They are omitted on envelopes where the questions do not apply (for example
+ * "connected"), and an absent flag means "no server opinion" so older clients
+ * keep working.
+ */
+export interface NotificationSocketMessage {
+  type: string;
+  data: unknown;
+  /**
+   * `push` is the server's decision on whether this may reach the live surfaces
+   * at all. Absent means the server expressed no opinion and the client's own
+   * check stands alone.
+   */
+  push?: boolean;
+  /**
+   * `inbox` is the server's decision on whether this belongs in the bell/inbox.
+   * It is a separate field from `push` because the two are SUPPOSED to disagree:
+   * a silent transport signal is `push: true, inbox: false`, which reaches the
+   * client so a pane can live-refresh, and is never history.
+   *
+   * Honoured rather than recomputed because only the server knows the true
+   * preference state; a client reasoning from a stale or never-loaded copy
+   * disagrees with the query path it is supposed to be a live view of.
+   */
+  inbox?: boolean;
 }

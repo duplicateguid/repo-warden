@@ -1,6 +1,15 @@
-import type { PRBadgeEntry } from '../generated/pullRequests';
+import type { PRBadgesResponse } from '../generated/pullRequests';
 
-export type { BulkPRResult, BulkPRTarget, PRBadgeEntry, PRInfo, SearchPRInfo } from '../generated/pullRequests';
+export type {
+  BulkPRActionResponse,
+  BulkPRResult,
+  BulkPRTarget,
+  PRBadgeEntry,
+  PRBadgesResponse,
+  PRInfo,
+  PRListResponse,
+  SearchPRInfo,
+} from '../generated/pullRequests';
 
 /** Keyed by repository ID. A repository that is absent has no cached answer. */
-export type PRBadges = Record<string, PRBadgeEntry>;
+export type PRBadges = PRBadgesResponse['badges'];

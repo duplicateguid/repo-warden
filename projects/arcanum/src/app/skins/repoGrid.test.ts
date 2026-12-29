@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { WorkspaceWidth } from '../lib/fonts';
 import { SKINS } from './registry';

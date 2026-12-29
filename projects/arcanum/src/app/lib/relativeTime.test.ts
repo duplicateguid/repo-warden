@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   formatRelativeTime, NOTIFICATION_AGE, PR_AGE, PR_AGE_SHORT, REFRESH_AGE, USAGE_AGE,

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { Familiar } from '../../api/client';
 import { FIXTURE_FAMILIARS } from '../../skins/fixtureFamiliars';

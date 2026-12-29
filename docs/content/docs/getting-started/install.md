@@ -12,7 +12,7 @@ tags = ["getting-started", "install", "release"]
 
 ## Requirements
 
-- **Linux** on x86-64, or **macOS** on Apple silicon or Intel. The background service needs systemd and is not available on macOS; see [Platform support](../platform-support/). On Windows, use [WSL](https://learn.microsoft.com/windows/wsl/) and follow the Linux steps.
+- **Linux** on x86-64, or **macOS** 13 or later on Apple silicon or Intel. The background service needs systemd and is not available on macOS; see [Platform support](../platform-support/). On Windows, use [WSL](https://learn.microsoft.com/windows/wsl/) and follow the Linux steps.
 - **Git**, which Arcanum runs for every repository operation.
 - **[GitHub CLI](https://cli.github.com)** (`gh`), signed in with `gh auth login`. The commands below download the release with it, and Arcanum uses it to [update](../service/#updates).
 

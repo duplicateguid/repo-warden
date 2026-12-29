@@ -1,7 +1,7 @@
 # Agent guide
 
 Arcanum is one Go binary, `arc`: a CLI, and a server with an embedded React dashboard, for watching and managing every git repository cloned on this machine.
-It runs as a systemd user service at `https://arcanum/`, keeps its state in files, and has no database.
+On Linux it runs as a systemd user service at `https://arcanum/`. It keeps its state in files, and has no database.
 Users scan it at a glance, so legibility and density come before decoration. [PRODUCT.md](PRODUCT.md) has the design principles.
 
 This file is the one source of instructions for agents; `CLAUDE.md` and `.github/copilot-instructions.md` only point here.

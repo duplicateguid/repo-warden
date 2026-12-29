@@ -13,8 +13,8 @@ Arcanum is built for Linux first. It is also published for macOS, with the gaps 
 | Platform | Release binary |
 |----------|----------------|
 | Linux, x86-64 | `arc` |
-| macOS, Apple silicon (from 1.10.0) | `arc-darwin-arm64` |
-| macOS, Intel (from 1.10.0) | `arc-darwin-amd64` |
+| macOS 13 or later, Apple silicon (from 1.10.0) | `arc-darwin-arm64` |
+| macOS 13 or later, Intel (from 1.10.0) | `arc-darwin-amd64` |
 | Windows | None. Use `arc` under WSL, on x86-64 |
 
 No binary is published for Linux on ARM.
@@ -39,7 +39,7 @@ In the macOS column, "Yes" means that the feature is expected to work; most of i
 
 ## macOS gaps and what to do
 
-**There is no service.** `arc daemon` has only `foreground`: the other subcommands do not exist. Nothing starts Arcanum at login. Run it in a terminal, and leave that terminal open:
+**There is no service.** `arc daemon` has only `foreground`: the other subcommands do not exist, and running one reports an error. Nothing starts Arcanum at login. Run it in a terminal, and leave that terminal open:
 
 ```bash
 arc daemon foreground

@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -32,7 +33,7 @@ is re-executed with the updated binary. Use --version to install a
 specific release (e.g. for rollback). It installs that release once,
 and does nothing if it is already the installed version.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runUpdate(targetVersion)
+			return runUpdate(cmd.Context(), targetVersion)
 		},
 	}
 
@@ -42,19 +43,19 @@ and does nothing if it is already the installed version.`,
 	return cmd
 }
 
-func runUpdate(targetVersion string) error {
+func runUpdate(ctx context.Context, targetVersion string) error {
 	if targetVersion != "" {
-		return installVersion(targetVersion)
+		return installVersion(ctx, targetVersion)
 	}
 
-	return installLatest()
+	return installLatest(ctx)
 }
 
 // installVersion installs one release and does not re-execute: the arguments
 // name that release again, and after a rollback the binary that would receive
 // them may be one that reinstalls it forever.
-func installVersion(targetVersion string) error {
-	tag, err := forceUpdateToVersion(Version, targetVersion)
+func installVersion(ctx context.Context, targetVersion string) error {
+	tag, err := forceUpdateToVersion(ctx, Version, targetVersion)
 	switch {
 	case errors.Is(err, updater.ErrAlreadyInstalled):
 		fmt.Printf("%s Version %s is already installed\n", ui.Success.Render("✓"), tag)
@@ -69,8 +70,8 @@ func installVersion(targetVersion string) error {
 	return nil
 }
 
-func installLatest() error {
-	tag, err := forceUpdate(Version)
+func installLatest(ctx context.Context) error {
+	tag, err := forceUpdate(ctx, Version)
 	switch {
 	case errors.Is(err, updater.ErrUpdateApplied):
 		printUpdated(tag)

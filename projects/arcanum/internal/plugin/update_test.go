@@ -1,12 +1,14 @@
 package plugin
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -55,7 +57,7 @@ func stubShell(t *testing.T, err error) *[]string {
 	var hooks []string
 	orig := runShellFn
 	t.Cleanup(func() { runShellFn = orig })
-	runShellFn = func(_, hook string) error {
+	runShellFn = func(_ context.Context, _, hook string) error {
 		hooks = append(hooks, hook)
 		return err
 	}
@@ -67,7 +69,7 @@ func TestAspectInstallAndUpdateFromAspectManifestOnly(t *testing.T) {
 	writeFile(t, filepath.Join(source, AspectManifestFileName), aspectYAML(updName, oldVersion, "# keep me\n"))
 	root := t.TempDir()
 
-	manifest, err := InstallAspect(source, root, InstallOpts{})
+	manifest, err := InstallAspect(t.Context(), source, root, InstallOpts{})
 	if err != nil {
 		t.Fatalf("InstallAspect() error: %v", err)
 	}
@@ -79,7 +81,7 @@ func TestAspectInstallAndUpdateFromAspectManifestOnly(t *testing.T) {
 	}
 
 	writeFile(t, filepath.Join(source, AspectManifestFileName), aspectYAML(updName, newVersion, ""))
-	result, err := UpdateAspect(updName, root)
+	result, err := UpdateAspect(t.Context(), updName, root)
 	if err != nil {
 		t.Fatalf("UpdateAspect() error: %v", err)
 	}
@@ -111,7 +113,7 @@ func TestAspectInstallAndUpdateErrors(t *testing.T) {
 			if tc.manifest != "" {
 				writeFile(t, filepath.Join(source, AspectManifestFileName), tc.manifest)
 			}
-			if _, err := InstallAspect(source, t.TempDir(), InstallOpts{}); err == nil {
+			if _, err := InstallAspect(t.Context(), source, t.TempDir(), InstallOpts{}); err == nil {
 				t.Fatal("expected error")
 			}
 		})
@@ -121,7 +123,7 @@ func TestAspectInstallAndUpdateErrors(t *testing.T) {
 func TestUpdateAspectWithoutSourceSkips(t *testing.T) {
 	root := t.TempDir()
 	writeFile(t, filepath.Join(root, updName, AspectManifestFileName), aspectYAML(updName, oldVersion, "entrypoint: inline\n"))
-	result, err := UpdateAspect(updName, root)
+	result, err := UpdateAspect(t.Context(), updName, root)
 	if err != nil || !result.Skipped {
 		t.Fatalf("result = %+v, err = %v", result, err)
 	}
@@ -152,7 +154,7 @@ func TestUpdateFromGitReclones(t *testing.T) {
 			hooks := stubShell(t, nil)
 			orig := runGitFn
 			t.Cleanup(func() { runGitFn = orig })
-			runGitFn = func(args ...string) (string, error) {
+			runGitFn = func(_ context.Context, args ...string) (string, error) {
 				if args[0] != "clone" || !slices.Contains(args, "v1") {
 					return "", fmt.Errorf("unexpected git command %v", args)
 				}
@@ -160,7 +162,7 @@ func TestUpdateFromGitReclones(t *testing.T) {
 				return "", nil
 			}
 
-			result, err := Update(updName, root)
+			result, err := Update(t.Context(), updName, root)
 			if err != nil {
 				t.Fatalf("Update() error: %v", err)
 			}
@@ -211,12 +213,12 @@ func TestUpdateFailuresKeepTheInstalledPlugin(t *testing.T) {
 			if tc.renameErr != nil {
 				osRename = func(string, string) error { return tc.renameErr }
 			}
-			runGitFn = func(args ...string) (string, error) {
+			runGitFn = func(_ context.Context, args ...string) (string, error) {
 				writeRune(t, args[len(args)-1], tc.sourceName, newVersion, "hooks:\n  update: build\n")
 				return "", tc.cloneErr
 			}
 
-			if _, err := Update(updName, root); err == nil || !strings.Contains(err.Error(), tc.want) {
+			if _, err := Update(t.Context(), updName, root); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("error = %v, want %q", err, tc.want)
 			}
 			if _, err := os.Stat(filepath.Join(dir, staleFileName)); err != nil {
@@ -268,10 +270,10 @@ func TestUpdateFromReleaseAndLocalSources(t *testing.T) {
 			installedWithSource(t, root, source, "")
 			stubRunCommandForReleaseTar(t, updName, tc.release)
 			if tc.ghErr != nil {
-				runCommandFn = func(string, ...string) ([]byte, error) { return nil, tc.ghErr }
+				runCommandFn = func(context.Context, time.Duration, string, ...string) ([]byte, error) { return nil, tc.ghErr }
 			}
 
-			result, err := Update(updName, root)
+			result, err := Update(t.Context(), updName, root)
 			if err != nil {
 				t.Fatalf("Update() error: %v", err)
 			}
@@ -285,13 +287,13 @@ func TestUpdateFromReleaseAndLocalSources(t *testing.T) {
 func TestDownloadFileFailsOnHTTPErrors(t *testing.T) {
 	orig := runCommandFn
 	t.Cleanup(func() { runCommandFn = orig })
-	runCommandFn = func(_ string, args ...string) ([]byte, error) {
+	runCommandFn = func(_ context.Context, _ time.Duration, _ string, args ...string) ([]byte, error) {
 		if !strings.HasPrefix(args[0], "-f") {
 			t.Errorf("args = %v, want -f", args)
 		}
 		return []byte("404"), fmt.Errorf("exit status 22")
 	}
-	err := downloadFile("https://example.test/a.tgz", filepath.Join(t.TempDir(), "a"))
+	err := downloadFile(t.Context(), "https://example.test/a.tgz", filepath.Join(t.TempDir(), "a"))
 	if err == nil || !strings.Contains(err.Error(), "failed: 404") {
 		t.Fatalf("error = %v", err)
 	}

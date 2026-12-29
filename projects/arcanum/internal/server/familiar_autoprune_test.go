@@ -2,12 +2,14 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
 
+	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/familiar"
 	"udit.ca/arcanum/internal/notification"
 )
@@ -44,7 +46,7 @@ func TestAutoPruneWorktrees(t *testing.T) {
 			defer s.eventBus.Subscribe(filter, func(notification.Event) { events <- struct{}{} })()
 			s.cfg.WorktreeAutoPrune = tt.enabled
 
-			s.autoPruneWorktrees([]string{famRepo}, nil)
+			s.autoPruneWorktrees(t.Context(), []string{famRepo}, nil)
 
 			if !slices.Equal(g.removals, tt.removals) {
 				t.Errorf("removals = %v, want %v", g.removals, tt.removals)
@@ -87,7 +89,7 @@ func TestAutoPruneWorktreesLeavesFailedSyncsAlone(t *testing.T) {
 	s.logWriter = &log
 	s.cfg.WorktreeAutoPrune = true
 
-	s.autoPruneWorktrees(nil, []string{famRepo})
+	s.autoPruneWorktrees(t.Context(), nil, []string{famRepo})
 
 	if len(g.removals) != 0 {
 		t.Errorf("removals = %v", g.removals)
@@ -95,4 +97,37 @@ func TestAutoPruneWorktreesLeavesFailedSyncsAlone(t *testing.T) {
 	if want := "app: not pruned, because its sync failed"; !strings.Contains(log.String(), want) {
 		t.Errorf("log = %q, want %q", log.String(), want)
 	}
+}
+
+// TestAutoPruneListsEachRepositoryOnce has a pass over several repositories,
+// each of which protects the worktrees of all the others.
+func TestAutoPruneListsEachRepositoryOnce(t *testing.T) {
+	repos := []string{"/srv/one", "/srv/two", "/srv/three", "/srv/four"}
+	listings := map[string]int{}
+	g := &countingPaths{GitService: newPruneGit(), asked: listings}
+	s := newFamServer(t, g, &fakeSource{})
+	for _, repo := range repos[1:] {
+		s.cfg.Repos = append(s.cfg.Repos, config.RepoEntry{Path: repo})
+	}
+	s.cfg.Repos[0].Path = repos[0]
+	s.cfg.WorktreeAutoPrune = true
+
+	s.autoPruneWorktrees(t.Context(), repos, nil)
+
+	for _, repo := range repos {
+		if listings[repo] != 1 {
+			t.Errorf("worktrees of %s were listed %d times for the protection, want once", repo, listings[repo])
+		}
+	}
+}
+
+// countingPaths counts what a prune asks to know which directories to keep.
+type countingPaths struct {
+	GitService
+	asked map[string]int
+}
+
+func (c *countingPaths) WorktreePaths(_ context.Context, path string) ([]string, error) {
+	c.asked[path]++
+	return nil, nil
 }

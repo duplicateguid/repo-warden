@@ -33,6 +33,8 @@ All paths are under `projects/arcanum/`.
 | `internal/daemon/`, `internal/health/`, `internal/hostsetup/` | systemd user service, health probe, checks for the bare `arcanum` URL |
 | `internal/git/`, `internal/github/` | Git operations and worktrees; pull requests through `gh` |
 | `internal/scanner/`, `internal/refresh/`, `internal/scheduler/` | Repository discovery, fetch and fast-forward, periodic sync |
+| `internal/repolock/` | One change at a time to a repository |
+| `internal/background/` | Background work that is stopped and waited for together |
 | `internal/notification/` | Event bus, digest, stored history and live push |
 | `internal/terminal/`, `internal/session/`, `internal/shellenv/` | Browser terminal (PTY), saved command output, shell environment |
 | `internal/plugin/`, `internal/codex/`, `internal/cantrip/` | Runes and aspects, the plugin registry, cantrips |
@@ -40,13 +42,13 @@ All paths are under `projects/arcanum/`.
 | `internal/security/` | Vulnerability scans and fixes |
 | `internal/cluster/`, `internal/golemstats/`, `internal/docserver/` | Cluster view, golem run history, a repository's docs server |
 | `internal/repolabel/`, `internal/usage/` | Card labels, local usage records |
-| `internal/updater/`, `internal/ui/`, `internal/parallel/`, `internal/safepath/`, `internal/atomicfile/` | Self-update, CLI styling, bounded concurrency, path safety, crash-safe file writes |
+| `internal/updater/`, `internal/ui/`, `internal/parallel/`, `internal/boundedexec/`, `internal/safepath/`, `internal/atomicfile/` | Self-update, CLI styling, bounded concurrency, subprocesses that cannot hang, path safety, crash-safe file writes |
 | `src/` | React dashboard: views, shell, skins and themes |
 | `packages/` | Shared frontend packages `@loom/ui` and `@loom/utils` |
 
 ## A dashboard request
 
-The browser loads the embedded page from the server, which puts a token, generated at each start, into it. Every request must pass a `Host` check, and calls to `/api` (except `/api/health` and `/api/version`) and `/ws/*` must carry the token. The router hands the call to a handler in `internal/server`, which reads the configuration and calls the package that does the work, usually `internal/git`, and returns JSON. Changes made in the background, such as a scheduled sync, are published on the notification bus and pushed over `/ws/notifications`, so open views refetch. The terminal is a separate WebSocket, `/ws/terminal`, bridged to a login shell in the repository.
+The browser loads the embedded page from the server, which puts a token, generated at each start, into it. Every request must pass a `Host` check, and calls to `/api` (except `/api/health` and `/api/version`) and `/ws/*` must carry the token. The router hands the call to a handler in `internal/server`, which reads the configuration and calls the package that does the work, usually `internal/git`, and returns JSON. Changes made in the background, such as a scheduled sync, are published on the notification bus and pushed over `/ws/notifications`, so open views refetch. Events sent while that socket is down are lost, so when it reconnects every open view that updates live, and the notification list, refetches once. The terminal is a separate WebSocket, `/ws/terminal`, bridged to a login shell in the repository.
 
 The CLI takes the shorter path: `arc status` loads the configuration, calls `internal/git` for each repository and prints a table.
 
@@ -66,5 +68,9 @@ The dashboard is React and TypeScript, styled with Tailwind CSS and built with V
 | [008](../../adrs/008-separate-plugin-tiers/) | Separate plugin tiers |
 | [011](../../adrs/011-per-category-notifications-with-digest/) | Per-category notifications with a digest |
 | [017](../../adrs/017-app-skins/) | App skins |
+| [019](../../adrs/019-bounded-subprocesses/) | Bounded subprocesses |
+| [020](../../adrs/020-auto-stash-under-its-own-ref/) | Auto-stash under its own ref |
+| [021](../../adrs/021-one-lock-per-repository/) | One lock per repository |
+| [022](../../adrs/022-drain-before-stopping/) | Drain before stopping |
 
 The [full list](../../adrs/) has the rest.

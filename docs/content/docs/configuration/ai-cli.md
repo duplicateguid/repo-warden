@@ -36,3 +36,5 @@ If the configured model is no longer offered by the CLI, Arcanum replaces it wit
 | `copilot` | `copilot -p "<prompt>" --model <copilot.model> --allow-all` |
 
 **Both run unattended with every tool pre-approved.** The work happens in a dedicated git worktree, `<repo>-security-fix`, next to the repository. If something else is already at that path, Fix CVEs stops and leaves it alone.
+
+The CLI has 15 minutes. If it takes longer, or you cancel the fix, it is asked to stop, and killed 10 seconds later if it has not. What it started in its own process group is stopped with it. Claude Code runs each of its tools in a separate session, which that does not reach: Claude Code stops its tools itself when it is asked to, but a command it leaves behind keeps running, and you have to stop it yourself. When it ends by itself, the fix goes on at once, even if it left a process running in the background, such as a development server; that process is not stopped.

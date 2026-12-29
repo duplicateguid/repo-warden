@@ -23,7 +23,20 @@ Arcanum's command line is `arc`. Every command and subcommand accepts `--help`.
 
 Commands that take `[repo-name]` accept the repository's directory name (`atlas-api`), the end of its path (`work/atlas-api`) or its full path. If two tracked repositories share a name, the first one tracked wins, so use a longer path.
 
-A command that fails prints the error followed by its usage and exits non-zero. A batch run (`--all`) reports failures per repository and still exits zero.
+A command that fails prints the error followed by its usage and exits non-zero. A batch run (`--all`) reports failures per repository and still exits zero, unless you interrupt it.
+
+## Time limits and interrupts
+
+Git commands that `arc` runs are stopped when they take too long: 30 seconds for one that reads the repository, 5 minutes for one that changes it or talks to a remote. The repository is then reported as failed, with the command that was stopped. Run a fetch that needs longer in a terminal.
+
+Git never asks for a user name or password. For an HTTPS remote, set up a credential helper or switch to SSH with [`arc ssh`](ssh/).
+
+Ctrl-C ends the command and starts no further repository, and the exit code is non-zero. What git is doing at that moment decides what happens first:
+
+- Reads, fetches, pushes, commits, rebases and merges that need a commit are stopped. A rebase is undone; a stopped merge is left as git leaves it.
+- Fast-forwards, checkouts, resets and stashing finish, since stopping them would leave half of the files changed. So does checking out submodule commits that were already fetched; fetching a submodule stops.
+
+A [sync](sync/) then puts back the changes it had set aside. A second Ctrl-C ends `arc` without that. The next sync of the repository then moves your changes to `git stash list` and [says so](sync/#uncommitted-changes).
 
 ## Commands
 

@@ -64,7 +64,7 @@ func TestConvertOneRepoAssigned(t *testing.T) {
 
 			var switched, skipped, failed int
 			out := captureStdout(t, func() {
-				switched, skipped, failed = convertOneRepo(repoPath, tc.dryRun)
+				switched, skipped, failed = convertOneRepo(t.Context(), repoPath, tc.dryRun)
 			})
 
 			if switched != tc.wantSwitched || skipped != tc.wantSkipped || failed != tc.wantFailed {

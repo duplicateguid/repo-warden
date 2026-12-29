@@ -5,18 +5,20 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"strings"
 	"time"
+
+	"udit.ca/arcanum/internal/boundedexec"
 )
 
 const (
+	gitBinary = "git"
+
 	// fixBranchPrefix starts the name of every branch the fix workflow creates.
 	// Together with git's own worktree list it identifies a worktree as ours.
 	fixBranchPrefix = "security/fix-cves-"
 
-	fixBranchRef           = "refs/heads/" + fixBranchPrefix
-	worktreeCommandTimeout = 30 * time.Second
+	fixBranchRef = "refs/heads/" + fixBranchPrefix
 
 	// fixLockReason is the reason of the lock a fix run holds on its worktree.
 	// It also tells that lock from one the user made.
@@ -25,6 +27,10 @@ const (
 	// --porcelain` that names a worktree.
 	porcelainWorktreePrefix = "worktree "
 )
+
+// worktreeCommandTimeout bounds a git command that reads or changes the list of
+// worktrees. It is a variable only for tests, which cannot wait that long.
+var worktreeCommandTimeout = 30 * time.Second
 
 // errForeignWorktree marks a path the fix workflow must not delete.
 var errForeignWorktree = errors.New("not a security-fix worktree of this repository created by Arcanum")
@@ -72,7 +78,7 @@ func unlockFixWorktree(ctx context.Context, worktreePath string) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, worktreeCommandTimeout)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "git", "-C", worktreePath, "worktree", "unlock", worktreePath).CombinedOutput()
+	out, err := boundedCommand(ctx, worktreePath, gitBinary, "worktree", "unlock", worktreePath).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("git worktree unlock failed: %s (%w)", strings.TrimSpace(string(out)), err)
 	}
@@ -88,7 +94,7 @@ func lockedByFix(ctx context.Context, worktreePath string) bool {
 	}
 	ctx, cancel := context.WithTimeout(ctx, worktreeCommandTimeout)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "git", "-C", worktreePath, "worktree", "list", "--porcelain").Output()
+	out, err := boundedCommand(ctx, worktreePath, gitBinary, "worktree", "list", "--porcelain").Output()
 	if err != nil {
 		return false
 	}
@@ -130,7 +136,7 @@ func isFixWorktree(ctx context.Context, repoPath, worktreePath string) (bool, er
 
 	ctx, cancel := context.WithTimeout(ctx, worktreeCommandTimeout)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "git", "-C", repoPath, "worktree", "list", "--porcelain").Output()
+	out, err := boundedCommand(ctx, repoPath, gitBinary, "worktree", "list", "--porcelain").Output()
 	if err != nil {
 		return false, fmt.Errorf("listing worktrees: %w", err)
 	}
@@ -139,7 +145,7 @@ func isFixWorktree(ctx context.Context, repoPath, worktreePath string) (bool, er
 		// Compared by identity: git reports resolved paths, ours may go
 		// through a symlinked parent directory.
 		if info, statErr := os.Stat(path); statErr == nil && os.SameFile(info, target) {
-			return hasFixCheckout(ctx, worktreePath, target), nil
+			return hasFixCheckout(ctx, worktreePath, target)
 		}
 	}
 	return false, nil
@@ -147,17 +153,21 @@ func isFixWorktree(ctx context.Context, repoPath, worktreePath string) (bool, er
 
 // hasFixCheckout reports whether the directory is itself checked out on a fix
 // branch. Git's worktree list is keyed by path, so it still names a worktree
-// whose directory has since been replaced by something else.
-func hasFixCheckout(ctx context.Context, dir string, target os.FileInfo) bool {
-	out, err := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse",
+// whose directory has since been replaced by something else. A git that fails
+// says no; one that was stopped said nothing, which is an error.
+func hasFixCheckout(ctx context.Context, dir string, target os.FileInfo) (bool, error) {
+	out, err := boundedCommand(ctx, dir, gitBinary, "rev-parse",
 		"--show-toplevel", "--symbolic-full-name", "HEAD").Output()
+	if boundedexec.Interrupted(err) {
+		return false, fmt.Errorf("checking the worktree's branch: %w", err)
+	}
 	if err != nil {
-		return false
+		return false, nil
 	}
 	top, branch, found := strings.Cut(strings.TrimSpace(string(out)), "\n")
 	info, err := os.Stat(strings.TrimRight(top, "\r"))
 	return found && err == nil && os.SameFile(info, target) &&
-		strings.HasPrefix(branch, fixBranchRef)
+		strings.HasPrefix(branch, fixBranchRef), nil
 }
 
 // fixWorktreePaths extracts from `git worktree list --porcelain` output the

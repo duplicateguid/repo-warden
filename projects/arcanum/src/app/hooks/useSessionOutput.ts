@@ -3,6 +3,9 @@ import type { SessionEntry } from '../api/client';
 import { useSession } from '../context/SessionContext';
 import { type OutputLine, sessionEntriesToOutput, scrollPositions } from '../lib/session-output';
 
+/** How often an unloaded panel asks again; the context decides when to really retry. */
+export const RETRY_POLL_MS = 1_000;
+
 interface UseSessionOutputOptions {
   repoId: string;
   tabName: string;
@@ -25,6 +28,14 @@ export interface UseSessionOutputReturn {
   sessionLoaded: RefObject<boolean>;
 }
 
+/** The history shown at the top of the output, above the lines streamed here. */
+interface ShownHistory {
+  entries: SessionEntry[];
+  lineCount: number;
+}
+
+const NO_HISTORY: ShownHistory = { entries: [], lineCount: 0 };
+
 /**
  * Custom hook that encapsulates the full session ↔ output lifecycle.
  * Handles: load, seed, expand/collapse, auto-scroll, scroll save/restore, clear.
@@ -33,53 +44,62 @@ export interface UseSessionOutputReturn {
  * instead of reimplementing the same 8+ effects.
  */
 export function useSessionOutput({ repoId, tabName, onSessionSeed }: UseSessionOutputOptions): UseSessionOutputReturn {
-  const { session, isLoading, loadSession, appendEntry, clearSession } = useSession(repoId);
+  const { session, isLoading, loadSession, appendEntry: appendToSession, clearSession } = useSession(repoId);
   const [output, setOutput] = useState<OutputLine[]>([]);
   const [running, setRunning] = useState(false);
+  // Entries of commands run here: their streamed lines are already in the output.
+  const liveIds = useRef(new Set<string>());
+  const shownHistory = useRef(NO_HISTORY);
   const [expandedEntries, setExpandedEntries] = useState<Set<string>>(new Set());
   const outputRef = useRef<HTMLDivElement>(null);
   const sessionLoaded = useRef(false);
 
   const scrollKey = `${repoId}-${tabName}`;
 
+  const appendEntry = useCallback((entry: SessionEntry) => {
+    liveIds.current.add(entry.id);
+    appendToSession(entry);
+  }, [appendToSession]);
+
+  // Puts the history above the live lines, in place of what was shown of it.
+  const showHistory = useCallback((entries: SessionEntry[], expanded: Set<string>) => {
+    const lines = sessionEntriesToOutput(entries, expanded);
+    const { lineCount: replaced } = shownHistory.current;
+    shownHistory.current = { entries, lineCount: lines.length };
+    setOutput(shown => [...lines, ...shown.slice(replaced)]);
+  }, []);
+
   // Load session on mount
   useEffect(() => {
     loadSession();
   }, [loadSession]);
 
-  // Seed output from session when it first arrives
+  // Keep asking while a failed load leaves the panel without its history. Not
+  // while a command runs, as the history is only shown once it ends.
   useEffect(() => {
-    if (session && !sessionLoaded.current) {
+    if (session || running) return;
+    const timer = setInterval(() => void loadSession(), RETRY_POLL_MS);
+    return () => clearInterval(timer);
+  }, [session, running, loadSession]);
+
+  // Seed output from session when it first arrives, or when the command running
+  // then ends. The history goes before whatever that command put on screen.
+  useEffect(() => {
+    if (session && !running && !sessionLoaded.current) {
       sessionLoaded.current = true;
       const entries = session.entries || [];
       const filtered = entries.filter(e => e.tab === tabName);
-      const historicalOutput = sessionEntriesToOutput(filtered, expandedEntries);
-      if (historicalOutput.length > 0) {
-        setOutput(historicalOutput);
-      }
+      showHistory(filtered.filter(e => !liveIds.current.has(e.id)), expandedEntries);
       onSessionSeed?.(filtered);
     }
     // onSessionSeed is intentionally excluded — stable reference expected from caller
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session]);
+  }, [session, running]);
 
   // Re-render when expandedEntries changes (collapse toggle)
   useEffect(() => {
-    if (session && sessionLoaded.current) {
-      const entries = session.entries || [];
-      const filtered = entries.filter(e => e.tab === tabName);
-      const historicalOutput = sessionEntriesToOutput(filtered, expandedEntries);
-      const freshOutput = sessionEntriesToOutput(filtered, new Set());
-      // Preserve any live output appended after session load
-      if (output.length > freshOutput.length) {
-        const liveLines = output.slice(freshOutput.length);
-        setOutput([...historicalOutput, ...liveLines]);
-      } else {
-        setOutput(historicalOutput);
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expandedEntries]);
+    if (sessionLoaded.current) showHistory(shownHistory.current.entries, expandedEntries);
+  }, [expandedEntries, showHistory]);
 
   // Auto-scroll only when a command is actively running
   useEffect(() => {
@@ -109,6 +129,7 @@ export function useSessionOutput({ repoId, tabName, onSessionSeed }: UseSessionO
 
   const handleClear = useCallback(async () => {
     await clearSession();
+    shownHistory.current = NO_HISTORY;
     setOutput([]);
     setExpandedEntries(new Set());
     sessionLoaded.current = false;

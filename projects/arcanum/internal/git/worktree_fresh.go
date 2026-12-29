@@ -1,6 +1,9 @@
 package git
 
-import "strings"
+import (
+	"context"
+	"strings"
+)
 
 const (
 	// refHeadsPrefix is where the local branches are.
@@ -14,14 +17,14 @@ const (
 // its reflog holds only its creation, and it has no upstream of its own. Any
 // doubt, as with a detached HEAD, a missing reflog or a git error, is not
 // fresh.
-func freshBranch(wtPath, branch string) bool {
-	return branch != "" && onlyCreated(wtPath, branch) && !tracksOwnBranch(wtPath, branch)
+func freshBranch(ctx context.Context, wtPath, branch string) bool {
+	return branch != "" && onlyCreated(ctx, wtPath, branch) && !tracksOwnBranch(ctx, wtPath, branch)
 }
 
 // onlyCreated reports whether the reflog of branch has exactly one entry, its
 // creation. An older entry that expired leaves another kind of entry behind.
-func onlyCreated(wtPath, branch string) bool {
-	out, err := runner.Run(wtPath, "reflog", "show", "--format=%gs", refHeadsPrefix+branch, "--")
+func onlyCreated(ctx context.Context, wtPath, branch string) bool {
+	out, err := run(ctx, wtPath, "reflog", "show", "--format=%gs", refHeadsPrefix+branch, "--")
 	if err != nil {
 		return false
 	}
@@ -33,8 +36,8 @@ func onlyCreated(wtPath, branch string) bool {
 // same name, its copy on a remote. Another upstream, such as the default branch
 // that `git worktree add -b x path origin/main` sets, is not its own. It is
 // true when git cannot tell.
-func tracksOwnBranch(wtPath, branch string) bool {
+func tracksOwnBranch(ctx context.Context, wtPath, branch string) bool {
 	ref := refHeadsPrefix + branch
-	out, err := runner.Run(wtPath, "for-each-ref", "--format=%(upstream:remoteref)", ref)
+	out, err := run(ctx, wtPath, "for-each-ref", "--format=%(upstream:remoteref)", ref)
 	return err != nil || strings.TrimSpace(out) == ref
 }

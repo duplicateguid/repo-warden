@@ -9,6 +9,7 @@ import {
 } from '../components/RepoDetailContent';
 import type { Repository } from '../components/RepoCard';
 import { TAB_PARAM } from '../lib/achievements';
+import { isCurrentHistoryEntry, markCommandSent, wasCommandSent } from '../lib/sentCommands';
 import { ACHIEVEMENTS_ASPECT, FAMILIARS_ASPECT, isAspectEnabled } from '../shell/destinations';
 import { useTopbar } from '../shell/ShellContext';
 import type { RepoWorkspace } from './useRepoWorkspace';
@@ -97,6 +98,17 @@ export function RepoDetailView({ ws, familiars }: Readonly<{ ws: RepoWorkspace; 
     [setSearchParams],
   );
 
+  // History state survives a reload, so a sent command is dropped from it, or
+  // the reload would run it again. The URL stays as it is. If the user has left
+  // meanwhile, replacing would bring them back, so the entry is only marked.
+  const discardCommand = useCallback(() => {
+    if (isCurrentHistoryEntry(location)) {
+      void navigate(location, { replace: true, state: null });
+    } else {
+      markCommandSent(location);
+    }
+  }, [navigate, location]);
+
   if (!repo) {
     return (
       <div className="flex flex-col h-full min-h-0">
@@ -108,7 +120,7 @@ export function RepoDetailView({ ws, familiars }: Readonly<{ ws: RepoWorkspace; 
   const achievementsEnabled = isAspectEnabled(ws.installedPlugins, ACHIEVEMENTS_ASPECT);
   const familiarsState = familiarsFor(ws, familiars);
   const activeTab = computeActiveTab(repo, searchParams.get(TAB_PARAM), achievementsEnabled);
-  const terminalState = location.state as TerminalCommandState | null;
+  const terminalState = wasCommandSent(location) ? null : (location.state as TerminalCommandState | null);
 
   return (
     <div className="flex flex-col h-full min-h-0">
@@ -129,8 +141,11 @@ export function RepoDetailView({ ws, familiars }: Readonly<{ ws: RepoWorkspace; 
         onTabChange={handleTabChange}
         initialCommand={terminalState?.command}
         commandKey={terminalState?.key}
+        onCommandSent={discardCommand}
         achievementsEnabled={achievementsEnabled}
         familiars={familiarsState}
+        busy={ws.loadingRepos.has(repo.id)}
+        onRepoAction={ws.handleRepoAction}
       />
     </div>
   );

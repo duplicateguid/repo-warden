@@ -7,11 +7,13 @@ import (
 	"net/http"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/gorilla/websocket"
 
+	"udit.ca/arcanum/internal/background"
 	"udit.ca/arcanum/internal/codex"
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/copilotmodels"
@@ -19,6 +21,7 @@ import (
 	"udit.ca/arcanum/internal/familiar"
 	"udit.ca/arcanum/internal/notification"
 	"udit.ca/arcanum/internal/plugin"
+	"udit.ca/arcanum/internal/repolock"
 	"udit.ca/arcanum/internal/scheduler"
 	"udit.ca/arcanum/internal/security"
 	"udit.ca/arcanum/internal/session"
@@ -60,12 +63,17 @@ type Server struct {
 	wsUpgrader      websocket.Upgrader
 	limiter         *CommandLimiter
 
-	// bgWG tracks fire-and-forget background goroutines (e.g. session
-	// persistence) so Close can wait for them to finish, preventing writes to
-	// storage directories after shutdown.
-	bgWG      sync.WaitGroup
-	bgMu      sync.Mutex
-	bgClosing bool
+	// locks holds a repository for whatever moves its HEAD, stashes or rewrites
+	// a branch: requests here, and the scheduler's syncs.
+	locks *repolock.Locks
+
+	// work runs the background goroutines, so that Close can wait for them and
+	// nothing writes to the storage directories after it. Its context ends with
+	// Stop: requests and what they start run under it. See lifecycle.go.
+	work *background.Group
+	// draining is set once no more changes are taken.
+	draining  atomic.Bool
+	closeOnce sync.Once
 
 	// Security scanning
 	securityStore   *security.Store
@@ -157,6 +165,8 @@ func newServer(d serverDeps) *Server {
 		aspectManager: plugin.NewAspectManager(d.aspectsDir),
 		sessions:      d.sessions,
 		limiter:       NewCommandLimiter(3, 10),
+		locks:         repolock.New(),
+		work:          background.NewGroup(),
 		terminals:     d.terminals,
 		docs:          docserver.NewManager(),
 		usage:         usage.NewStore(d.usageDir),
@@ -166,6 +176,7 @@ func newServer(d serverDeps) *Server {
 	s.securityScanner = security.NewScanner(d.securityStore, d.securityScanLog)
 	s.securityFixer = security.NewFixer(s.securityScanner, d.securityStore, d.securityFixLog)
 	s.securityFixer.RecoverStaleFixes()
+	s.notifStore.SetLogger(prefixedLog(d.logWriter, "notifications: "))
 
 	// Notification system: event bus → store (persistence) + hub (push)
 	bus := s.startNotifications()
@@ -277,11 +288,12 @@ func NewWithDeps(cfg *config.Config, gitSvc GitService, scanSvc Scanner, saver C
 	return s
 }
 
-// SetScheduler attaches a scheduler for auto-refresh functionality.
-// If the server has an event bus, it is propagated to the scheduler. Each
-// scheduled sync is followed by the automatic worktree prune.
+// SetScheduler attaches a scheduler for auto-refresh functionality, before it
+// starts. It shares the server's repository locks and, if there is one, its event
+// bus. Each scheduled sync is followed by the automatic worktree prune.
 func (s *Server) SetScheduler(sched *scheduler.Scheduler) {
 	s.scheduler = sched
+	sched.SetLocks(s.locks)
 	sched.SetAfterSync(s.autoPruneWorktrees)
 	if s.eventBus != nil {
 		sched.SetEventBus(s.eventBus)
@@ -291,40 +303,6 @@ func (s *Server) SetScheduler(sched *scheduler.Scheduler) {
 // Handler returns the HTTP handler (for testing with httptest).
 func (s *Server) Handler() http.Handler {
 	return s.router
-}
-
-func (s *Server) ListenAndServe(addr string) error {
-	return http.ListenAndServe(addr, s.router)
-}
-
-// Close shuts down server resources (terminal sessions, etc.).
-func (s *Server) Close() {
-	s.stopFamiliarWatcher()
-	if s.terminals != nil {
-		s.terminals.CloseAll()
-	}
-	if s.docs != nil {
-		s.docs.Stop()
-	}
-	if s.notifDigester != nil {
-		s.notifDigester.Stop()
-	}
-	if s.notifHub != nil {
-		s.notifHub.Stop()
-	}
-	// Stop accepting new background work, then wait for in-flight work (e.g.
-	// session persistence) to finish so it doesn't write into storage dirs
-	// after shutdown.
-	s.bgMu.Lock()
-	s.bgClosing = true
-	s.bgMu.Unlock()
-	s.bgWG.Wait()
-	// Last, so that events published by the work above are still persisted.
-	// Each call drains its subscriber and waits for the handler to return, so
-	// nothing writes into the notification store after Close.
-	for _, unsubscribe := range s.notifUnsubscribe {
-		unsubscribe()
-	}
 }
 
 // startNotifications wires the event bus to the store (persistence), the hub
@@ -341,21 +319,4 @@ func (s *Server) startNotifications() *notification.EventBus {
 	s.notifDigester = notification.NewDigester(bus, s.notificationPrefs)
 	s.notifDigester.Start()
 	return bus
-}
-
-// startBG runs fn in a tracked background goroutine. It becomes a no-op once
-// Close has begun, so a handler can never call bgWG.Add concurrently with the
-// bgWG.Wait in Close (which would be a WaitGroup misuse).
-func (s *Server) startBG(fn func()) {
-	s.bgMu.Lock()
-	if s.bgClosing {
-		s.bgMu.Unlock()
-		return
-	}
-	s.bgWG.Add(1)
-	s.bgMu.Unlock()
-	go func() {
-		defer s.bgWG.Done()
-		fn()
-	}()
 }

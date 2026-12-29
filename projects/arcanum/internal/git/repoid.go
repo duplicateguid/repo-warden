@@ -1,6 +1,7 @@
 package git
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"path/filepath"
@@ -144,19 +145,21 @@ func PathToID(p string) string {
 // unavailable (e.g. the path is not a repository). Distinct repositories always
 // get distinct keys, so callers can serialize aliases while keeping unrelated
 // repos concurrent.
-func CanonicalRepoKey(repoPath string) string {
-	if out, err := runner.Run(repoPath, gitSubcmdRevParse, "--git-common-dir"); err == nil {
+func CanonicalRepoKey(ctx context.Context, repoPath string) string {
+	if out, err := run(ctx, repoPath, gitSubcmdRevParse, "--git-common-dir"); err == nil {
 		if dir := strings.TrimSpace(out); dir != "" {
 			if !filepath.IsAbs(dir) {
 				dir = filepath.Join(repoPath, dir)
 			}
-			return canonicalizePath(dir)
+			return CanonicalPath(dir)
 		}
 	}
-	return canonicalizePath(repoPath)
+	return CanonicalPath(repoPath)
 }
 
-func canonicalizePath(p string) string {
+// CanonicalPath is p as an absolute path with its symlinks resolved, or as far
+// as that can be done.
+func CanonicalPath(p string) string {
 	abs, err := filepath.Abs(p)
 	if err != nil {
 		abs = p

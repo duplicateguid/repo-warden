@@ -1,6 +1,7 @@
 package scheduler
 
 import (
+	"context"
 	"sync"
 	"testing"
 	"time"
@@ -37,7 +38,7 @@ type syncFakeRunner struct {
 	onFetch      func(repoPath string)
 }
 
-func (r *syncFakeRunner) Run(repoPath string, args ...string) (string, error) {
+func (r *syncFakeRunner) Run(_ context.Context, repoPath string, args ...string) (string, error) {
 	if len(args) == 0 {
 		return "", nil
 	}
@@ -46,13 +47,14 @@ func (r *syncFakeRunner) Run(repoPath string, args ...string) (string, error) {
 		return r.revParse(repoPath, args)
 	case "symbolic-ref":
 		return "refs/remotes/origin/main", nil
-	case "stash":
-		return "No local changes to save", nil
+	case "rev-list":
+		// One commit behind the upstream.
+		return "0\t1", nil
 	case "fetch":
 		r.trackFetch(repoPath)
 		return "", nil
 	default:
-		// Covers "pull" (--ff-only succeeds) and any other subcommand.
+		// Covers "merge" (--ff-only succeeds) and any other subcommand.
 		return "", nil
 	}
 }
@@ -68,7 +70,7 @@ func (r *syncFakeRunner) revParse(repoPath string, args []string) (string, error
 	case "--abbrev-ref":
 		return "main", nil
 	case "--git-dir":
-		// A path that will never exist, so IsRebaseInProgress/isMergeInProgress
+		// A path that will never exist, so the checks for a rebase or a merge
 		// (which os.Stat under this dir) always report false.
 		return "/nonexistent", nil
 	case "--git-common-dir":
@@ -148,7 +150,7 @@ func TestSyncAllRepos_RunsDistinctReposConcurrently(t *testing.T) {
 	installSyncFakeRunner(t, r)
 
 	s := New(nil, nil)
-	summary := s.syncAllRepos(repos, nil)
+	summary := s.syncAllRepos(t.Context(), repos, nil)
 
 	if summary.TotalRepos != len(repos) {
 		t.Fatalf("want %d repos, got %d", len(repos), summary.TotalRepos)
@@ -185,7 +187,7 @@ func TestSyncAllRepos_SerializesAliasedRepos(t *testing.T) {
 	installSyncFakeRunner(t, r)
 
 	s := New(nil, nil)
-	summary := s.syncAllRepos(repos, nil)
+	summary := s.syncAllRepos(t.Context(), repos, nil)
 
 	if summary.TotalRepos != len(repos) {
 		t.Fatalf("want %d repos, got %d", len(repos), summary.TotalRepos)
@@ -214,7 +216,7 @@ func TestSyncAllRepos_StableOrderAndCounts(t *testing.T) {
 	installSyncFakeRunner(t, r)
 
 	s := New(nil, nil)
-	summary := s.syncAllRepos(repos, nil)
+	summary := s.syncAllRepos(t.Context(), repos, nil)
 
 	if summary.TotalRepos != len(repos) {
 		t.Fatalf("want %d repos, got %d", len(repos), summary.TotalRepos)
@@ -261,7 +263,7 @@ func TestSyncAllRepos_SkipsExcluded(t *testing.T) {
 				},
 			})
 
-			summary := New(nil, nil).syncAllRepos(tt.repos, tt.excluded)
+			summary := New(nil, nil).syncAllRepos(t.Context(), tt.repos, tt.excluded)
 
 			if summary.TotalRepos != len(tt.repos) {
 				t.Errorf("TotalRepos = %d, want %d", summary.TotalRepos, len(tt.repos))

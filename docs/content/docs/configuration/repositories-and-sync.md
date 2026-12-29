@@ -51,9 +51,15 @@ Frozen repositories. The scheduled sync and **Sync all** skip them and report th
 
 How often the daemon syncs every tracked repository; `0` turns it off. It is on by default.
 
-Each run does what [`arc sync --all`](../../cli-reference/sync/) does, which is more than a fetch: it stashes uncommitted changes, fast-forwards the default branch, rebases a checked-out task branch onto it and pushes with `--force-with-lease`, and removes a checked-out branch whose remote was deleted after merging. To keep a repository out of it, freeze it.
+Each run does what [`arc sync --all`](../../cli-reference/sync/) does, which is more than a fetch: it stashes [uncommitted changes](../../cli-reference/sync/#uncommitted-changes) when the branch has to move, fast-forwards the default branch, rebases a checked-out task branch onto it and pushes with `--force-with-lease`, and removes a checked-out branch whose remote was deleted after merging. To keep a repository out of it, freeze it.
 
-A change takes effect when the daemon restarts.
+A checkout that you are already syncing, pulling or amending from the dashboard is left out of the run and counted as skipped. Likewise, the dashboard skips or refuses a repository that the run is busy with. Worktrees of one repository are synced one after another.
+
+A remote that does not answer fails its repository after 5 minutes, and the run goes on with the others. Nobody is there to answer a prompt, so a remote needs an SSH key or a credential helper that works without one. Stopping the daemon stops a run under way.
+
+A change needs no restart, and does not cut off a run under way. The next run is one new interval after the daemon notices the change, or after the run under way ends.
+
+A change made in the dashboard is noticed at once. An edit of the [file](../file-and-schema/#when-changes-apply) is noticed when the daemon next reads or saves the config for the dashboard, which a visible dashboard does every half minute, or at the end of a scheduled sync. With `0` there is no scheduled sync, so turning it on in the file takes effect once the dashboard is opened.
 
 To have each run also remove finished worktrees, see [`worktree_auto_prune`](../worktrees-and-familiars/#worktree_auto_prune).
 

@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { NotificationData } from '../lib/notification-types';
+import { NOTIFICATIONS_RECONNECTED, type NotificationData } from '../lib/notification-types';
 import { useLiveRefresh } from './useLiveRefresh';
 
 const notificationApiMock = vi.hoisted(() => ({
@@ -96,7 +96,7 @@ describe('useLiveRefresh', () => {
     const latestFilter = vi.fn(() => true);
 
     const { rerender } = renderHook(
-      (props: { handler: (data: NotificationData) => void; filter: (data: NotificationData) => boolean }) => (
+      (props: { handler: (data: NotificationData | null) => void; filter: (data: NotificationData) => boolean }) => (
         useLiveRefresh(['refresh.complete'], props.handler, { debounceMs: 25, filter: props.filter })
       ),
       { initialProps: { handler: firstHandler, filter: firstFilter } },
@@ -156,5 +156,49 @@ describe('useLiveRefresh', () => {
 
     expect(unsubscribe).toHaveBeenCalledTimes(1);
     expect(handler).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['before', (reconnect: () => void, event: () => void) => { reconnect(); event(); }],
+    ['after', (reconnect: () => void, event: () => void) => { event(); reconnect(); }],
+  ])('passes null for a reconnect that comes %s a matching event, whatever the filter', (_order, sendBoth) => {
+    const handler = vi.fn();
+    const filter = vi.fn((data: NotificationData) => data.repoId === 'repo-a');
+    renderHook(() => useLiveRefresh(['refresh.complete'], handler, { debounceMs: 100, filter }));
+
+    act(() => {
+      sendBoth(
+        () => send({ type: NOTIFICATIONS_RECONNECTED, data: null }),
+        () => send({ type: 'notification', data: notification({ repoId: 'repo-a' }) }),
+      );
+      vi.advanceTimersByTime(100);
+    });
+    expect(handler.mock.calls).toEqual([[null]]);
+
+    // The next event is reported as usual.
+    act(() => {
+      send({ type: 'notification', data: notification({ id: 'later', repoId: 'repo-a' }) });
+      vi.advanceTimersByTime(100);
+    });
+    expect(handler).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'later' }));
+  });
+
+  it('holds a reconnect back while the tab is hidden', () => {
+    const handler = vi.fn();
+    setDocumentHidden(true);
+    renderHook(() => useLiveRefresh(['refresh.complete'], handler, { debounceMs: 50, visibilityGated: true }));
+
+    act(() => {
+      send({ type: NOTIFICATIONS_RECONNECTED, data: null });
+      vi.advanceTimersByTime(100);
+    });
+    expect(handler).not.toHaveBeenCalled();
+
+    setDocumentHidden(false);
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      vi.advanceTimersByTime(50);
+    });
+    expect(handler.mock.calls).toEqual([[null]]);
   });
 });

@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
+	"udit.ca/arcanum/internal/boundedexec"
 	"udit.ca/arcanum/internal/shellenv"
 )
 
@@ -23,6 +23,9 @@ const DefaultZellijReapInterval = 5 * time.Minute
 // whose client socket has not yet connected.
 const DefaultZellijMinAge = 2 * time.Minute
 
+// zellijSweepTimeout bounds a whole sweep. What is left is for the next one.
+const zellijSweepTimeout = time.Minute
+
 // procUnixStateConnected is the St (state) value in /proc/net/unix for an
 // established connection. A zellij session socket with such an entry has a live
 // client attached and must never be reaped.
@@ -30,8 +33,11 @@ const procUnixStateConnected = "03"
 
 // Overridable seams for testing.
 var (
-	// zellijCommand builds the exec.Cmd used to talk to the zellij binary.
-	zellijCommand = exec.Command
+	// zellijTimeout bounds one zellij command, which waits for an answer from the
+	// session's server.
+	zellijTimeout = 10 * time.Second
+	// zellijCommand builds the command used to talk to the zellij binary.
+	zellijCommand = boundedexec.Command
 	// procRoot is the /proc mount used to discover zellij server processes.
 	procRoot = "/proc"
 	// procNetUnixPath is the unix-socket connection table.
@@ -74,11 +80,19 @@ func parseZellijSessions(out string) []zellijSession {
 	return sessions
 }
 
-// listZellijSessions returns the sessions currently known to Zellij.
-func listZellijSessions(zellijPath string, env []string) ([]zellijSession, error) {
-	cmd := zellijCommand(zellijPath, "list-sessions", "--no-formatting")
+// runZellij runs one zellij command and returns its stdout.
+func runZellij(ctx context.Context, zellijPath string, env []string, args ...string) ([]byte, error) {
+	limited, cancel := context.WithTimeout(ctx, zellijTimeout)
+	defer cancel()
+	cmd := zellijCommand(limited, zellijPath, args...).KillGroup()
 	cmd.Env = env
 	out, err := cmd.Output()
+	return out, boundedexec.StoppedAfter(ctx, zellijTimeout, err)
+}
+
+// listZellijSessions returns the sessions currently known to Zellij.
+func listZellijSessions(ctx context.Context, zellijPath string, env []string) ([]zellijSession, error) {
+	out, err := runZellij(ctx, zellijPath, env, "list-sessions", "--no-formatting")
 	if err != nil {
 		return nil, err
 	}
@@ -234,9 +248,13 @@ func countAttachedServers(servers []zellijServerProc, attached map[string]bool) 
 }
 
 // exitedSessionNames returns EXITED (serialized) sessions, which have no running
-// server and so are invisible to the /proc scan.
-func exitedSessionNames(zellijPath string, env []string) []string {
-	sessions, err := listZellijSessions(zellijPath, env)
+// server and so are invisible to the /proc scan. zellij fails when there are no
+// sessions at all, so only a command that was stopped is logged.
+func exitedSessionNames(ctx context.Context, zellijPath string, env []string, log io.Writer) []string {
+	sessions, err := listZellijSessions(ctx, zellijPath, env)
+	if boundedexec.Interrupted(err) {
+		logZellijReaper(log, "failed to list sessions: %v", err)
+	}
 	if err != nil {
 		return nil
 	}
@@ -251,7 +269,7 @@ func exitedSessionNames(zellijPath string, env []string) []string {
 
 // planZellijReap scans for orphaned-but-running sessions (no attached client)
 // and EXITED sessions, de-duplicated, returning a summary for logging.
-func planZellijReap(zellijPath string, env []string, minAge time.Duration) zellijSweep {
+func planZellijReap(ctx context.Context, zellijPath string, env []string, log io.Writer, minAge time.Duration) zellijSweep {
 	servers := scanZellijServers(timeNow())
 	attached := parseAttachedSocketPaths(readProcNetUnix())
 
@@ -269,7 +287,7 @@ func planZellijReap(zellijPath string, env []string, minAge time.Duration) zelli
 	for _, name := range selectOrphanedSessions(servers, attached, minAge) {
 		addTarget(name)
 	}
-	for _, name := range exitedSessionNames(zellijPath, env) {
+	for _, name := range exitedSessionNames(ctx, zellijPath, env, log) {
 		addTarget(name)
 	}
 	return sweep
@@ -277,10 +295,8 @@ func planZellijReap(zellijPath string, env []string, minAge time.Duration) zelli
 
 // deleteZellijSession force-deletes a single session, terminating its running
 // server and removing its serialized cache folder. Returns true on success.
-func deleteZellijSession(zellijPath string, env []string, log io.Writer, name string) bool {
-	cmd := zellijCommand(zellijPath, "delete-session", "--force", name)
-	cmd.Env = env
-	if err := cmd.Run(); err != nil {
+func deleteZellijSession(ctx context.Context, zellijPath string, env []string, log io.Writer, name string) bool {
+	if _, err := runZellij(ctx, zellijPath, env, "delete-session", "--force", name); err != nil {
 		logZellijReaper(log, "failed to delete session %q: %v", name, err)
 		return false
 	}
@@ -289,12 +305,15 @@ func deleteZellijSession(zellijPath string, env []string, log io.Writer, name st
 
 // reapZellijSessions deletes orphaned-but-running sessions (no client attached)
 // and any EXITED sessions, logging a concise summary of every sweep. Returns the
-// number successfully reaped.
-func reapZellijSessions(zellijPath string, env []string, log io.Writer, minAge time.Duration) int {
-	sweep := planZellijReap(zellijPath, env, minAge)
+// number successfully reaped. It stops when ctx ends.
+func reapZellijSessions(ctx context.Context, zellijPath string, env []string, log io.Writer, minAge time.Duration) int {
+	sweep := planZellijReap(ctx, zellijPath, env, log, minAge)
 	reaped := 0
 	for _, name := range sweep.targets {
-		if deleteZellijSession(zellijPath, env, log, name) {
+		if ctx.Err() != nil {
+			break
+		}
+		if deleteZellijSession(ctx, zellijPath, env, log, name) {
 			reaped++
 		}
 	}
@@ -318,14 +337,17 @@ func (s *Server) zellijMinAge() time.Duration {
 }
 
 // ReapZellijSessions sweeps for and deletes orphaned/dead Zellij sessions once.
-// It is a no-op (returns 0) when zellij is not installed.
-func (s *Server) ReapZellijSessions() int {
+// It is a no-op (returns 0) when zellij is not installed. It stops when ctx
+// ends, and by itself after a minute.
+func (s *Server) ReapZellijSessions(ctx context.Context) int {
+	ctx, cancel := context.WithTimeout(ctx, zellijSweepTimeout)
+	defer cancel()
 	expandedPath := shellenv.ExpandedPath()
 	zellijPath, err := lookPathFn("zellij", expandedPath)
 	if err != nil {
 		return 0
 	}
-	return reapZellijSessions(zellijPath, shellenv.CommandEnv(expandedPath), s.logWriter, s.zellijMinAge())
+	return reapZellijSessions(ctx, zellijPath, shellenv.CommandEnv(expandedPath), s.logWriter, s.zellijMinAge())
 }
 
 // StartZellijReaper launches a background loop that reaps orphaned Zellij
@@ -344,9 +366,9 @@ func (s *Server) StartZellijReaper(ctx context.Context, interval, minAge time.Du
 	}
 	s.zellijReapMinAge = minAge
 
-	go func() {
+	started := s.startBG(func(context.Context) {
 		defer close(done)
-		s.ReapZellijSessions() // clear any backlog at startup.
+		s.ReapZellijSessions(ctx) // clear any backlog at startup.
 
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
@@ -354,12 +376,17 @@ func (s *Server) StartZellijReaper(ctx context.Context, interval, minAge time.Du
 		for {
 			select {
 			case <-ctx.Done():
-				s.ReapZellijSessions() // final sweep on shutdown.
+				// The final sweep comes after the end of ctx, so it has only
+				// its own deadline.
+				s.ReapZellijSessions(context.WithoutCancel(ctx))
 				return
 			case <-ticker.C:
-				s.ReapZellijSessions()
+				s.ReapZellijSessions(ctx)
 			}
 		}
-	}()
+	})
+	if !started {
+		close(done)
+	}
 	return done
 }

@@ -238,7 +238,7 @@ func TestHandleListFamiliarsSessionReads(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			source := &fakeSource{}
 			s := newFamServer(t, newFamGit(), source)
-			s.loadMissingWorktrees(s.RepoPaths())
+			s.loadMissingWorktrees(t.Context(), s.RepoPaths())
 			tt.prepare(s, source)
 
 			var resp familiar.ListResponse
@@ -354,7 +354,7 @@ func TestWorktreeResponsesCarryStateAndSession(t *testing.T) {
 func TestRemoveWorktreeReplacesTheCache(t *testing.T) {
 	g := newFamGit()
 	s := newFamServer(t, g, &fakeSource{})
-	s.loadMissingWorktrees(s.RepoPaths())
+	s.loadMissingWorktrees(t.Context(), s.RepoPaths())
 	removed := false
 	g.removeWorktree = func(string, string, bool) error {
 		removed = true
@@ -489,7 +489,7 @@ func TestOnlyWorktree(t *testing.T) {
 func TestReadRepoInfoError(t *testing.T) {
 	g := &mockGit{getRepoInfo: func(string) (*git.RepoInfo, error) { return nil, errors.New("boom") }}
 	s := newFamServer(t, g, &fakeSource{})
-	if _, err := s.readRepoInfo(famRepo); err == nil {
+	if _, err := s.readRepoInfo(t.Context(), famRepo); err == nil {
 		t.Fatal("want an error")
 	}
 	if _, ok := s.familiars.cache.Get(famRepo); ok {
@@ -511,11 +511,11 @@ func TestLoadWorktreesError(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			g := newFamGit()
 			s := newFamServer(t, g, &fakeSource{})
-			if _, err := s.loadWorktrees(tt.path); err != nil {
+			if _, err := s.loadWorktrees(t.Context(), tt.path); err != nil {
 				t.Fatal(err)
 			}
 			g.listWorktrees = func(string) ([]git.WorktreeInfo, error) { return nil, errors.New("boom") }
-			s.loadAndLog(tt.path)
+			s.loadAndLog(t.Context(), tt.path)
 			state, ok := s.familiars.cache.Get(tt.path)
 			if !ok || len(state.Worktrees) != tt.wantKept {
 				t.Errorf("cache = %+v, %v", state, ok)

@@ -1,6 +1,7 @@
 package git
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -16,12 +17,29 @@ type mockRunner struct {
 	}
 }
 
-func (m *mockRunner) Run(repoPath string, args ...string) (string, error) {
+func (m *mockRunner) Run(_ context.Context, repoPath string, args ...string) (string, error) {
+	args, isCreate := noChanges(args)
 	key := strings.Join(append([]string{repoPath}, args...), " ")
 	if resp, ok := m.responses[key]; ok {
 		return resp.output, resp.err
 	}
+	if isCreate {
+		return "", nil
+	}
 	return "", fmt.Errorf("unexpected call: %s", key)
+}
+
+// noChanges answers the command that stores uncommitted changes, whose message
+// is different each time, unless the responses do so by its first two words. It
+// also answers what a sync asks before it moves HEAD, and finds nothing: no file
+// marked assume-unchanged, and no file that the update adds.
+func noChanges(args []string) (key []string, isCreate bool) {
+	if len(args) == 3 && args[0] == gitSubcmdStash && args[1] == "create" {
+		return args[:2], true
+	}
+	listsHidden := len(args) == 3 && args[0] == gitSubcmdLsFiles && args[1] == "-v"
+	listsAdded := len(args) > 3 && args[0] == "diff" && args[3] == "--diff-filter=A"
+	return args, listsHidden || listsAdded
 }
 
 type resp struct {
@@ -72,3 +90,6 @@ func runIsolatedGit(t *testing.T, dir string, args ...string) {
 		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
 	}
 }
+
+// errStopped is what the runner returns for a command it stopped.
+var errStopped = fmt.Errorf("git rev-parse: stopped after 30s: %w", context.DeadlineExceeded)

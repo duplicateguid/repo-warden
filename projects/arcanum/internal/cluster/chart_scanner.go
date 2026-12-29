@@ -20,11 +20,15 @@ type ChartMapping struct {
 	ChartVersion string `json:"chartVersion"`
 	RepoPath     string `json:"repoPath"`
 	RepoName     string `json:"repoName"`
+	// VersionUnknown says that the repository's version could not be asked for,
+	// so ChartVersion, from Chart.yaml, may not be the one it would deploy.
+	VersionUnknown bool `json:"-"`
 }
 
 // VersionResolver returns a version string for the repo at the given path.
-// If nil or if it returns "", the Chart.yaml version is used as fallback.
-type VersionResolver func(repoPath string) string
+// If nil or if it returns "", the Chart.yaml version is used as fallback. An
+// error means that it was stopped before it knew.
+type VersionResolver func(repoPath string) (string, error)
 
 // ScanCharts scans the given repo paths for Helm charts and builds a
 // chart-name → repo mapping. It walks up to two levels deep:
@@ -36,7 +40,8 @@ type VersionResolver func(repoPath string) string
 //
 // If resolver is non-nil, it is called once per repo to obtain the version
 // string (e.g. from `gol repo-version`). A nil resolver or empty return
-// falls back to the version in Chart.yaml.
+// falls back to the version in Chart.yaml. So does an error, which does not fail
+// the scan: the charts are marked with VersionUnknown.
 func ScanCharts(repoPaths []string, resolver VersionResolver) ([]ChartMapping, error) {
 	var mappings []ChartMapping
 	for _, repoPath := range repoPaths {
@@ -87,8 +92,9 @@ func scanRepoCharts(repoPath string, resolver VersionResolver) ([]ChartMapping, 
 
 	// Resolve version once per repo
 	var repoVersion string
+	var versionErr error
 	if resolver != nil {
-		repoVersion = resolver(repoPath)
+		repoVersion, versionErr = resolver(repoPath)
 	}
 
 	var mappings []ChartMapping
@@ -117,6 +123,9 @@ func scanRepoCharts(repoPath string, resolver VersionResolver) ([]ChartMapping, 
 		mappings = append(mappings, subMappings...)
 	}
 
+	for i := range mappings {
+		mappings[i].VersionUnknown = versionErr != nil
+	}
 	return mappings, nil
 }
 

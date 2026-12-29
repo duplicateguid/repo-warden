@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -27,7 +28,11 @@ func newGitStubRunner() *gitStubRunner {
 	return &gitStubRunner{responses: map[string]gitStubResult{}}
 }
 
-func (r *gitStubRunner) Run(repoPath string, args ...string) (string, error) {
+func (r *gitStubRunner) Run(_ context.Context, repoPath string, args ...string) (string, error) {
+	if len(args) > 2 && args[0] == "stash" && args[1] == "create" {
+		// The message is different each time.
+		args = args[:2]
+	}
 	key := gitStubKey(repoPath, args...)
 	r.mu.Lock()
 	r.calls = append(r.calls, key)
@@ -55,6 +60,11 @@ func gitStubKey(repoPath string, args ...string) string {
 }
 
 func installGitStub(t *testing.T, r *gitStubRunner) {
+	t.Helper()
+	useGitRunner(t, r)
+}
+
+func useGitRunner(t *testing.T, r arcgit.Runner) {
 	t.Helper()
 	previous := arcgit.DefaultRunner()
 	arcgit.SetRunner(r)
@@ -90,11 +100,20 @@ func seedRepoInfo(r *gitStubRunner, repoPath, branch, status, remote string) {
 	}
 }
 
+// seedPullSuccess answers a pull that can fast-forward.
+func seedPullSuccess(r *gitStubRunner, repoPath string) {
+	const upstream = "refs/remotes/origin/main"
+	r.set(repoPath, "", nil, "fetch", "--all", "--prune")
+	r.set(repoPath, upstream, nil, "rev-parse", "--symbolic-full-name", "@{upstream}")
+	r.set(repoPath, "", nil, "pull", "--ff-only", "--no-recurse-submodules", ".", upstream)
+}
+
 func seedSyncSuccess(r *gitStubRunner, repoPath string) {
 	r.set(repoPath, ".git", nil, "rev-parse", "--git-dir")
-	r.set(repoPath, "No local changes to save", nil, "stash", "push", "-u", "-m", "arcanum-auto-stash")
+	r.set(repoPath, "", nil, "stash", "create")
+	r.set(repoPath, "0\t1", nil, "rev-list", "--left-right", "--count", "HEAD...@{upstream}")
 	r.set(repoPath, "refs/remotes/origin/main", nil, "symbolic-ref", "refs/remotes/origin/HEAD")
 	r.set(repoPath, "main", nil, "rev-parse", "--abbrev-ref", "HEAD")
 	r.set(repoPath, "", nil, "fetch", "--all", "--prune")
-	r.set(repoPath, "", nil, "pull", "--ff-only")
+	r.set(repoPath, "", nil, "merge", "--ff-only", "--no-overwrite-ignore", "@{upstream}")
 }

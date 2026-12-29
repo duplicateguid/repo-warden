@@ -1,6 +1,7 @@
 package refresh
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -8,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"udit.ca/arcanum/internal/repolock"
 )
 
 // mockRunner records calls and returns pre-configured output. It is safe for
@@ -26,7 +29,7 @@ func newMockRunner() *mockRunner {
 	}
 }
 
-func (m *mockRunner) Run(repoPath string, args ...string) (string, error) {
+func (m *mockRunner) Run(_ context.Context, repoPath string, args ...string) (string, error) {
 	key := repoPath + ":" + strings.Join(args, " ")
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -60,9 +63,9 @@ func TestRefreshRepo_BasicFlow(t *testing.T) {
 	// Two branches: main (behind by 2) and feature (up to date)
 	r.set(repo, "for-each-ref --format=%(refname:short)|%(upstream:short)|%(upstream:track) refs/heads/",
 		"main|origin/main|[behind 2]\nfeature|origin/feature|\n")
-	r.set(repo, "pull --ff-only", "")
+	r.set(repo, "merge --ff-only @{upstream}", "")
 
-	result := RefreshRepo(repo, r)
+	result := RefreshRepo(t.Context(), repo, r)
 
 	if result.Error != "" {
 		t.Fatalf("unexpected error: %s", result.Error)
@@ -71,7 +74,7 @@ func TestRefreshRepo_BasicFlow(t *testing.T) {
 		t.Fatalf("expected 2 branches, got %d", len(result.Branches))
 	}
 
-	// main should be updated (it's the current branch, so pull --ff-only)
+	// main should be updated (it's the current branch, so merge --ff-only)
 	if result.Branches[0].Status != StatusUpdated {
 		t.Errorf("main: expected StatusUpdated, got %d", result.Branches[0].Status)
 	}
@@ -86,7 +89,7 @@ func TestRefreshRepo_FetchError(t *testing.T) {
 	repo := "/test/repo"
 	r.setErr(repo, "fetch --all --prune", "", fmt.Errorf("network error"))
 
-	result := RefreshRepo(repo, r)
+	result := RefreshRepo(t.Context(), repo, r)
 
 	if result.Error == "" {
 		t.Fatal("expected error when fetch fails")
@@ -105,7 +108,7 @@ func TestRefreshRepo_DivergedBranch(t *testing.T) {
 	r.set(repo, "for-each-ref --format=%(refname:short)|%(upstream:short)|%(upstream:track) refs/heads/",
 		"main|origin/main|[ahead 1, behind 3]\n")
 
-	result := RefreshRepo(repo, r)
+	result := RefreshRepo(t.Context(), repo, r)
 
 	if result.Error != "" {
 		t.Fatalf("unexpected error: %s", result.Error)
@@ -127,7 +130,7 @@ func TestRefreshRepo_NoUpstream(t *testing.T) {
 	r.set(repo, "for-each-ref --format=%(refname:short)|%(upstream:short)|%(upstream:track) refs/heads/",
 		"local-only||\n")
 
-	result := RefreshRepo(repo, r)
+	result := RefreshRepo(t.Context(), repo, r)
 
 	if len(result.Branches) != 1 {
 		t.Fatalf("expected 1 branch, got %d", len(result.Branches))
@@ -147,7 +150,7 @@ func TestRefreshRepo_NonCurrentBranch(t *testing.T) {
 		"develop|origin/develop|[behind 5]\n")
 	r.set(repo, "branch -f develop origin/develop", "")
 
-	result := RefreshRepo(repo, r)
+	result := RefreshRepo(t.Context(), repo, r)
 
 	if result.Branches[0].Status != StatusUpdated {
 		t.Errorf("expected StatusUpdated, got %d", result.Branches[0].Status)
@@ -162,9 +165,9 @@ func TestRefreshRepo_FastForwardError(t *testing.T) {
 	r.set(repo, "rev-parse --abbrev-ref HEAD", "main")
 	r.set(repo, "for-each-ref --format=%(refname:short)|%(upstream:short)|%(upstream:track) refs/heads/",
 		"main|origin/main|[behind 1]\n")
-	r.setErr(repo, "pull --ff-only", "merge conflict", fmt.Errorf("exit status 1"))
+	r.setErr(repo, "merge --ff-only @{upstream}", "merge conflict", fmt.Errorf("exit status 1"))
 
-	result := RefreshRepo(repo, r)
+	result := RefreshRepo(t.Context(), repo, r)
 
 	if result.Branches[0].Status != StatusError {
 		t.Errorf("expected StatusError, got %d", result.Branches[0].Status)
@@ -183,10 +186,10 @@ func TestRefreshAll_MultipleRepos(t *testing.T) {
 		r.set(repo, "rev-parse --abbrev-ref HEAD", "main")
 		r.set(repo, "for-each-ref --format=%(refname:short)|%(upstream:short)|%(upstream:track) refs/heads/",
 			"main|origin/main|[behind 1]\n")
-		r.set(repo, "pull --ff-only", "")
+		r.set(repo, "merge --ff-only @{upstream}", "")
 	}
 
-	summary := RefreshAll([]string{"/repo1", "/repo2"}, r)
+	summary := RefreshAll(t.Context(), []string{"/repo1", "/repo2"}, r, repolock.New())
 
 	if summary.TotalRepos != 2 {
 		t.Errorf("expected 2 repos, got %d", summary.TotalRepos)
@@ -207,12 +210,12 @@ func TestRefreshAll_MixedResults(t *testing.T) {
 	r.set("/repo1", "rev-parse --abbrev-ref HEAD", "main")
 	r.set("/repo1", "for-each-ref --format=%(refname:short)|%(upstream:short)|%(upstream:track) refs/heads/",
 		"main|origin/main|[behind 1]\n")
-	r.set("/repo1", "pull --ff-only", "")
+	r.set("/repo1", "merge --ff-only @{upstream}", "")
 
 	// Repo2: fetch fails
 	r.setErr("/repo2", "fetch --all --prune", "", fmt.Errorf("timeout"))
 
-	summary := RefreshAll([]string{"/repo1", "/repo2"}, r)
+	summary := RefreshAll(t.Context(), []string{"/repo1", "/repo2"}, r, repolock.New())
 
 	if summary.TotalRepos != 2 {
 		t.Errorf("expected 2 repos, got %d", summary.TotalRepos)
@@ -258,7 +261,7 @@ type trackingRunner struct {
 	max    int
 }
 
-func (r *trackingRunner) Run(_ string, args ...string) (string, error) {
+func (r *trackingRunner) Run(_ context.Context, _ string, args ...string) (string, error) {
 	r.mu.Lock()
 	r.active++
 	if r.active > r.max {
@@ -280,8 +283,8 @@ func (r *trackingRunner) Run(_ string, args ...string) (string, error) {
 
 // TestRefreshAll_SerializesAliasedRepos is the regression test for the review
 // finding that two config entries aliasing the same repository could fetch and
-// rebase concurrently. A real directory and a symlink to it canonicalize to the
-// same key, so RefreshAll must run them one at a time.
+// rebase concurrently. A real directory and a symlink to it are one checkout,
+// so RefreshAll must never run them at once.
 func TestRefreshAll_SerializesAliasedRepos(t *testing.T) {
 	tmp := t.TempDir()
 	real := filepath.Join(tmp, "real")
@@ -294,7 +297,7 @@ func TestRefreshAll_SerializesAliasedRepos(t *testing.T) {
 	}
 
 	r := &trackingRunner{}
-	summary := RefreshAll([]string{real, link}, r)
+	summary := RefreshAll(t.Context(), []string{real, link}, r, repolock.New())
 	if len(summary.Repos) != 2 {
 		t.Fatalf("want 2 repo results, got %d", len(summary.Repos))
 	}
@@ -327,7 +330,7 @@ func TestRefreshAll_RunsDistinctReposConcurrently(t *testing.T) {
 		close(r.release)
 	}()
 
-	summary := RefreshAll(repos, r)
+	summary := RefreshAll(t.Context(), repos, r, repolock.New())
 	if len(summary.Repos) != len(repos) {
 		t.Fatalf("want %d repo results, got %d", len(repos), len(summary.Repos))
 	}
@@ -341,7 +344,7 @@ type gatedRunner struct {
 	release chan struct{}
 }
 
-func (r *gatedRunner) Run(_ string, args ...string) (string, error) {
+func (r *gatedRunner) Run(_ context.Context, _ string, args ...string) (string, error) {
 	if len(args) >= 1 && args[0] == "fetch" {
 		r.arrived <- struct{}{}
 		<-r.release

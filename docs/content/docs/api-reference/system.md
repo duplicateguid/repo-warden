@@ -21,7 +21,9 @@ tags = ["api", "update", "daemon"]
 curl https://localhost:8420/api/health
 ```
 
-After an update the systemd service notifies, waits 5 seconds and restarts.
+After an update the systemd service notifies, waits 5 seconds, [lets a sync finish](../../cli-reference/daemon/#arc-daemon-start-stop-restart) and restarts.
+
+While the daemon is stopping or restarting, requests other than `GET` get `503` with the error `Arcanum is stopping or restarting`.
 
 ## Docs Server
 

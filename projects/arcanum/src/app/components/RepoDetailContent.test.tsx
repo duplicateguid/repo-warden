@@ -1,8 +1,8 @@
 import { mkdirSync } from 'node:fs';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { afterAll, beforeAll, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { MemoryRouter } from 'react-router';
 import {
   getLastActiveTab,
@@ -14,15 +14,9 @@ import {
 } from './RepoDetailContent';
 import type { Repository, WorktreeInfo } from './RepoCard';
 
-const { apiMock, toastMock, childMockState } = vi.hoisted(() => ({
+const { apiMock, childMockState } = vi.hoisted(() => ({
   apiMock: {
     listWorktrees: vi.fn(),
-    pullRepo: vi.fn(),
-    syncRepo: vi.fn(),
-  },
-  toastMock: {
-    error: vi.fn(),
-    success: vi.fn(),
   },
   childMockState: {
     throwSecurity: false,
@@ -32,10 +26,6 @@ const { apiMock, toastMock, childMockState } = vi.hoisted(() => ({
 vi.mock('../api/client', async (original) => ({
   ...(await original<typeof import('../api/client')>()),
   api: apiMock,
-}));
-
-vi.mock('sonner', () => ({
-  toast: toastMock,
 }));
 
 vi.mock('./XTerminal', () => ({
@@ -108,6 +98,14 @@ function makeWorktree(overrides: Partial<WorktreeInfo> = {}): WorktreeInfo {
   };
 }
 
+const repoAction = vi.fn<(repoId: string, action: string) => Promise<void>>();
+
+type OverviewProps = ComponentProps<typeof OverviewTab>;
+
+function Overview(props: Omit<OverviewProps, 'onRepoAction' | 'busy'> & Partial<Pick<OverviewProps, 'busy'>>) {
+  return <OverviewTab onRepoAction={repoAction} busy={false} {...props} />;
+}
+
 function renderRepoDetail(repo: Repository, initialTab = 'overview', achievementsEnabled = false) {
   function Harness() {
     const [activeTab, setActiveTab] = useState(initialTab);
@@ -119,6 +117,8 @@ function renderRepoDetail(repo: Repository, initialTab = 'overview', achievement
         initialCommand="pnpm test"
         commandKey={7}
         achievementsEnabled={achievementsEnabled}
+        busy={false}
+        onRepoAction={repoAction}
       />
     );
   }
@@ -129,8 +129,7 @@ beforeEach(() => {
   ensureCoverageTmpDir();
   vi.clearAllMocks();
   apiMock.listWorktrees.mockImplementation(() => new Promise(() => {}));
-  apiMock.pullRepo.mockResolvedValue(makeRepo());
-  apiMock.syncRepo.mockResolvedValue({ result: { status: 'ok', detail: 'Already up to date' }, repo: makeRepo() });
+  repoAction.mockResolvedValue(undefined);
   childMockState.throwSecurity = false;
   Object.defineProperty(navigator, 'clipboard', {
     configurable: true,
@@ -140,7 +139,7 @@ beforeEach(() => {
 
 describe('RepoDetailContent overview', () => {
   it('gives each summary item its field name as title and accessible name', () => {
-    render(<OverviewTab repo={makeRepo()} />);
+    render(<Overview repo={makeRepo()} />);
 
     const expected = [
       ['Branch', 'main'],
@@ -157,7 +156,7 @@ describe('RepoDetailContent overview', () => {
   });
 
   it('shows a dash when there is no version', () => {
-    render(<OverviewTab repo={makeRepo({ version: undefined })} />);
+    render(<Overview repo={makeRepo({ version: undefined })} />);
 
     expect(screen.getByRole('group', { name: 'Version' })).toHaveTextContent('—');
   });
@@ -166,7 +165,7 @@ describe('RepoDetailContent overview', () => {
     ['ssh', 'git@github.com:o/arcanum.git', 'main', 'https://github.com/o/arcanum/tree/main'],
     ['https', 'https://user:secret@github.com/o/arcanum.git', 'feat/x', 'https://github.com/o/arcanum/tree/feat/x'],
   ] as const)('links the branch to its web page for an %s remote', (remoteProtocol, remoteUrl, branch, href) => {
-    render(<OverviewTab repo={makeRepo({ remoteProtocol, remoteUrl, branch })} />);
+    render(<Overview repo={makeRepo({ remoteProtocol, remoteUrl, branch })} />);
 
     const link = screen.getByRole('link', { name: branch });
     expect(link).toHaveAttribute('href', href);
@@ -178,14 +177,14 @@ describe('RepoDetailContent overview', () => {
     ['there is no remote', { remoteUrl: '' }, 'main'],
     ['HEAD is detached', { branch: 'HEAD' }, 'HEAD'],
   ])('renders the branch as plain text when %s', (_name, overrides, text) => {
-    render(<OverviewTab repo={makeRepo(overrides)} />);
+    render(<Overview repo={makeRepo(overrides)} />);
 
     expect(screen.getByRole('group', { name: 'Branch' })).toHaveTextContent(text);
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
   it('renders no remote URL or protocol, and only the path has a copy button', () => {
-    render(<OverviewTab repo={makeRepo()} />);
+    render(<Overview repo={makeRepo()} />);
 
     expect(screen.queryByText('Remote')).not.toBeInTheDocument();
     expect(screen.queryByText('ssh')).not.toBeInTheDocument();
@@ -194,10 +193,16 @@ describe('RepoDetailContent overview', () => {
     expect(screen.queryByText('Ahead')).not.toBeInTheDocument();
   });
 
+  it('says why a repository could not be read', () => {
+    render(<Overview repo={makeRepo({ status: 'unreadable', error: 'git status: stopped after 30s' })} />);
+    expect(screen.getByRole('alert')).toHaveTextContent('git status: stopped after 30s');
+    expect(screen.getByText('unreadable')).toBeInTheDocument();
+  });
+
   it('renders status totals and copies the repo path', async () => {
     const user = userEvent.setup();
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
-    render(<OverviewTab repo={makeRepo({ remoteProtocol: 'https', status: 'diverged', ahead: 1, behind: 2, uncommittedChanges: 3 })} />);
+    render(<Overview repo={makeRepo({ remoteProtocol: 'https', status: 'diverged', ahead: 1, behind: 2, uncommittedChanges: 3 })} />);
 
     expect(screen.getByText('diverged')).toBeInTheDocument();
     expect(screen.getByText('1 commit')).toBeInTheDocument();
@@ -208,28 +213,39 @@ describe('RepoDetailContent overview', () => {
     expect(writeText).toHaveBeenCalledWith('/repos/arcanum');
   });
 
-  it('handles pull and sync success and failure toasts', async () => {
+  it.each([
+    ['Pull', 'pull'],
+    ['Sync', 'sync'],
+  ])('runs %s through the shared repository action and spins until it ends', async (label, action) => {
     const user = userEvent.setup();
-    render(<OverviewTab repo={makeRepo()} />);
+    let finish!: () => void;
+    repoAction.mockReturnValue(new Promise<void>((resolve) => { finish = resolve; }));
+    render(<Overview repo={makeRepo()} />);
+    const button = screen.getByRole('button', { name: label });
 
-    await user.click(screen.getByRole('button', { name: /pull/i }));
-    await waitFor(() => expect(apiMock.pullRepo).toHaveBeenCalledWith('r1'));
-    expect(toastMock.success).toHaveBeenCalledWith('Pulled arcanum');
+    await user.click(button);
 
-    await user.click(screen.getByRole('button', { name: /sync/i }));
-    await waitFor(() => expect(apiMock.syncRepo).toHaveBeenCalledWith('r1'));
-    expect(toastMock.success).toHaveBeenCalledWith('arcanum: Already up to date');
+    expect(repoAction).toHaveBeenCalledWith('r1', action);
+    expect(button).toBeDisabled();
+    await act(async () => finish());
+    expect(button).toBeEnabled();
+  });
 
-    apiMock.pullRepo.mockRejectedValueOnce(new Error('network down'));
-    apiMock.syncRepo.mockRejectedValueOnce(new Error('rebase needed'));
-    await user.click(screen.getByRole('button', { name: /pull/i }));
-    await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Pull failed: network down'));
-    await user.click(screen.getByRole('button', { name: /sync/i }));
-    await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Sync failed: rebase needed'));
+  it('offers no quick action while one is running on the repository', () => {
+    render(<Overview repo={makeRepo()} busy />);
+
+    expect(screen.getByRole('button', { name: 'Pull' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Sync' })).toBeDisabled();
+  });
+
+  // Checked by the typecheck: an optional prop would also allow undefined.
+  it('requires its caller to say whether an action is running', () => {
+    expectTypeOf<OverviewProps['busy']>().toEqualTypeOf<boolean>();
+    expectTypeOf<ComponentProps<typeof RepoDetailContent>['busy']>().toEqualTypeOf<boolean>();
   });
 
   it('shows no worktrees section until it is known whether Familiars is on', () => {
-    render(<OverviewTab repo={makeRepo()} />);
+    render(<Overview repo={makeRepo()} />);
     expect(screen.queryByText(/Worktrees/)).not.toBeInTheDocument();
   });
 
@@ -237,7 +253,7 @@ describe('RepoDetailContent overview', () => {
     apiMock.listWorktrees.mockResolvedValue({ worktrees: [makeWorktree()] });
     render(
       <MemoryRouter>
-        <OverviewTab repo={makeRepo()} familiars={null} />
+        <Overview repo={makeRepo()} familiars={null} />
       </MemoryRouter>,
     );
     expect(await screen.findByText('Worktrees · 1')).toBeInTheDocument();

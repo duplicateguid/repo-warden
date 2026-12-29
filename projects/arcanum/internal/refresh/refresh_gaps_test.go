@@ -24,7 +24,7 @@ func TestRefreshRepoEarlyErrors(t *testing.T) {
 			r.set(repo, "for-each-ref --format=%(refname:short)|%(upstream:short)|%(upstream:track) refs/heads/", "main|origin/main|\n")
 			r.setErr(repo, tt.key, "", fmt.Errorf("boom"))
 
-			got := RefreshRepo(repo, r)
+			got := RefreshRepo(t.Context(), repo, r)
 			if got.Error == "" || !strings.HasPrefix(got.Error, tt.want) {
 				t.Fatalf("Error = %q, want prefix %q", got.Error, tt.want)
 			}
@@ -37,7 +37,7 @@ func TestListBranchesSkipsBlankLines(t *testing.T) {
 	repo := t.TempDir()
 	r.set(repo, "for-each-ref --format=%(refname:short)|%(upstream:short)|%(upstream:track) refs/heads/", "\nmain|origin/main|[ahead 1]\n\n")
 
-	got, err := listBranches(repo, r)
+	got, err := listBranches(t.Context(), repo, r)
 	if err != nil {
 		t.Fatalf("listBranches() error = %v", err)
 	}

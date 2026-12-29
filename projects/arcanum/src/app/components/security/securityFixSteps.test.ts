@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { finalizeFixStep, markStepsForFailedResume, finalizeSteps, applyFailedResume } from './SecurityTab';
+import { finalizeFixStep, markStepsForFailedResume, finalizeSteps, applyFailedResume } from './securityFixSteps';
 import type { FixProgress } from './types';
 
 const step = (status: FixProgress['status'], n = 0): FixProgress => ({ step: n, status, message: '' });

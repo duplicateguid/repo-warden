@@ -23,8 +23,9 @@ const (
 	ghReadTimeout      = 30 * time.Second
 )
 
-func ghReadContext() (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.Background(), ghReadTimeout)
+// ghReadContext does not end with a request, since what gh finds is cached.
+func (s *Server) ghReadContext() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(s.workContext(), ghReadTimeout)
 }
 
 // prListResponse is the response shape for GET /api/prs.
@@ -65,7 +66,7 @@ func (s *Server) handleListPRs(w http.ResponseWriter, r *http.Request) {
 		if isStale {
 			s.triggerPRRefresh()
 		}
-		trackedRepos := s.buildTrackedRepoSet()
+		trackedRepos := s.buildTrackedRepoSet(r.Context())
 		writeJSON(w, http.StatusOK, prListResponse{
 			PRs:          cached,
 			TrackedRepos: mapKeys(trackedRepos),
@@ -84,7 +85,7 @@ func (s *Server) handleListPRs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	trackedRepos := s.buildTrackedRepoSet()
+	trackedRepos := s.buildTrackedRepoSet(r.Context())
 	writeJSON(w, http.StatusOK, prListResponse{
 		PRs:          items,
 		TrackedRepos: mapKeys(trackedRepos),
@@ -99,14 +100,16 @@ func (s *Server) fetchPRs() ([]prItem, error) {
 	}
 
 	env := shellenv.CommandEnv(expandedPath)
-	ctx, cancel := ghReadContext()
+	ctx, cancel := s.ghReadContext()
 	defer cancel()
 	prs, err := gh.SearchAssignedPRs(ctx, ghPath, env)
 	if err != nil {
 		return nil, err
 	}
 
-	trackedRepos := s.buildTrackedRepoSet()
+	// The result is cached, so it does not depend on one request, nor on what
+	// the search left of its deadline.
+	trackedRepos := s.buildTrackedRepoSet(s.workContext())
 
 	items := make([]prItem, 0, len(prs))
 	for _, pr := range prs {
@@ -134,12 +137,13 @@ func (s *Server) triggerPRRefresh() {
 	s.prRefreshing = true
 	s.prCacheMu.Unlock()
 
-	go func() {
-		defer func() {
-			s.prCacheMu.Lock()
-			s.prRefreshing = false
-			s.prCacheMu.Unlock()
-		}()
+	refreshed := func() {
+		s.prCacheMu.Lock()
+		s.prRefreshing = false
+		s.prCacheMu.Unlock()
+	}
+	started := s.startBG(func(context.Context) {
+		defer refreshed()
 		_, err := s.fetchPRs()
 		if err != nil {
 			return
@@ -152,7 +156,10 @@ func (s *Server) triggerPRRefresh() {
 			"PR list refreshed",
 			notification.AsSilent(),
 		))
-	}()
+	})
+	if !started {
+		refreshed()
+	}
 }
 
 // bulkPRActionRequest is the request body for POST /api/prs/bulk-action.
@@ -230,10 +237,10 @@ func (s *Server) handleBulkPRAction(w http.ResponseWriter, r *http.Request) {
 }
 
 // buildTrackedRepoSet returns a map of "owner/repo" → true for all tracked GitHub repos.
-func (s *Server) buildTrackedRepoSet() map[string]bool {
+func (s *Server) buildTrackedRepoSet(ctx context.Context) map[string]bool {
 	tracked := make(map[string]bool)
 	for _, repoPath := range s.RepoPaths() {
-		fullName := git.GetRepoFullName(repoPath)
+		fullName := git.GetRepoFullName(ctx, repoPath)
 		if fullName != "" {
 			tracked[fullName] = true
 		}
@@ -260,7 +267,7 @@ func (s *Server) handleRepoPR(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	info, err := s.git.GetRepoInfo(repoPath)
+	info, err := s.git.GetRepoInfo(r.Context(), repoPath)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
@@ -283,7 +290,7 @@ func (s *Server) handleRepoPR(w http.ResponseWriter, r *http.Request) {
 	if branch == "" {
 		branch = info.Branch
 	}
-	ctx, cancel := ghReadContext()
+	ctx, cancel := s.ghReadContext()
 	defer cancel()
 	pr, err := gh.GetPRForBranch(ctx, repoPath, branch, ghPath, env)
 	if err != nil {

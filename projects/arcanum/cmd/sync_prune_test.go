@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"udit.ca/arcanum/internal/config"
+	"udit.ca/arcanum/internal/git"
 )
 
 // prunableRepo makes a repository in a temporary directory with one orphaned
@@ -40,9 +41,13 @@ func prunableRepo(t *testing.T) (repo, tree string) {
 }
 
 // listed reports whether git still has an entry for the worktree at tree.
-func listed(repo, tree string) bool {
-	for _, wt := range listedWorktrees(repo) {
-		if filepath.Base(wt.Path) == filepath.Base(tree) {
+func listed(t *testing.T, repo, tree string) bool {
+	paths, err := git.WorktreePaths(t.Context(), repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range paths {
+		if filepath.Base(path) == filepath.Base(tree) {
 			return true
 		}
 	}
@@ -78,9 +83,9 @@ func TestAutoPruneAfterSync(t *testing.T) {
 			useRegistry(t, tt.registryErr)
 			cfg := &config.Config{Repos: []config.RepoEntry{{Path: repo}}, WorktreeAutoPrune: tt.enabled}
 
-			out := captureStdout(t, func() { autoPruneAfterSync(cfg, []string{repo}, nil, tt.dryRun) })
+			out := captureStdout(t, func() { autoPruneAfterSync(t.Context(), cfg, []string{repo}, nil, tt.dryRun) })
 
-			if gone := !listed(repo, tree); gone != tt.removed {
+			if gone := !listed(t, repo, tree); gone != tt.removed {
 				t.Errorf("worktree removed = %v, want %v (output %q)", gone, tt.removed, out)
 			}
 			if !strings.Contains(out, tt.wantOut) {
@@ -105,16 +110,38 @@ func TestAutoPruneAfterSyncLeavesParkedWorktrees(t *testing.T) {
 	useRegistry(t, nil)
 	cfg := &config.Config{Repos: []config.RepoEntry{{Path: repo}}, WorktreeAutoPrune: true}
 
-	captureStdout(t, func() { autoPruneAfterSync(cfg, []string{repo}, nil, false) })
+	captureStdout(t, func() { autoPruneAfterSync(t.Context(), cfg, []string{repo}, nil, false) })
 
-	if !listed(repo, pushed) {
+	if !listed(t, repo, pushed) {
 		t.Error("a parked worktree was removed")
 	}
 }
 
-func TestListedWorktreesOfMissingRepo(t *testing.T) {
-	if got := listedWorktrees(filepath.Join(t.TempDir(), "gone")); len(got) != 0 {
-		t.Fatalf("got %v", got)
+// TestAutoPruneAfterSyncNeedsEveryRepository has a second tracked repository
+// that git cannot list, so that a worktree of it may be inside the orphaned one.
+// One whose directory is gone has none.
+func TestAutoPruneAfterSyncNeedsEveryRepository(t *testing.T) {
+	for name, broken := range map[string]bool{"cannot be listed": true, "is gone": false} {
+		t.Run(name, func(t *testing.T) {
+			repo, tree := prunableRepo(t)
+			useRegistry(t, nil)
+			other := filepath.Join(t.TempDir(), "other")
+			if broken {
+				if err := os.MkdirAll(filepath.Join(other, ".git"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cfg := &config.Config{Repos: []config.RepoEntry{{Path: repo}, {Path: other}}, WorktreeAutoPrune: true}
+
+			out := captureStdout(t, func() { autoPruneAfterSync(t.Context(), cfg, []string{repo}, nil, false) })
+
+			if kept := listed(t, repo, tree); kept != broken {
+				t.Errorf("worktree kept = %v, want %v (output %q)", kept, broken, out)
+			}
+			if broken && !strings.Contains(out, "the worktrees of "+other+" could not be listed") {
+				t.Errorf("output = %q, want the reason", out)
+			}
+		})
 	}
 }
 
@@ -136,7 +163,7 @@ func TestSyncCommandPrunesAfterSyncing(t *testing.T) {
 				}
 			})
 
-			if listed(repo, tree) {
+			if listed(t, repo, tree) {
 				t.Errorf("the orphaned worktree is still listed (output %q)", out)
 			}
 		})
@@ -164,7 +191,7 @@ func TestSyncCommandDoesNotPruneAFailedSync(t *testing.T) {
 			// The single form returns the failure as an error or prints it.
 			out := captureStdout(t, func() { _ = cmd.Execute() })
 
-			if !listed(repo, tree) {
+			if !listed(t, repo, tree) {
 				t.Errorf("a repository whose sync failed was pruned (output %q)", out)
 			}
 			if !strings.Contains(out, "not pruned, because its sync failed") {

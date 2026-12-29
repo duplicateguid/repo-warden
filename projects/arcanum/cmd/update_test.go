@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -39,10 +40,10 @@ func TestRunUpdate(t *testing.T) {
 
 			restarts := 0
 			restartCLI = func() { restarts++ }
-			forceUpdate = func(string) (string, error) { return target, testCase.updateErr }
-			forceUpdateToVersion = func(_, _ string) (string, error) { return target, testCase.updateErr }
+			forceUpdate = func(context.Context, string) (string, error) { return target, testCase.updateErr }
+			forceUpdateToVersion = func(_ context.Context, _, _ string) (string, error) { return target, testCase.updateErr }
 
-			if err := runUpdate(testCase.target); !errors.Is(err, testCase.wantErr) {
+			if err := runUpdate(t.Context(), testCase.target); !errors.Is(err, testCase.wantErr) {
 				t.Fatalf("runUpdate(%q) error = %v, want %v", testCase.target, err, testCase.wantErr)
 			}
 			if restarts != testCase.wantRestarts {

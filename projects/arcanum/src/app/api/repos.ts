@@ -1,5 +1,5 @@
 import { request } from './request';
-import type { DocsState, RefreshStatus, RepoLabel, Repository, ScanResult, TerminalRequest, TerminalResponse } from './types/repos';
+import type { DocsState, RefreshStatus, RepoLabel, Repository, ScanResult, SyncResult, TerminalRequest, TerminalResponse } from './types/repos';
 
 export const reposApi = {
   listRepos(): Promise<Repository[]> {
@@ -87,8 +87,8 @@ export const reposApi = {
     });
   },
 
-  syncRepo(id: string): Promise<{ result: { status: string; detail: string }; repo: Repository }> {
-    return request<{ result: { status: string; detail: string }; repo: Repository }>(`/repos/${encodeURIComponent(id)}/sync`, {
+  syncRepo(id: string): Promise<{ result: SyncResult; repo: Repository }> {
+    return request<{ result: SyncResult; repo: Repository }>(`/repos/${encodeURIComponent(id)}/sync`, {
       method: 'POST',
     });
   },

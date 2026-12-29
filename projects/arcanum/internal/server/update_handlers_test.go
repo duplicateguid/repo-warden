@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -63,7 +64,7 @@ func TestHandleVersionChangelog(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			var gotTag string
-			fetchReleaseBody = func(tag string) (string, error) {
+			fetchReleaseBody = func(_ context.Context, tag string) (string, error) {
 				gotTag = tag
 				return tc.body, tc.fetchErr
 			}
@@ -144,7 +145,7 @@ func TestHandleForceUpdate(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			var gotVersion string
-			forceUpdate = func(version string) (string, error) {
+			forceUpdate = func(_ context.Context, version string) (string, error) {
 				gotVersion = version
 				return tc.newTag, tc.updateErr
 			}
@@ -206,7 +207,7 @@ func TestHandleForceUpdateRunsUpdateAppliedHook(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			forceUpdate = func(string) (string, error) { return tc.tag, tc.updateErr }
+			forceUpdate = func(context.Context, string) (string, error) { return tc.tag, tc.updateErr }
 
 			applied := make(chan string, 1)
 			srv := NewWithDeps(&config.Config{}, &mockGit{}, &mockScanner{}, func(*config.Config) error { return nil }, WithVersion(testServerVersion))

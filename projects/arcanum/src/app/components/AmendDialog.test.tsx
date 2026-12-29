@@ -10,6 +10,10 @@ const apiMock = vi.hoisted(() => ({
   amendRepo: vi.fn(),
 }));
 
+const toastMock = vi.hoisted(() => ({ error: vi.fn() }));
+
+vi.mock('sonner', () => ({ toast: toastMock }));
+
 vi.mock('../api/client', () => ({
   api: apiMock,
 }));
@@ -147,11 +151,11 @@ describe('AmendDialog', () => {
     }));
   });
 
-  it('keeps the dialog open when amending fails and clears loading state', async () => {
+  it('keeps the dialog open when amending fails, says why, and clears loading state', async () => {
     const user = userEvent.setup();
     const onOpenChange = vi.fn();
     const onSuccess = vi.fn();
-    apiMock.amendRepo.mockRejectedValue(new Error('amend failed'));
+    apiMock.amendRepo.mockRejectedValue(new Error('already syncing'));
 
     renderDialog({ onOpenChange, onSuccess });
 
@@ -163,6 +167,7 @@ describe('AmendDialog', () => {
       message: '',
     }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Amend & Push' })).toBeEnabled());
+    expect(toastMock.error).toHaveBeenCalledWith('Failed to amend arcanum: already syncing', { duration: Infinity });
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(onSuccess).not.toHaveBeenCalled();
   });

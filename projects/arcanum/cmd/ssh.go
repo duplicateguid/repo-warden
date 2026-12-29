@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -31,14 +32,14 @@ func sshCmd() *cobra.Command {
 			}
 
 			if all {
-				return runSSHAll(cfg, dryRun)
+				return runSSHAll(commandContext(cmd), cfg, dryRun)
 			}
 
 			if len(args) == 0 {
 				return fmt.Errorf("specify a repo name or use --all")
 			}
 
-			return runSSHSingle(cfg, args[0], dryRun)
+			return runSSHSingle(commandContext(cmd), cfg, args[0], dryRun)
 		},
 	}
 
@@ -47,7 +48,7 @@ func sshCmd() *cobra.Command {
 	return cmd
 }
 
-func runSSHAll(cfg *config.Config, dryRun bool) error {
+func runSSHAll(ctx context.Context, cfg *config.Config, dryRun bool) error {
 	fmt.Println(ui.Banner())
 	fmt.Println()
 	if dryRun {
@@ -57,8 +58,8 @@ func runSSHAll(cfg *config.Config, dryRun bool) error {
 	}
 
 	switched, skipped, failed := 0, 0, 0
-	for _, repoPath := range cfg.RepoPaths() {
-		s, sk, f := convertOneRepo(repoPath, dryRun)
+	for repoPath := range untilDone(ctx, cfg.RepoPaths()) {
+		s, sk, f := convertOneRepo(ctx, repoPath, dryRun)
 		switched += s
 		skipped += sk
 		failed += f
@@ -76,19 +77,19 @@ func runSSHAll(cfg *config.Config, dryRun bool) error {
 		ui.Error.Render(fmt.Sprintf("%d", failed)))
 	fmt.Println(summary)
 	fmt.Println()
-	return nil
+	return interruption(ctx)
 }
 
 // convertOneRepo handles a single repo within an --all run, returning the
 // switched/skipped/failed deltas (exactly one is 1).
-func convertOneRepo(repoPath string, dryRun bool) (switched, skipped, failed int) {
-	info, _ := git.GetRepoInfo(repoPath)
+func convertOneRepo(ctx context.Context, repoPath string, dryRun bool) (switched, skipped, failed int) {
+	info, _ := git.GetRepoInfo(ctx, repoPath)
 	name := repoPath
 	if info != nil {
 		name = info.Name
 	}
 
-	remoteURL, err := git.GetRemoteURL(repoPath)
+	remoteURL, err := git.GetRemoteURL(ctx, repoPath)
 	if err != nil {
 		fmt.Printf(threeColumnRowFormat, ui.Dim.Render("•"), ui.Bold.Render(name), ui.Dim.Render("no remote"))
 		return 0, 1, 0
@@ -113,7 +114,7 @@ func convertOneRepo(repoPath string, dryRun bool) (switched, skipped, failed int
 	}
 
 	fmt.Printf(inlineProgressFormat, ui.Dim.Render("⟳"), ui.Bold.Render(name))
-	if _, err := git.SwitchOriginToSSH(repoPath); err != nil {
+	if _, err := git.SwitchOriginToSSH(ctx, repoPath); err != nil {
 		fmt.Println(ui.Error.Render("✗ " + err.Error()))
 		return 0, 0, 1
 	}
@@ -121,13 +122,13 @@ func convertOneRepo(repoPath string, dryRun bool) (switched, skipped, failed int
 	return 1, 0, 0
 }
 
-func runSSHSingle(cfg *config.Config, repoName string, dryRun bool) error {
+func runSSHSingle(ctx context.Context, cfg *config.Config, repoName string, dryRun bool) error {
 	repoPath := cfg.FindRepo(repoName)
 	if repoPath == "" {
 		return fmt.Errorf("repository %q not found in tracked repos", repoName)
 	}
 
-	remoteURL, err := git.GetRemoteURL(repoPath)
+	remoteURL, err := git.GetRemoteURL(ctx, repoPath)
 	if err != nil {
 		return fmt.Errorf("getting remote URL: %w", err)
 	}
@@ -147,7 +148,7 @@ func runSSHSingle(cfg *config.Config, repoName string, dryRun bool) error {
 	}
 
 	fmt.Printf(inlineProgressFormat, ui.Dim.Render("⟳"), ui.Bold.Render(repoName))
-	newURL, err := git.SwitchOriginToSSH(repoPath)
+	newURL, err := git.SwitchOriginToSSH(ctx, repoPath)
 	if err != nil {
 		fmt.Println(ui.Error.Render("✗ " + err.Error()))
 		return err

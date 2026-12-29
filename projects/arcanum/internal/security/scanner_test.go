@@ -255,49 +255,12 @@ func TestScannerSaveFailedResultSaveError(t *testing.T) {
 	}
 	store := NewStoreWithDir(filepath.Join(notDir, "security"))
 	s := NewScanner(store, nil)
-	got, err := s.saveFailedResult("repo", t.TempDir(), "main", time.Now(), "boom")
+	got, err := s.saveFailedResult("repo", t.TempDir(), "main", time.Now(), "boom", "what it said")
 	if err == nil {
 		t.Fatal("expected scan failed error, got nil")
 	}
 	if got == nil || got.Status != StatusFailed {
 		t.Fatalf("unexpected result: %+v", got)
-	}
-}
-
-func TestRunCommand(t *testing.T) {
-	tests := []struct {
-		name    string
-		cmd     string
-		wantErr bool
-		wantOut string
-	}{
-		{
-			name:    "simple echo",
-			cmd:     "echo hello",
-			wantErr: false,
-			wantOut: "hello",
-		},
-		{
-			name:    "failing command",
-			cmd:     "exit 1",
-			wantErr: true,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
-			out, err := runCommand(t.Context(), dir, tc.cmd, 10*1e9)
-			if tc.wantErr && err == nil {
-				t.Fatal("expected error, got nil")
-			}
-			if !tc.wantErr && err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
-			if tc.wantOut != "" && out != tc.wantOut {
-				t.Fatalf("output: got %q, want %q", out, tc.wantOut)
-			}
-		})
 	}
 }
 
@@ -342,7 +305,7 @@ func TestRunScanPanicRecovery(t *testing.T) {
 	// external commands during the test.
 	s.running = nil
 
-	s.runScan(scanRequest{
+	s.runScan(t.Context(), scanRequest{
 		repoID:   repoID,
 		repoPath: repoPath,
 		branch:   "main",
@@ -370,7 +333,7 @@ func TestProcessQueueSurvivesPanic(t *testing.T) {
 	close(s.queue)
 
 	// processQueue should recover from both panics and drain the queue.
-	s.processQueue()
+	s.processQueue(t.Context())
 
 	// Both panics should have been logged.
 	panicCount := 0

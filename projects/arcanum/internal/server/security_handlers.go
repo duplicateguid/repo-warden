@@ -95,7 +95,7 @@ func (s *Server) handleTriggerSecurityScan(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	info, err := s.git.GetRepoInfo(repoPath)
+	info, err := s.git.GetRepoInfo(r.Context(), repoPath)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
@@ -125,7 +125,7 @@ func (s *Server) handleTriggerSecurityFix(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	info, err := s.git.GetRepoInfo(repoPath)
+	info, err := s.git.GetRepoInfo(r.Context(), repoPath)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
@@ -142,14 +142,10 @@ func (s *Server) handleTriggerSecurityFix(w http.ResponseWriter, r *http.Request
 		vulns = filterVulnsByCVE(cached.Vulnerabilities, req.CVEs)
 	}
 
-	// If explicit restart requested, clean up worktree and delete state.
+	// An explicit restart discards the worktree and the state of the last
+	// attempt, once its run has ended.
 	if req.Restart {
-		state, _ := s.securityStore.GetFixState(id)
-		if state != nil && state.WorktreePath != "" {
-			s.securityFixer.CleanupWorktree(state.RepoPath, state.WorktreePath)
-		}
-		_ = s.securityStore.DeleteFixState(id)
-		s.securityFixer.FixAsync(id, repoPath, info.Branch, vulns)
+		s.securityFixer.RestartFixAsync(id, repoPath, info.Branch, vulns)
 		writeJSON(w, http.StatusOK, map[string]string{jsonKeyStatus: statusStarted})
 		return
 	}
@@ -199,7 +195,7 @@ func (s *Server) handleSecurityFixStatus(w http.ResponseWriter, r *http.Request)
 
 	// If the job is already done (e.g. restored from disk), send result immediately.
 	if job.IsDone() {
-		s.sendFixDoneSSE(w, flusher, job)
+		s.sendFixDoneSSE(w, flusher, job, &fixStatusStreamState{})
 		return
 	}
 
@@ -254,7 +250,7 @@ func (s *Server) sendSecurityFixTick(w http.ResponseWriter, flusher http.Flusher
 	s.sendFixOutputSSE(w, flusher, current, state)
 	s.sendFixStepSSE(w, flusher, current, state)
 	if current.IsDone() {
-		s.sendFixDoneSSE(w, flusher, current)
+		s.sendFixDoneSSE(w, flusher, current, state)
 		return true
 	}
 	return false
@@ -277,13 +273,10 @@ func (s *Server) sendFixStepSSE(w http.ResponseWriter, flusher http.Flusher, job
 	state.lastStep = step
 }
 
-// sendFixDoneSSE emits the terminal SSE event for a completed/failed fix job.
-func (s *Server) sendFixDoneSSE(w http.ResponseWriter, flusher http.Flusher, job *security.FixJob) {
-	// Send any output lines first.
-	allOutput := job.GetOutputSince(0)
-	for _, line := range allOutput {
-		sendSSEEvent(w, flusher, "output", map[string]string{"line": line})
-	}
+// sendFixDoneSSE emits the terminal SSE event for a completed/failed fix job,
+// after the output that state says this connection has not had yet.
+func (s *Server) sendFixDoneSSE(w http.ResponseWriter, flusher http.Flusher, job *security.FixJob, state *fixStatusStreamState) {
+	s.sendFixOutputSSE(w, flusher, job, state)
 
 	result := map[string]string{
 		jsonKeyStatus: string(job.GetStatus()),
@@ -346,6 +339,10 @@ func (s *Server) attachSecurityInfo(info *git.RepoInfo) {
 	}
 }
 
+// clearFixWait is how long a request to clear a fix waits for its run to stop.
+// A run that takes longer is cleared after the answer.
+const clearFixWait = 20 * time.Second
+
 func (s *Server) handleClearFixState(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	repoPath := s.findRepoByID(id)
@@ -353,12 +350,14 @@ func (s *Server) handleClearFixState(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, errorBody(errRepoNotFound))
 		return
 	}
-	// Clean up the worktree if state exists (explicit user reset).
-	state, _ := s.securityStore.GetFixState(id)
-	if state != nil && state.WorktreePath != "" {
-		s.securityFixer.CleanupWorktree(state.RepoPath, state.WorktreePath)
+	// An explicit reset: the worktree goes too. A run that was cancelled just
+	// now is waited for, since it still works there and saves its state.
+	ctx, cancel := context.WithTimeout(r.Context(), clearFixWait)
+	defer cancel()
+	if err := s.securityFixer.ClearFix(ctx, id); err != nil {
+		writeJSON(w, http.StatusAccepted, map[string]string{jsonKeyStatus: "clearing", "detail": err.Error()})
+		return
 	}
-	_ = s.securityStore.DeleteFixState(id)
 	writeJSON(w, http.StatusOK, map[string]string{jsonKeyStatus: "cleared"})
 }
 

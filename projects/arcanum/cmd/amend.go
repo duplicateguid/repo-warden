@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -29,13 +30,14 @@ Use --message to change the commit message.`,
 			}
 
 			push := !noPush
+			ctx := commandContext(cmd)
 
 			if all {
 				fmt.Println(ui.Banner())
 				fmt.Println()
 				printBanner(ui.Dim.Render("Amending all repos with uncommitted changes..."))
-				amendAllRepos(cfg.RepoPaths(), message, push)
-				return nil
+				amendAllRepos(ctx, cfg.RepoPaths(), message, push)
+				return interruption(ctx)
 			}
 
 			if len(args) == 0 {
@@ -48,7 +50,7 @@ Use --message to change the commit message.`,
 				return fmt.Errorf(errRepoNotTracked, repoName)
 			}
 
-			return amendOneRepo(repoPath, repoName, message, push)
+			return amendOneRepo(ctx, repoPath, repoName, message, push)
 		},
 	}
 
@@ -58,14 +60,14 @@ Use --message to change the commit message.`,
 	return cmd
 }
 
-func amendOneRepo(repoPath, name, message string, push bool) error {
+func amendOneRepo(ctx context.Context, repoPath, name, message string, push bool) error {
 	action := "Amending"
 	if push {
 		action = "Amending & pushing"
 	}
 	fmt.Printf(inlineProgressFormat, ui.Dim.Render("⟳"), ui.Bold.Render(name))
 
-	if err := git.AmendAndPush(repoPath, message, push); err != nil {
+	if err := git.AmendAndPush(ctx, repoPath, message, push); err != nil {
 		fmt.Println(ui.Error.Render("✗ FAILED"))
 		return err
 	}
@@ -79,10 +81,10 @@ func amendOneRepo(repoPath, name, message string, push bool) error {
 	return nil
 }
 
-func amendAllRepos(repos []string, message string, push bool) {
+func amendAllRepos(ctx context.Context, repos []string, message string, push bool) {
 	amended, skipped, failed := 0, 0, 0
-	for _, repoPath := range repos {
-		info, err := git.GetRepoInfo(repoPath)
+	for repoPath := range untilDone(ctx, repos) {
+		info, err := git.GetRepoInfo(ctx, repoPath)
 		if err != nil {
 			skipped++
 			continue
@@ -95,7 +97,7 @@ func amendAllRepos(repos []string, message string, push bool) {
 		}
 
 		fmt.Printf(inlineProgressFormat, ui.Dim.Render("⟳"), ui.Bold.Render(info.Name))
-		if git.AmendAndPush(repoPath, message, push) != nil {
+		if git.AmendAndPush(ctx, repoPath, message, push) != nil {
 			fmt.Println(ui.Error.Render("✗ FAILED"))
 			failed++
 		} else {

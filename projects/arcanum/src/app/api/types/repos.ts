@@ -18,7 +18,9 @@ export interface Repository {
   name: string;
   path: string;
   branch: string;
-  status: 'clean' | 'uncommitted' | 'ahead' | 'behind' | 'diverged' | 'conflict';
+  status: 'clean' | 'uncommitted' | 'ahead' | 'behind' | 'diverged' | 'conflict' | 'unreadable';
+  /** Why the repository could not be read. Its other fields then say nothing about it. */
+  error?: string;
   lastCommit: string;
   lastPull: string;
   ahead: number;
@@ -86,4 +88,12 @@ export interface RefreshStatus {
     totalErrors: number;
     finishedAt: string;
   };
+}
+
+/** What a sync of one repository came to. */
+export interface SyncResult {
+  status: string;
+  detail: string;
+  /** No sync ran, because the repository was being changed already. */
+  busy?: boolean;
 }

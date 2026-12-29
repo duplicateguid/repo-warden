@@ -3,6 +3,7 @@ import { Route, Routes, useLocation } from 'react-router';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { Toaster, toast } from 'sonner';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { AmendDialog } from './components/AmendDialog';
 import { FleetPane } from './components/FleetPane';
 import { BackgroundAnimation } from './components/BackgroundAnimation';
@@ -187,41 +188,45 @@ function AppInner() {
         // The waiting sessions, from the one familiars load above.
         summons={familiars.data?.counts['needs-you']}
       >
-        <Suspense fallback={<RouteFallback />}>
-          <Routes>
-            <Route index element={<RepositoriesView ws={ws} />} />
-            <Route path="pull-requests" element={<PullRequestsView />} />
-            {familiarsEnabled && <Route path="familiars" element={<FamiliarsView familiars={familiars} repos={ws.repositories} />} />}
-            {clustersEnabled && <Route path="clusters" element={<ClustersView />} />}
-            <Route
-              path="codex"
-              element={
-                <CodexView
-                  onCantripsChanged={ws.fetchRepos}
-                  onPluginsChanged={ws.fetchPlugins}
-                />
-              }
-            />
-            <Route path="stats" element={<StatsView />} />
-            {achievementsEnabled && <Route path={ACHIEVEMENTS_PATH} element={<AchievementsView repos={ws.repositories} />} />}
-            <Route
-              path="settings"
-              element={
-                <SettingsView
-                  animationEnabled={ws.animationEnabled}
-                  onAnimationToggle={ws.handleAnimationToggle}
-                  animationLayers={ws.animationLayers}
-                  onLayersChange={ws.handleLayersChange}
-                  onConfigChanged={ws.fetchRepos}
-                  clustersEnabled={clustersEnabled}
-                  buildVersion={buildVersion}
-                />
-              }
-            />
-            <Route path="repo/:repoId" element={<RepoDetailView ws={ws} familiars={familiars} />} />
-            <Route path="*" element={<RepositoriesView ws={ws} />} />
-          </Routes>
-        </Suspense>
+        {/* One boundary serves every route: it recovers on navigation, and moving
+            between healthy routes keeps the state it kept without it. */}
+        <ErrorBoundary name="This view" scope="view" resetKey={location.pathname + location.search}>
+          <Suspense fallback={<RouteFallback />}>
+            <Routes>
+              <Route index element={<RepositoriesView ws={ws} />} />
+              <Route path="pull-requests" element={<PullRequestsView />} />
+              {familiarsEnabled && <Route path="familiars" element={<FamiliarsView familiars={familiars} repos={ws.repositories} />} />}
+              {clustersEnabled && <Route path="clusters" element={<ClustersView />} />}
+              <Route
+                path="codex"
+                element={
+                  <CodexView
+                    onCantripsChanged={ws.fetchRepos}
+                    onPluginsChanged={ws.fetchPlugins}
+                  />
+                }
+              />
+              <Route path="stats" element={<StatsView />} />
+              {achievementsEnabled && <Route path={ACHIEVEMENTS_PATH} element={<AchievementsView repos={ws.repositories} />} />}
+              <Route
+                path="settings"
+                element={
+                  <SettingsView
+                    animationEnabled={ws.animationEnabled}
+                    onAnimationToggle={ws.handleAnimationToggle}
+                    animationLayers={ws.animationLayers}
+                    onLayersChange={ws.handleLayersChange}
+                    onConfigChanged={ws.fetchRepos}
+                    clustersEnabled={clustersEnabled}
+                    buildVersion={buildVersion}
+                  />
+                }
+              />
+              <Route path="repo/:repoId" element={<RepoDetailView ws={ws} familiars={familiars} />} />
+              <Route path="*" element={<RepositoriesView ws={ws} />} />
+            </Routes>
+          </Suspense>
+        </ErrorBoundary>
       </AppShell>
       </CantripPaletteProvider>
       </DocsServerProvider>

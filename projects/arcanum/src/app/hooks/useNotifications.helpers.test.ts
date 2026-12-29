@@ -7,13 +7,12 @@ import {
   collapsesWithPreviousToast,
   notificationDisplay,
   notificationPassesPreferences,
-  parseNotificationSocketMessage,
   shouldShowBrowserNotification,
   shouldShowToast,
   toastFnForSeverity,
-  visibleNotificationFromMessage,
-  visibleNotifications,
-} from './useNotifications';
+} from './useNotificationAlerts';
+import { parseNotificationSocketMessage, visibleNotificationFromMessage } from './useNotificationSocket';
+import { visibleNotifications } from './useNotificationStore';
 
 function prefs(overrides: Partial<NotificationPreferences> = {}): NotificationPreferences {
   return { ...defaultNotificationPreferences(), ...overrides };

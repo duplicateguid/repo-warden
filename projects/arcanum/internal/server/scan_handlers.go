@@ -1,12 +1,12 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -22,13 +22,16 @@ import (
 // goroutine and persists the results to config. After detection completes it
 // triggers security scans only for updatedPaths (repos whose branch changed).
 func (s *Server) detectEcosystemsAsync(allPaths, updatedPaths []string) {
-	go func() {
+	s.startBG(func(ctx context.Context) {
 		defer func() {
 			if r := recover(); r != nil {
 				_, _ = fmt.Fprintf(s.logWriter, "%s PANIC in ecosystem detection: %v\n",
 					time.Now().Format(logTimeLayout), r)
 			}
 		}()
+		if ctx.Err() != nil {
+			return
+		}
 		_, _ = fmt.Fprintf(s.logWriter, "%s Ecosystem detection: starting for %d repos\n",
 			time.Now().Format(logTimeLayout), len(allPaths))
 
@@ -36,6 +39,9 @@ func (s *Server) detectEcosystemsAsync(allPaths, updatedPaths []string) {
 		// lock; only the resulting mutation is taken under it.
 		detected := make(map[string]git.EcosystemResult, len(allPaths))
 		for _, repoPath := range allPaths {
+			if ctx.Err() != nil {
+				return // the server is stopping; the next sync detects them again
+			}
 			detected[repoPath] = git.DetectEcosystemsDeep(repoPath)
 		}
 		changed := false
@@ -66,13 +72,13 @@ func (s *Server) detectEcosystemsAsync(allPaths, updatedPaths []string) {
 		))
 
 		// Trigger security scans for updated repos or repos never scanned.
-		s.triggerSecurityScans(updatedPaths, allPaths)
-	}()
+		s.triggerSecurityScans(ctx, updatedPaths, allPaths)
+	})
 }
 
 // triggerSecurityScans starts background security scans for repos that were
 // updated (branch changed) or have never been scanned before.
-func (s *Server) triggerSecurityScans(updatedPaths, allPaths []string) {
+func (s *Server) triggerSecurityScans(ctx context.Context, updatedPaths, allPaths []string) {
 	updatedSet := make(map[string]bool, len(updatedPaths))
 	for _, p := range updatedPaths {
 		updatedSet[p] = true
@@ -90,7 +96,7 @@ func (s *Server) triggerSecurityScans(updatedPaths, allPaths []string) {
 			continue
 		}
 
-		branch := currentBranch(repoPath)
+		branch := currentBranch(ctx, repoPath)
 		reason := "updated"
 		if neverScanned {
 			reason = "first scan"
@@ -112,14 +118,12 @@ func (s *Server) triggerSecurityScans(updatedPaths, allPaths []string) {
 }
 
 // currentBranch returns the current git branch for a repo path.
-func currentBranch(repoPath string) string {
-	cmd := exec.Command("git", "rev-parse", "--abbrev-ref", "HEAD")
-	cmd.Dir = repoPath
-	out, err := cmd.Output()
+func currentBranch(ctx context.Context, repoPath string) string {
+	branch, err := git.GetCurrentBranch(ctx, repoPath)
 	if err != nil {
 		return "unknown"
 	}
-	return strings.TrimSpace(string(out))
+	return branch
 }
 
 func (s *Server) handleScan(w http.ResponseWriter, r *http.Request) {

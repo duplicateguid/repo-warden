@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { toast } from 'sonner';
 import { api, type SearchPRInfo, type BulkPRTarget, type PRDisplayFields, type PRLayout } from '../api/client';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
@@ -70,18 +70,28 @@ function useAssignedPRs() {
   const [prs, setPrs] = useState<SearchPRInfo[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  // Only the newest request may publish, so a slow one cannot undo a later one.
+  const latest = useRef(0);
+  // The newest forced request while it is in flight. Cached loads are
+  // skipped meanwhile, so they cannot replace the refresh the user asked for.
+  const forced = useRef<number | null>(null);
 
   const fetchPRs = useCallback(async (refresh?: boolean) => {
+    if (!refresh && forced.current !== null) return;
+    const request = ++latest.current;
+    if (refresh) forced.current = request;
     setLoading(true);
     setError('');
     try {
       const result = await api.listAssignedPRs(refresh);
+      if (request !== latest.current) return;
       setPrs(result.prs ?? []);
     } catch (err) {
+      if (request !== latest.current) return;
       setError(errorMessage(err, 'Failed to load PRs'));
-    } finally {
-      setLoading(false);
     }
+    forced.current = null;
+    setLoading(false);
   }, []);
 
   useEffect(() => {

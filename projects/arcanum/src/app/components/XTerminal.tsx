@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback, useState } from 'react';
+import { useEffect, useRef, useCallback, useState, type RefObject } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
@@ -13,6 +13,8 @@ interface XTerminalProps {
   initialCommand?: string;
   /** Bump to re-send the same initialCommand (e.g. running the same cantrip twice). */
   commandKey?: number;
+  /** Called once a command has been written to the shell, so it can be discarded. */
+  onCommandSent?: () => void;
 }
 
 export { getAuthToken };
@@ -45,14 +47,52 @@ export function getThemeColors(): Record<string, string> {
   };
 }
 
-export default function XTerminal({ repoPath, visible, initialCommand, commandKey }: Readonly<XTerminalProps>) {
+/** How long after the socket opens the shell prompt is taken to be ready for input. */
+const PROMPT_DELAY_MS = 250;
+
+/**
+ * Sends the command once per commandKey, when the current socket's prompt is
+ * ready. The command is read through a ref, so a socket opened by a memoised
+ * `connect` still gets the latest one. Returns the socket's `onopen` hook.
+ */
+function useTerminalCommand(
+  wsRef: RefObject<WebSocket | null>,
+  { initialCommand: command, commandKey, onCommandSent }: Readonly<XTerminalProps>,
+) {
+  const latestRef = useRef({ command, commandKey, onCommandSent });
+  latestRef.current = { command, commandKey, onCommandSent };
+  const sentKeyRef = useRef<number | undefined>(undefined);
+  const readySocketRef = useRef<WebSocket | null>(null);
+
+  const sendPending = useCallback(() => {
+    const ws = wsRef.current;
+    const latest = latestRef.current;
+    if (!latest.command || sentKeyRef.current === latest.commandKey) return;
+    if (ws?.readyState !== WebSocket.OPEN || ws !== readySocketRef.current) return;
+    sentKeyRef.current = latest.commandKey;
+    ws.send(new TextEncoder().encode(latest.command + '\n'));
+    latest.onCommandSent?.();
+  }, [wsRef]);
+
+  useEffect(() => sendPending(), [command, commandKey, sendPending]);
+
+  return useCallback((ws: WebSocket) => {
+    setTimeout(() => {
+      readySocketRef.current = ws;
+      sendPending();
+    }, PROMPT_DELAY_MS);
+  }, [sendPending]);
+}
+
+export default function XTerminal(props: Readonly<XTerminalProps>) {
+  const { repoPath, visible } = props;
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const sentCommandKey = useRef<number | undefined>(undefined);
+  const awaitPrompt = useTerminalCommand(wsRef, props);
 
   const { appearance, terminalFontStack } = useAppearance();
   // Latest font values, read by connect() without forcing a reconnect on change.
@@ -114,15 +154,8 @@ export default function XTerminal({ repoPath, visible, initialCommand, commandKe
       if (dims) {
         ws.send(JSON.stringify({ type: 'resize', data: { cols: dims.cols, rows: dims.rows } }));
       }
-      // Execute initial command after the shell prompt initialises
-      if (initialCommand && sentCommandKey.current !== commandKey) {
-        sentCommandKey.current = commandKey;
-        setTimeout(() => {
-          if (ws.readyState === WebSocket.OPEN) {
-            ws.send(new TextEncoder().encode(initialCommand + '\n'));
-          }
-        }, 250);
-      }
+      // Run the pending command after the shell prompt initialises
+      awaitPrompt(ws);
     };
 
     ws.onmessage = (ev) => {
@@ -215,16 +248,6 @@ export default function XTerminal({ repoPath, visible, initialCommand, commandKe
       }
     }
   }, [terminalFontStack, appearance.terminalFontSize]);
-
-  // Send command to an already-connected PTY when initialCommand/commandKey change
-  useEffect(() => {
-    if (!initialCommand || sentCommandKey.current === commandKey) return;
-    const ws = wsRef.current;
-    if (ws?.readyState === WebSocket.OPEN) {
-      sentCommandKey.current = commandKey;
-      ws.send(new TextEncoder().encode(initialCommand + '\n'));
-    }
-  }, [initialCommand, commandKey]);
 
   return (
     <div className="flex flex-col h-full">

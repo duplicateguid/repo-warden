@@ -2,30 +2,20 @@ package cmd
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"net"
-	"net/http"
 	"os"
 	"os/exec"
-	"os/signal"
-	"syscall"
-	"time"
 
 	"github.com/spf13/cobra"
 	"udit.ca/arcanum/internal/auth"
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/daemon"
-	"udit.ca/arcanum/internal/git"
 	"udit.ca/arcanum/internal/health"
 	"udit.ca/arcanum/internal/hostsetup"
-	"udit.ca/arcanum/internal/notification"
-	"udit.ca/arcanum/internal/scheduler"
-	"udit.ca/arcanum/internal/server"
 	arctls "udit.ca/arcanum/internal/tls"
 	"udit.ca/arcanum/internal/ui"
-	"udit.ca/arcanum/internal/updater"
 )
 
 // daemonForegroundCmd runs the web dashboard in the foreground. It is used
@@ -39,7 +29,7 @@ func daemonForegroundCmd() *cobra.Command {
 		Use:   "foreground",
 		Short: "Run the web dashboard in the foreground (manual testing / systemd)",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runDaemonForeground(port)
+			return runDaemonForeground(commandContext(cmd), port)
 		},
 	}
 
@@ -53,7 +43,7 @@ type foregroundTLSConfig struct {
 	keyFile  string
 }
 
-func runDaemonForeground(port int) error {
+func runDaemonForeground(ctx context.Context, port int) error {
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf(config.ErrLoadFmt, err)
@@ -98,7 +88,7 @@ func runDaemonForeground(port int) error {
 	warnIfNetworkExposed(logWriter, addr, tlsConfig.enabled)
 	openDashboard(dashboardURL, runningAsService)
 
-	err = serveForeground(foregroundServeConfig{
+	err = serveForeground(ctx, foregroundServeConfig{
 		cfg:              cfg,
 		addr:             addr,
 		port:             port,
@@ -256,44 +246,6 @@ func openDashboard(dashboardURL string, runningAsService bool) {
 	_ = exec.Command("xdg-open", dashboardURL).Start()
 }
 
-// foregroundServeConfig bundles the parameters serveForeground needs. They are
-// grouped into a struct rather than passed positionally because the list had
-// grown long enough that call sites became order-sensitive and unreadable.
-type foregroundServeConfig struct {
-	cfg              *config.Config
-	addr             string
-	port             int
-	authToken        string
-	tls              foregroundTLSConfig
-	logWriter        io.Writer
-	runningAsService bool
-	bareListener     net.Listener
-	hostsPinned      bool
-}
-
-func serveForeground(opts foregroundServeConfig) error {
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
-
-	srv := newForegroundServer(opts.cfg, opts.authToken, opts.logWriter,
-		server.WithHostsPinned(opts.hostsPinned))
-	sched := scheduler.New(git.DefaultRunner(), opts.logWriter)
-	srv.SetScheduler(sched)
-	srv.SetUpdateApplied(func(tag string) {
-		restartAfterUpdate(ctx, srv, opts.logWriter, opts.runningAsService, tag)
-	})
-	updateDone := startForegroundBackgroundWork(
-		ctx, opts.cfg, srv, sched, opts.logWriter, opts.runningAsService)
-
-	httpServer := &http.Server{
-		Addr:    fmt.Sprintf("%s:%d", opts.addr, opts.port),
-		Handler: srv.Handler(),
-	}
-	defer srv.Close()
-	startPrivilegedListener(httpServer, opts.bareListener, opts.tls)
-	return runForegroundHTTPServer(ctx, httpServer, sched, opts.tls, updateDone)
-}
-
 // bindPrivilegedListener attempts the optional :80/:443 bind that makes a bare
 // http(s)://arcanum URL work, when the kernel allows this unprivileged user to
 // bind it. It runs before the dashboard URL is chosen so that a failed bind —
@@ -349,121 +301,6 @@ func bindPrivilegedListener(
 // privileged port.
 var listenFn = net.Listen
 
-// startPrivilegedListener additionally serves the already-bound low-port
-// listener, so a bare http(s)://arcanum URL works without any port suffix. The
-// configured high port keeps listening either way, so existing bookmarks and
-// API clients are unaffected. A nil listener means the bare URL is unavailable
-// and only the configured port is served.
-func startPrivilegedListener(httpServer *http.Server, ln net.Listener, tlsConfig foregroundTLSConfig) {
-	if ln == nil {
-		return
-	}
-	go func() {
-		if tlsConfig.enabled {
-			_ = httpServer.ServeTLS(ln, tlsConfig.certFile, tlsConfig.keyFile)
-			return
-		}
-		_ = httpServer.Serve(ln)
-	}()
-}
-
-func newForegroundServer(cfg *config.Config, authToken string, logWriter io.Writer, extra ...server.ServerOption) *server.Server {
-	opts := []server.ServerOption{
-		server.WithAuthToken(authToken),
-		server.WithAllowedOrigins(cfg.AllowedOrigins),
-	}
-	return server.New(cfg, logWriter, Version, append(opts, extra...)...)
-}
-
-func startForegroundBackgroundWork(
-	ctx context.Context,
-	cfg *config.Config,
-	srv *server.Server,
-	sched *scheduler.Scheduler,
-	logWriter io.Writer,
-	runningAsService bool,
-) <-chan struct{} {
-	startForegroundAutoRefresh(ctx, cfg, sched, srv.IsAutoSyncExcluded, logWriter, srv.RepoPaths)
-	updateDone := startUpdateLoop(ctx, cfg, srv, logWriter, runningAsService)
-	startForegroundZellijReaper(ctx, cfg, srv, logWriter)
-	srv.StartFamiliarWatcher(ctx)
-	return updateDone
-}
-
-// startForegroundAutoRefresh schedules the periodic refresh. livePaths is the
-// server's locked view of the tracked repositories, which a reload or a request
-// may rewrite while the scheduler runs; without it cfg is read directly, which
-// is only safe for a config nothing else writes.
-func startForegroundAutoRefresh(ctx context.Context, cfg *config.Config, sched *scheduler.Scheduler, isExcluded func(id string) bool, logWriter io.Writer, livePaths ...func() []string) {
-	if cfg.RefreshInterval > 0 {
-		interval := time.Duration(cfg.RefreshInterval) * time.Minute
-		sched.SetExcludeFunc(func(repoPath string) bool {
-			return isExcluded(git.PathToID(repoPath))
-		})
-		sched.Start(ctx, interval, repoPathsSource(cfg, livePaths))
-		_, _ = fmt.Fprintf(logWriter, twoColumnRowFormat,
-			ui.Dim.Render("Auto-refresh:"),
-			ui.Success.Render(fmt.Sprintf("every %d minutes", cfg.RefreshInterval)))
-		return
-	}
-	_, _ = fmt.Fprintf(logWriter, twoColumnRowFormat,
-		ui.Dim.Render("Auto-refresh:"),
-		ui.Dim.Render("disabled (set refresh_interval > 0 to enable)"))
-}
-
-// repoPathsSource picks where the scheduler reads the repository list from.
-func repoPathsSource(cfg *config.Config, livePaths []func() []string) func() []string {
-	if len(livePaths) > 0 {
-		return livePaths[0]
-	}
-	return cfg.RepoPaths
-}
-
-func startForegroundZellijReaper(ctx context.Context, cfg *config.Config, srv *server.Server, logWriter io.Writer) {
-	reapInterval := time.Duration(cfg.ZellijReapIntervalMinutes) * time.Minute
-	reapMinAge := time.Duration(cfg.ZellijReapMinAgeMinutes) * time.Minute
-	// The completion channel is only of interest to a caller that waits for a
-	// clean shutdown; the foreground server exits the process instead.
-	_ = srv.StartZellijReaper(ctx, reapInterval, reapMinAge)
-	if reapInterval > 0 {
-		_, _ = fmt.Fprintf(logWriter, twoColumnRowFormat,
-			ui.Dim.Render("Zellij reaper:"),
-			ui.Success.Render(fmt.Sprintf("every %s (min age %s)", reapInterval, reapMinAge)))
-		return
-	}
-	_, _ = fmt.Fprintf(logWriter, twoColumnRowFormat,
-		ui.Dim.Render("Zellij reaper:"),
-		ui.Dim.Render("disabled (set zellij_reap_interval_minutes > 0 to enable)"))
-}
-
-func runForegroundHTTPServer(
-	ctx context.Context,
-	httpServer *http.Server,
-	sched *scheduler.Scheduler,
-	tlsConfig foregroundTLSConfig,
-	updateDone <-chan struct{},
-) error {
-	go func() {
-		<-ctx.Done()
-		sched.Stop()
-		<-updateDone
-		// ctx is already cancelled here, so detach cancellation (keeping any
-		// values) to let the server drain in-flight requests gracefully.
-		_ = httpServer.Shutdown(context.WithoutCancel(ctx))
-	}()
-
-	var err error
-	if tlsConfig.enabled {
-		err = httpServer.ListenAndServeTLS(tlsConfig.certFile, tlsConfig.keyFile)
-	} else {
-		err = httpServer.ListenAndServe()
-	}
-	if errors.Is(err, http.ErrServerClosed) {
-		return nil
-	}
-	return err
-}
-
 func restoreDaemonAfterForeground(logWriter io.Writer, wasRunning bool) {
 	if !wasRunning {
 		return
@@ -500,121 +337,4 @@ func setupLogWriter() (io.Closer, io.Writer) {
 	}
 
 	return w, io.MultiWriter(os.Stdout, w)
-}
-
-// updateCheckInterval is the time between automatic update checks.
-const updateCheckInterval = 24 * time.Hour
-
-// updateGracePeriod is how long to wait after notifying clients before restart.
-const updateGracePeriod = 5 * time.Second
-
-// startUpdateLoop launches a background goroutine that checks for updates
-// on startup and then every 24 hours. Returns a channel that is closed when
-// the loop exits.
-func startUpdateLoop(ctx context.Context, cfg *config.Config, srv *server.Server, logWriter io.Writer, isService bool) <-chan struct{} {
-	done := make(chan struct{})
-
-	if !cfg.IsAutoUpdateEnabled() {
-		_, _ = fmt.Fprintf(logWriter, twoColumnRowFormat,
-			ui.Dim.Render("Auto-update:"),
-			ui.Dim.Render("disabled"))
-		close(done)
-		return done
-	}
-
-	_, _ = fmt.Fprintf(logWriter, twoColumnRowFormat,
-		ui.Dim.Render("Auto-update:"),
-		ui.Success.Render("enabled (checks every 24h)"))
-
-	go func() {
-		defer close(done)
-		runUpdateLoop(ctx, srv, logWriter, isService)
-	}()
-
-	return done
-}
-
-// runUpdateLoop performs the periodic update check. On successful update,
-// it emits a notification and triggers a daemon restart.
-func runUpdateLoop(ctx context.Context, srv *server.Server, logWriter io.Writer, isService bool) {
-	// Initial check after a short delay (let the server finish starting).
-	select {
-	case <-ctx.Done():
-		return
-	case <-time.After(10 * time.Second):
-	}
-
-	if performUpdateCheck(ctx, srv, logWriter, isService) {
-		return
-	}
-
-	ticker := time.NewTicker(updateCheckInterval)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			if performUpdateCheck(ctx, srv, logWriter, isService) {
-				return
-			}
-		}
-	}
-}
-
-// performUpdateCheck runs a single update check. Returns true if an update
-// was applied and the daemon should restart.
-func performUpdateCheck(ctx context.Context, srv *server.Server, logWriter io.Writer, isService bool) bool {
-	tag, err := updater.CheckAndUpdate(Version)
-	if err == nil || !errors.Is(err, updater.ErrUpdateApplied) {
-		return false
-	}
-
-	restartAfterUpdate(ctx, srv, logWriter, isService, tag)
-	return true
-}
-
-// restartDaemonFn and updateGraceWait are test seams over the service restart
-// and the wait that precedes it.
-var (
-	restartDaemonFn = daemon.Restart
-	updateGraceWait = updateGracePeriod
-)
-
-// restartAfterUpdate tells connected clients that the binary was replaced with
-// tag and, when running as the service, restarts it so the new binary is the
-// one serving. Both the periodic check and the dashboard's update use it.
-func restartAfterUpdate(ctx context.Context, srv *server.Server, logWriter io.Writer, isService bool, tag string) {
-	_, _ = fmt.Fprintf(logWriter, "\n  %s Updated to %s — restarting...\n",
-		ui.Success.Render("✓"), tag)
-
-	// Emit system.update notification so connected WebSocket clients know.
-	emitUpdateNotification(srv, tag)
-
-	// Grace period: let WebSocket clients receive the notification.
-	select {
-	case <-ctx.Done():
-	case <-time.After(updateGraceWait):
-	}
-
-	if isService {
-		// Systemd will restart us automatically.
-		_ = restartDaemonFn()
-	}
-}
-
-// emitUpdateNotification publishes a system.update event to the notification bus.
-func emitUpdateNotification(srv *server.Server, newVersion string) {
-	bus := srv.EventBus()
-	if bus == nil {
-		return
-	}
-	n := notification.New(
-		notification.EventSystemUpdate,
-		notification.SeverityInfo,
-		fmt.Sprintf("Arcanum updated to %s", newVersion),
-		notification.WithDetail("The server will restart shortly. Refresh your browser to load the new version."),
-	)
-	notification.PublishIfBus(bus, n)
 }

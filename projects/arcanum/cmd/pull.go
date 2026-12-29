@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -8,16 +9,16 @@ import (
 	"udit.ca/arcanum/internal/ui"
 )
 
-func pullAllRepos(repos []string) {
+func pullAllRepos(ctx context.Context, repos []string) {
 	succeeded, failed := 0, 0
-	for _, repoPath := range repos {
-		info, _ := git.GetRepoInfo(repoPath)
+	for repoPath := range untilDone(ctx, repos) {
+		info, _ := git.GetRepoInfo(ctx, repoPath)
 		name := repoPath
 		if info != nil {
 			name = info.Name
 		}
 		fmt.Printf(inlineProgressFormat, ui.Dim.Render("⟳"), ui.Bold.Render(name))
-		if git.Pull(repoPath) != nil {
+		if git.Pull(ctx, repoPath) != nil {
 			fmt.Println(ui.Error.Render("✗ FAILED"))
 			failed++
 		} else {
@@ -46,12 +47,13 @@ func pullCmd() *cobra.Command {
 				return err
 			}
 
+			ctx := commandContext(cmd)
 			if all {
 				fmt.Println(ui.Banner())
 				fmt.Println()
 				printBanner(ui.Dim.Render("Pulling all tracked repositories..."))
-				pullAllRepos(cfg.RepoPaths())
-				return nil
+				pullAllRepos(ctx, cfg.RepoPaths())
+				return interruption(ctx)
 			}
 
 			if len(args) == 0 {
@@ -65,7 +67,7 @@ func pullCmd() *cobra.Command {
 			}
 
 			fmt.Printf(inlineProgressFormat, ui.Dim.Render("⟳"), ui.Bold.Render(repoName))
-			if err := git.Pull(repoPath); err != nil {
+			if err := git.Pull(ctx, repoPath); err != nil {
 				fmt.Println(ui.Error.Render("✗ FAILED"))
 				return err
 			}

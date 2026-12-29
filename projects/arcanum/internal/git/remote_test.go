@@ -54,7 +54,7 @@ func TestGetRepoFullName(t *testing.T) {
 			useMock(t, newMock(map[string]resp{
 				repoPath + " remote get-url origin": {output: tc.remote, err: tc.err},
 			}))
-			if got := GetRepoFullName(repoPath); got != tc.want {
+			if got := GetRepoFullName(t.Context(), repoPath); got != tc.want {
 				t.Fatalf("GetRepoFullName() = %q, want %q", got, tc.want)
 			}
 		})
@@ -78,7 +78,7 @@ func TestSetRemoteURL(t *testing.T) {
 			useMock(t, newMock(map[string]resp{
 				repoPath + " remote set-url origin git@github.com:owner/repo.git": {output: tc.output, err: tc.err},
 			}))
-			err := SetRemoteURL(repoPath, remoteOrigin, "git@github.com:owner/repo.git")
+			err := SetRemoteURL(t.Context(), repoPath, remoteOrigin, "git@github.com:owner/repo.git")
 			if tc.wantErr && err == nil {
 				t.Fatal("expected error, got nil")
 			}
@@ -118,7 +118,7 @@ func TestSwitchOriginToSSH(t *testing.T) {
 				entries[repoPath+" remote set-url origin git@github.com:owner/repo.git"] = resp{err: tc.setErr}
 			}
 			useMock(t, newMock(entries))
-			got, err := SwitchOriginToSSH(repoPath)
+			got, err := SwitchOriginToSSH(t.Context(), repoPath)
 			if tc.wantErr != "" {
 				if err == nil {
 					t.Fatal("expected error, got nil")

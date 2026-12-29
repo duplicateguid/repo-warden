@@ -115,7 +115,7 @@ func (s *Server) handleInstallRune(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	manifest, err := s.runeManager.Install(source, opts)
+	manifest, err := s.runeManager.Install(s.changeContext(), source, opts)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
@@ -131,7 +131,7 @@ func (s *Server) handleRemoveRune(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleUpdateRune(w http.ResponseWriter, r *http.Request) {
 	name := chi.URLParam(r, "name")
-	result, err := s.runeManager.Update(name)
+	result, err := s.runeManager.Update(s.changeContext(), name)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return

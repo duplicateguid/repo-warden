@@ -84,6 +84,12 @@ func TestSessionPTYMethods(t *testing.T) {
 	if _, err := sess.Write([]byte("again")); !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatalf("Write() after Close error = %v, want io.ErrClosedPipe", err)
 	}
+	if err := sess.Resize(100, 30); !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("Resize() after Close error = %v, want io.ErrClosedPipe", err)
+	}
+	if sess.Cols != 120 || sess.Rows != 40 {
+		t.Fatalf("Resize() after Close changed the size to %dx%d", sess.Cols, sess.Rows)
+	}
 }
 
 func TestManagerReapIdle(t *testing.T) {
@@ -113,5 +119,79 @@ func TestManagerReapIdle(t *testing.T) {
 	}
 	if m.Get(closed.ID) != nil {
 		t.Fatalf("closed session was not reaped")
+	}
+}
+
+func TestReadRefreshesIdleTimer(t *testing.T) {
+	tests := []struct {
+		name          string
+		output        string
+		wantRefreshed bool
+	}{
+		{name: "output keeps the session alive", output: "building...", wantRefreshed: true},
+		{name: "a read without output does not", output: "", wantRefreshed: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			sess := &Session{ID: "s1", pty: newFakePTY(tt.output), lastUsed: time.Now().Add(-time.Hour)}
+			m := &Manager{sessions: map[string]*Session{sess.ID: sess}, maxIdle: 5 * time.Minute}
+
+			_, _ = sess.Read(make([]byte, 64))
+			m.reapIdle()
+
+			if got := m.Get(sess.ID) != nil; got != tt.wantRefreshed {
+				t.Fatalf("session kept = %v, want %v", got, tt.wantRefreshed)
+			}
+		})
+	}
+}
+
+// stuckPTY is a PTY whose input buffer is full: Write blocks until Close.
+type stuckPTY struct {
+	writing chan struct{}
+	closed  chan struct{}
+}
+
+func (p *stuckPTY) Read([]byte) (int, error) { return 1, nil }
+
+func (p *stuckPTY) Write([]byte) (int, error) {
+	close(p.writing)
+	<-p.closed
+	return 0, io.ErrClosedPipe
+}
+
+func (p *stuckPTY) Close() error {
+	close(p.closed)
+	return nil
+}
+
+func TestPendingWriteDoesNotBlockSession(t *testing.T) {
+	tests := []struct {
+		name string
+		call func(s *Session)
+	}{
+		{name: "output is still read", call: func(s *Session) { _, _ = s.Read(make([]byte, 1)) }},
+		{name: "the idle reaper can inspect it", call: func(s *Session) { s.IsClosed(); s.LastUsed() }},
+		{name: "it can be closed", call: func(s *Session) { _ = s.Close() }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stuck := &stuckPTY{writing: make(chan struct{}), closed: make(chan struct{})}
+			sess := &Session{ID: "s1", pty: stuck, lastUsed: time.Now()}
+			go func() { _, _ = sess.Write([]byte("paste")) }()
+			<-stuck.writing
+
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				tt.call(sess)
+			}()
+
+			select {
+			case <-done:
+			case <-time.After(2 * time.Second):
+				t.Fatal("blocked behind a pending write")
+			}
+		})
 	}
 }

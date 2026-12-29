@@ -61,7 +61,7 @@ Use --from-source to clone a monorepo and install from projects/<name>/ subdirec
 				Branch:     branch,
 			}
 
-			manifest, err := plugin.InstallAspect(source, config.AspectsDir(), opts)
+			manifest, err := plugin.InstallAspect(cmd.Context(), source, config.AspectsDir(), opts)
 			if err != nil {
 				return err
 			}
@@ -256,7 +256,7 @@ func newAspectUpdateCmd() *cobra.Command {
 }
 
 func updateSingleAspect(cmd *cobra.Command, name string) error {
-	result, err := plugin.UpdateAspect(name, config.AspectsDir())
+	result, err := plugin.UpdateAspect(cmd.Context(), name, config.AspectsDir())
 	if err != nil {
 		return err
 	}
@@ -276,7 +276,7 @@ func updateAllAspects(cmd *cobra.Command) error {
 
 	var errs []string
 	for _, a := range aspects {
-		result, err := plugin.UpdateAspect(a.Manifest.Name, config.AspectsDir())
+		result, err := plugin.UpdateAspect(cmd.Context(), a.Manifest.Name, config.AspectsDir())
 		if err != nil {
 			errs = append(errs, fmt.Sprintf("%s: %v", a.Manifest.Name, err))
 			continue

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"math"
 	"time"
 
 	"udit.ca/arcanum/internal/notification"
@@ -122,6 +123,13 @@ func (c *Config) WorktreeStaleAfter() time.Duration {
 		days = DefaultWorktreeStaleAfterDays
 	}
 	return time.Duration(days) * 24 * time.Hour
+}
+
+// RefreshEvery returns how often the scheduled sync runs, or 0 when it is off.
+// An interval too long for a time.Duration is the longest one there is.
+func (c *Config) RefreshEvery() time.Duration {
+	minutes := time.Duration(max(c.RefreshInterval, 0))
+	return min(minutes, math.MaxInt64/time.Minute) * time.Minute
 }
 
 // FamiliarPollEvery returns the configured session polling interval, falling

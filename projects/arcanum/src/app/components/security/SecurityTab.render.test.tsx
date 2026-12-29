@@ -8,10 +8,9 @@ import {
   finalizeFixStep,
   finalizeSteps,
   markStepsForFailedResume,
-  REBUILD_SBOMS_LABEL,
-  REBUILD_SBOMS_STORAGE_KEY,
-  SecurityTab,
-} from './SecurityTab';
+} from './securityFixSteps';
+import { REBUILD_SBOMS_LABEL, REBUILD_SBOMS_STORAGE_KEY } from './securityScan';
+import { SecurityTab } from './SecurityTab';
 import type { FixProgress, ScanResult, Severity, Vulnerability } from './types';
 import type { NotificationData } from '../../lib/notification-types';
 
@@ -295,17 +294,6 @@ describe('SecurityTab rendering and workflows', () => {
 
     await waitFor(() => expect(screen.getByText('Total: 4')).toBeInTheDocument(), { timeout: 3500 });
     expect(screen.getByText(/Scanned 2h ago on branch main/)).toBeInTheDocument();
-  });
-
-  it('stops polling when the status endpoint rejects', async () => {
-    vi.mocked(api.getSecurityStatus)
-      .mockResolvedValueOnce({ status: 'scanning', repoId: repo.id })
-      .mockRejectedValueOnce(new Error('status unavailable'));
-
-    render(<SecurityTab repo={repo} />);
-    await waitFor(() => expect(screen.getByText('Running security scan...')).toBeInTheDocument());
-
-    await waitFor(() => expect(api.getSecurityStatus).toHaveBeenCalledTimes(2), { timeout: 3500 });
   });
 
   it('renders empty successful results, warning banners, filters, and sorting controls', async () => {

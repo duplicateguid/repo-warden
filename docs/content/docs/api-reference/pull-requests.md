@@ -36,7 +36,7 @@ The open pull request of the branch checked out in each repository, in one reque
 { "badges": { "<repository id>": { "branch": "login", "pr": { "number": 42, "title": "feat: add login" } } } }
 ```
 
-`pr` has the fields of a branch's pull request, and is `null` when the branch is known to have none. A repository that is absent has no cached answer, or is not on GitHub: ask for it by itself. The list's searches cover only pull requests you wrote, are assigned or are asked to review, so another author's is found by that lookup.
+`pr` has the fields of a branch's pull request, and is `null` when the branch is known to have none. A repository that is absent has no cached answer, or is not on GitHub: ask for it by itself. The list's searches cover only pull requests you wrote, are assigned or are asked to review, so another author's is found by that lookup. A pull request from a fork is matched to a branch from the list only when you wrote it.
 
 ## Bulk Action
 

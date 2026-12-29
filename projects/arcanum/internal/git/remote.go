@@ -20,6 +20,13 @@ const (
 // forms.
 var gitHubPrefixes = []string{"github.com:", "github.com/"}
 
+// IsGitHubURL reports whether a remote URL points at GitHub. It accepts
+// spellings that GitHubFullName cannot read a name from, such as an SSH host
+// alias (git@github.com-work:owner/repo) or a capitalised host.
+func IsGitHubURL(remoteURL string) bool {
+	return strings.Contains(strings.ToLower(remoteURL), "github.com")
+}
+
 // GitHubFullName returns the "owner/repo" a GitHub remote URL points to, or ""
 // when the URL is not a GitHub one.
 func GitHubFullName(remoteURL string) string {

@@ -29,11 +29,14 @@ func (s *Server) loadWorktrees(ctx context.Context, repoPath string) ([]git.Work
 		}
 		return nil, err
 	}
-	remote := git.GetRepoFullName(ctx, repoPath)
+	// A repository without an origin remote has no URL, which is not an error here.
+	remoteURL, _ := git.GetRemoteURL(ctx, repoPath)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	cache.Store(repoPath, ticket, familiar.RepoState{Worktrees: worktrees, Remote: remote})
+	cache.Store(repoPath, ticket, familiar.RepoState{
+		Worktrees: worktrees, Remote: extractRepoFullName(remoteURL), IsGitHub: git.IsGitHubURL(remoteURL),
+	})
 	return worktrees, nil
 }
 
@@ -45,7 +48,7 @@ func (s *Server) readRepoInfo(ctx context.Context, repoPath string) (*git.RepoIn
 	if err != nil {
 		return nil, err
 	}
-	state := familiar.RepoState{Worktrees: info.Worktrees, Remote: extractRepoFullName(info.RemoteURL)}
+	state := familiar.RepoState{Worktrees: info.Worktrees, Remote: extractRepoFullName(info.RemoteURL), IsGitHub: info.IsGitHub}
 	if len(state.Worktrees) == 0 {
 		cached, _ := cache.Get(repoPath)
 		state.Worktrees = []git.WorktreeInfo{onlyWorktree(cached.Worktrees, repoPath, info)}

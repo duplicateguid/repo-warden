@@ -91,9 +91,11 @@ func newBadgeServer(t *testing.T, paths ...string) *Server {
 	return s
 }
 
-// remember stores what listing the repository would.
+// remember stores what listing the repository would: one with a remote name is
+// on GitHub.
 func remember(s *Server, path, remote string, worktrees ...git.WorktreeInfo) {
-	s.familiars.cache.Store(path, s.familiars.cache.Ticket(), familiar.RepoState{Remote: remote, Worktrees: worktrees})
+	s.familiars.cache.Store(path, s.familiars.cache.Ticket(),
+		familiar.RepoState{Remote: remote, IsGitHub: remote != "", Worktrees: worktrees})
 }
 
 func onBranch(branch string) git.WorktreeInfo {
@@ -171,16 +173,23 @@ func TestLocalBranchKey(t *testing.T) {
 	cases := []struct {
 		name             string
 		repo, head, base string
+		fork, own        bool
 		wantOK           bool
 	}{
 		{name: "a branch", repo: badgeRemote, head: badgeBranch, base: "main", wantOK: true},
 		{name: "no repository", head: badgeBranch, base: "main"},
 		{name: "no head", repo: badgeRemote, base: "main"},
 		{name: "a fork's default branch", repo: badgeRemote, head: "main", base: "main"},
+		{name: "another's fork", repo: badgeRemote, head: badgeBranch, base: "main", fork: true},
+		{name: "the viewer's fork", repo: badgeRemote, head: badgeBranch, base: "main", fork: true, own: true, wantOK: true},
+		{name: "the viewer's branch", repo: badgeRemote, head: badgeBranch, base: "main", own: true, wantOK: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			key, ok := localBranchKey(prItem{SearchPRInfo: gh.SearchPRInfo{RepoFullName: tc.repo, HeadBranch: tc.head, BaseBranch: tc.base}})
+			key, ok := localBranchKey(prItem{SearchPRInfo: gh.SearchPRInfo{
+				RepoFullName: tc.repo, HeadBranch: tc.head, BaseBranch: tc.base,
+				IsCrossRepository: tc.fork, ViewerDidAuthor: tc.own,
+			}})
 			if ok != tc.wantOK {
 				t.Fatalf("ok = %v, want %v", ok, tc.wantOK)
 			}
@@ -346,6 +355,80 @@ func TestHandleRepoPRRemembersWhatGHSaid(t *testing.T) {
 				t.Errorf("gh calls = %v, want %d", got, tc.calls)
 			}
 		})
+	}
+}
+
+// A URL that is on GitHub but gives no "owner/repo" still has a badge: gh is
+// asked, and what it said is remembered for both endpoints.
+func TestBadgesOfARemoteWithoutAName(t *testing.T) {
+	cases := []struct {
+		name, url string
+	}{
+		{name: "SSH host alias", url: "git@github.com-work:test/repo.git"},
+		{name: "capitalised host", url: "https://GitHub.com/test/repo.git"},
+	}
+	listings := []struct {
+		name string
+		list func(t *testing.T, s *Server, repo, url string)
+	}{
+		{name: "not yet listed", list: func(*testing.T, *Server, string, string) {}},
+		{name: "listed by its worktrees", list: func(t *testing.T, s *Server, repo, _ string) {
+			s.git = &mockGit{listWorktrees: func(string) ([]git.WorktreeInfo, error) {
+				return []git.WorktreeInfo{onBranch(badgeBranch)}, nil
+			}}
+			if _, err := s.loadWorktrees(t.Context(), repo); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "listed by its status", list: func(t *testing.T, s *Server, repo, url string) {
+			s.git = &mockGit{getRepoInfo: func(string) (*git.RepoInfo, error) {
+				return &git.RepoInfo{Branch: badgeBranch, RemoteURL: url, IsGitHub: git.IsGitHubURL(url)}, nil
+			}}
+			if _, err := s.readRepoInfo(t.Context(), repo); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	}
+	for _, tc := range cases {
+		for _, listing := range listings {
+			t.Run(tc.name+", "+listing.name, func(t *testing.T) {
+				useRunner(t, func(string, ...string) (string, error) { return tc.url, nil })
+				stub := useBadgeGH(t, openPRScript)
+				repo := t.TempDir()
+				s := newBadgeServer(t, repo)
+				// A list entry without a repository name must not be matched.
+				listPR(s, 9, badgeBranch, "main")
+				listing.list(t, s, repo, tc.url)
+
+				for range 2 {
+					status, number := getRepoPR(t, s, repo, "?branch="+badgeBranch)
+					if status != http.StatusOK || number != 5 {
+						t.Fatalf("status %d, pull request %d; want %d, 5", status, number, http.StatusOK)
+					}
+				}
+				if got := stub.calls(t); len(got) != 1 {
+					t.Errorf("gh calls = %v, want one", got)
+				}
+				assertBadge(t, s, repo, listing.name != "not yet listed")
+			})
+		}
+	}
+}
+
+// assertBadge checks that the batch answers for repo with pull request 5, or
+// not at all when the repository has not been listed.
+func assertBadge(t *testing.T, s *Server, repo string, listed bool) {
+	t.Helper()
+	var resp prBadgesResponse
+	if status := serve(t, s, http.MethodGet, badgesTarget, "", &resp); status != http.StatusOK {
+		t.Fatalf("status = %d", status)
+	}
+	got, ok := resp.Badges[git.PathToID(repo)]
+	if ok != listed {
+		t.Fatalf("badges = %+v, listed %v", resp.Badges, listed)
+	}
+	if listed && (got.PR == nil || got.PR.Number != 5) {
+		t.Errorf("badge = %+v, want pull request 5", got)
 	}
 }
 

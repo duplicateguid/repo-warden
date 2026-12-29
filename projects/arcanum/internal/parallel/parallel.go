@@ -6,6 +6,8 @@
 // serial loop makes wall time the sum of every repo's latency. These helpers fan
 // the work out across a bounded worker pool while keeping results in input order,
 // so callers observe no change in ordering.
+//
+// Entry points: Map and MapLimit.
 package parallel
 
 import "sync"

@@ -1,5 +1,7 @@
 // Package docserver runs one `hugo serve` at a time for a repository's docs
 // directory, as a child process that never outlives arc.
+//
+// Entry points: NewManager, Manager.Start, Manager.Stop and HasDocs.
 package docserver
 
 import (

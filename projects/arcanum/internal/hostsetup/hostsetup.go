@@ -9,6 +9,8 @@
 //
 // The probes and commands are Linux's, so a platform without bare-URL support
 // gets an unsupported Result and nothing is probed.
+//
+// Entry point: Check.
 package hostsetup
 
 import (

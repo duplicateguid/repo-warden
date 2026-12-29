@@ -8,6 +8,8 @@
 // is about to rely on is genuinely up — and, because the response body is
 // verified, that it is *arcanum* answering rather than whatever else happens
 // to hold the port.
+//
+// Entry points: Probe and ProbeLocal.
 package health
 
 import (

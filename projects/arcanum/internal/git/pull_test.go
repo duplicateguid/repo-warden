@@ -24,6 +24,7 @@ func (e *sharedBranchEnv) parents() int {
 // TestPullFollowsTheSettings compares what Pull leaves with what `git pull`
 // leaves in a copy of the same repository.
 func TestPullFollowsTheSettings(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		config   []string
@@ -44,6 +45,7 @@ func TestPullFollowsTheSettings(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			var trees [2]string
 			for i, pull := range []func(e *sharedBranchEnv) error{
 				func(e *sharedBranchEnv) error { return Pull(e.t.Context(), e.mine) },
@@ -75,6 +77,7 @@ func TestPullFollowsTheSettings(t *testing.T) {
 // TestPullAfterTheUpstreamWasRewritten checks that a rebase does not bring back
 // a commit that was dropped upstream, for which git needs the fork point.
 func TestPullAfterTheUpstreamWasRewritten(t *testing.T) {
+	t.Parallel()
 	e := newPullEnv(t)
 	gitRun(t, e.mine, "config", "pull.rebase", "true")
 	if err := Pull(t.Context(), e.mine); err != nil {
@@ -95,6 +98,7 @@ func TestPullAfterTheUpstreamWasRewritten(t *testing.T) {
 }
 
 func TestPullConflictIsLeftToTheUser(t *testing.T) {
+	t.Parallel()
 	e := newPullEnv(t)
 	gitRun(t, e.mine, "config", "pull.rebase", "true")
 	writeAndCommit(t, e.mine, fileMain, "mine\n", "conflicting change")
@@ -107,6 +111,7 @@ func TestPullConflictIsLeftToTheUser(t *testing.T) {
 }
 
 func TestPullWithoutAnUpstream(t *testing.T) {
+	t.Parallel()
 	e := newPullEnv(t)
 	gitRun(t, e.mine, "checkout", "-b", "local")
 	if err := Pull(t.Context(), e.mine); err == nil || !strings.Contains(err.Error(), "no upstream") {

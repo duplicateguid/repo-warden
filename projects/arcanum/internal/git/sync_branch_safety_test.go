@@ -31,6 +31,7 @@ func (e *sharedBranchEnv) mineCurrentBranch() string {
 }
 
 func TestSyncRepo_NeverPushedBranchIsKept(t *testing.T) {
+	t.Parallel()
 	e := newSharedBranchEnv(t)
 	gitRun(t, e.mine, "checkout", "-b", localOnlyBranch)
 	writeAndCommit(t, e.mine, fileUnpushed, "work\n", "unpushed work")
@@ -52,6 +53,7 @@ func TestSyncRepo_NeverPushedBranchIsKept(t *testing.T) {
 }
 
 func TestSyncRepo_PushedBranchDeletedOnRemoteIsCleaned(t *testing.T) {
+	t.Parallel()
 	e := newSharedBranchEnv(t)
 	e.deleteSharedBranchOnRemote()
 
@@ -71,6 +73,7 @@ func TestSyncRepo_PushedBranchDeletedOnRemoteIsCleaned(t *testing.T) {
 }
 
 func TestSyncRepo_CleanupKeepsUnpushedDefaultBranchCommits(t *testing.T) {
+	t.Parallel()
 	e := newSharedBranchEnv(t)
 	gitRun(t, e.mine, "checkout", "main")
 	writeAndCommit(t, e.mine, fileUnpushed, "work\n", "unpushed work on main")

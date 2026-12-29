@@ -31,6 +31,11 @@ const (
 	smudgeWaits = ": > STARTED\nwhile [ ! -e FINISH ]; do sleep 0.02; done\nexec cat\n"
 )
 
+// hungCommandTimeout is the deadline of a command that a test has hang, which
+// the test waits out. It bounds the other commands of that test too, so it stays
+// far above what one of them takes on a busy machine.
+const hungCommandTimeout = 1500 * time.Millisecond
+
 func setTimeout(t *testing.T, timeout *time.Duration, value time.Duration) {
 	t.Helper()
 	old := *timeout
@@ -93,7 +98,7 @@ func TestSyncRepo_StoppedWhileTheChangesArePutAside(t *testing.T) {
 	for name, terminal := range map[string]bool{"service": false, "terminal": true} {
 		t.Run(name, func(t *testing.T) {
 			setHasTerminal(t, terminal)
-			setTimeout(t, &writeTimeout, 3*time.Second)
+			setTimeout(t, &writeTimeout, hungCommandTimeout)
 			e := newSharedBranchEnv(t)
 			e.slowEdit()
 			e.addWIP()
@@ -120,7 +125,7 @@ func TestSyncRepo_StoppedWhileTheChangesArePutAside(t *testing.T) {
 func TestSyncRepo_StashThatCannotBeRestored(t *testing.T) {
 	for name, interrupt := range map[string]bool{"stopped": false, "canceled": true} {
 		t.Run(name, func(t *testing.T) {
-			setTimeout(t, &writeTimeout, 2*time.Second)
+			setTimeout(t, &writeTimeout, hungCommandTimeout)
 			e := newSharedBranchEnv(t)
 			e.slowEdit()
 			started, _ := e.useSmudge(smudgeHangs)
@@ -235,8 +240,8 @@ func TestPullStoppedInARebase(t *testing.T) {
 	gitRun(t, e.mine, "config", "pull.rebase", "true")
 	before := e.head()
 	e.useSmudge(smudgeHangsOnce)
-	setTimeout(t, &writeTimeout, 3*time.Second)
-	setTimeout(t, &networkTimeout, 3*time.Second)
+	setTimeout(t, &writeTimeout, hungCommandTimeout)
+	setTimeout(t, &networkTimeout, hungCommandTimeout)
 
 	if err := Pull(t.Context(), e.mine); !boundedexec.Interrupted(err) {
 		t.Errorf("Pull() = %v, want the deadline", err)

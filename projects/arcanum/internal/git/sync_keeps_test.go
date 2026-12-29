@@ -32,6 +32,7 @@ func behindOnMainWithTwoFiles(t *testing.T) *sharedBranchEnv {
 // A stash leaves its edit out, and the reset would take it
 // away, so the sync must not go on.
 func TestSyncRepo_EditsThatGitDoesNotLookAt(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		flags []string
@@ -41,6 +42,7 @@ func TestSyncRepo_EditsThatGitDoesNotLookAt(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			e := behindOnMainWithTwoFiles(t)
 			gitRun(t, e.mine, append([]string{"update-index"}, append(tt.flags, fileShared)...)...)
 			e.write(fileShared, mineEdit)
@@ -62,6 +64,7 @@ func TestSyncRepo_EditsThatGitDoesNotLookAt(t *testing.T) {
 // TestSyncRepo_UneditedHiddenFilesDoNotStopIt checks that such a mark alone is
 // no reason to skip, nor a marked file that is gone.
 func TestSyncRepo_UneditedHiddenFilesDoNotStopIt(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		change func(e *sharedBranchEnv)
@@ -75,6 +78,7 @@ func TestSyncRepo_UneditedHiddenFilesDoNotStopIt(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			e := behindOnMainWithTwoFiles(t)
 			gitRun(t, e.mine, "update-index", "--assume-unchanged", fileShared)
 			tt.change(e)
@@ -95,6 +99,7 @@ func TestSyncRepo_UneditedHiddenFilesDoNotStopIt(t *testing.T) {
 // path where there is an ignored one, at each place where HEAD moves. Git
 // overwrites such a file without a word.
 func TestSyncRepo_IgnoredFileThatTheUpdateAdds(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		file       string
@@ -138,6 +143,7 @@ func TestSyncRepo_IgnoredFileThatTheUpdateAdds(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			e := newSharedBranchEnv(t)
 			e.advanceMain()
 			tt.setup(e)
@@ -161,6 +167,7 @@ func TestSyncRepo_IgnoredFileThatTheUpdateAdds(t *testing.T) {
 // TestSyncRepo_IgnoredFilesElsewhereDoNotStopIt checks that an ignored file
 // which the update does not write is no reason to skip.
 func TestSyncRepo_IgnoredFilesElsewhereDoNotStopIt(t *testing.T) {
+	t.Parallel()
 	e := newSharedBranchEnv(t)
 	e.advanceMain()
 	e.write(localExcludes, "*.log\n")
@@ -215,6 +222,8 @@ func TestSyncRepo_GitWarnings(t *testing.T) {
 		{
 			name: "settings that cannot be read",
 			setup: func(e *sharedBranchEnv) {
+				// The directory the other tests share must stay readable.
+				isolateGitEnv(e.t)
 				dir := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "git")
 				if err := os.MkdirAll(dir, 0o755); err != nil {
 					e.t.Fatal(err)
@@ -251,6 +260,7 @@ func TestSyncRepo_GitWarnings(t *testing.T) {
 // TestRecoverStashesIgnoresABrokenRef has a ref among the auto-stashes that names
 // no commit. Git warns of it, and that warning is not an entry to recover.
 func TestRecoverStashesIgnoresABrokenRef(t *testing.T) {
+	t.Parallel()
 	e := newSharedBranchEnv(t)
 	dir := filepath.Join(e.mine, ".git", filepath.FromSlash(autoStashRefs))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -288,10 +298,11 @@ func TestListAutoStashesTakesOnlyItsOwn(t *testing.T) {
 // pushes the rebased branch. Backing out must not take the branch off that
 // commit.
 func TestFailedPushKeepsACommitMadeMeanwhile(t *testing.T) {
+	t.Parallel()
 	e := newSharedBranchEnv(t)
 	writeAndCommit(t, e.mine, fileMine, "mine\n", ownChange)
 	e.advanceMain()
-	useRunner(t, &hookRunner{Runner: execRunner{}, dir: e.mine, before: func(args []string) (bool, string, error) {
+	routeRunner(t, &hookRunner{Runner: execRunner{}, dir: e.mine, before: func(args []string) (bool, string, error) {
 		if args[0] != "push" {
 			return false, "", nil
 		}
@@ -312,8 +323,10 @@ func TestFailedPushKeepsACommitMadeMeanwhile(t *testing.T) {
 
 // TestSyncRepo_SkipsAnOperationUnderWay covers what git keeps a state file for.
 func TestSyncRepo_SkipsAnOperationUnderWay(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			e := newSharedBranchEnv(t)
 			e.advanceMain()
 			head := e.head()
@@ -333,6 +346,7 @@ func TestSyncRepo_SkipsAnOperationUnderWay(t *testing.T) {
 
 // TestNothingHidden covers the kinds of file that can have the mark.
 func TestNothingHidden(t *testing.T) {
+	t.Parallel()
 	const link = "link"
 	replace := func(e *sharedBranchEnv, name string, put func(path string) error) {
 		path := filepath.Join(e.mine, name)
@@ -374,6 +388,7 @@ func TestNothingHidden(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			e := newSharedBranchEnv(t)
 			if err := os.Symlink(fileShared, filepath.Join(e.mine, link)); err != nil {
 				t.Skipf("no symbolic links here: %v", err)
@@ -395,6 +410,7 @@ func TestNothingHidden(t *testing.T) {
 // TestHiddenEditThatTheUpdateChanges has the mark on the only edited file, so
 // that nothing is stashed, and upstream change that file. Git refuses by itself.
 func TestHiddenEditThatTheUpdateChanges(t *testing.T) {
+	t.Parallel()
 	e := newSharedBranchEnv(t)
 	e.pushToMain(fileShared, upstreamEdit)
 	gitRun(t, e.mine, "checkout", "main")

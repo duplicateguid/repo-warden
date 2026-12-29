@@ -63,6 +63,15 @@ func TestRefreshKeepsWhatIsNotCommitted(t *testing.T) {
 			content: map[string]string{".env": "theirs\n", "file": "two\n"},
 		},
 		{
+			name: "a tag named like the branch",
+			setUp: func(t *testing.T, repo string) {
+				runGit(t, repo, "tag", "main")
+				runGit(t, repo, "config", "branch.main.mergeOptions", "-s ours")
+			},
+			status:  StatusUpdated,
+			content: map[string]string{".env": "theirs\n", "file": "two\n"},
+		},
+		{
 			name: "uncommitted changes that do not overlap",
 			setUp: func(t *testing.T, repo string) {
 				writeFile(t, filepath.Join(repo, "other"), "edited\n", 0o600)

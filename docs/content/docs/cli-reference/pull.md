@@ -17,10 +17,10 @@ It never stashes, and it does not overwrite what git would not give back:
 | State of the branch | What Pull does |
 |---------------------|----------------|
 | No commits of its own | Fast-forwards. Uncommitted changes to files that the update does not change stay. It refuses when the update writes a changed, untracked or ignored file, or replaces a checked-out submodule. Your merge strategy settings (such as `-s ours`) are ignored |
-| Diverged, or a merge commit is due (`pull.ff=false`) | Rebases or merges. Both need no uncommitted changes to tracked files, no file marked assume-unchanged, and no untracked or ignored file where they write |
-| Only ahead | Nothing to bring in |
+| Diverged, or a merge commit is due (`pull.ff=false`) | Rebases or merges. Both need no uncommitted changes to tracked files, no file marked assume-unchanged, and no untracked or ignored file where they write. A merge ignores your `branch.<name>.mergeOptions` (`-X`, `--no-ff` and the rest too); both use the `ort` strategy |
+| Only ahead, or up to date | Nothing: there is nothing to bring in, whatever `pull.rebase` says |
 
-A refusal names the files and leaves the repository as it was. A conflict in a rebase or a merge is left for you to resolve. If git stops part-way through writing the files (for instance on a full disk), the error names the files it left and how to put them back.
+A refusal names the files and leaves the repository as it was. A diverged branch with no pull strategy set, or with `pull.ff` or `merge.ff` set to `only`, is refused without a look at the files. A conflict in a rebase or a merge is left for you to resolve. If git stops part-way through writing the files (for instance on a full disk), the error names the files it left and how to put them back.
 
 Pull does not clear the blocked state of a repository: only [`arc sync`](../sync/) does.
 

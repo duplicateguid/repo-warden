@@ -29,7 +29,7 @@ const adapterStatusCall = "status --porcelain=v2 --branch"
 
 func adapterRunnerOutput(repoPath, key string) string {
 	switch key {
-	case "rev-parse --abbrev-ref HEAD":
+	case "rev-parse --abbrev-ref HEAD", "branch --show-current":
 		return "main"
 	case adapterStatusCall:
 		return "# branch.oid abcdef1234567890\n# branch.head main\n"

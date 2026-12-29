@@ -1,9 +1,12 @@
 package cmd
 
 import (
+	"bytes"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
 	"udit.ca/arcanum/internal/platform"
 )
 
@@ -58,6 +61,48 @@ func TestDaemonCommandTree(t *testing.T) {
 			}
 			if cmd.Long != tc.wantLong {
 				t.Errorf("Long = %q, want %q", cmd.Long, tc.wantLong)
+			}
+		})
+	}
+}
+
+func TestDaemonCommandWithoutServiceManagement(t *testing.T) {
+	const unknown = "unknown command"
+
+	tests := []struct {
+		name    string
+		args    []string
+		wantErr string
+		wantOut string
+	}{
+		{name: "plain daemon prints help", args: []string{"daemon"}, wantOut: "foreground"},
+		{name: "help flag", args: []string{"daemon", "--help"}, wantOut: "foreground"},
+		{name: "missing service command", args: []string{"daemon", "restart"}, wantErr: unknown},
+		{name: "misspelt command", args: []string{"daemon", "forground"}, wantErr: unknown},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			root := &cobra.Command{Use: "arc"}
+			root.AddCommand(daemonCmd(platform.For(platform.Darwin)))
+			root.SetOut(&out)
+			root.SetErr(&out)
+			root.SetArgs(tc.args)
+
+			err := root.Execute()
+
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("Execute(%v) error = %v, want one containing %q", tc.args, err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Execute(%v) error = %v", tc.args, err)
+			}
+			if !strings.Contains(out.String(), tc.wantOut) {
+				t.Errorf("Execute(%v) output = %q, want it to list %q", tc.args, out.String(), tc.wantOut)
 			}
 		})
 	}

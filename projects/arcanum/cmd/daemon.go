@@ -39,7 +39,13 @@ func daemonCmd(caps platform.Capabilities) *cobra.Command {
 	if caps.ServiceManagement {
 		cmd.Short, cmd.Long = daemonServiceShort, daemonServiceLong
 		cmd.AddCommand(daemonServiceCmds()...)
+		return cmd
 	}
+
+	// A command that cannot run prints its help and succeeds whatever follows
+	// it, so a script that calls a missing service command would carry on.
+	cmd.Args = cobra.NoArgs
+	cmd.RunE = func(c *cobra.Command, _ []string) error { return c.Help() }
 
 	return cmd
 }

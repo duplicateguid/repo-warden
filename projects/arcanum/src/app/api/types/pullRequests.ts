@@ -13,6 +13,15 @@ export interface PRInfo {
   baseBranch: string;
 }
 
+/** The cached answer for the branch checked out in a repository; `pr` is null when it has no open pull request. */
+export interface PRBadgeEntry {
+  branch: string;
+  pr: PRInfo | null;
+}
+
+/** Keyed by repository ID. A repository that is absent has no cached answer. */
+export type PRBadges = Record<string, PRBadgeEntry>;
+
 export interface SearchPRInfo extends PRInfo {
   repoFullName: string;
   author: string;

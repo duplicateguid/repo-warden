@@ -44,6 +44,7 @@ function requestCases(): ApiCallCase[] {
     { name: 'amendRepo defaults', call: () => api.amendRepo(repoId), expectedPath: `/repos/${encodedRepoId}/amend`, expectedMethod: 'POST', expectedBody: { push: true, message: '' } },
     { name: 'getRepoPR with branch', call: () => api.getRepoPR(repoId, 'feature/x'), expectedPath: `/repos/${encodedRepoId}/pr?branch=feature%2Fx` },
     { name: 'getRepoPR without branch', call: () => api.getRepoPR(repoId), expectedPath: `/repos/${encodedRepoId}/pr` },
+    { name: 'listPRBadges', call: () => api.listPRBadges(), expectedPath: '/prs/badges' },
     { name: 'syncRepo', call: () => api.syncRepo(repoId), expectedPath: `/repos/${encodedRepoId}/sync`, expectedMethod: 'POST' },
     { name: 'runCantrip', call: () => api.runCantrip('spell/name', repoId), expectedPath: '/cantrips/spell%2Fname/run', expectedMethod: 'POST', expectedBody: { repo: repoId } },
     { name: 'getCantrips', call: () => api.getCantrips(), expectedPath: '/cantrips' },

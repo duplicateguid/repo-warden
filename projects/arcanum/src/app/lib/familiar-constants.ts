@@ -17,7 +17,7 @@ export const PRUNE_IGNORED_FILES = 'Files git ignores in them, such as build out
 export const NOTIFICATION_FAMILIAR_CHANGED = 'familiar_changed';
 
 /** Silent signal that the pull requests were fetched again; a row's PR may be new. */
-const NOTIFICATION_PR_REFRESH_COMPLETE = 'refresh.pr.complete';
+export const NOTIFICATION_PR_REFRESH_COMPLETE = 'refresh.pr.complete';
 
 /** The events after which sessions, worktree states or their pull requests may differ. */
 export const FAMILIAR_LIVE_EVENTS = [NOTIFICATION_FAMILIAR_CHANGED, NOTIFICATION_PR_REFRESH_COMPLETE];

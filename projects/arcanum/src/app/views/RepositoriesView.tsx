@@ -12,6 +12,7 @@ import {
 import { FleetMenu } from '../components/FleetMenu';
 import { TopbarActions, useTopbar } from '../shell/ShellContext';
 import { useAppearance } from '../context/AppearanceContext';
+import { PRBadgesProvider } from '../context/PRBadgesContext';
 import { BADGE_SKIN, TOOLBAR_ICON, TOOLBAR_PRIMARY, sectionIconButton, toolbarIconButton } from '../lib/controls';
 import { AWAITING_FIRST_REFRESH } from '../lib/refreshText';
 import { formatRelativeTime, REFRESH_AGE } from '../lib/relativeTime';
@@ -394,7 +395,14 @@ export function RepositoriesView({ ws }: Readonly<{ ws: RepoWorkspace }>) {
       </SectionHeader>
       <StatusFilterBar ws={ws} />
 
-      {ws.loading ? <RepoGridSkeleton /> : <RepoSections ws={ws} hasPinned={hasPinned} />}
+      {ws.loading ? (
+        <RepoGridSkeleton />
+      ) : (
+        // Inside the branch, so the badges are asked for once the server has read the repositories.
+        <PRBadgesProvider>
+          <RepoSections ws={ws} hasPinned={hasPinned} />
+        </PRBadgesProvider>
+      )}
 
       {!ws.loading && ws.sortedAndFilteredRepos.length === 0 && <RepoEmptyState ws={ws} />}
     </div>

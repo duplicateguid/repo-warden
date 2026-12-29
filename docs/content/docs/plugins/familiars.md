@@ -279,7 +279,7 @@ A parked worktree reads **Nothing to lose** when removing it loses no work: it i
 
 The Familiars page says so in the **Why** column and in the row's details.
 
-Git details are cached. They are read again when the repositories are listed or refreshed, when a session starts or ends, after a worktree is removed or pruned, and when you select the refresh button on the Familiars page.
+Git details are cached. They are read again when the repositories are listed or refreshed and when you select the refresh button on the Familiars page. Those of one repository are also read again when a session starts, ends or changes directory in it, and after one of its worktrees is removed or pruned.
 
 ## Worktrees on a repository page
 

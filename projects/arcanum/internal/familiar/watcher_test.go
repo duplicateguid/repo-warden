@@ -60,6 +60,7 @@ type recorder struct {
 	now     time.Time
 
 	changed, moved int
+	movedDirs      []string
 	waiting        []string
 }
 
@@ -79,7 +80,7 @@ func newRecorder() *recorder {
 		Now:        func() time.Time { return r.now },
 		Changed:    func() { r.changed++ },
 		Waiting:    func(row Familiar) { r.waiting = append(r.waiting, row.Session.ID) },
-		Moved:      func() { r.moved++ },
+		Moved:      func(dirs []string) { r.moved++; r.movedDirs = dirs },
 	})
 	return r
 }
@@ -387,5 +388,36 @@ func TestWatcherForgetsTheOldestEnded(t *testing.T) {
 	}
 	if _, found, _ := r.watcher.TakeEnded("1"); !found {
 		t.Error("the second oldest is forgotten")
+	}
+}
+
+func TestWatcherNamesTheDirectoriesOfAMove(t *testing.T) {
+	const thirdDir = "/srv/demo/third"
+	in := func(id, cwd string) Session { return Session{ID: id, Cwd: cwd, Status: StatusBusy} }
+	tests := []struct {
+		name  string
+		polls [][]Session
+		want  []string
+	}{
+		{"starts", [][]Session{{busy("a"), in("b", otherDir)}}, []string{otherDir}},
+		{"ends", [][]Session{{}, {}}, []string{watchTree}},
+		{"moves", [][]Session{{startedIn(watchTree, 1)}, {startedIn(otherDir, 1)}}, []string{otherDir, watchTree}},
+		{"two in one directory", [][]Session{{busy("a"), in("b", thirdDir), in("c", thirdDir)}}, []string{thirdDir}},
+		{"only the status", [][]Session{{waiting("a")}}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newRecorder()
+			r.source.set(busy("a"))
+			r.watcher.Poll()
+			for _, sessions := range tt.polls {
+				r.source.set(sessions...)
+				r.watcher.Poll()
+			}
+			slices.Sort(tt.want)
+			if !slices.Equal(r.movedDirs, tt.want) {
+				t.Errorf("moved = %v, want %v", r.movedDirs, tt.want)
+			}
+		})
 	}
 }

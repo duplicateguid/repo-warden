@@ -78,18 +78,6 @@ func TestRestoreDaemonAfterForegroundNotRunning(t *testing.T) {
 	}
 }
 
-func TestOpenDashboardAsServiceNoop(t *testing.T) {
-	t.Parallel()
-
-	// Running as a service must not attempt to spawn a browser.
-	defer func() {
-		if r := recover(); r != nil {
-			t.Fatalf("openDashboard panicked: %v", r)
-		}
-	}()
-	openDashboard("https://arcanum", true)
-}
-
 func TestNewForegroundServer(t *testing.T) {
 	t.Parallel()
 

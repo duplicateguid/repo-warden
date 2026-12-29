@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"udit.ca/arcanum/internal/platform"
 )
 
 var errRead = errors.New("read failed")
@@ -293,5 +295,44 @@ func TestCheckNeverMutatesSystemState(t *testing.T) {
 	}
 	if len(readPaths) != 2 {
 		t.Errorf("read %d paths, want 2 (%v)", len(readPaths), readPaths)
+	}
+}
+
+func TestCheckPlatformSupport(t *testing.T) {
+	tests := []struct {
+		goos            string
+		wantUnsupported bool
+		wantReads       int
+	}{
+		{goos: platform.Linux, wantReads: 2},
+		{goos: platform.Darwin, wantUnsupported: true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.goos, func(t *testing.T) {
+			savedRead, savedCaps := readFile, capabilities
+			t.Cleanup(func() { readFile, capabilities = savedRead, savedCaps })
+			capabilities = func() platform.Capabilities { return platform.For(tc.goos) }
+			reads := 0
+			readFile = func(string) ([]byte, error) {
+				reads++
+				return nil, os.ErrNotExist
+			}
+
+			got := Check(true)
+
+			if got.Unsupported != tc.wantUnsupported {
+				t.Errorf("Unsupported = %v, want %v", got.Unsupported, tc.wantUnsupported)
+			}
+			if got.Ready() {
+				t.Error("Ready() = true, want false")
+			}
+			if reads != tc.wantReads {
+				t.Errorf("read %d files, want %d", reads, tc.wantReads)
+			}
+			if hasSteps := len(got.ManualSteps) > 0; hasSteps == tc.wantUnsupported {
+				t.Errorf("ManualSteps = %v", got.ManualSteps)
+			}
+		})
 	}
 }

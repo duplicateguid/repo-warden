@@ -7,13 +7,15 @@ description: 'Put uncommitted changes aside only when a sync has to move the bra
 weight: 20
 tags: ["architecture", "git", "reliability"]
 params:
-  status: "Accepted"
+  status: "Superseded"
   deciders: "udit"
 ---
 
 | Status | Deciders | Date |
 |--------|----------|------|
-| Accepted | udit | 2026-12-28 |
+| Superseded | udit | 2026-12-28 |
+
+> Superseded by [ADR 026](../026-sync-stops-at-uncommitted-changes/): a sync no longer puts uncommitted changes aside. What it says of untracked and ignored files, of `git reset --keep` and of reading git's standard output still holds and is carried into ADR 026.
 
 ## Context and Problem Statement
 

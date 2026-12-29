@@ -34,13 +34,13 @@ One of `repo-name` or `--all` is required.
 |-----------|--------|
 | On the default branch | `fetch --all --prune`, then `merge --ff-only` |
 | On a task branch whose remote branch was deleted (merged) | Check out the default branch, delete the local branch, `merge --ff-only` |
-| On a task branch with a remote branch | Fetch, rebase onto `origin/<branch>` if others pushed to it, rebase onto `origin/<default>`, push with `--force-with-lease=<branch>:<fetched sha>` |
+| On a task branch with a remote branch | Fetch, rebase onto `origin/<branch>` if others pushed to it, rebase onto `origin/<default>`, or fast-forward when there is no commit of yours to replay, push with `--force-with-lease=<branch>:<fetched sha>` |
 
 The default branch is the one `origin/HEAD` points to, or `main` or `master` if that is not set.
 
 A remote with `skipFetchAll` set is fetched by name when it is `origin` or the one the branch tracks. `arc pull` and `arc refresh` do the same for the tracked one.
 
-A branch counts as merged when it was pushed before and its remote branch no longer exists after the fetch. A branch that was never pushed is left alone (`no upstream branch`). The clean-up deletes a merged branch even if it has commits that you never pushed: `git reflog` is then the way back to them. If the default branch then cannot be fast-forwarded, because it has commits of its own or an untracked file is in the way, it is left as it is and the result says so.
+A branch counts as merged when it was pushed before and its remote branch no longer exists after the fetch. A branch that was never pushed is left alone (`no upstream branch`). The clean-up deletes a merged branch even if it has commits that you never pushed: `git reflog` is then the way back to them. If the default branch has commits of its own, it is left as it is and the result says so.
 
 ## Submodules
 
@@ -53,52 +53,55 @@ With the setting off, which is git's default, submodules are not touched.
 
 ## Safety checks
 
-- [Uncommitted changes](#uncommitted-changes) are stashed or left in place rather than overwritten, with the [known exceptions](#known-problems).
+- [Uncommitted changes](#uncommitted-changes) are never stashed, moved or overwritten, with the [known exceptions](#known-problems). When they are in the way, the repository is blocked.
 - Repositories with a rebase, merge, cherry-pick or revert in progress are skipped, as are task branches with no upstream.
 - Branches whose push target is not `origin/<branch>` (for example through `pushRemote` or `remote.pushDefault`) are skipped before anything changes.
 - Commits that others pushed to your branch are rebased in first. On a conflict the repository is skipped as `diverged from origin/<branch>; resolve manually` and nothing is pushed. A remote tip that this clone pushed itself (for example after `arc amend --no-push`) counts as your own rewrite and is pushed over.
 - A remote commit that looks like an older version of your own work (once in this clone's history, or with the same author and author date as a local commit) is never rebased onto; the repository is skipped with the same message.
 - A local merge commit that carries its own changes (conflict resolution, `--no-commit` edits) is not rebased away; the repository is skipped.
-- A conflicting rebase is aborted and the branch put back (see [known problems](#known-problems) for files that this does not bring back). A failed push also reverts to the pre-rebase state, unless you committed on the branch while it was pushed: the branch then stays rebased, with your commit on top, and the result says so.
-- A sync that is interrupted, or that meets a [time limit](../../cli-reference/#time-limits-and-interrupts), aborts its rebase and restores your changes like any other failure. The next sync starts over. If they cannot be restored then, the result names the stash that holds them.
+- A conflicting rebase is aborted and the branch put back. If git cannot abort it, for example because of a lock that another process left, the result says so and names the command that gets you back to the branch. A fast-forward to `origin/<branch>` that came before the rebase is kept. A failed push also reverts to the pre-rebase state, unless you committed, staged something or edited a file that the revert has to write while the branch was pushed: the branch then stays rebased, and the result says so.
+- A sync that is interrupted, or that meets a [time limit](../../cli-reference/#time-limits-and-interrupts), aborts its rebase like any other failure. The next sync starts over.
 - Nothing is pushed if the branch already matches the remote.
 - The daemon runs [one change at a time](../../api-reference/repositories/#one-change-at-a-time) on a repository. That does not reach this command, so a sync here can overlap one of the daemon's.
 - If a push times out after the remote accepted it, the next sync reports the branch as diverged. Once you have confirmed the remote tip is yours, reset the local branch to `origin/<branch>`.
 
 ## Uncommitted changes
 
-A sync fetches first. Only when the branch has to move, by a fast-forward, a rebase or a checkout, are your changes to tracked files stashed, and they are restored at the end, staged again where they were staged. If there is nothing to bring in, or only something to push, your files are not touched.
+A sync does not put your changes aside. It does what git can do with them in place, and otherwise stops, names the files and leaves them to you. "Changes" are those to tracked files, staged or not.
 
-Untracked files stay in place throughout, and so do files that git ignores, such as a local `.env` (but see [known problems](#known-problems)). When the update adds a file at a path where you already have one, the sync reports the file instead of updating the branch: move it away and sync again. A plain `git pull` would replace an ignored file there. The same goes for an untracked file in the place of a tracked one, for example after `git rm --cached`.
+| Checked-out branch | With uncommitted changes |
+|--------------------|--------------------------|
+| Nothing to bring in | `up to date`. Merges of the default branch into yours stay as they are, where a sync without changes would flatten them |
+| Only commits to push | Pushed |
+| Can be fast-forwarded | Fast-forwarded, or blocked if the update changes the same files |
+| Has commits that must be rebased | Blocked |
+| Merged, its remote branch deleted | Blocked, since the changes belong to that branch |
 
-A stash leaves out edits to a file that you marked with `git update-index --assume-unchanged`. A sync that would have to stash is skipped while such a file has edits, and names it.
+A blocked sync pushes nothing, and leaves your files, the index and the branch as they were. The one exception is a task branch that was behind `origin/<branch>` and then needs a rebase onto the default branch: it keeps the fast-forward.
 
-Edits inside submodules are not stashed either. A submodule commit that you staged in the repository comes back staged, and the submodule stays at it.
+A sync can also be blocked by other files that git could not bring back:
 
-If your changes conflict with what the sync brought in, its result starts with `⚠` and names a stash, and the dashboard raises a `refresh.unrestored` [notification](../../configuration/notifications/#categories). The update itself is done. Then:
+- **Files that git does not track**, ignored ones such as a local `.env` included, where the update or a rebased commit writes. A plain `git pull` would replace an ignored file there. The same goes for a checked-out submodule that the update turns into something else.
+- **Files marked with `git update-index --assume-unchanged`**, edited or not, when the branch has to be rebased: git does not see their edits and would drop them. A fast-forward goes ahead unless it changes one that you edited. An edited file marked `--skip-worktree` blocks both only when they change it. Unmark them with `git update-index --no-assume-unchanged <file>`.
+- **Files that git had written**, when a fast-forward or the start of a rebase stopped part-way, for example on a full disk or because of a lock. The result names them and says how to put them back.
 
-1. Resolve the conflict markers in the files it names. If it says that git refused to restore, run the `git stash apply` command it gives, once nothing is in the way.
-2. Delete the stash with `git stash drop` when you no longer need it. It holds all of your changes as they were before the sync.
+Edits inside a submodule, and a submodule at another commit, stop nothing. A submodule commit that you staged is a change like any other.
 
-The same result, starting with `not synced`, appears when an earlier sync was killed before it could restore your changes. That sync only moves the changes to your stash; the next one goes ahead. They can be from another worktree of the repository: `git stash list` shows the branch.
+To unblock a repository, commit, stash, discard or move the files, then sync again. The dashboard raises a `refresh.blocked` [notification](../../configuration/notifications/#categories) when a repository becomes blocked, and shows it as [blocked](../../api-reference/repositories/#blocked-repositories) until a sync succeeds, whether it is yours or a scheduled one.
 
-While a sync runs, its stash is under `refs/arcanum/autostash/`, not in `git stash list`, so your own stashes and those of other worktrees are never touched.
+> **Note:** Earlier versions stashed your changes during a sync. If one was killed before it gave them back, the next sync moves them to `git stash list`, fails with `not synced`, and names the stash. The one after that goes ahead. The changes can be from another worktree of the repository: `git stash list` shows the branch.
 
 ## Known problems
 
-Two of these lose uncommitted work, and the sync does not say so. Commit or copy elsewhere what you cannot lose.
-
-- **An edit of an assume-unchanged file can be lost.** When such a file is your only change, the sync has nothing to stash and does not look at it. If a rebase then conflicts and is aborted, the file goes back to its committed content.
-- **An ignored file can be lost in a rebase.** The sync looks only for files that the new base adds. An ignored file is overwritten or deleted when one of your own commits that are replayed writes to its path (for example one commit added the file and a later one stopped tracking it), or when the rebase carries a new file of yours into a directory that was renamed upstream.
-
-These leave your files alone but stop the sync:
-
-- On a task branch that has to be rebased, a staged submodule commit that is your only change makes the sync fail with `rebase conflicts`. Commit or unstage it.
-- After a merged pull request that stopped tracking a file (`git rm --cached`), the clean-up can fail at the checkout on every sync, because your local default branch still tracks the file. Run `git fetch origin <default>:<default>`, then sync again.
+- **An edit made while a rebase runs can be lost.** If the rebase then conflicts, `git rebase --abort` puts the files back as they were committed. The window is the few moments of the rebase itself.
+- **The clean-up of a merged branch deletes commits that you never pushed to it.** `git reflog` still has them.
+- **An ignored file named like `x~HEAD` or `x~<commit> (<subject>)` can be lost** when a rebase meets a conflict between a file and a directory, since git writes its own copy there.
+- **A file that you put in the place of a submodule's directory can be lost**, when the update puts a file, a link or a directory there. A plain `git merge` does the same.
+- **A tracked file that you deleted, but did not stage as deleted, comes back** when a fast-forward changes it, as with a plain `git merge`.
 
 ## Dry run
 
-`--dry-run` does not fetch, so it cannot predict what a fetch would change. It reports `would fast-forward <default>` for a repository on the default branch and `would rebase onto origin/<default> & push` for one on a task branch. It reports `would skip` for a rebase in progress or a task branch with no upstream. Repositories with uncommitted changes are marked `(auto-stash if needed)`, since only a fetch tells whether the branch has to move.
+`--dry-run` does not fetch, so it cannot predict what a fetch would change. It reports `would fast-forward <default>` for a repository on the default branch and `would rebase onto origin/<default> & push` for one on a task branch. It reports `would skip` for a rebase in progress or a task branch with no upstream. Below that it lists the files with uncommitted changes, and those marked assume-unchanged, with `would be blocked by` and when: only a fetch tells whether they are in the way. It does not look for untracked files.
 
 {{< cli "sync-dry-run" >}}
 
@@ -110,7 +113,7 @@ With [`worktree_auto_prune`](../../configuration/worktrees-and-familiars/) on (o
 
 > **Warning:** A removed worktree takes its git-ignored files (build output, a local `.env`) with it.
 
-If the live agent sessions, or the worktrees of another tracked repository, cannot all be read, nothing is removed. A repository whose sync failed, was blocked, or left changes in a stash, is not pruned, and that is reported. `--dry-run` removes nothing.
+If the live agent sessions, or the worktrees of another tracked repository, cannot all be read, nothing is removed. A repository whose sync failed or was blocked is not pruned, and that is reported. `--dry-run` removes nothing.
 
 The dashboard server's scheduled auto-sync (`refresh_interval`) prunes the same way after it syncs, except for repositories in `auto_sync_excluded_repos`, and logs the same lines. A manual refresh, **Sync all** on the dashboard and `arc refresh` never remove worktrees.
 
@@ -121,6 +124,5 @@ The dashboard server's scheduled auto-sync (`refresh_interval`) prunes the same 
 | `✓` | Updated or pushed, or `up to date`. `--all` counts the latter as unchanged |
 | `♻` | Merged branch removed |
 | `⏭` | Skipped, with the reason |
-| `⚠` | Your [uncommitted changes](#uncommitted-changes) are in a stash, not all in your files. What else the sync did comes first |
-| `✗` | Failed and restored, with the reason |
-| `✗ blocked:` | Files in the working tree stop the sync; they are listed below it. The dashboard shows the repository as [blocked](../../api-reference/repositories/#blocked-repositories) until a sync succeeds |
+| `✗` | Failed, with the reason |
+| `✗ blocked:` | [Files in the working tree](#uncommitted-changes) stop the sync; they are listed below it. The dashboard shows the repository as [blocked](../../api-reference/repositories/#blocked-repositories) until a sync succeeds |

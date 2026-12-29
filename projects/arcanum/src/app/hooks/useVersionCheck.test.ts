@@ -22,6 +22,14 @@ interface WindowWithBuildVersion extends Window {
   __ARCANUM_BUILD_VERSION__?: string;
 }
 
+const capabilities = {
+  os: 'linux',
+  service_management: true,
+  in_app_update: true,
+  bare_url: true,
+  zellij_reaper: true,
+};
+
 type NotificationListener = (message: { type: string; data: unknown }) => void;
 
 function setMetaVersion(version: string) {
@@ -64,7 +72,7 @@ describe('useVersionCheck', () => {
 
   it('normalizes meta and server versions and marks the build stale when they differ', async () => {
     setMetaVersion(' v1.2.3 ');
-    apiMock.getVersion.mockResolvedValue({ version: 'v1.2.4' });
+    apiMock.getVersion.mockResolvedValue({ version: 'v1.2.4', capabilities });
 
     const { result } = renderVersionCheck();
 
@@ -74,7 +82,7 @@ describe('useVersionCheck', () => {
 
   it('uses the global embedded version when no meta tag exists and stays up to date', async () => {
     setGlobalVersion('v2.0.0');
-    apiMock.getVersion.mockResolvedValue({ version: ' 2.0.0 ' });
+    apiMock.getVersion.mockResolvedValue({ version: ' 2.0.0 ', capabilities });
 
     const { result } = renderVersionCheck();
 
@@ -82,7 +90,7 @@ describe('useVersionCheck', () => {
   });
 
   it('adopts the first non-empty server version when no embedded version exists', async () => {
-    apiMock.getVersion.mockResolvedValue({ version: 'v3.1.0' });
+    apiMock.getVersion.mockResolvedValue({ version: 'v3.1.0', capabilities });
 
     const { result } = renderVersionCheck();
 
@@ -91,7 +99,7 @@ describe('useVersionCheck', () => {
   });
 
   it.each([
-    ['empty version response', { version: '   ' }],
+    ['empty version response', { version: '   ', capabilities }],
     ['failed request', new Error('offline')],
   ] as const)('leaves state unchanged after an %s', async (_name, response) => {
     setMetaVersion('v4.0.0');
@@ -111,8 +119,8 @@ describe('useVersionCheck', () => {
     vi.useFakeTimers();
     setMetaVersion('v5.0.0');
     apiMock.getVersion
-      .mockResolvedValueOnce({ version: '5.0.0' })
-      .mockResolvedValueOnce({ version: '5.0.1' });
+      .mockResolvedValueOnce({ version: '5.0.0', capabilities })
+      .mockResolvedValueOnce({ version: '5.0.1', capabilities });
 
     const { result } = renderVersionCheck();
     await act(async () => {
@@ -133,7 +141,7 @@ describe('useVersionCheck', () => {
   it('skips polls while the tab is hidden and checks once when it is shown again', async () => {
     vi.useFakeTimers();
     setMetaVersion('v5.0.0');
-    apiMock.getVersion.mockResolvedValue({ version: '5.0.0' });
+    apiMock.getVersion.mockResolvedValue({ version: '5.0.0', capabilities });
     renderVersionCheck();
     await act(async () => {
       await Promise.resolve();
@@ -159,8 +167,8 @@ describe('useVersionCheck', () => {
   it('checks immediately for system update notifications only', async () => {
     setMetaVersion('v6.0.0');
     apiMock.getVersion
-      .mockResolvedValueOnce({ version: '6.0.0' })
-      .mockResolvedValueOnce({ version: '6.0.1' });
+      .mockResolvedValueOnce({ version: '6.0.0', capabilities })
+      .mockResolvedValueOnce({ version: '6.0.1', capabilities });
 
     const { result } = renderVersionCheck();
     await waitFor(() => expect(apiMock.getVersion).toHaveBeenCalledTimes(1));
@@ -187,7 +195,7 @@ describe('useVersionCheck', () => {
     vi.useFakeTimers();
     const clearIntervalSpy = vi.spyOn(globalThis, 'clearInterval');
     setMetaVersion('v7.0.0');
-    apiMock.getVersion.mockResolvedValue({ version: '7.0.0' });
+    apiMock.getVersion.mockResolvedValue({ version: '7.0.0', capabilities });
 
     const { unmount } = renderVersionCheck();
     await act(async () => {

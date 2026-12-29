@@ -23,7 +23,7 @@ func installCATrustFallback(caCertPath string) *TrustResult {
 
 	result.LinuxTrusted = installLinuxTrust(data, result)
 
-	if isWSL() {
+	if isWSLFn() {
 		result.WindowsTrusted = installWSLWindowsTrust(caCertPath, result)
 	}
 

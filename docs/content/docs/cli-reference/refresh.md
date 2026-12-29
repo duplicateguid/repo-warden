@@ -29,4 +29,4 @@ With `--dry-run` it does not fetch or move any branch. It reports which branches
 | `repo-name` | Refresh only this repository |
 | `--dry-run` | Report from the last fetch without fetching or changing anything |
 
-The dashboard server's scheduled job does more than this: it runs [`arc sync`](../sync/) on every tracked repository, which can stash, rebase, push with `--force-with-lease` and delete merged branches.
+The dashboard server's scheduled job does more than this: it runs [`arc sync`](../sync/) on every tracked repository, which can rebase, push with `--force-with-lease` and delete merged branches.

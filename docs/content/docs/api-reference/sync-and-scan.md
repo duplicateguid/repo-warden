@@ -25,7 +25,7 @@ An entry that could not be synced carries `error`. One whose sync is [blocked](.
 
 ### What follows a sync
 
-Every sync of the daemon, whether from these requests, for [one repository](../repositories/#sync-repository) or on the [schedule](../../configuration/repositories-and-sync/#automatic-sync), queues a security scan for a repository only when it changed something there: the checked-out commit is another one, a merged branch was removed, or commits were pushed. A golem repository is built first, so that its SBOMs match the code. That also goes for a sync that ended as `failed` or `unrestored` after it had moved the branch.
+Every sync of the daemon, whether from these requests, for [one repository](../repositories/#sync-repository) or on the [schedule](../../configuration/repositories-and-sync/#automatic-sync), queues a security scan for a repository only when it changed something there: the checked-out commit is another one, a merged branch was removed, or commits were pushed. A golem repository is built first, so that its SBOMs match the code. That also goes for a sync that ended as `failed` or `blocked` after it had moved the branch.
 
 A repository in which nothing changed is neither built nor scanned, also when it was never scanned or its last scan failed. Uncommitted changes, and a fetch that only moved other branches, do not count. Scans run one at a time.
 

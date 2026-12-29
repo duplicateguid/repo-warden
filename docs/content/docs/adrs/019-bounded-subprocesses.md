@@ -34,10 +34,9 @@ Chosen option: **a shared package**, `internal/boundedexec`, with `boundedexec/e
 - `kubectl` and `helm` share 30 seconds for each request. A command run from the dashboard has an hour, since it may be a build. Installing a plugin gives `gh` 30 seconds, a clone 5 minutes, a download 10 and a hook 20.
 - `internal/github` sets no deadline either: a check of one branch and a search of an account need different ones. In the server a call of `gh` has 30 seconds. `arc pr` has 15 for each repository, since somebody is waiting for it, and it can also be interrupted: every command of `arc` runs under a context that Ctrl-C ends.
 - `sudo`, which the updater uses under `/usr`, runs as root and cannot be killed by `arc`. If it does not end in time it is left behind.
-- When the caller's context ends, reads and network calls are stopped. A local write that has started is left to finish, and nothing after it starts. What a sync still owes the repository, such as restoring stashed changes, is done regardless.
+- When the caller's context ends, reads and network calls are stopped. A local write that has started is left to finish, and nothing after it starts. What a sync still owes the repository, such as aborting a rebase, is done regardless.
 - A pull is two commands: a fetch, which may be stopped, and a fast-forward, rebase or merge from what was fetched, which is a local write.
 - What `git pull` did besides is done explicitly: a tracked remote that `fetch --all` passes over is fetched by name, and with `submodule.recurse` on the submodules follow. Commits that are already here are checked out as a local write; a further command that may be stopped fetches the rest. As in a pull, a submodule that the update adds is not cloned. No other command recurses into submodules, because git overwrites uncommitted edits there.
-- A sync that is stopped while it stashes puts the changes back from the stash. [ADR 020](../020-auto-stash-under-its-own-ref/) says where that is.
 - Git runs in a session of its own, and all of it has ended before the caller goes on, so nothing left over writes to the repository during a repair. That takes the terminal away, so at a terminal the commands that may ask for a passphrase (network calls, commits, rebases and merges that make commits) share the caller's session instead. Ctrl-C reaches those directly and stops them.
 - `internal/security` gives a build 20 minutes, a scan 5 and a fix's AI agent 15. Stopping one asks its process group to stop, then kills it, and a scan that was stopped has failed: what it had found is not shown as its result, though what it said is kept. A build that was stopped leaves no SBOMs: the ones it had written are removed, because they are not all of them.
 - Claude Code starts the shell of each tool in a session of its own, outside that group. Only the agent can stop such a tool, so the agent has 10 seconds after it is asked to stop, where other commands have 2.
@@ -46,7 +45,7 @@ Chosen option: **a shared package**, `internal/boundedexec`, with `boundedexec/e
 ### Positive Consequences
 
 - A remote that does not answer costs one repository one sync, and stopping the scheduler stops a sync under way.
-- An interrupted sync does not leave half a checkout behind. It gives stashed changes back, or its result names the stash.
+- An interrupted sync does not leave half a checkout behind. It undoes a rebase, or its result says that the rebase is still in progress.
 - A command that was stopped is told apart from one that answered "no", so a timeout is never read as "this branch is gone".
 
 ### Negative Consequences
@@ -55,7 +54,7 @@ Chosen option: **a shared package**, `internal/boundedexec`, with `boundedexec/e
 - A fetch, or a hook, that really needs more than 5 minutes is stopped each time. It has to be run in a terminal.
 - Git cannot ask for a user name or a password: `GIT_TERMINAL_PROMPT=0` is always set, so an HTTPS remote needs a credential helper.
 - A stop can take as long as the local write under way.
-- A local write that reaches its own deadline is stopped part-way. The sync repairs a stash or a rebase after that, but a fast-forward can leave files that were already written.
+- A local write that reaches its own deadline is stopped part-way. The sync undoes a rebase after that, but a fast-forward can leave files that were already written. The sync then names them: see [ADR 026](../026-sync-stops-at-uncommitted-changes/).
 - At a terminal, a rebase or commit that is stopped at its deadline can leave a hook running, since it has no session of its own.
 - One command that takes too long fails the whole read of a repository, so a worktree on a disk that does not answer makes its repository `unreadable` instead of clean.
 - The daemon waits for that before it exits, but not for ever: [ADR 022](../022-drain-before-stopping/) has the limits.

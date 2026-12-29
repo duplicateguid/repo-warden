@@ -163,17 +163,21 @@ func syncTaskBranch(ctx context.Context, tree *workTree, branch, defaultBranch s
 		// A rebased branch that was not pushed would read as diverged next time.
 		return nil, errors.Join(err, restoreHead(ctx, repoPath, savedHead))
 	}
-	if newHead == remoteSHA {
-		detail := detailUpToDate
-		if integrated && newHead != savedHead {
-			detail = fmt.Sprintf("fast-forwarded to %s%s", remoteOriginPrefix, branch)
-		}
-		return &SyncResult{Status: SyncStatusSynced, Detail: detail}, nil
+	rebased := "rebased onto " + remoteOriginPrefix + defaultBranch
+	switch {
+	case newHead != remoteSHA:
+	case newHead == savedHead:
+		return &SyncResult{Status: SyncStatusUnchanged, Detail: detailUpToDate}, nil
+	case integrated:
+		return &SyncResult{Status: SyncStatusSynced, Detail: fmt.Sprintf("fast-forwarded to %s%s", remoteOriginPrefix, branch)}, nil
+	default:
+		// The rebase made the commit that is on the remote already.
+		return &SyncResult{Status: SyncStatusSynced, Detail: rebased}, nil
 	}
 	if err := ForcePushWithLease(ctx, repoPath, branch, remoteSHA); err != nil {
 		return &SyncResult{Status: SyncStatusFailed, Detail: pushFailedDetail(err, undoRebase(ctx, repoPath, newHead, savedHead))}, nil
 	}
-	detail := "rebased onto " + remoteOriginPrefix + defaultBranch
+	detail := rebased
 	if newHead == savedHead {
 		detail = fmt.Sprintf("pushed to %s%s", remoteOriginPrefix, branch)
 	}

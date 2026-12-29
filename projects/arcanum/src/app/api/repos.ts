@@ -92,11 +92,4 @@ export const reposApi = {
       method: 'POST',
     });
   },
-
-  postSync(updatedRepoIds: string[]): Promise<{ status: string }> {
-    return request<{ status: string }>('/post-sync', {
-      method: 'POST',
-      body: JSON.stringify({ updatedRepoIds }),
-    });
-  },
 };

@@ -46,7 +46,7 @@ func syncDefaultBranch(ctx context.Context, tree *workTree, defaultBranch string
 	case err != nil:
 		return &SyncResult{Status: SyncStatusSkipped, Detail: fmt.Sprintf(detailFastForwardFailed, out)}, nil
 	case behind == 0:
-		return &SyncResult{Status: SyncStatusSynced, Detail: detailUpToDate}, nil
+		return &SyncResult{Status: SyncStatusUnchanged, Detail: detailUpToDate}, nil
 	case ahead > 0:
 		diverged := fmt.Sprintf("%s has commits that are not on its upstream, which has others", defaultBranch)
 		return &SyncResult{

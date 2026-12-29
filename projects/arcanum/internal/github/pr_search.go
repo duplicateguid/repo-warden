@@ -10,23 +10,23 @@ import (
 
 // SearchPRInfo extends PRInfo with cross-repo metadata.
 type SearchPRInfo struct {
-	Number         int      `json:"number"`
-	Title          string   `json:"title"`
-	State          string   `json:"state"`
-	URL            string   `json:"url"`
-	ReviewDecision string   `json:"reviewDecision"`
-	CheckStatus    string   `json:"checkStatus"`
-	HeadBranch     string   `json:"headBranch"`
-	IsDraft        bool     `json:"isDraft"`
-	CreatedAt      string   `json:"createdAt"`
-	Additions      int      `json:"additions"`
-	Deletions      int      `json:"deletions"`
-	BaseBranch     string   `json:"baseBranch"`
-	RepoFullName   string   `json:"repoFullName"`
-	Author         string   `json:"author"`
-	Labels         []string `json:"labels"`
-	Role           string   `json:"role"` // "reviewer", "assignee", or "author"
-	BodySnippet    string   `json:"bodySnippet"`
+	Number         int        `json:"number"`
+	Title          string     `json:"title"`
+	State          string     `json:"state"`
+	URL            string     `json:"url"`
+	ReviewDecision string     `json:"reviewDecision"`
+	CheckStatus    string     `json:"checkStatus"`
+	HeadBranch     string     `json:"headBranch"`
+	IsDraft        bool       `json:"isDraft"`
+	CreatedAt      string     `json:"createdAt"`
+	Additions      int        `json:"additions"`
+	Deletions      int        `json:"deletions"`
+	BaseBranch     string     `json:"baseBranch"`
+	RepoFullName   string     `json:"repoFullName"`
+	Author         string     `json:"author"`
+	Labels         []string   `json:"labels"`
+	Role           SearchRole `json:"role"`
+	BodySnippet    string     `json:"bodySnippet"`
 	// IsCrossRepository and ViewerDidAuthor tell which local branches the pull
 	// request can belong to. They are not part of the API.
 	IsCrossRepository bool `json:"-"`
@@ -303,7 +303,7 @@ func parseGraphQLResponse(output string, role SearchRole) ([]SearchPRInfo, error
 			RepoFullName:   node.Repository.NameWithOwner,
 			Author:         node.Author.Login,
 			Labels:         labels,
-			Role:           string(role),
+			Role:           role,
 			BodySnippet:    truncateBody(node.BodyText, 200),
 
 			IsCrossRepository: node.IsCrossRepository,

@@ -29,6 +29,7 @@ Source files stay under 500 lines and test files under 800, so split a longer on
 - **@loom/utils** — shared utilities (`cn()` helper)
 - **Sonner** for toast notifications
 - API client in `src/app/api/` — all fetch calls go through typed functions, one file per domain with its types in `types/<domain>.ts`; import them from `client.ts`, which re-exports them all. `src/app/apiAccess.guard.test.ts` fails a call of `fetch` or `fetchWithAuth` anywhere else in `src/app`, apart from the files it names
+- **API types are generated from Go**, comments included, into `src/app/api/generated/`: never edit those files. After changing a Go type, constant or comment that they come from, run `task generate-types` and commit the result; a Go test fails until then. For a new response, declare a named struct at package level (not inside the handler, and not a `map[string]any`), add it to `typeFiles` in `internal/tsgen/table.go`, and re-export it from `types/<domain>.ts`. Give a field with a fixed set of values a string type with constants, which becomes a union, and use the `ts` struct tag for what the Go type cannot say. [ADR 024](../../adrs/024-api-types-generated-from-go/) has the rules and what stays written by hand.
 - UI components live in `packages/ui/src/` and are consumed via pnpm workspace protocol
 
 ## Colour and contrast

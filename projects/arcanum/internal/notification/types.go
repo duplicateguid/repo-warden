@@ -194,8 +194,8 @@ func CategoryOf(t EventType) Category {
 }
 
 // CategoryLabel returns the human-readable display name for a category.
-// The frontend mirrors this list; keeping the canonical copy here means digest
-// titles rendered on the server read the same as headings rendered in the UI.
+// internal/tsgen generates the frontend's labels from it, so digest titles
+// rendered on the server read the same as headings rendered in the UI.
 func CategoryLabel(c Category) string {
 	switch c {
 	case CategoryRefresh:

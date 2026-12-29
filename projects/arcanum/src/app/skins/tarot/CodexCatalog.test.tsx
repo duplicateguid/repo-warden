@@ -12,8 +12,8 @@ vi.mock('../../api/client', () => ({
   },
 }));
 
-const RUNE: RuneInfo = { name: 'git-tools', version: '1.0.0', shortDescription: 'Git helpers', enabled: true };
-const ASPECT: AspectInfo = { name: 'clusters', version: '0.1.0', shortDescription: 'Clusters', enabled: false, type: 'theme' };
+const RUNE: RuneInfo = { name: 'git-tools', version: '1.0.0', shortDescription: 'Git helpers', enabled: true, locked: false };
+const ASPECT: AspectInfo = { name: 'clusters', version: '0.1.0', shortDescription: 'Clusters', enabled: false, type: 'theme', core: false, locked: false, bundled: false };
 const CANTRIP: Cantrip = { description: '', run: 'git clean -fd', scope: 'single' };
 
 const renderTarot = (ui: React.ReactNode) => renderUnderSkin('tarot', ui);

@@ -34,13 +34,23 @@ const DefaultTheme = "arcanum"
 // DefaultPRCacheTTLMinutes is the default cache duration for the cross-repo PR list (2 hours).
 const DefaultPRCacheTTLMinutes = 120
 
-// DefaultPRLayout is the default Pull Requests list layout.
-const DefaultPRLayout = "current"
-
-// ValidPRLayouts lists the allowed values for PRLayout: the baseline "current"
-// layout plus the three alternative treatments (Refined List, Card, and
+// PRLayout is a selectable layout of the Pull Requests list: the baseline
+// "current" one, or an alternative treatment (Refined List, Card, and
 // Status-Forward Grid).
-var ValidPRLayouts = []string{"current", "a", "b", "c"}
+type PRLayout string
+
+const (
+	PRLayoutCurrent PRLayout = "current"
+	PRLayoutA       PRLayout = "a"
+	PRLayoutB       PRLayout = "b"
+	PRLayoutC       PRLayout = "c"
+)
+
+// DefaultPRLayout is the default Pull Requests list layout.
+const DefaultPRLayout = string(PRLayoutCurrent)
+
+// ValidPRLayouts lists the allowed values for Config.PRLayout.
+var ValidPRLayouts = []string{string(PRLayoutCurrent), string(PRLayoutA), string(PRLayoutB), string(PRLayoutC)}
 
 // validPRLayoutSet mirrors ValidPRLayouts as a set for O(1) membership checks
 // in NormalizePRLayout, which runs on every config load and update.
@@ -71,7 +81,7 @@ func DefaultPRDisplay() PRDisplayFields {
 const DefaultServerPort = 8420
 
 func defaultConfig() *Config {
-	return &Config{
+	cfg := &Config{
 		ServerPort:                DefaultServerPort,
 		ListenAddress:             "127.0.0.1",
 		RefreshInterval:           DefaultRefreshInterval,
@@ -90,6 +100,22 @@ func defaultConfig() *Config {
 		AgentCLI:                  DefaultAgentCLI,
 		Claude:                    ClaudeConfig{Model: DefaultClaudeModel},
 		Copilot:                   CopilotConfig{Model: DefaultCopilotModel},
+	}
+	useEmptyLists(cfg)
+	return cfg
+}
+
+// useEmptyLists gives each list that the API always sends an empty value rather
+// than nil, which would be sent as null.
+func useEmptyLists(cfg *Config) {
+	if cfg.Repos == nil {
+		cfg.Repos = []RepoEntry{}
+	}
+	if cfg.ScanRoots == nil {
+		cfg.ScanRoots = []string{}
+	}
+	if cfg.PinnedRepos == nil {
+		cfg.PinnedRepos = []string{}
 	}
 }
 

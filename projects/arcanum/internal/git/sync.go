@@ -27,7 +27,9 @@ const (
 
 // SyncResult holds the outcome of a sync operation on a single repo.
 type SyncResult struct {
-	Status string `json:"status"` // one of the SyncStatus constants
+	// Status is one of the SyncStatus constants: "synced", "unchanged",
+	// "cleaned", "skipped", "failed" or "unrestored".
+	Status string `json:"status"`
 	Detail string `json:"detail"`
 	// Busy says that no sync ran, because the repository was being changed
 	// already. SyncRepo leaves it false: it is for its callers to set.

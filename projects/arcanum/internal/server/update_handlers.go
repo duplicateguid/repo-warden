@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	"udit.ca/arcanum/internal/platform"
 	"udit.ca/arcanum/internal/updater"
 )
 
@@ -17,8 +18,16 @@ var (
 // cannot restart into a new binary.
 const errInAppUpdateUnsupported = "arcanum cannot update itself on this operating system: run `arc update` in a terminal, then restart arcanum"
 
+// versionResponse is the JSON payload for GET /api/version: the running server.
+type versionResponse struct {
+	Version string `json:"version"`
+	// Capabilities is absent from a server older than 1.10.0, which a dashboard
+	// kept open can meet: treat every feature as supported then.
+	Capabilities platform.Capabilities `json:"capabilities" ts:",optional"`
+}
+
 func (s *Server) handleVersion(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"version": s.version, "capabilities": s.capabilities})
+	writeJSON(w, http.StatusOK, versionResponse{Version: s.version, Capabilities: s.capabilities})
 }
 
 func (s *Server) handleVersionChangelog(w http.ResponseWriter, r *http.Request) {

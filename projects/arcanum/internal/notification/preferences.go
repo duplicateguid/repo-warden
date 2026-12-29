@@ -93,13 +93,18 @@ type Preferences struct {
 	// a pre-0.58 config whose floor is "info" is byte-identical to a 0.58 config
 	// where the user deliberately turned success off, yet the two need opposite
 	// outcomes. Only an explicit marker can tell them apart.
+	//
+	// A client must send it back intact on every save. The PUT handler decodes
+	// into a zero-value Preferences, so a body without it arrives as 0 and runs
+	// the migration again, which turns IncludeSuccess back on for every category
+	// with an info floor.
 	SchemaVersion int                             `json:"schemaVersion" yaml:"schema_version"`
 	Enabled       bool                            `json:"enabled" yaml:"enabled"`
 	Categories    map[Category]CategoryPreference `json:"categories" yaml:"categories"`
 	// MutedTypes suppresses individual event types regardless of category. It
 	// holds fully-qualified event types ("security.scan.failed"), never bare
 	// category names.
-	MutedTypes        []string         `json:"mutedTypes" yaml:"muted_types"`
+	MutedTypes        []string         `json:"mutedTypes" yaml:"muted_types" ts:"readonly string[]"`
 	Digest            DigestPreference `json:"digest" yaml:"digest"`
 	DesktopWhenHidden bool             `json:"desktopWhenHidden" yaml:"desktop_when_hidden"`
 	// CollapseRepeats folds adjacent repeats of the same event on the same repo.
@@ -109,9 +114,14 @@ type Preferences struct {
 	// --- Legacy fields, read once by Normalize and then cleared ---
 
 	// LegacyBrowserNotify is the pre-0.57 global desktop switch.
-	LegacyBrowserNotify *bool `json:"browserNotify,omitempty" yaml:"browser_notify,omitempty"`
+	LegacyBrowserNotify *bool `json:"browserNotify,omitempty" ts:"-" yaml:"browser_notify,omitempty"`
 	// LegacyMinSeverity is the pre-0.57 global severity floor.
-	LegacyMinSeverity *Severity `json:"minSeverity,omitempty" yaml:"min_severity,omitempty"`
+	LegacyMinSeverity *Severity `json:"minSeverity,omitempty" ts:"-" yaml:"min_severity,omitempty"`
+}
+
+// defaultCategoryPreference is the contract of a category nobody has set.
+func defaultCategoryPreference() CategoryPreference {
+	return CategoryPreference{Enabled: true, MinSeverity: SeverityInfo, IncludeSuccess: true, Desktop: false}
 }
 
 // DefaultCategoryPreferences returns a live contract for every category: on,
@@ -124,7 +134,7 @@ func DefaultCategoryPreferences() map[Category]CategoryPreference {
 	categories := AllCategories()
 	prefs := make(map[Category]CategoryPreference, len(categories))
 	for _, c := range categories {
-		prefs[c] = CategoryPreference{Enabled: true, MinSeverity: SeverityInfo, IncludeSuccess: true, Desktop: false}
+		prefs[c] = defaultCategoryPreference()
 	}
 	return prefs
 }
@@ -206,7 +216,7 @@ func (p *Preferences) normalizeCategories() {
 	for _, c := range AllCategories() {
 		cur, ok := p.Categories[c]
 		if !ok {
-			cur = CategoryPreference{Enabled: true, MinSeverity: SeverityInfo, IncludeSuccess: true}
+			cur = defaultCategoryPreference()
 		}
 		if SeverityRank(cur.MinSeverity) < 0 {
 			cur.MinSeverity = SeverityInfo
@@ -463,5 +473,5 @@ func (p Preferences) categoryPreference(c Category) (CategoryPreference, bool) {
 	if cp, ok := p.Categories[c]; ok {
 		return cp, true
 	}
-	return CategoryPreference{Enabled: true, MinSeverity: SeverityInfo, IncludeSuccess: true}, true
+	return defaultCategoryPreference(), true
 }

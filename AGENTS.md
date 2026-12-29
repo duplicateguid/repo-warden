@@ -14,6 +14,7 @@ Run these from the repository root, after `task setup` has provisioned the toolc
 |---|---|
 | `task check-go PKG=./internal/git/...` | After each Go change: vets and tests those packages |
 | `task check-ui FILES=src/app/hooks` | After each frontend change: typechecks everything, runs vitest on that path |
+| `task generate-types` | After changing a Go type, constant or comment that the dashboard's API types come from; commit the result |
 | `task check` | After a change that spans both: the two checks on the whole tree |
 | `task build-arcanum` | The gate: it must pass before you open a pull request. CI runs the same build |
 
@@ -51,6 +52,7 @@ In `projects/arcanum`, Go:
 | `internal/atomicfile/`, `internal/safepath/`, `internal/parallel/` | Crash-safe writes; paths from untrusted names; bounded concurrency |
 | `internal/boundedexec/` | Subprocesses that cannot hang their caller; `execguard/` is the test that no file goes round them |
 | `internal/sizeguard/` | Test only: the file size limits |
+| `internal/tsgen/` | Development only: generates the dashboard's API types; `table.go` lists them |
 | `internal/testenv/` | Test only: keeps test runs out of the real home directory |
 
 Frontend, in the same directory:
@@ -59,7 +61,7 @@ Frontend, in the same directory:
 |---|---|
 | `src/app/views/`, `src/app/shell/` | One view per tab, with its hooks; the frame around them |
 | `src/app/components/` | Shared components, with a folder each for the background animation, clusters, familiars, notifications, pull requests, security and settings |
-| `src/app/api/` | Typed API calls, one file per domain, types in `types/`; import from `client.ts` |
+| `src/app/api/` | Typed API calls, one file per domain, types in `types/`, most of them re-exported from `generated/`; import from `client.ts` |
 | `src/app/skins/` | Skin registry, slots, shared primitives, and the `ledger/` and `tarot/` presenters |
 | `src/app/lib/`, `src/app/hooks/`, `src/app/context/` | Helpers, themes and control classes; shared hooks; React contexts |
 | `src/styles/` | Global CSS, and one stylesheet or more per skin |
@@ -80,7 +82,8 @@ Where no test is named, nothing stops you breaking the rule: check it yourself.
 | Text and accents stay readable in every theme; build accent buttons and badges with `lib/controls.ts` | `themes.contrast`, `controls.contrast` and `accent-ink.guard` tests in `src/app/lib/`; `src/app/skins/skins.contrast.test.ts` |
 | Code outside `src/app/skins/` never compares the active skin's id; use a slot, a primitive or a field of the skin | `src/app/skins/skinIdComparison.guard.test.ts` |
 | `plugins/` and `codex.yaml` match `internal/codex/registry/`; change both | `TestPluginsMirrorRegistry`, `TestRootIndexMatchesEmbeddedIndex` |
-| Notification rules written in both Go and TypeScript agree | `TestEligibilityRulesMatchTheSharedFixture` and `src/app/lib/notification-types.symmetry.test.ts`, on one shared fixture, for delivery eligibility only. Category mapping, labels and default preferences have no cross-language test: change both sides by hand |
+| Notification rules written in both Go and TypeScript agree | `TestEligibilityRulesMatchTheSharedFixture` and `src/app/lib/notification-types.symmetry.test.ts`, on one shared fixture, for delivery eligibility only. The categories, labels, digest windows and default preferences are generated. The category of an event type (`CategoryOf`, `getCategoryFromType`) has no cross-language test: change both sides by hand |
+| API types and notification values in `src/app/api/generated/` come from Go: never edit them, run `task generate-types`. A response is a named struct at package level, listed in `internal/tsgen/table.go`, with `[]` rather than null for an empty list | `TestGeneratedFilesAreCurrent` in `internal/tsgen`, which every fast check runs. No test finds a response that is not listed, or a null list |
 | REST calls go through `src/app/api/`. The one exception is `src/app/lib/command-stream.ts`, which streams `/api/command/run` through `fetchWithAuth`; do not add another | `src/app/apiAccess.guard.test.ts` |
 | Source files stay under 500 lines, test files under 800. Split a larger file before editing it, in a commit that only moves code | `TestSourceFilesStayUnderTheirLimit` in `internal/sizeguard`: Go, TypeScript, CSS, shell and Python in `projects/arcanum`, `docs`, `scripts` and `plugins` |
 

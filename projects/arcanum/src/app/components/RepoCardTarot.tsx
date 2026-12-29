@@ -42,6 +42,7 @@ const STATUS_TITLES: Record<RepoStatus, string> = {
   behind: 'The Wanderer',
   diverged: 'The Crossroads',
   conflict: 'The Tower',
+  missing: UNKNOWN_TITLE,
   unreadable: 'The Silent',
 };
 

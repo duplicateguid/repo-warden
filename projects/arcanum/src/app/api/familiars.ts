@@ -1,8 +1,8 @@
 import { request } from './request';
 import type { FamiliarsResponse, PruneResponse, RepoWorktree, ResumeResponse } from './types/familiars';
 
-/** `ApiError.code` of a refusal to resume a session that is still running. */
-export const SESSION_LIVE_CODE = 'session_live';
+// The `ApiError.code` of a refusal to resume a session that is still running.
+export { SESSION_LIVE_CODE } from './generated/familiarValues';
 
 export const familiarsApi = {
   listWorktrees(id: string): Promise<{ worktrees: RepoWorktree[] }> {

@@ -3,14 +3,12 @@ import type {
   NotificationListResponse,
   NotificationPreferences,
 } from '../lib/notification-types';
+import type { NotificationSocketMessage, TestNotificationResult } from './generated/notifications';
 import { authHeaders, fetchWithAuth } from '../lib/authToken';
 
-const NOTIFICATION_MESSAGE_EVENT = 'arcanum:notification-message';
+export type { NotificationSocketMessage } from './generated/notifications';
 
-export interface NotificationSocketMessage {
-  type: string;
-  data: unknown;
-}
+const NOTIFICATION_MESSAGE_EVENT = 'arcanum:notification-message';
 
 const API_BASE = '/api';
 
@@ -95,12 +93,7 @@ export async function updateNotificationPreferences(
   });
 }
 
-/** What the current preferences would do with a notification in this category. */
-export interface TestNotificationResult {
-  delivered: boolean;
-  desktop: boolean;
-  digested: boolean;
-}
+export type { TestNotificationResult };
 
 export async function sendTestNotification(
   category: NotificationCategory,

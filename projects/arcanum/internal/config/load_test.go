@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -207,5 +208,37 @@ func TestModTime(t *testing.T) {
 	}
 	if ModTime().IsZero() {
 		t.Error("ModTime() is zero after the config was saved")
+	}
+}
+
+// The API's types have no null for these lists.
+func TestLoadGivesEmptyLists(t *testing.T) {
+	tests := []struct{ name, file string }{
+		{name: "no file"},
+		{name: "a file without the lists", file: "server_port: 9000\n"},
+		{name: "explicit null", file: "repos: null\nscan_roots: ~\npinned_repos:\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.yaml")
+			if tt.file != "" {
+				if err := os.WriteFile(path, []byte(tt.file), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cfg, err := LoadFrom(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, err := json.Marshal(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range []string{`"repos":[]`, `"scan_roots":[]`, `"pinned_repos":[]`} {
+				if !strings.Contains(string(data), want) {
+					t.Errorf("config = %s, want %s", data, want)
+				}
+			}
+		})
 	}
 }

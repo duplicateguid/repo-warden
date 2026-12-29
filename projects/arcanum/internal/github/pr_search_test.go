@@ -217,7 +217,7 @@ fi
 	if got[0].URL != "https://github.com/acme/api/pull/11" {
 		t.Fatalf("first PR URL = %q, want reviewer result", got[0].URL)
 	}
-	if got[0].Role != string(RoleReviewer) {
+	if got[0].Role != RoleReviewer {
 		t.Fatalf("first PR role = %q, want %q", got[0].Role, RoleReviewer)
 	}
 	if got[0].Labels[0] != "review" {
@@ -226,7 +226,7 @@ fi
 	if got[1].URL != "https://github.com/acme/web/pull/12" {
 		t.Fatalf("second PR URL = %q, want assignee-only result", got[1].URL)
 	}
-	if got[1].Role != string(RoleAssignee) {
+	if got[1].Role != RoleAssignee {
 		t.Fatalf("second PR role = %q, want %q", got[1].Role, RoleAssignee)
 	}
 }

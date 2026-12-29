@@ -1,5 +1,6 @@
 // Package familiar describes live agent sessions ("familiars") and the
-// worktrees they are in. src/app/api/types/familiars.ts mirrors these types.
+// worktrees they are in. internal/tsgen generates the dashboard's types from
+// these.
 //
 // Entry points: NewCache, Join, ReadLineage and PlanPrune.
 package familiar
@@ -22,8 +23,8 @@ const (
 )
 
 // Origin says who made a session or worktree. A row with a session takes the
-// session's origin; a worktree without one is OriginClaude when it is under
-// <repo>/.claude/worktrees, otherwise OriginUser.
+// session's origin; a worktree without one is "claude" when it is under
+// <repo>/.claude/worktrees, otherwise "user".
 type Origin string
 
 const (
@@ -85,7 +86,7 @@ type Session struct {
 	Name   string        `json:"name"`
 	Cwd    string        `json:"cwd"`
 	Status SessionStatus `json:"status"`
-	// WaitingFor is set only while Status is StatusWaiting.
+	// WaitingFor is set only while Status is "waiting".
 	WaitingFor  string    `json:"waitingFor,omitempty"`
 	StatusSince time.Time `json:"statusSince"`
 	StartedAt   time.Time `json:"startedAt"`
@@ -105,7 +106,8 @@ type PRRef struct {
 	State   string `json:"state"`
 	IsDraft bool   `json:"isDraft"`
 	Title   string `json:"title,omitempty"`
-	// Checks sums up the checks of the head commit: pass, fail or pending.
+	// Checks sums up the checks of the head commit: "pass", "fail" or
+	// "pending". It is absent without checks.
 	Checks string `json:"checks,omitempty"`
 	// Review is GitHub's review decision: APPROVED, CHANGES_REQUESTED or
 	// REVIEW_REQUIRED.
@@ -140,10 +142,11 @@ type Familiar struct {
 	PR       *PRRef            `json:"pr,omitempty"`
 	// NothingToLose marks a parked worktree that is clean, fully pushed, not
 	// locked, holds nothing else and has no live session: a prune that asks
-	// for parked worktrees removes it.
+	// for parked worktrees removes it. Absent means false.
 	NothingToLose bool `json:"nothingToLose,omitempty"`
-	// Cleanup is set on a row with a linked worktree, as Pruner.Preview
-	// decides it.
+	// Cleanup is what a clean-up without parked worktrees would do with this
+	// row's worktree, as Pruner.Preview decides it. It is absent for a main or
+	// bare checkout and for a row without a worktree.
 	Cleanup *Cleanup `json:"cleanup,omitempty"`
 	// Parent is the id of the session that started this row's session or
 	// subagent worktree, when that session is listed. Otherwise ParentName is
@@ -155,15 +158,17 @@ type Familiar struct {
 // ListResponse is the body of GET /api/familiars. Slices are sent as [] rather
 // than null.
 type ListResponse struct {
-	// Available is false when there is no session registry.
+	// Available is false when there is no session registry, so that the
+	// destination is hidden.
 	Available bool `json:"available"`
 	// Rows are the rows in tracked repos, most urgent first. A main checkout
 	// appears only while it has a live session.
 	Rows []Familiar `json:"rows"`
 	// Unattached are the sessions whose directory is in no tracked repo.
 	Unattached []Familiar `json:"unattached"`
-	// Counts covers Rows and Unattached and has every state as a key, so
-	// Counts[StateNeedsYou] is the number of waiting sessions.
+	// Counts covers Rows and Unattached and has every state as a key. The count
+	// of "needs-you" is therefore the number of waiting sessions, which the
+	// Summons shows.
 	Counts map[WorktreeState]int `json:"counts"`
 	// SessionsCheckedAt is when the session registry was last read, and
 	// WorktreesReadAt when the least recently read repository's worktrees
@@ -181,14 +186,15 @@ type Worktree struct {
 	// Session is the most urgent live session in this worktree.
 	Session *Session `json:"session,omitempty"`
 	PR      *PRRef   `json:"pr,omitempty"`
-	// NothingToLose is as Familiar.NothingToLose.
+	// NothingToLose is as on Familiar.
 	NothingToLose bool `json:"nothingToLose,omitempty"`
 }
 
 // RepoSummary is what the repo list adds to each git.RepoInfo: embed both in
 // the response struct.
 type RepoSummary struct {
-	// WorktreeState is the most urgent state among the repo's worktrees.
+	// WorktreeState is the most urgent state among the repo's worktrees. Only
+	// the repo list sends this and WorktreeCount.
 	WorktreeState WorktreeState `json:"worktreeState,omitempty"`
 	// WorktreeCount counts linked worktrees, not the main checkout.
 	WorktreeCount int `json:"worktreeCount"`
@@ -200,22 +206,25 @@ type TerminalRequest struct {
 	Path string `json:"path,omitempty"`
 }
 
-// How a terminal request or POST /api/familiars/{sessionId}/resume was met.
+// OpenMethod is how a terminal request or POST /api/familiars/{sessionId}/resume
+// was met.
+type OpenMethod string
+
 const (
-	MethodTerminal  = "terminal-emulator"
-	MethodClipboard = "clipboard"
+	MethodTerminal  OpenMethod = "terminal-emulator"
+	MethodClipboard OpenMethod = "clipboard"
 )
 
 // TerminalResponse is the body of POST /api/repos/{id}/terminal.
 type TerminalResponse struct {
-	Method string `json:"method"`
+	Method OpenMethod `json:"method" ts:"Exclude<OpenMethod, 'clipboard'>"`
 	// Terminal is the terminal emulator whose window was opened.
 	Terminal string `json:"terminal"`
 }
 
 // ResumeResponse is the body of POST /api/familiars/{sessionId}/resume.
 type ResumeResponse struct {
-	Method string `json:"method"`
+	Method OpenMethod `json:"method"`
 	// Terminal is the terminal emulator whose window was opened.
 	Terminal string `json:"terminal,omitempty"`
 	// Command is the command to copy when no window could be opened.

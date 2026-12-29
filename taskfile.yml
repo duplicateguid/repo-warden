@@ -90,6 +90,17 @@ tasks:
       - cmd: ./scripts/check.sh all
         silent: true
 
+  # ─── Generated Code ─────────────────────────────────────────
+  generate-types:
+    desc: "Generate the dashboard's API types from the Go types, after changing one"
+    cmds:
+      - cmd: |
+          set -e
+          MISE="$(command -v mise || echo "$HOME/.local/bin/mise")"
+          cd projects/arcanum
+          "$MISE" exec -- go run ./internal/tsgen/cmd
+        silent: true
+
   # ─── Prerequisite Tooling ───────────────────────────────────
   # Provisions the toolchain pinned in mise.toml (go, node, pnpm, jq) so that
   # `task dev` / `task build-projects` work from a fresh clone. Requires mise

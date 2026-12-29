@@ -300,7 +300,7 @@ func TestHangingVersionLookupIsNotDrift(t *testing.T) {
 		name, gol, path, want string
 	}{
 		{"charts", hangingScript, "/api/cluster/charts", `"chartVersion":"2.0.0"`},
-		{"drift", hangingScript, "/api/cluster/deploys/drift", `"drifts":null`},
+		{"drift", hangingScript, "/api/cluster/deploys/drift", `"drifts":[]`},
 		{"drift when gol fails", "#!/bin/sh\nexit 1\n", "/api/cluster/deploys/drift", `"repoVersion":"2.0.0"`},
 		{"drift when gol answers", "#!/bin/sh\necho 3.0.0\n", "/api/cluster/deploys/drift", `"repoVersion":"3.0.0"`},
 	}

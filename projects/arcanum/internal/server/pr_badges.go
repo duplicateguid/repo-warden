@@ -123,7 +123,8 @@ func (b badgeSource) lookup(repoPath, remote, branch string) (*gh.PRInfo, bool) 
 	return b.cache.get(branchBadgeKey{repoPath: repoPath, branch: branch}, b.notBefore)
 }
 
-// prBadge is the badge of the branch checked out in a repository.
+// prBadge is the cached answer for the branch checked out in a repository. PR is
+// null when it has no open pull request.
 type prBadge struct {
 	Branch string     `json:"branch"`
 	PR     *gh.PRInfo `json:"pr"`

@@ -1,61 +1,17 @@
-export interface GolemCluster {
-  name: string;
-  kubeContext: string;
-  registries: string[];
-}
+export type {
+  GolemAchievement,
+  GolemCluster,
+  GolemClusterState,
+  GolemClusterStatus,
+  GolemClustersResponse,
+  GolemStatsBar,
+  GolemStatsResponse,
+  GolemStatsSummary,
+  GolemTier,
+} from '../generated/golem';
 
-export type GolemClusterState =
-  | 'aligned'
-  | 'drifted'
-  | 'unknown'
-  | 'not-applicable'
-  | 'no-active-cluster'
-  | 'unavailable';
-
-/** Kube-context drift as reported by `gol cluster status`. */
-export interface GolemClusterStatus {
-  state: GolemClusterState;
-  currentContext: string;
-  expectedContext: string;
-  remedy: string;
-}
-
-export interface GolemClustersResponse {
-  active: string;
-  clusters: GolemCluster[];
-  status: GolemClusterStatus;
-}
-
-export interface GolemStatsBar {
-  at: string;
-  seconds: number;
-  passed: boolean;
-}
-
-export interface GolemAchievement {
-  id: string;
-  title: string;
-  description: string;
-  earned: boolean;
-  /** 0 to 1 */
-  progress: number;
-  detail?: string;
-  /** This and the fields below are set only when golem worked the achievement out. */
-  group?: 'runs' | 'security';
-  /** The tier reached; absent before the first one. */
-  tier?: GolemTier;
-  /** Absent for an achievement without tiers. */
-  tiers?: GolemTier[];
-  /** The badge as SVG. Show it as an image from a data URI, never as markup. */
-  icon?: string;
-  /**
-   * When the tier it now has was earned, in RFC 3339. Only golem-stats 1.4.0
-   * or later says; absent when not earned or unknown.
-   */
-  earnedAt?: string;
-}
-
-export type GolemTier = 'bronze' | 'silver' | 'gold';
+// What `gol stats --json` prints. The server passes it on unread, so there is no
+// Go type to generate it from.
 
 /** A project, image or chart; `kind` is empty for a step that is none of these. */
 export interface GolemWork {
@@ -179,30 +135,4 @@ export interface GolemStatsDetail {
   reliability: GolemReliability;
   timing: GolemTiming;
   security: GolemSecurity;
-}
-
-/** A summary of the golem runs saved on this machine for one repo. */
-export interface GolemStatsSummary {
-  /** The window in days; 0 covers every saved run. */
-  days: number;
-  runs: number;
-  /** Percent of runs that passed. */
-  passRate: number;
-  totalSeconds: number;
-  typicalCommand?: string;
-  typicalSeconds: number;
-  latest: GolemStatsBar[];
-  longestSeconds: number;
-  latestFailed: number;
-  slowest: { name: string; seconds: number }[];
-  failsMost: { name: string; count: number }[];
-  achievements: GolemAchievement[];
-}
-
-export interface GolemStatsResponse {
-  /** False when golem has saved nothing for this repo. */
-  available: boolean;
-  summary: GolemStatsSummary;
-  /** Absent when `gol stats --json` did not answer and arc summarised the runs itself. */
-  golem?: GolemStatsDetail;
 }

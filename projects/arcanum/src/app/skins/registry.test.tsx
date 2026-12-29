@@ -81,7 +81,7 @@ const FIXTURES: SlotProps = {
   },
   codexCatalog: {
     section: 'runes',
-    runes: [{ name: REPO.name, version: '1.0.0', shortDescription: '', enabled: true }],
+    runes: [{ name: REPO.name, version: '1.0.0', shortDescription: '', enabled: true, locked: false }],
     busy: null,
     onToggle: () => {},
     onRemove: () => {},

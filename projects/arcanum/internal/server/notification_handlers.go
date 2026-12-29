@@ -219,6 +219,14 @@ type notificationMetadataResponse struct {
 	Severities    []notification.Severity     `json:"severities"`
 }
 
+// testNotificationResponse is what the current preferences would do with a
+// notification in the tested category.
+type testNotificationResponse struct {
+	Delivered bool `json:"delivered"`
+	Desktop   bool `json:"desktop"`
+	Digested  bool `json:"digested"`
+}
+
 // handleTestNotification publishes a notification for one category so the user
 // can confirm their settings actually do what they say.
 //
@@ -255,10 +263,10 @@ func (s *Server) handleTestNotification(w http.ResponseWriter, r *http.Request) 
 
 	// Reporting what the current settings would do with it turns a silent
 	// non-delivery into an explanation.
-	writeJSON(w, http.StatusOK, map[string]bool{
-		"delivered": prefs.ShouldDeliver(n),
-		"desktop":   prefs.ShouldDesktopNotify(n),
-		"digested":  notification.ShouldDigest(prefs, n),
+	writeJSON(w, http.StatusOK, testNotificationResponse{
+		Delivered: prefs.ShouldDeliver(n),
+		Desktop:   prefs.ShouldDesktopNotify(n),
+		Digested:  notification.ShouldDigest(prefs, n),
 	})
 }
 

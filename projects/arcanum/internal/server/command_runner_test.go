@@ -415,6 +415,39 @@ func TestHandleCommandRun_SessionPersistence(t *testing.T) {
 	}
 }
 
+// The file is read as it is, since loading a session would hide a saved null.
+func TestHandleCommandRun_SilentCommandSavesAnEmptyOutput(t *testing.T) {
+	cfg := &config.Config{ServerPort: 0, MaxSessionSizeMB: 1}
+	sessions := t.TempDir()
+	srv := NewWithDeps(cfg, &mockGit{}, &mockScanner{}, func(*config.Config) error { return nil },
+		WithPluginDirs(t.TempDir(), t.TempDir()),
+		WithSessionDir(sessions),
+	)
+	t.Cleanup(srv.Close)
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	repo := t.TempDir()
+	assertExitZero(t, runCommand(t, ts, `{"command": "git init --quiet", "repo": "`+repo+`"}`))
+
+	srv.Close() // waits for the entry to be written
+	data, err := os.ReadFile(filepath.Join(sessions, git.PathToID(repo)+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved struct {
+		Entries []struct {
+			Output json.RawMessage `json:"output"`
+		} `json:"entries"`
+	}
+	if err := json.Unmarshal(data, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if len(saved.Entries) != 1 || string(saved.Entries[0].Output) != "[]" {
+		t.Errorf("session file = %s, want one entry with an empty output", data)
+	}
+}
+
 // The dashboard recognises the entry it streamed itself by this ID.
 func TestHandleCommandRun_DoneEventCarriesTheEntryID(t *testing.T) {
 	cfg := &config.Config{ServerPort: 0, MaxSessionSizeMB: 1}

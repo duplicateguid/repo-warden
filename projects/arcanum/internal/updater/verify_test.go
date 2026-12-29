@@ -141,7 +141,7 @@ func TestDownloadReleaseVerification(t *testing.T) {
 		{name: "missing line", assets: map[string]string{unixBinaryName: testNewBinary, checksumsFileName: checksumLine(testNewBinary, "other")}, wantErr: errChecksumNotListed},
 		{name: "missing checksum file", assets: map[string]string{unixBinaryName: testNewBinary}, wantErr: errChecksumsMissing},
 		{name: "missing binary", assets: map[string]string{checksumsFileName: goodSums}, wantErr: os.ErrNotExist},
-		{name: "unsupported os", goos: "darwin", assets: map[string]string{unixBinaryName: testNewBinary, checksumsFileName: goodSums}, wantErr: errUnsupportedPlatform},
+		{name: "unsupported os", goos: "freebsd", assets: map[string]string{unixBinaryName: testNewBinary, checksumsFileName: goodSums}, wantErr: errUnsupportedPlatform},
 		{name: "unsupported arch", goarch: "arm64", assets: map[string]string{unixBinaryName: testNewBinary, checksumsFileName: goodSums}, wantErr: errUnsupportedPlatform},
 	}
 

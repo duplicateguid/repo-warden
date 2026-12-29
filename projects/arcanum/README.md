@@ -128,7 +128,7 @@ src/                      # React + Tailwind frontend
 | `/api/refresh` | POST | Smart-sync all repos now |
 | `/api/version` | GET | Get the running binary version and the platform's capabilities |
 | `/api/version/changelog` | GET | Get release notes for a tag (defaults to current version) |
-| `/api/update` | POST | Force an update check and download the latest release |
+| `/api/update` | POST | Force an update check and download the latest release; 409 where the server cannot update itself (macOS) |
 
 ### Development
 

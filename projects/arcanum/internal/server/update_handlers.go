@@ -13,6 +13,10 @@ var (
 	forceUpdate      = updater.ForceUpdate
 )
 
+// errInAppUpdateUnsupported is what the update endpoint answers where the server
+// cannot restart into a new binary.
+const errInAppUpdateUnsupported = "arcanum cannot update itself on this operating system: run `arc update` in a terminal, then restart arcanum"
+
 func (s *Server) handleVersion(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"version": s.version, "capabilities": s.capabilities})
 }
@@ -31,6 +35,10 @@ func (s *Server) handleVersionChangelog(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleForceUpdate(w http.ResponseWriter, r *http.Request) {
+	if !s.capabilities.InAppUpdate {
+		writeJSON(w, http.StatusConflict, errorBody(errInAppUpdateUnsupported))
+		return
+	}
 	newTag, err := forceUpdate(s.changeContext(), s.version)
 	if err != nil && !errors.Is(err, updater.ErrUpdateApplied) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))

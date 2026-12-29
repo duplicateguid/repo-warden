@@ -32,7 +32,9 @@ var (
 	// releaseAssets maps each GOOS/GOARCH that releases are built for to its
 	// asset name. Keep it in step with the platforms built in taskfile.yml.
 	releaseAssets = map[string]string{
-		"linux/amd64": unixBinaryName,
+		"linux/amd64":  unixBinaryName,
+		"darwin/arm64": unixBinaryName + "-darwin-arm64",
+		"darwin/amd64": unixBinaryName + "-darwin-amd64",
 	}
 )
 

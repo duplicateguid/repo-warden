@@ -12,6 +12,7 @@ import (
 
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/git"
+	"udit.ca/arcanum/internal/platform"
 	"udit.ca/arcanum/internal/scheduler"
 	"udit.ca/arcanum/internal/server"
 )
@@ -49,7 +50,7 @@ func serveForeground(parent context.Context, opts foregroundServeConfig) error {
 	srv.SetScheduler(sched)
 	life := &lifecycle{
 		srv: srv, logWriter: opts.logWriter, isService: opts.runningAsService,
-		hurry: hurry, fail: fail,
+		capabilities: platform.Current(), hurry: hurry, fail: fail,
 	}
 	srv.SetUpdateApplied(func(tag string) { life.restartAfterUpdate(ctx, tag) })
 	updateDone := startForegroundBackgroundWork(ctx, opts.cfg, sched, life)

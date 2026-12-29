@@ -110,7 +110,7 @@ With [`worktree_auto_prune`](../../configuration/worktrees-and-familiars/) on (o
 
 > **Warning:** A removed worktree takes its git-ignored files (build output, a local `.env`) with it.
 
-If the live agent sessions, or the worktrees of another tracked repository, cannot all be read, nothing is removed. A repository whose sync failed, or left changes in a stash, is not pruned, and that is reported. `--dry-run` removes nothing.
+If the live agent sessions, or the worktrees of another tracked repository, cannot all be read, nothing is removed. A repository whose sync failed, was blocked, or left changes in a stash, is not pruned, and that is reported. `--dry-run` removes nothing.
 
 The dashboard server's scheduled auto-sync (`refresh_interval`) prunes the same way after it syncs, except for repositories in `auto_sync_excluded_repos`, and logs the same lines. A manual refresh, **Sync all** on the dashboard and `arc refresh` never remove worktrees.
 
@@ -123,3 +123,4 @@ The dashboard server's scheduled auto-sync (`refresh_interval`) prunes the same 
 | `⏭` | Skipped, with the reason |
 | `⚠` | Your [uncommitted changes](#uncommitted-changes) are in a stash, not all in your files. What else the sync did comes first |
 | `✗` | Failed and restored, with the reason |
+| `✗ blocked:` | Files in the working tree stop the sync; they are listed below it. The dashboard shows the repository as [blocked](../../api-reference/repositories/#blocked-repositories) until a sync succeeds |

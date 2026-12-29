@@ -304,11 +304,10 @@ func TestListCopilotModelsReportsStaleSource(t *testing.T) {
 	}
 }
 
-// TestListCopilotModelsReportsInvocationModelWhenDiscoveryFails is the
-// regression guard for the API and the fixer disagreeing: when discovery has
-// failed, the fix run invokes the configured model verbatim (as long as it is
-// shell-safe), so the endpoint must report that model rather than the one
-// Resolve would have picked against an untrusted catalogue.
+// TestListCopilotModelsReportsInvocationModelWhenDiscoveryFails checks that the API
+// and the fixer agree: when discovery has failed, the fix run uses the configured
+// model as it is, so the endpoint must report that one and not what Resolve would
+// pick from an untrusted catalogue.
 func TestListCopilotModelsReportsInvocationModelWhenDiscoveryFails(t *testing.T) {
 	lister := copilotmodels.NewListerFunc(func(context.Context) (string, error) {
 		return "", errors.New("copilot: command not found")
@@ -345,9 +344,8 @@ func TestListCopilotModelsReportsInvocationModelWhenDiscoveryFails(t *testing.T)
 	}
 }
 
-// TestResolveCopilotModelConcurrentWithConfigUpdate exercises the auto-fix
-// running in a background goroutine while PUT /config mutates and saves the
-// same config, which raced before the config lock was introduced.
+// TestResolveCopilotModelConcurrentWithConfigUpdate runs the auto-fix in the
+// background while PUT /config changes and saves the same config, for -race.
 func TestResolveCopilotModelConcurrentWithConfigUpdate(t *testing.T) {
 	cfg := &config.Config{Copilot: config.CopilotConfig{Model: "claude-opus-4.6"}}
 	srv := testServerWithRepos(t, cfg)

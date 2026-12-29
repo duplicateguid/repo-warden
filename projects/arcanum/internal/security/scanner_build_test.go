@@ -510,10 +510,9 @@ func TestClearDirContentsReportsOutcome(t *testing.T) {
 	}
 }
 
-// TestScanSkipsSARIFWhenStaleReportsSurvive is the regression test for the
-// stale-report failure mode: when the SARIF directory cannot be emptied, the
-// surviving report must never be merged as if it were this run's result. The
-// scan falls back to parsing its own stdout, which cannot be stale.
+// TestScanSkipsSARIFWhenStaleReportsSurvive checks that a report which could not
+// be removed before the scan is never merged as if it were this run's result. The
+// scan then parses its own stdout, which cannot be stale.
 func TestScanSkipsSARIFWhenStaleReportsSurvive(t *testing.T) {
 	installFakeBash(t)
 	repoPath := t.TempDir()

@@ -32,21 +32,15 @@ var runTrustCmd = func(env []string, name string, args ...string) error {
 	return cmd.Run()
 }
 
-// InstallCATrust installs the CA certificate into the system and browser
-// (NSS) trust stores for the certificates under certDir.
+// InstallCATrust installs the CA certificate for the certificates under certDir
+// into the system and browser (NSS) trust stores.
 //
-// It prefers mkcert, which installs the CA into the system store *and* the
-// NSS stores used by Firefox and Chromium-based browsers — the only reliable
-// way to get every browser to trust the certificate. When mkcert is
-// unavailable it falls back to a system-store-only install, which most
-// browsers will not honour; callers should ensure mkcert is present first via
-// EnsureMkcert.
+// It uses mkcert, the only reliable way to reach Firefox and Chromium-based
+// browsers; call EnsureMkcert first. Without it only the system store is written,
+// which most browsers do not honour, and on macOS the result only holds an error
+// that says how to install mkcert.
 //
-// On macOS there is no fallback: without mkcert the result only holds an error
-// that says how to install it.
-//
-// This performs privileged operations and may prompt for sudo, so it must
-// only be called from interactive contexts (install/`arc tls`), never from
+// It may prompt for sudo, so call it only from interactive commands, never from
 // the unprivileged daemon.
 func InstallCATrust(certDir string) *TrustResult {
 	if mkcertPath, err := lookMkcertFn(mkcertBinary); err == nil {

@@ -6,20 +6,16 @@ import (
 	"time"
 )
 
-// commandKind says how a git command is bounded.
+// commandKind says how a git command is bounded (ADR 019).
 //
 //	kind          deadline         when the caller's context ends
 //	localRead     readTimeout      stopped
 //	networkCall   networkTimeout   stopped
 //	localWrite    writeTimeout     finishes, if it had started
 //
-// A local write is left to finish because half of one is worse than a short
-// wait: a checkout or a reset that is stopped part of the way leaves files that
-// look like the user's changes. A caller that is told to stop therefore stops
-// between local writes and in the middle of anything else.
-//
-// At a terminal, Ctrl-C ends the caller's context and also reaches the commands
-// that mayPrompt directly, so a rebase or a commit does not finish there.
+// Half a local write leaves files that look like the user's changes. At a
+// terminal, Ctrl-C also reaches the commands that mayPrompt directly, so a rebase
+// or a commit does not finish there.
 type commandKind int
 
 const (

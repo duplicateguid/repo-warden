@@ -227,14 +227,9 @@ type testNotificationResponse struct {
 	Digested  bool `json:"digested"`
 }
 
-// handleTestNotification publishes a notification for one category so the user
-// can confirm their settings actually do what they say.
-//
-// This exists because the failures this redesign fixed were all invisible: a
-// muted category that never muted, and a desktop switch that never reached the
-// desktop, both look exactly like "nothing happened to be emitted yet". Being
-// able to provoke one on demand is the difference between a setting the user
-// trusts and a setting they merely hope about.
+// handleTestNotification publishes a notification for one category so the user can
+// confirm that their settings do what they say: a setting that does nothing looks
+// the same as nothing having been emitted yet.
 func (s *Server) handleTestNotification(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Category notification.Category `json:"category"`

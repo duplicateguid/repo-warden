@@ -33,20 +33,15 @@ type TemplateVars struct {
 
 // Expand replaces template variables in a cantrip run string.
 //
-// The {repo}, {repo.name} and {repo.branch} values are already shell-quoted, so
-// cantrip authors must write them outside any quotes of their own. A quoted
-// value joins the text next to it into one word, so close the quotes around
-// the variable to embed it:
+// {repo}, {repo.name} and {repo.branch} are replaced by values that are already
+// shell-quoted, so they must stand outside any quotes of the template:
 //
-//	cd {repo}                      right
 //	echo "== "{repo.name}" =="     right
-//	cat {repo}/README.md           right
 //	echo "== {repo.name} =="       wrong: a hostile name can run commands
 //	sh -c 'cd {repo}'              wrong: the value is parsed by two shells
 //
-// ValidatePlaceholders refuses a template that breaks this rule.
-//
-// {clipboard} and {open} expand to trusted commands and are not quoted.
+// ValidatePlaceholders refuses a template that breaks this rule. {clipboard} and
+// {open} expand to trusted commands and are not quoted.
 func Expand(run string, v TemplateVars) string {
 	r := strings.NewReplacer(
 		repoPathVar, shellenv.Quote(v.RepoPath),

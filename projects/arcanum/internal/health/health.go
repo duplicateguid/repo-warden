@@ -1,13 +1,9 @@
-// Package health probes a running arcanum daemon over its unauthenticated
-// health endpoint.
+// Package health probes a running arcanum daemon over its unauthenticated health
+// endpoint.
 //
-// systemd cannot answer the question this package answers. A Type=simple unit
-// is reported active the moment the process is forked, long before the daemon
-// has parsed its config or bound a listener, so "active" is not "serving".
-// Asking the daemon itself is the only check that proves the service a caller
-// is about to rely on is genuinely up — and, because the response body is
-// verified, that it is *arcanum* answering rather than whatever else happens
-// to hold the port.
+// systemd cannot tell whether the daemon is serving: a Type=simple unit is active
+// as soon as the process is forked. The response body is checked too, which
+// proves that it is arcanum answering and not something else on the port.
 //
 // Entry points: Probe and ProbeLocal.
 package health

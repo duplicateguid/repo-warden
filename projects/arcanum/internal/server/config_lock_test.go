@@ -14,9 +14,9 @@ import (
 	"udit.ca/arcanum/internal/session"
 )
 
-// TestConfigWritersAreSerialised drives every handler that mutates and saves
-// the shared config concurrently. Before these writers were routed through
-// cfgMu they raced with each other and with readers, which -race detects here.
+// TestConfigWritersAreSerialised drives every handler that changes and saves the
+// shared config at once. Under -race it fails when one of them does not hold
+// cfgMu.
 func TestConfigWritersAreSerialised(t *testing.T) {
 	srv := testServerWithRepos(t, &config.Config{})
 	var saves int

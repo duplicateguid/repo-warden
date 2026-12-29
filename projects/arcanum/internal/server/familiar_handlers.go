@@ -1,16 +1,14 @@
 package server
 
 // Familiars are the live agent sessions and the worktrees they are in. A
-// familiar.Watcher polls the session registry, and a familiar.Cache holds what
-// git last said about each repository, so that the poll runs no git. The cache
-// is written by the requests that list worktrees anyway, and by one background
-// goroutine that lists them when asked: at startup, after a refresh of the
-// repositories, and, for one repository only, when a session appears in or
-// leaves it and after a worktree removal or prune.
+// familiar.Watcher polls the session registry, and a familiar.Cache holds what git
+// last said about each repository, so that the poll runs no git. Requests that
+// list worktrees write the cache, and so does one background goroutine that lists
+// them when asked.
 //
-// The Familiars aspect can be disabled. The watcher then does not run and the
-// sessions are not shown, but the worktree cache is still kept, and removing or
-// pruning a worktree still reads the registry.
+// With the Familiars aspect disabled the watcher does not run and no sessions are
+// shown, but the cache is kept, and removing or pruning a worktree still reads the
+// registry.
 
 import (
 	"context"

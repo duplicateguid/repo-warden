@@ -110,15 +110,10 @@ func unstageUserService() {
 var ErrServiceNotReady = fmt.Errorf(
 	"the arcanum user service started but never answered its health endpoint")
 
-// awaitServiceReady reports whether the freshly started user service is
-// genuinely serving.
-//
-// Being active is necessary but nowhere near sufficient: systemd marks a
-// Type=simple unit active the instant it forks the process, before the daemon
-// has read its config or bound a listener. So the unit state is used only to
-// fail fast on a process that is not even running, and the actual verdict comes
-// from the daemon answering its own health endpoint — which additionally proves
-// it is arcanum on that port and not whatever else was already there.
+// awaitServiceReady reports whether the freshly started user service is serving.
+// systemd calls a Type=simple unit active as soon as the process is forked, so
+// the unit state only serves to fail fast. The verdict is the daemon's own answer
+// on its health endpoint, which also proves that it is arcanum on that port.
 func awaitServiceReady() bool {
 	if !isActiveFn() {
 		return false

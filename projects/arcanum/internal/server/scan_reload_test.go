@@ -309,8 +309,8 @@ func TestExternalConfigChangeIsPickedUp(t *testing.T) {
 	}
 }
 
-// TestDaemonSaveKeepsExternalChange is the regression test for the daemon
-// clobbering a CLI scan: its next save must build on the file, not replace it.
+// TestDaemonSaveKeepsExternalChange checks that the daemon's next save builds on a
+// file that the CLI changed, and does not replace it.
 func TestDaemonSaveKeepsExternalChange(t *testing.T) {
 	srv, file := reloadServer(t, &config.Config{})
 	file.write(&config.Config{Repos: []config.RepoEntry{{Path: "/repos/from-cli"}}})

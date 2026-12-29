@@ -52,17 +52,15 @@ type PruneRequest struct {
 }
 
 // PlanPrune decides what a prune of one repository's worktrees removes: the
-// landed and the orphaned ones, and with IncludeParked also the parked ones
-// that are clean and fully pushed. The main and bare worktrees are never
-// candidates and appear in neither result. Every other worktree is either in
-// remove or in skipped with the reason, in the order given. skipped is never
-// nil.
+// landed and the orphaned ones, and with IncludeParked also the parked ones that
+// are clean and fully pushed. Main and bare worktrees appear in neither result.
+// Every other one is in remove or in skipped with the reason, in the order given.
+// skipped is never nil.
 //
-// Whatever its state, a worktree is kept when a live session is in it, when it
-// is a subagent's and a session is live anywhere in the repository, when it is
-// locked, when it has uncommitted changes, when git could not remove it, or
-// when another worktree or a protected directory is inside it (removing it
-// would take those files too).
+// A worktree is always kept when it is locked or has uncommitted changes, when a
+// live session is in it (for a subagent's, anywhere in the repository), when git
+// could not remove it, or when another worktree or a protected directory is
+// inside it.
 func PlanPrune(req PruneRequest) (remove []git.WorktreeInfo, skipped []PruneSkip) {
 	skipped = []PruneSkip{}
 	for _, wt := range req.Worktrees {

@@ -6,7 +6,7 @@ export function getConnections(s: Scene): Connection[] {
 }
 
 export function isPluginGlyphId(s: Scene, id: number): boolean {
-  return s.pGlyphs.some(pg => pg.glyphId === id);
+  return s.pluginIndex.has(id);
 }
 
 export function drawConnections(s: Scene, time: number, connections: Connection[]) {
@@ -14,8 +14,10 @@ export function drawConnections(s: Scene, time: number, connections: Connection[
     const a = anyGlyphById(s, idA);
     const b = anyGlyphById(s, idB);
     if (!a || !b) continue;
-    const isPlugin = isPluginGlyphId(s, idA) || isPluginGlyphId(s, idB);
-    const bothPlugin = isPluginGlyphId(s, idA) && isPluginGlyphId(s, idB);
+    const aIsPlugin = isPluginGlyphId(s, idA);
+    const bIsPlugin = isPluginGlyphId(s, idB);
+    const isPlugin = aIsPlugin || bIsPlugin;
+    const bothPlugin = aIsPlugin && bIsPlugin;
     const maxDist = isPlugin ? CONNECTION_DIST * 1.3 : CONNECTION_DIST;
     const proximity = 1 - d / maxDist;
     const shimmer = 0.7 + Math.sin(time * 0.001 + idA * 0.5 + idB * 0.3) * 0.3;
@@ -26,7 +28,10 @@ export function drawConnections(s: Scene, time: number, connections: Connection[
     s.ctx.beginPath();
     s.ctx.moveTo(a.x, a.y);
     s.ctx.lineTo(b.x, b.y);
-    s.ctx.strokeStyle = `rgba(${r},${g},${bl},${alpha})`;
+    // The opacity goes in globalAlpha: in the colour it would make a new string
+    // for the browser to parse for each of some 200 lines on every frame.
+    s.ctx.strokeStyle = `rgb(${r},${g},${bl})`;
+    s.ctx.globalAlpha = alpha;
     s.ctx.lineWidth = linkLineWidth(bothPlugin, isPlugin);
     if (bothPlugin) {
       s.ctx.setLineDash([8, 6]);
@@ -36,4 +41,5 @@ export function drawConnections(s: Scene, time: number, connections: Connection[
       s.ctx.setLineDash([]);
     }
   }
+  s.ctx.globalAlpha = 1;
 }

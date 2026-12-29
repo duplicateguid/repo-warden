@@ -13,6 +13,7 @@ export function canvasContextMock() {
     fillRect: vi.fn(),
     lineTo: vi.fn(),
     moveTo: vi.fn(),
+    setLineDash: vi.fn(),
     setTransform: vi.fn(),
     stroke: vi.fn(),
     fillStyle: '',

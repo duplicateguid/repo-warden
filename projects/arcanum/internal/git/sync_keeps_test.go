@@ -257,43 +257,6 @@ func TestSyncRepo_GitWarnings(t *testing.T) {
 	}
 }
 
-// TestRecoverStashesIgnoresABrokenRef has a ref among the auto-stashes that names
-// no commit. Git warns of it, and that warning is not an entry to recover.
-func TestRecoverStashesIgnoresABrokenRef(t *testing.T) {
-	t.Parallel()
-	e := newSharedBranchEnv(t)
-	dir := filepath.Join(e.mine, ".git", filepath.FromSlash(autoStashRefs))
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	writeTestFile(t, dir, "broken", "not a commit\n")
-
-	if left, err := recoverStashes(t.Context(), e.mine); left != nil || err != nil {
-		t.Errorf("recoverStashes() = %+v, %v, want nothing to recover", left, err)
-	}
-}
-
-// TestListAutoStashesTakesOnlyItsOwn checks what is read as an entry.
-func TestListAutoStashesTakesOnlyItsOwn(t *testing.T) {
-	sha := strings.Repeat("a", 40)
-	out := strings.Join([]string{
-		"warning: ignoring broken ref " + autoStashRefs + "broken",
-		sha + " " + autoStashRefs + "one",
-		sha + " refs/heads/main",
-		"short " + autoStashRefs + "two",
-		sha,
-	}, "\n")
-	useMock(t, newMock(map[string]resp{
-		testRepo + " for-each-ref --format=%(objectname) %(refname) " + autoStashRefs: {output: out},
-	}))
-
-	stashes, err := listAutoStashes(t.Context(), testRepo)
-
-	if err != nil || len(stashes) != 1 || stashes[0].ref != autoStashRefs+"one" || stashes[0].sha != sha {
-		t.Errorf("listAutoStashes() = %+v, %v, want the one entry", stashes, err)
-	}
-}
-
 // TestFailedPushKeepsACommitMadeMeanwhile has the user commit while the sync
 // pushes the rebased branch. Backing out must not take the branch off that
 // commit.

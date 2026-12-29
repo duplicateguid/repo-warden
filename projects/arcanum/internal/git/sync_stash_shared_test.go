@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -19,48 +18,6 @@ const (
 	siblingEdit = "edited in the sibling\n"
 	mineEdit    = "edited in mine\n"
 )
-
-// hookRunner calls before ahead of a git command in the repository dir, and
-// returns its answer instead of running the command when it has one.
-type hookRunner struct {
-	Runner
-	dir    string
-	before func(args []string) (answered bool, out string, err error)
-}
-
-func (r *hookRunner) Run(ctx context.Context, repoPath string, args ...string) (string, error) {
-	if repoPath == r.dir {
-		if answered, out, err := r.before(args); answered {
-			return out, err
-		}
-	}
-	return r.Runner.Run(ctx, repoPath, args...)
-}
-
-// addSibling links a worktree to mine that has an edit and an untracked file.
-func (e *sharedBranchEnv) addSibling() string {
-	e.t.Helper()
-	sibling := filepath.Join(e.t.TempDir(), "sibling")
-	gitRun(e.t, e.mine, "worktree", "add", "-b", "sibling", sibling)
-	writeTestFile(e.t, sibling, fileShared, siblingEdit)
-	writeTestFile(e.t, sibling, fileWIP, siblingEdit)
-	return sibling
-}
-
-func writeTestFile(t *testing.T, dir, name, content string) {
-	t.Helper()
-	if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func assertFile(t *testing.T, dir, name, want string) {
-	t.Helper()
-	got, err := os.ReadFile(filepath.Join(dir, name))
-	if err != nil || string(got) != want {
-		t.Errorf("%s in %s = %q, %v, want %q", name, filepath.Base(dir), got, err, want)
-	}
-}
 
 // TestUsersStashIsLeftAlone has the user push onto the stash, from another
 // worktree, at each step of a sync that puts changes aside and restores them.

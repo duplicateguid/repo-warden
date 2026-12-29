@@ -24,7 +24,7 @@ func TestSyncRepo(t *testing.T) {
 	}{
 		// Pre-flight checks
 		{
-			name:  "stash fails skips sync",
+			name:  "status fails",
 			setup: func(t *testing.T) string { t.Helper(); return testRepo },
 			mock: func(rp string) map[string]resp {
 				return map[string]resp{
@@ -33,11 +33,11 @@ func TestSyncRepo(t *testing.T) {
 					rp + " rev-parse --abbrev-ref HEAD":                      {output: "main"},
 					rp + " fetch --all --prune":                              {output: ""},
 					rp + " rev-list --left-right --count HEAD...@{upstream}": {output: "0\t1"},
-					rp + " stash create":                                     {output: "error", err: fmt.Errorf("stash failed")},
+					rp + " status --porcelain=v2 -z --untracked-files=no --ignore-submodules=dirty --no-renames": {output: "error", err: errTest},
 				}
 			},
-			wantStatus: SyncStatusSkipped,
-			detailSub:  "stash failed",
+			wantErr:   true,
+			errSubstr: "looking for uncommitted changes",
 		},
 		{
 			name: "rebase in progress",
@@ -78,12 +78,12 @@ func TestSyncRepo(t *testing.T) {
 			setup: func(t *testing.T) string { t.Helper(); return testRepo },
 			mock: func(rp string) map[string]resp {
 				return map[string]resp{
-					rp + " rev-parse --git-dir":                               {output: "/nonexistent"},
-					rp + " symbolic-ref refs/remotes/origin/HEAD":             {output: "refs/remotes/origin/main"},
-					rp + " rev-parse --abbrev-ref HEAD":                       {output: "main"},
-					rp + " fetch --all --prune":                               {output: ""},
-					rp + " rev-list --left-right --count HEAD...@{upstream}":  {output: "0\t1"},
-					rp + " merge --ff-only --no-overwrite-ignore @{upstream}": {output: "Already up to date."},
+					rp + " rev-parse --git-dir":                                                          {output: "/nonexistent"},
+					rp + " symbolic-ref refs/remotes/origin/HEAD":                                        {output: "refs/remotes/origin/main"},
+					rp + " rev-parse --abbrev-ref HEAD":                                                  {output: "main"},
+					rp + " fetch --all --prune":                                                          {output: ""},
+					rp + " rev-list --left-right --count HEAD...@{upstream}":                             {output: "0\t1"},
+					rp + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore @{upstream}": {output: "Already up to date."},
 				}
 			},
 			wantStatus: SyncStatusSynced,
@@ -94,15 +94,15 @@ func TestSyncRepo(t *testing.T) {
 			setup: func(t *testing.T) string { t.Helper(); return testRepo },
 			mock: func(rp string) map[string]resp {
 				return map[string]resp{
-					rp + " rev-parse --git-dir":                               {output: "/nonexistent"},
-					rp + " symbolic-ref refs/remotes/origin/HEAD":             {output: "refs/remotes/origin/main"},
-					rp + " rev-parse --abbrev-ref HEAD":                       {output: "main"},
-					rp + " fetch --all --prune":                               {output: ""},
-					rp + " rev-list --left-right --count HEAD...@{upstream}":  {output: "0\t1"},
-					rp + " merge --ff-only --no-overwrite-ignore @{upstream}": {output: "fatal: not possible", err: fmt.Errorf("exit 1")},
+					rp + " rev-parse --git-dir":                                                          {output: "/nonexistent"},
+					rp + " symbolic-ref refs/remotes/origin/HEAD":                                        {output: "refs/remotes/origin/main"},
+					rp + " rev-parse --abbrev-ref HEAD":                                                  {output: "main"},
+					rp + " fetch --all --prune":                                                          {output: ""},
+					rp + " rev-list --left-right --count HEAD...@{upstream}":                             {output: "0\t1"},
+					rp + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore @{upstream}": {output: "fatal: not possible", err: fmt.Errorf("exit 1")},
 				}
 			},
-			wantStatus: SyncStatusSkipped,
+			wantStatus: SyncStatusFailed,
 			detailSub:  "fast-forward failed",
 		},
 		// Phase 2 — merged branch cleanup
@@ -111,16 +111,16 @@ func TestSyncRepo(t *testing.T) {
 			setup: func(t *testing.T) string { t.Helper(); return testRepo },
 			mock: func(rp string) map[string]resp {
 				return map[string]resp{
-					rp + " rev-parse --git-dir":                                         {output: "/nonexistent"},
-					rp + " symbolic-ref refs/remotes/origin/HEAD":                       {output: "refs/remotes/origin/main"},
-					rp + " rev-parse --abbrev-ref HEAD":                                 {output: "feature"},
-					rp + " fetch --all --prune":                                         {output: ""},
-					rp + " rev-parse --verify refs/remotes/origin/feature":              {err: fmt.Errorf("not found")},
-					rp + " config --get branch.feature.remote":                          {output: "origin"},
-					rp + " checkout --no-recurse-submodules --no-overwrite-ignore main": {output: ""},
-					rp + " branch -D feature":                                           {output: ""},
-					rp + " rev-list --left-right --count HEAD...@{upstream}":            {output: "0\t1"},
-					rp + " merge --ff-only --no-overwrite-ignore @{upstream}":           {output: "Already up to date."},
+					rp + " rev-parse --git-dir":                                                          {output: "/nonexistent"},
+					rp + " symbolic-ref refs/remotes/origin/HEAD":                                        {output: "refs/remotes/origin/main"},
+					rp + " rev-parse --abbrev-ref HEAD":                                                  {output: "feature"},
+					rp + " fetch --all --prune":                                                          {output: ""},
+					rp + " rev-parse --verify refs/remotes/origin/feature":                               {err: fmt.Errorf("not found")},
+					rp + " config --get branch.feature.remote":                                           {output: "origin"},
+					rp + " checkout --no-recurse-submodules --no-overwrite-ignore main":                  {output: ""},
+					rp + " branch -D feature":                                                            {output: ""},
+					rp + " rev-list --left-right --count HEAD...@{upstream}":                             {output: "0\t1"},
+					rp + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore @{upstream}": {output: "Already up to date."},
 				}
 			},
 			wantStatus: SyncStatusCleaned,
@@ -160,7 +160,7 @@ func TestSyncRepo(t *testing.T) {
 					rp + " rev-parse origin/feature":                                              {output: "def456"},
 					rp + " merge-base --is-ancestor origin/feature HEAD":                          {output: ""},
 					rp + " rev-list --merges --parents origin/main..HEAD":                         {output: ""},
-					rp + " rebase origin/main":                                                    {output: ""},
+					rp + " rebase --no-autostash origin/main":                                     {output: ""},
 					rp + " push origin --force-with-lease=feature:def456 HEAD:refs/heads/feature": {output: ""},
 				}
 			},
@@ -233,7 +233,7 @@ func TestSyncRepo(t *testing.T) {
 					rp + " rev-parse origin/feature":                       {output: "def456"},
 					rp + " merge-base --is-ancestor origin/feature HEAD":   {output: ""},
 					rp + " rev-list --merges --parents origin/main..HEAD":  {output: ""},
-					rp + " rebase origin/main":                             {output: "CONFLICT", err: fmt.Errorf("conflict")},
+					rp + " rebase --no-autostash origin/main":              {output: "CONFLICT", err: fmt.Errorf("conflict")},
 					rp + " rebase --abort":                                 {output: ""},
 				}
 			},
@@ -256,7 +256,7 @@ func TestSyncRepo(t *testing.T) {
 					rp + " rev-parse origin/feature":                                              {output: "def456"},
 					rp + " merge-base --is-ancestor origin/feature HEAD":                          {output: ""},
 					rp + " rev-list --merges --parents origin/main..HEAD":                         {output: ""},
-					rp + " rebase origin/main":                                                    {output: ""},
+					rp + " rebase --no-autostash origin/main":                                     {output: ""},
 					rp + " push origin --force-with-lease=feature:def456 HEAD:refs/heads/feature": {output: "rejected", err: fmt.Errorf("push failed")},
 					rp + " reset --keep --no-recurse-submodules abc123":                           {output: ""},
 				}

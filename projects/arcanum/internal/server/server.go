@@ -66,8 +66,8 @@ type Server struct {
 	wsUpgrader      websocket.Upgrader
 	limiter         *CommandLimiter
 
-	// locks holds a repository for whatever moves its HEAD, stashes or rewrites
-	// a branch: requests here, and the scheduler's syncs.
+	// locks holds a repository for whatever moves its HEAD or rewrites a
+	// branch: requests here, and the scheduler's syncs.
 	locks *repolock.Locks
 
 	// work runs the background goroutines, so that Close can wait for them and

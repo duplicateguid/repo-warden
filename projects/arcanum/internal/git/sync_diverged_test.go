@@ -53,7 +53,7 @@ func TestSyncRepoNamesTheDivergedBranch(t *testing.T) {
 					e.t.Fatalf("write: %v", err)
 				}
 			},
-			wantStatus: SyncStatusSkipped,
+			wantStatus: SyncStatusBlocked,
 		},
 		{
 			name: "only behind, after pulled commits were reset away",

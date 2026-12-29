@@ -30,12 +30,13 @@ func syncCmd() *cobra.Command {
     rebase onto the default branch and push with --force-with-lease pinned to the
     fetched remote commit. Nothing is pushed when the branch already matches the remote.
 
-Uncommitted changes to tracked files are stashed when the branch has to move, and
-restored afterwards. If they conflict with the update, the result starts with ⚠
-and names the stash that keeps them. Untracked files stay where they are.
+Uncommitted changes are never stashed or moved. With changes to tracked files a
+branch is still fast-forwarded and pushed, unless the update changes the same
+files. Where a rebase or the cleanup of a merged branch is needed, or where a file
+that git does not track is in the way, the repository is reported as blocked, with
+those files, which stay as they are. Commit, stash, discard or move them and sync
+again: the dashboard shows the repository as blocked until a sync succeeds.
 Skips repos with an active rebase or merge, and task branches with no upstream.
-A repository that files in its working tree keep from syncing is reported with
-those files, and the dashboard shows it as blocked until a sync succeeds.
 
 With worktree_auto_prune on, each synced repository then has its landed and
 orphaned worktrees removed, along with their git-ignored files.`,
@@ -91,7 +92,7 @@ orphaned worktrees removed, along with their git-ignored files.`,
 // that was skipped is.
 func syncSucceeded(result *git.SyncResult) bool {
 	switch result.Status {
-	case git.SyncStatusFailed, git.SyncStatusUnrestored, git.SyncStatusBlocked:
+	case git.SyncStatusFailed, git.SyncStatusBlocked:
 		return false
 	}
 	return true
@@ -115,8 +116,6 @@ func printSyncResult(result *git.SyncResult) {
 		fmt.Println(ui.CyanText.Render("♻ " + result.Detail))
 	case git.SyncStatusSkipped:
 		fmt.Println(ui.Warning.Render("⏭ " + result.Detail))
-	case git.SyncStatusUnrestored:
-		fmt.Println(ui.Error.Render("⚠ " + result.Detail))
 	case git.SyncStatusFailed:
 		fmt.Println(ui.Error.Render("✗ " + result.Detail))
 	case git.SyncStatusBlocked:
@@ -130,16 +129,21 @@ func printBlockedFiles(block *git.SyncBlock) {
 	if block == nil {
 		return
 	}
-	for _, file := range block.Files {
+	printFiles(block.Files, block.FileCount)
+}
+
+// printFiles lists files, which are the first of count.
+func printFiles(files []string, count int) {
+	for _, file := range files {
 		fmt.Println("      " + file)
 	}
-	if more := block.FileCount - len(block.Files); more > 0 {
+	if more := count - len(files); more > 0 {
 		fmt.Println(ui.Dim.Render(fmt.Sprintf("      and %d more", more)))
 	}
 }
 
-// syncOneRepo syncs one repository. ok is false when the sync failed, was
-// blocked, or left uncommitted changes in a stash.
+// syncOneRepo syncs one repository. ok is false when the sync failed or was
+// blocked.
 func syncOneRepo(ctx context.Context, repoPath, name string, dryRun bool) (ok bool, err error) {
 	if dryRun {
 		return true, dryRunSync(ctx, repoPath, name)
@@ -180,11 +184,34 @@ func dryRunSync(ctx context.Context, repoPath, name string) error {
 	if onDefault {
 		detail = fmt.Sprintf("✓ would fast-forward %s", defaultBranch)
 	}
-	if git.HasUncommittedChanges(ctx, repoPath) {
-		detail += " (auto-stash if needed)"
-	}
 	fmt.Println(ui.Success.Render(detail))
+	printMayBlock(ctx, repoPath, onDefault)
 	return nil
+}
+
+// printMayBlock names the files that would block a sync, and says when.
+func printMayBlock(ctx context.Context, repoPath string, onDefault bool) {
+	when := "if it has to rebase, or changes these files"
+	if onDefault {
+		when = "if it changes these files"
+	}
+	uncommitted, err := git.UncommittedFiles(ctx, repoPath)
+	printBlocker("uncommitted changes", when, uncommitted, err)
+	hidden, err := git.AssumedUnchanged(ctx, repoPath)
+	printBlocker("files marked assume-unchanged", when, hidden, err)
+}
+
+// printBlocker prints files unless there are none, or err when they are not known.
+func printBlocker(what, when string, files []string, err error) {
+	if err != nil {
+		fmt.Println(ui.Error.Render("      " + err.Error()))
+		return
+	}
+	if len(files) == 0 {
+		return
+	}
+	fmt.Println(ui.Warning.Render(fmt.Sprintf("      would be blocked by %s %s:", what, when)))
+	printFiles(files[:min(len(files), git.MaxBlockedFiles)], len(files))
 }
 
 // syncAllRepos syncs every repository and returns the paths of those synced and
@@ -239,9 +266,6 @@ func syncSummary(counts map[string]int) string {
 		ui.Error.Render(strconv.Itoa(counts[git.SyncStatusFailed])))
 	if blocked := counts[git.SyncStatusBlocked]; blocked > 0 {
 		summary += fmt.Sprintf(", %s blocked", ui.Error.Render(strconv.Itoa(blocked)))
-	}
-	if unrestored := counts[git.SyncStatusUnrestored]; unrestored > 0 {
-		summary += fmt.Sprintf(", %s with uncommitted changes left in a stash", ui.Error.Render(strconv.Itoa(unrestored)))
 	}
 	return summary
 }

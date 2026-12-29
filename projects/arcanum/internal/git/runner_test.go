@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -18,28 +19,33 @@ type mockRunner struct {
 }
 
 func (m *mockRunner) Run(_ context.Context, repoPath string, args ...string) (string, error) {
-	args, isCreate := noChanges(args)
-	key := strings.Join(append([]string{repoPath}, args...), " ")
+	if resp, ok := m.responses[repoPath+" "+strings.Join(args, " ")]; ok {
+		return resp.output, resp.err
+	}
+	args, output, known := noChanges(args)
+	key := repoPath + " " + strings.Join(args, " ")
 	if resp, ok := m.responses[key]; ok {
 		return resp.output, resp.err
 	}
-	if isCreate {
-		return "", nil
+	if known {
+		return output, nil
 	}
 	return "", fmt.Errorf("unexpected call: %s", key)
 }
 
-// noChanges answers the command that stores uncommitted changes, whose message
-// is different each time, unless the responses do so by its first two words. It
-// also answers what a sync asks before it moves HEAD, and finds nothing: no file
-// marked assume-unchanged, and no file that the update adds.
-func noChanges(args []string) (key []string, isCreate bool) {
-	if len(args) == 3 && args[0] == gitSubcmdStash && args[1] == "create" {
-		return args[:2], true
+// noChanges answers what a sync asks before it moves HEAD, unless the responses
+// do, and finds nothing: no uncommitted change, no marked file, and no file that
+// the update writes. The branch does have a commit to replay, so that a sync
+// rebases. A key leaves out the settings that a command is run with.
+func noChanges(args []string) (key []string, output string, known bool) {
+	args = withoutConfig(args)
+	command := strings.Join(args, " ")
+	if strings.HasPrefix(command, "rev-list --max-count=1 ") {
+		return args, "c0ffee", true
 	}
-	listsHidden := len(args) == 3 && args[0] == gitSubcmdLsFiles && args[1] == "-v"
-	listsAdded := len(args) > 3 && args[0] == "diff" && args[3] == "--diff-filter=A"
-	return args, listsHidden || listsAdded
+	return args, "", slices.ContainsFunc([]string{
+		"status --porcelain=v2 -z", "ls-files -v", "ls-files --stage", "diff --raw", "diff --cached", "log --format= ",
+	}, func(prefix string) bool { return strings.HasPrefix(command, prefix) })
 }
 
 type resp struct {

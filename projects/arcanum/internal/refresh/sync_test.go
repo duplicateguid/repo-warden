@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -93,13 +92,12 @@ func TestSyncAllIsBounded(t *testing.T) {
 func TestSyncHeld(t *testing.T) {
 	boom := errors.New("boom")
 	tests := []struct {
-		name         string
-		result       *git.SyncResult
-		err          error
-		wantNotified bool
+		name   string
+		result *git.SyncResult
+		err    error
 	}{
 		{name: "synced", result: &git.SyncResult{Status: git.SyncStatusSynced}},
-		{name: "changes in a stash", result: &git.SyncResult{Status: git.SyncStatusUnrestored, Detail: "in stash 5a5"}, wantNotified: true},
+		{name: "failed", result: &git.SyncResult{Status: git.SyncStatusFailed}},
 		{name: "error", err: boom},
 		{name: "no result"},
 	}
@@ -120,11 +118,8 @@ func TestSyncHeld(t *testing.T) {
 			if result != tt.result || !errors.Is(err, tt.err) {
 				t.Errorf("SyncHeld() = %+v, %v", result, err)
 			}
-			if (len(notified) == 1) != tt.wantNotified {
-				t.Fatalf("notifications = %+v", notified)
-			}
-			if tt.wantNotified && (notified[0].Type != notification.EventRefreshUnrestored || !strings.Contains(notified[0].Detail, tt.result.Detail)) {
-				t.Errorf("notification = %+v", notified[0])
+			if len(notified) != 0 {
+				t.Errorf("notifications = %+v, want none", notified)
 			}
 			if release, err := locks.Acquire(t.Context(), repo); err != nil {
 				t.Errorf("still held after the sync: %v", err)
@@ -166,7 +161,6 @@ func TestSummarizeSyncs(t *testing.T) {
 		{name: "unchanged", synced: []SyncedRepo{of(git.SyncStatusUnchanged)}, want: Summary{TotalUpToDate: 1}},
 		{name: "skipped", synced: []SyncedRepo{of(git.SyncStatusSkipped)}, want: Summary{TotalSkipped: 1}},
 		{name: "failed", synced: []SyncedRepo{of(git.SyncStatusFailed)}, want: Summary{TotalErrors: 1}},
-		{name: "unrestored", synced: []SyncedRepo{of(git.SyncStatusUnrestored)}, want: Summary{TotalErrors: 1}},
 		{name: "not run", synced: []SyncedRepo{{Path: syncedPath, Err: errors.New("boom")}}, want: Summary{TotalErrors: 1}},
 		{name: "two failed", synced: []SyncedRepo{of(git.SyncStatusFailed), of(git.SyncStatusFailed)}, want: Summary{TotalErrors: 2}},
 	}

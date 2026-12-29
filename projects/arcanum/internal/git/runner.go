@@ -112,6 +112,8 @@ const (
 	gitSubcmdRevParse      = "rev-parse"
 	gitSubcmdWorktree      = "worktree"
 	gitSubcmdPull          = "pull"
+	gitSubcmdFetch         = "fetch"
+	gitSubcmdCatFile       = "cat-file"
 	gitSubcmdRebase        = "rebase"
 	currentUpstream        = "@{upstream}"
 	flagFFOnly             = "--ff-only"

@@ -60,3 +60,90 @@ func TestListAutoStashesTakesOnlyItsOwn(t *testing.T) {
 		t.Errorf("listAutoStashes() = %+v, %v, want the one entry", stashes, err)
 	}
 }
+
+// leaveStash puts the changes of the worktree dir where a sync of an earlier
+// version did, and returns the commit that has them.
+func (e *sharedBranchEnv) leaveStash(dir string) string {
+	e.t.Helper()
+	writeTestFile(e.t, dir, fileShared, siblingEdit)
+	sha := gitRun(e.t, dir, "stash", "create", stashMessage+" token")
+	gitRun(e.t, dir, "update-ref", autoStashRefs+"token", sha)
+	gitRun(e.t, dir, "checkout", "--", fileShared)
+	return sha
+}
+
+// TestSyncRepo_RecoversWhatAnOlderSyncLeft has a sync of an earlier version leave
+// a stash behind, first with its process still alive.
+func TestSyncRepo_RecoversWhatAnOlderSyncLeft(t *testing.T) {
+	t.Parallel()
+	e := newSharedBranchEnv(t)
+	sibling := e.addSibling()
+	sha := e.leaveStash(sibling)
+	refs := func() string {
+		return gitRun(t, e.mine, "for-each-ref", "--format=%(objectname)", autoStashRefs)
+	}
+
+	release, claimed := claimStashes(t.Context(), sibling)
+	if !claimed {
+		t.Fatal("the lock is not free")
+	}
+	e.assertSynced(SyncStatusUnchanged)
+	if got := refs(); got != sha {
+		t.Errorf("stash = %q, want %s left alone", got, sha)
+	}
+
+	release()
+	res := e.assertSynced(SyncStatusFailed)
+	if !strings.Contains(res.Detail, "git stash apply "+sha) {
+		t.Errorf("SyncRepo() = %+v, want it to name stash %s", res, sha)
+	}
+	if got := refs(); got != "" {
+		t.Errorf("stash of the sync left behind: %s", got)
+	}
+	if list := gitRun(t, e.mine, "stash", "list"); !strings.Contains(list, "On sibling") || strings.Contains(list, "\n") {
+		t.Errorf("stash = %q, want one entry that names the branch", list)
+	}
+
+	e.assertSynced(SyncStatusUnchanged)
+	gitRun(t, sibling, "stash", "pop")
+	assertFile(t, sibling, fileShared, siblingEdit)
+}
+
+// TestSyncRepo_StashNotTaken has git refuse to move the entry to the user's
+// stash. It stays where it is, under a name that works, and the next sync tries
+// again.
+func TestSyncRepo_StashNotTaken(t *testing.T) {
+	e := newSharedBranchEnv(t)
+	sha := e.leaveStash(e.mine)
+	logged := captureLog(t)
+	useRunner(t, &hookRunner{Runner: execRunner{}, dir: e.mine, before: func(args []string) (bool, string, error) {
+		return args[0] == gitSubcmdStash && args[1] == "store", "Cannot update refs/stash", errTest
+	}})
+
+	res := e.assertSynced(SyncStatusFailed)
+
+	if ref := autoStashRefs + "token"; !strings.Contains(res.Detail, "git stash apply "+ref) || !strings.Contains(logged.String(), ref) {
+		t.Errorf("SyncRepo() = %+v, logged %q, want both to name %s", res, logged, ref)
+	}
+	SetRunner(nil)
+	if res = e.assertSynced(SyncStatusFailed); !strings.Contains(res.Detail, sha) {
+		t.Errorf("next SyncRepo() = %+v, want it to name %s", res, sha)
+	}
+}
+
+// TestSyncRepo_StashNotDropped has git fail to delete the entry once the user's
+// stash has it. One entry too many loses nothing, but must not be silent.
+func TestSyncRepo_StashNotDropped(t *testing.T) {
+	e := newSharedBranchEnv(t)
+	sha := e.leaveStash(e.mine)
+	logged := captureLog(t)
+	useRunner(t, &hookRunner{Runner: execRunner{}, dir: e.mine, before: func(args []string) (bool, string, error) {
+		return args[0] == gitSubcmdUpdateRef && args[1] == "-d", "cannot lock ref", errTest
+	}})
+
+	res := e.assertSynced(SyncStatusFailed)
+
+	if !strings.Contains(res.Detail, sha) || !strings.Contains(logged.String(), "cannot lock ref") {
+		t.Errorf("SyncRepo() = %+v, logged %q, want the entry and why it is still there", res, logged)
+	}
+}

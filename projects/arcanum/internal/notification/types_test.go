@@ -75,7 +75,6 @@ func TestCategoryOf(t *testing.T) {
 		{EventRefreshComplete, CategoryRefresh},
 		{EventRefreshError, CategoryRefresh},
 		{EventRefreshDiverged, CategoryRefresh},
-		{EventRefreshUnrestored, CategoryRefresh},
 		{EventRefreshBlocked, CategoryRefresh},
 		{EventSecurityScanComplete, CategorySecurity},
 		{EventSecurityScanFailed, CategorySecurity},

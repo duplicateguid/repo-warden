@@ -43,8 +43,7 @@ type Synced struct {
 	// OK are the repositories whose sync went well, had nothing to do or was
 	// skipped.
 	OK []string
-	// Failed are those whose sync failed, was blocked, or left uncommitted
-	// changes in a stash.
+	// Failed are those whose sync failed or was blocked.
 	Failed []string
 	// Changed are those, of either kind, in which the sync changed something.
 	Changed []string
@@ -352,11 +351,10 @@ func (s *Scheduler) emitRefreshEvents(bus *notification.EventBus, summary *refre
 }
 
 // emitRepoEvents publishes error and diverged events for a single repo result.
-// A blocked repository, and uncommitted changes left in a stash, have their own
-// events.
+// A blocked repository has an event of its own.
 func (s *Scheduler) emitRepoEvents(bus *notification.EventBus, repo *refresh.RepoResult) {
 	toldAlready := slices.ContainsFunc(repo.Branches, func(branch refresh.BranchResult) bool {
-		return branch.Status == refresh.StatusUnrestored || branch.Status == refresh.StatusBlocked
+		return branch.Status == refresh.StatusBlocked
 	})
 	if repo.Error != "" && !toldAlready {
 		notification.PublishIfBus(bus, notification.New(

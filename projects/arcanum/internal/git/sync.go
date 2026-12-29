@@ -19,16 +19,12 @@ const (
 	SyncStatusSkipped   = "skipped"
 	SyncStatusFailed    = "failed"
 	SyncStatusCleaned   = "cleaned"
-	// SyncStatusUnrestored means that uncommitted changes which a sync put aside
-	// did not all go back into the working tree. The detail names the stash that
-	// has them, and what else became of the sync.
-	SyncStatusUnrestored = "unrestored"
 )
 
 // SyncResult holds the outcome of a sync operation on a single repo.
 type SyncResult struct {
 	// Status is one of the SyncStatus constants: "synced", "unchanged",
-	// "cleaned", "skipped", "failed", "unrestored" or "blocked".
+	// "cleaned", "skipped", "failed" or "blocked".
 	Status string `json:"status"`
 	Detail string `json:"detail"`
 	// Blocked says why the repository cannot be synced. It is set exactly when
@@ -39,8 +35,8 @@ type SyncResult struct {
 	Busy bool `json:"busy,omitempty"`
 	// Changed says that the checked-out commit is another one than before the
 	// sync, that a merged branch was removed or that commits were pushed. It does
-	// not follow from Status: a sync that failed, or left uncommitted changes in a
-	// stash, can have moved the branch, and the next one then finds nothing to do.
+	// not follow from Status: a sync that failed or was blocked can have moved the
+	// branch before that.
 	Changed bool `json:"-"`
 	// DivergedBranch is the branch that a sync left alone because it and the
 	// branch that it was to be updated from both have commits of their own. It is
@@ -70,33 +66,6 @@ func GetDefaultBranch(ctx context.Context, repoPath string) (string, error) {
 		return "", fmt.Errorf("unexpected symbolic-ref output: %s", ref)
 	}
 	return strings.TrimPrefix(ref, prefix), nil
-}
-
-// Rebase runs git rebase onto the given branch (e.g. "origin/main").
-func Rebase(ctx context.Context, repoPath, onto string) error {
-	out, err := run(ctx, repoPath, "rebase", onto)
-	if err != nil {
-		return fmt.Errorf("rebase onto %s: %w: %s", onto, err, out)
-	}
-	return nil
-}
-
-// AbortRebase aborts an in-progress rebase.
-func AbortRebase(ctx context.Context, repoPath string) error {
-	out, err := run(ctx, repoPath, gitSubcmdRebase, flagAbort)
-	if err != nil {
-		return fmt.Errorf("rebase abort: %w: %s", err, out)
-	}
-	return nil
-}
-
-// HasUncommittedChanges returns true if the working tree has uncommitted changes.
-func HasUncommittedChanges(ctx context.Context, repoPath string) bool {
-	out, err := run(ctx, repoPath, "status", "--porcelain")
-	if err != nil {
-		return true // Assume dirty on error.
-	}
-	return strings.TrimSpace(out) != ""
 }
 
 // detailInProgress is why a sync leaves a repository alone that is in the
@@ -178,22 +147,21 @@ func GetCurrentBranch(ctx context.Context, repoPath string) (string, error) {
 	return strings.TrimSpace(out), nil
 }
 
-// hardReset resets HEAD, index, and working tree to the given commit. It leaves
-// the submodules alone: no stash holds what is uncommitted there.
-func hardReset(ctx context.Context, repoPath, commit string) error {
-	return reset(ctx, repoPath, "--hard", commit)
-}
-
-// keepReset is a hardReset that fails, and changes nothing, when a file that it
-// has to write has uncommitted changes.
+// keepReset resets HEAD, the index and the working tree to the given commit. It
+// fails, and changes nothing, when a file that it has to write has uncommitted
+// changes, or when anything is staged: the reset would keep the file but forget
+// what of it was staged. It leaves the submodules alone.
 func keepReset(ctx context.Context, repoPath, commit string) error {
-	return reset(ctx, repoPath, "--keep", commit)
-}
-
-func reset(ctx context.Context, repoPath, mode, commit string) error {
-	out, err := run(ctx, repoPath, "reset", mode, flagNoRecurse, commit)
+	staged, err := answer(ctx, repoPath, "diff", "--cached", "--name-only", flagNul, flagShowSubmodules)
 	if err != nil {
-		return fmt.Errorf("reset %s to %s: %w: %s", mode, commit, err, out)
+		return fmt.Errorf("looking for staged changes: %w: %s", err, staged)
+	}
+	if staged != "" {
+		return fmt.Errorf("not reset to %s, since changes are staged", commit)
+	}
+	out, err := run(ctx, repoPath, "reset", "--keep", flagNoRecurse, commit)
+	if err != nil {
+		return fmt.Errorf("reset to %s: %w: %s", commit, err, out)
 	}
 	return nil
 }
@@ -212,32 +180,37 @@ func hasUpstreamConfigured(ctx context.Context, repoPath, branch string) bool {
 // SyncRepo fetches a repository and brings its checked-out branch up to date:
 //
 //  1. fetch --all --prune, and by name what that skips but the sync needs
-//  2. if HEAD has to move, put uncommitted changes to tracked files aside
-//  3. default branch: fast-forward
-//  4. task branch whose remote ref is gone (merged): check out the default
+//  2. default branch: fast-forward
+//  3. task branch whose remote ref is gone (merged): check out the default
 //     branch, delete the task branch, fast-forward
-//  5. other task branch: rebase onto origin/<branch> if that has new commits,
-//     then onto origin/<default>; push if HEAD is not origin/<branch>, with
+//  4. other task branch: rebase onto origin/<branch> if that has new commits,
+//     then onto origin/<default>, or fast-forward when the branch has no
+//     commits to replay; push if HEAD is not origin/<branch>, with
 //     --force-with-lease pinned to the fetched SHA
-//  6. if submodule.recurse is on, check out the submodule commits
+//  5. if submodule.recurse is on, check out the submodule commits
+//
+// It never puts uncommitted changes aside. With changes to tracked files it does
+// only what git can do as a fast-forward, and pushes. Where more is needed, or
+// where a file that git does not track is in the way, the result is
+// SyncStatusBlocked and names the files. The working tree is then as it was, and
+// so is the branch, except that a task branch can have been fast-forwarded to
+// origin/<branch> before. See ADR 026.
 //
 // A failed rebase or push restores the original state. A repo is skipped when a
-// rebase, merge, cherry-pick or revert is in progress, or when an ignored file is
-// in the place of one that the update adds. Uncommitted changes that cannot all
-// be restored give SyncStatusUnrestored, whatever else happened.
+// rebase, merge, cherry-pick or revert is in progress.
 //
 // Ending ctx stops a fetch or push, lets a local change finish, and still does
-// what the sync owes the repository (abort, reset, stash). Unless the sync was
-// already done, the error is then that of ctx. See ADR 019 and ADR 020.
+// what the sync owes the repository (abort, reset). Unless the sync was already
+// done or blocked, the error is then that of ctx. See ADR 019.
 func SyncRepo(ctx context.Context, repoPath string) (*SyncResult, error) {
 	before := headOrNone(ctx, repoPath)
-	result, err := syncAndGiveBack(ctx, repoPath)
+	result, err := syncUnlessInterrupted(ctx, repoPath)
 	if err != nil {
 		return nil, err
 	}
 	// What a sync says it did is not all that can have moved the branch, so the
 	// commits are compared too.
-	result.Changed = result.Status == SyncStatusSynced || result.Status == SyncStatusCleaned ||
+	result.Changed = result.Changed || result.Status == SyncStatusSynced || result.Status == SyncStatusCleaned ||
 		headOrNone(context.WithoutCancel(ctx), repoPath) != before
 	return result, nil
 }
@@ -251,19 +224,19 @@ func headOrNone(ctx context.Context, repoPath string) string {
 	return head
 }
 
-// syncAndGiveBack is SyncRepo without the comparison of the commits.
-func syncAndGiveBack(ctx context.Context, repoPath string) (*SyncResult, error) {
+// syncUnlessInterrupted is SyncRepo without the comparison of the commits.
+func syncUnlessInterrupted(ctx context.Context, repoPath string) (*SyncResult, error) {
 	if left, err := recoverStashes(ctx, repoPath); left != nil || err != nil {
 		return left, err
 	}
-	tree := &workTree{repoPath: repoPath}
-	result, err := skippedUnstashed(syncRepo(ctx, tree))
-	if ctxErr := ctx.Err(); ctxErr != nil && !syncDone(result, err) {
+	result, err := syncRepo(ctx, repoPath)
+	blocked := err == nil && result.Status == SyncStatusBlocked
+	if ctxErr := ctx.Err(); ctxErr != nil && !blocked && !syncDone(result, err) {
 		// What git could not be asked any more reads as an answer, such as "no
-		// upstream branch", so the result does not hold.
-		result, err = nil, fmt.Errorf("sync interrupted: %w", ctxErr)
+		// upstream branch", so the result does not hold. One that names files does.
+		return nil, fmt.Errorf("sync interrupted: %w", ctxErr)
 	}
-	return tree.giveBack(ctx, result, err)
+	return result, err
 }
 
 // syncDone reports whether a sync did what it is for, or found that there was
@@ -275,8 +248,7 @@ func syncDone(result *SyncResult, err error) bool {
 	return result.Status == SyncStatusSynced || result.Status == SyncStatusUnchanged || result.Status == SyncStatusCleaned
 }
 
-func syncRepo(ctx context.Context, tree *workTree) (*SyncResult, error) {
-	repoPath := tree.repoPath
+func syncRepo(ctx context.Context, repoPath string) (*SyncResult, error) {
 	busy, err := operationInProgress(ctx, repoPath)
 	if err != nil {
 		return nil, err
@@ -296,7 +268,7 @@ func syncRepo(ctx context.Context, tree *workTree) (*SyncResult, error) {
 		return nil, err
 	}
 	submodules := ReadSubmodules(ctx, packageRunner{}, repoPath)
-	result, err := syncFetched(ctx, tree, currentBranch, defaultBranch)
+	result, err := syncFetched(ctx, repoPath, currentBranch, defaultBranch)
 	if !syncDone(result, err) {
 		return result, err
 	}
@@ -304,10 +276,9 @@ func syncRepo(ctx context.Context, tree *workTree) (*SyncResult, error) {
 }
 
 // syncFetched updates the checked-out branch from what was just fetched.
-func syncFetched(ctx context.Context, tree *workTree, currentBranch, defaultBranch string) (*SyncResult, error) {
-	repoPath := tree.repoPath
+func syncFetched(ctx context.Context, repoPath, currentBranch, defaultBranch string) (*SyncResult, error) {
 	if currentBranch == defaultBranch {
-		return syncDefaultBranch(ctx, tree, defaultBranch)
+		return syncDefaultBranch(ctx, repoPath, defaultBranch)
 	}
 	pushed, err := remoteRefExists(ctx, repoPath, currentBranch)
 	if err != nil {
@@ -319,7 +290,7 @@ func syncFetched(ctx context.Context, tree *workTree, currentBranch, defaultBran
 		if !hasUpstreamConfigured(ctx, repoPath, currentBranch) {
 			return &SyncResult{Status: SyncStatusSkipped, Detail: detailNoUpstream}, nil
 		}
-		return syncMergedBranch(ctx, tree, currentBranch, defaultBranch)
+		return syncMergedBranch(ctx, repoPath, currentBranch, defaultBranch)
 	}
 	if !HasUpstream(ctx, repoPath) {
 		return &SyncResult{Status: SyncStatusSkipped, Detail: detailNoUpstream}, nil
@@ -327,5 +298,5 @@ func syncFetched(ctx context.Context, tree *workTree, currentBranch, defaultBran
 	if !pushTargetIsOrigin(ctx, repoPath, currentBranch) {
 		return &SyncResult{Status: SyncStatusSkipped, Detail: unsupportedPushTargetDetail(currentBranch)}, nil
 	}
-	return syncTaskBranch(ctx, tree, currentBranch, defaultBranch)
+	return syncTaskBranch(ctx, repoPath, currentBranch, defaultBranch)
 }

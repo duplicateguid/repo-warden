@@ -99,39 +99,6 @@ func TestGetDefaultBranch(t *testing.T) {
 // Helper functions
 // ---------------------------------------------------------------------------
 
-func TestHasUncommittedChanges(t *testing.T) {
-	tests := []struct {
-		name string
-		mock map[string]resp
-		want bool
-	}{
-		{
-			name: "clean",
-			mock: map[string]resp{testRepo + " status --porcelain": {output: ""}},
-			want: false,
-		},
-		{
-			name: "dirty",
-			mock: map[string]resp{testRepo + " status --porcelain": {output: "M file.go"}},
-			want: true,
-		},
-		{
-			name: "error returns true",
-			mock: map[string]resp{testRepo + " status --porcelain": {err: fmt.Errorf("fail")}},
-			want: true,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			useMock(t, newMock(tt.mock))
-			got := HasUncommittedChanges(t.Context(), testRepo)
-			if got != tt.want {
-				t.Errorf("got %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestRemoteRefExists(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -284,33 +251,6 @@ func TestGetCurrentBranch(t *testing.T) {
 	}
 }
 
-func TestHardReset(t *testing.T) {
-	tests := []struct {
-		name    string
-		mock    map[string]resp
-		wantErr bool
-	}{
-		{
-			name: "success",
-			mock: map[string]resp{testRepo + " reset --hard --no-recurse-submodules abc123": {output: ""}},
-		},
-		{
-			name:    "failure",
-			mock:    map[string]resp{testRepo + " reset --hard --no-recurse-submodules abc123": {output: "error", err: fmt.Errorf("fail")}},
-			wantErr: true,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			useMock(t, newMock(tt.mock))
-			err := hardReset(t.Context(), testRepo, "abc123")
-			if (err != nil) != tt.wantErr {
-				t.Errorf("error = %v, wantErr %v", err, tt.wantErr)
-			}
-		})
-	}
-}
-
 func TestHasUpstreamConfigured(t *testing.T) {
 	tests := []struct {
 		name string
@@ -351,11 +291,11 @@ func TestRebase(t *testing.T) {
 	}{
 		{
 			name: "success",
-			mock: map[string]resp{testRepo + " rebase origin/main": {output: ""}},
+			mock: map[string]resp{testRepo + " rebase --no-autostash origin/main": {output: ""}},
 		},
 		{
 			name:    "failure",
-			mock:    map[string]resp{testRepo + " rebase origin/main": {output: "CONFLICT", err: fmt.Errorf("conflict")}},
+			mock:    map[string]resp{testRepo + " rebase --no-autostash origin/main": {output: "CONFLICT", err: fmt.Errorf("conflict")}},
 			wantErr: true,
 		},
 	}
@@ -485,30 +425,4 @@ func TestOperationInProgress(t *testing.T) {
 			}
 		})
 	}
-}
-
-// ---------------------------------------------------------------------------
-// safeAbortRebase
-// ---------------------------------------------------------------------------
-
-func TestSafeAbortRebase(t *testing.T) {
-	t.Run("abort succeeds, no rebase in progress after", func(t *testing.T) {
-		useMock(t, newMock(map[string]resp{
-			testRepo + " rebase --abort":      {output: ""},
-			testRepo + " rev-parse --git-dir": {output: "/nonexistent"},
-		}))
-		// Should not panic.
-		safeAbortRebase(t.Context(), testRepo, "abc123")
-	})
-
-	t.Run("abort fails, falls back to hard reset", func(t *testing.T) {
-		dir := t.TempDir()
-		os.MkdirAll(filepath.Join(dir, ".git", "rebase-merge"), 0o755)
-		useMock(t, newMock(map[string]resp{
-			dir + " rebase --abort":                              {output: "", err: fmt.Errorf("fail")},
-			dir + " rev-parse --git-dir":                         {output: ".git"},
-			dir + " reset --hard --no-recurse-submodules abc123": {output: ""},
-		}))
-		safeAbortRebase(t.Context(), dir, "abc123")
-	})
 }

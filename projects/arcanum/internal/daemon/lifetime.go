@@ -14,7 +14,7 @@ const (
 	// DrainTimeout is for a sync that is under way to finish by itself.
 	DrainTimeout = 30 * time.Second
 	// StopTimeout is for what was stopped after that to end. A sync then still
-	// gives stashed changes back, and an AI agent has 10 seconds to stop its tools.
+	// takes back a rebase, and an AI agent has 10 seconds to stop its tools.
 	StopTimeout = 30 * time.Second
 	// CloseTimeout is for the server: open requests, terminals and files.
 	CloseTimeout = 15 * time.Second

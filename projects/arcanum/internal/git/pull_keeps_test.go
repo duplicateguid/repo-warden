@@ -272,7 +272,7 @@ func (c cutOff) Run(ctx context.Context, repoPath string, args ...string) (strin
 		return "", errTest
 	}
 	out, err := execRunner{}.Run(ctx, repoPath, args...)
-	if err != nil && slices.Contains(args, "--strategy=ort") {
+	if err != nil && slices.Contains(args, flagStrategyORT) {
 		return out, errStopped
 	}
 	return out, err

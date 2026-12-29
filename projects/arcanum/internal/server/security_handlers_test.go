@@ -233,7 +233,8 @@ func TestSecurityTriggerFixBranches(t *testing.T) {
 				t.Fatalf("status = %q, want %q", got[jsonKeyStatus], tt.wantStatus)
 			}
 			srv.securityFixer.Cancel(id)
-			time.Sleep(250 * time.Millisecond)
+			// The job writes to the test's directories until it has ended.
+			within(t, func() { <-srv.securityFixer.Stop() })
 		})
 	}
 }

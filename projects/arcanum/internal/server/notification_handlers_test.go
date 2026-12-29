@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/notification"
@@ -550,8 +549,7 @@ func TestHandleEventBusToStore(t *testing.T) {
 	n := notification.New(notification.EventRefreshComplete, notification.SeverityInfo, "Bus test")
 	srv.eventBus.Publish(notification.Event{Notification: n})
 
-	// Wait for async delivery.
-	time.Sleep(200 * time.Millisecond)
+	srv.Close() // returns once the store has had every event
 
 	if srv.notifStore.UnreadCount() != 1 {
 		t.Errorf("unread = %d, want 1 (event should flow from bus to store)", srv.notifStore.UnreadCount())
@@ -570,7 +568,7 @@ func TestTransientNotificationsAreNotStored(t *testing.T) {
 		"Git · 9 notifications",
 		notification.AsTransient(),
 	)})
-	time.Sleep(200 * time.Millisecond)
+	srv.Close() // returns once the store has had every event
 
 	if got := srv.notifStore.UnreadCount(); got != 0 {
 		t.Errorf("unread = %d, want 0 (a transient digest must not be persisted)", got)

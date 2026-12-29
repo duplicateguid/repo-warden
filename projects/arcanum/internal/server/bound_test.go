@@ -275,7 +275,7 @@ func TestUnreachableClusterDoesNotHoldRequests(t *testing.T) {
 
 // The nodes answered and the pods did not: no failing pods is not the answer.
 func TestHealthNeedsBothAnswers(t *testing.T) {
-	setTimeout(t, &clusterTimeout, 2*time.Second)
+	setTimeout(t, &clusterTimeout, time.Second)
 	setUpCluster(t, map[string]string{cmdKubectl: "#!/bin/sh\ncase \"$*\" in *nodes*) echo '{}';; *) sleep 60;; esac\n"})
 	ctx, cancel := context.WithTimeout(t.Context(), clusterTimeout)
 	defer cancel()

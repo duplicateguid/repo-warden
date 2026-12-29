@@ -226,7 +226,7 @@ describe('useRepoWorkspace render actions', () => {
     ['cleaned', 'toast.success', 'repo-one: merged branch removed'],
     ['skipped', 'toast.info', 'repo-one: no upstream'],
     ['failed', 'toast.error', 'repo-one: merge conflict'],
-    ['unrestored', 'toast.error', 'repo-one: in a stash'],
+    ['blocked', 'toast.error', 'repo-one: in a stash'],
   ] as const)('reports a %s sync result', async (status, toastKind, message) => {
     const detailByStatus = {
       synced: 'rebased and pushed',
@@ -234,7 +234,7 @@ describe('useRepoWorkspace render actions', () => {
       cleaned: 'merged branch removed',
       skipped: 'no upstream',
       failed: 'merge conflict',
-      unrestored: 'in a stash',
+      blocked: 'in a stash',
     } as const;
     const detail = detailByStatus[status];
     apiMock.syncRepo.mockResolvedValue({ result: { status, detail }, repo: updatedRepo({ status: 'clean' }) });
@@ -272,7 +272,7 @@ describe('useRepoWorkspace render actions', () => {
     { name: 'a skip on Sync All that did run clears', global: true, busy: false, want: undefined },
   ])('$name the earlier sync error', async ({ global, busy, want }) => {
     apiMock.syncRepo
-      .mockResolvedValueOnce({ result: { status: 'unrestored', detail: 'a stash has your changes' }, repo: undefined })
+      .mockResolvedValueOnce({ result: { status: 'blocked', detail: 'a stash has your changes' }, repo: undefined })
       .mockResolvedValueOnce({ result: { status: 'skipped', detail: 'skipped', busy }, repo: undefined });
     const rendered = await renderWorkspace();
     await runAction(rendered, 'sync');

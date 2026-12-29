@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/scanner"
+	"udit.ca/arcanum/internal/syncstate"
 	"udit.ca/arcanum/internal/ui"
 )
 
@@ -79,6 +80,7 @@ func scanCmd() *cobra.Command {
 			if err := config.Save(cfg); err != nil {
 				return fmt.Errorf("saving config: %w", err)
 			}
+			syncstate.NewStore().Forget(removed...)
 
 			renderScanResults(repos, removed, added)
 

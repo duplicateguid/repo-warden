@@ -57,6 +57,7 @@ func (s *Server) handleRepoAmend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.attachStoredState(info)
 	writeJSON(w, http.StatusOK, amendResponse{
 		RepoInfo:          info,
 		LastCommitMessage: msg,

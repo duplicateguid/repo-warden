@@ -56,7 +56,7 @@ Frontend, in the same directory:
 | Path | What it holds |
 |---|---|
 | `src/app/views/`, `src/app/shell/` | One view per tab, with its hooks; the frame around them |
-| `src/app/components/` | Shared components, with a folder each for clusters, familiars, notifications, pull requests, security and settings |
+| `src/app/components/` | Shared components, with a folder each for the background animation, clusters, familiars, notifications, pull requests, security and settings |
 | `src/app/api/` | Typed API calls, one file per domain, types in `types/`; import from `client.ts` |
 | `src/app/skins/` | Skin registry, slots, shared primitives, and the `ledger/` and `tarot/` presenters |
 | `src/app/lib/`, `src/app/hooks/`, `src/app/context/` | Helpers, themes and control classes; shared hooks; React contexts |

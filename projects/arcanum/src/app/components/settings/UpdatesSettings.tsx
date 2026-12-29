@@ -82,14 +82,11 @@ export function UpdatesSettings({
     }
   };
 
-  // The reload is deferred so the success message is readable, which means the timer
-  // can outlive the component (navigating away, or a test unmounting). Left dangling it
-  // fires into a torn-down document; under jsdom that surfaces as an unhandled
-  // "Not implemented: navigation" attributed to whichever suite happens to be running.
+  // The reload is deferred so that the success message can be read, so the timer can
+  // outlive the component and has to be cleared on unmount.
   //
-  // `handleForceUpdate` is re-entrant — its `finally` re-enables the button while this
-  // timer is still pending — so scheduling must also clear any timer already in flight.
-  // Tracking only the most recent one would strand its predecessor past unmount.
+  // `handleForceUpdate` can run again while the timer is pending, so scheduling also
+  // clears the timer in flight: only the most recent one is tracked.
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Bumped whenever the pending reload is cancelled, so a version check that is
   // still in flight cannot schedule another timer afterwards.

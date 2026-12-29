@@ -141,9 +141,8 @@ describe('oklchHue', () => {
     { name: 'the since-removed catppuccin-mocha red', baseline: '#f38ba8' },
     { name: 'rose-pine red', baseline: '#eb6f92' },
   ])('a grey never reads as being near $name', ({ baseline }) => {
-    // Regression: oklchHue used to return 0 for achromatic colours, and 0 is a
-    // real angle only 2.8°/4.2° from these two baselines — so a fully desaturated
-    // "red" measured as on-hue and passed. NaN fails the comparison instead.
+    // 0 is a real angle, only 2.8° and 4.2° from these two baselines, so returning it
+    // for an achromatic colour would let a washed-out "red" pass as on-hue.
     expect(hueDistance(oklchHue('#b4b4b4'), oklchHue(baseline))).not.toBeLessThanOrEqual(5);
   });
 

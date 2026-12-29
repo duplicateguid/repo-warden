@@ -1,31 +1,19 @@
 /*
  * The Tarot skin: printed paper with an arch.
  *
- * The skin's rules are split over the sheets named tarot*.css, imported by
- * index.css in the order the cascade needs:
+ * The rules are split over the sheets named tarot*.css, imported by index.css in
+ * the order the cascade needs. This one is the paper ground: a grey paper image
+ * multiplied over a paper colour, with the theme tokens remapped to inks so that
+ * shared chips, icons and labels stay readable on it. `.arc-paper` puts anything on
+ * paper; under this skin every `.arc-surface` is too. In a dark theme the panels,
+ * slips and rail strips are night paper, the same grain on a dark ground.
  *
- *  - The paper ground (this file): one grey paper image multiplied over a paper
- *    colour (one fixed parchment in the dark themes, the theme's own ground in a
- *    light one), with the theme tokens remapped to inks (dark text, darkened
- *    accents), so the chips, icons and labels shared with the Ledger style stay
- *    readable on a pale ground without knowing about it. `.arc-paper` puts
- *    anything on paper; under this skin every `.arc-surface` is on paper too. In
- *    a dark theme the panels, slips and rail strips are night paper: the same
- *    grain on a dark ground.
- *  - The tables (tarot-tables.css).
- *  - The card finish (tarot-cards.css): hover glow, pinned, frozen and sick, the
- *    arch and the sigil. A panel is paper without behaving like a card.
- *  - The Stats day chart (tarot-chart.css).
+ * Scope every rule to `[data-skin='tarot']`, so that another paper skin can define
+ * its own paper. A Tarot sample drawn under another skin sets that attribute on its
+ * wrapper.
  *
- * Every rule is scoped to `[data-skin='tarot']`, so another paper skin can define
- * its own paper. A Tarot sample drawn under another skin sets that attribute on
- * its wrapper.
- *
- * A card stretches the paper image to its own size. A panel can be any width, so
- * it repeats a seamless tile of the same paper at a fixed size instead.
- *
- * A custom property cannot be redefined in terms of itself, so the theme's
- * values are first copied to --arc-raw-* on the root.
+ * A custom property cannot be redefined in terms of itself, so the theme's values
+ * are first copied to --arc-raw-* on the root.
  */
 :root {
   --arc-raw-bg-deep: var(--arc-bg-deep);

@@ -5,40 +5,21 @@ import { relative } from 'node:path';
 import { collectSources, glyphTags, jsxElementAt, rendersWords, stripComments } from '../../testing/jsxScan';
 
 /**
- * Drift guard: no element may paint a *label* in the same accent that tints its
- * own background, and none may paint accent ink onto `--arc-bg-hover`.
+ * Drift guard: no element may paint a label in the same accent that tints its own
+ * background, and none may paint accent ink onto `--arc-bg-hover`.
  *
- * `controls.contrast.test.ts` proves the shared vocabulary in `lib/controls.ts`
- * is legible. It cannot prove anyone *uses* it. The failure this repository
- * actually suffered was not a bad constant — it was the same class string
- * hand-copied into ~37 components:
- *
- *     bg-[var(--arc-accent-purple)]/20 text-[var(--arc-accent-purple)]
- *     hover:bg-[var(--arc-accent-purple)]/30
- *
- * Every copy failed WCAG AA 4.5:1, and no amount of lifting `--arc-accent-purple`
- * could fix it: the tint is *derived from* the accent, so raising the accent
- * raises the ink and its background together. The only fix is structural — an
- * opaque `color-mix` fill with ink from the text ramp — and the only thing that
- * keeps it fixed is a check that reads the sources.
- *
- * So this walks the real component sources and fails on any single class string
- * that pairs accent ink with an alpha tint of the *same* accent, at rest or on
- * hover. It is deliberately a source scan rather than a type-level constraint:
- * CI runs `vite build`, which strips types with esbuild, and there is no `tsc`
- * step in any workflow, so a compile-time-only guard would never fire.
+ * `controls.contrast.test.ts` proves that the classes in `lib/controls.ts` are
+ * legible, not that anyone uses them, so this reads the component sources. It fails
+ * on a class string that pairs accent ink with an alpha tint of the same accent, at
+ * rest or on hover. Lifting the accent does not help, since that raises the ink and
+ * its background together: use `accentAction` or `accentBadge` (ADR 025).
  */
 
 // Vitest runs with the package root as cwd (see vite.config.ts).
 const ROOT = process.cwd();
 
 /**
- * Scanned app-wide so a narrowly scoped assertion cannot miss shared components.
- * Mutation testing caught an earlier narrow scan by reverting a fix in
- * `RepoDetailContent.tsx` while leaving the suite green.
- *
- * See also the two sibling cases in `themes.contrast.test.ts` (the `bgHover`
- * surface exclusion and `EXPECTED_TEXT_ACCENTS`), which failed the same way.
+ * Scanned app-wide, so that shared components are not missed.
  */
 const SOURCE_ROOTS = ['src/app', 'packages/ui/src', 'packages/utils/src'];
 
@@ -61,16 +42,10 @@ const accentAlphaTint = (accent: string) =>
   new RegExp(`(?:hover:|focus:|active:|group-hover:)?bg-\\[var\\(--arc-accent-${accent}\\)\\]/\\d+`);
 
 /**
- * The second shape, found only after the first was fixed: accent ink declared in
- * the same breath as a `--arc-bg-hover` background.
- *
- * For example, `hover:bg-[var(--arc-bg-hover)] hover:text-[var(--arc-accent-cyan)]`
- * on a reply button means cyan text on `--arc-bg-hover` by
- * construction, not by accident of nesting. That is a *neutral* background, so the
- * same-accent rule above cannot see it, and it is the one surface accents do not
- * clear: lifting the tokens to the text floor brought every accent over 4.5:1 on bg-deep,
- * bg-alt and bg-surface, but on bg-hover red still fails in all seven themes at
- * 3.46:1 and cyan in three at 4.12:1.
+ * The second shape: accent ink declared together with a `--arc-bg-hover`
+ * background, as in `hover:bg-[var(--arc-bg-hover)] hover:text-[var(--arc-accent-cyan)]`.
+ * That background is neutral, so the same-accent rule cannot see it, and it is the
+ * one surface on which accents do not reach 4.5:1.
  */
 const BG_HOVER_SURFACE = /(?:hover:|focus:|active:|group-hover:)?bg-\[var\(--arc-bg-hover\)\]/;
 
@@ -85,18 +60,11 @@ interface Offence {
 /**
  * Does the class string at `index` decorate an element that renders *words*?
  *
- * A lucide glyph is a non-text graphic and owes WCAG 1.4.11's 3:1, not 4.5:1, and the
- * accents already clear 3:1 on every surface. So icon-only sites are not defects — but
- * "which of these is an icon" used to be a hand-written list of exact class strings,
- * which had to be extended every time the scan widened. That is the same trap as the
- * frozen token list in `themes.contrast.test.ts`: a list that must grow whenever
- * coverage improves will eventually be grown instead of the coverage.
- *
- * So it is a *rule* now. `rendersWords` reads the element's actual content and defaults
- * to "words" for anything it cannot positively identify as a graphic, so an unfamiliar
- * shape fails the guard rather than slipping past it. A class string that is not
- * attached to a JSX element at all — a shared `const` assembled elsewhere — is likewise
- * treated as words, because the guard cannot see where it lands.
+ * An icon owes WCAG 1.4.11's 3:1, which the accents clear, so icon-only sites are
+ * no offence. `rendersWords` decides it from the element's content rather than from
+ * a list, and takes anything that it cannot identify as a graphic for words. So is
+ * a class string that is not on a JSX element, such as a shared `const`: the guard
+ * cannot see where it lands.
  */
 function decoratesWords(src: string, index: number, glyphs: Set<string>): boolean {
   const element = jsxElementAt(src, index);
@@ -131,20 +99,8 @@ function offencesIn(file: string): Offence[] {
 }
 
 /**
- * Pre-existing debt, outside the scope of the PRs that built `lib/controls.ts`.
- *
- * Widening the scan to the whole app surfaced more sites of the same defect class.
- * Fixing them is real work with real visual consequences and
- * belongs in its own change, but the alternative -- leaving the guard narrowed until
- * someone gets to them -- is exactly the failure this file now documents. So the
- * residual is recorded as a per-file *ceiling* instead.
- *
- * This is a frozen list, which `themes.contrast.test.ts` has good reason to distrust.
- * The difference is the direction it pushes. `EXPECTED_TEXT_ACCENTS` froze a set of
- * *correct* states, so the cheapest way to green it was to leave a defect in place. This
- * freezes *known defects* as an upper bound: a new offence reds the guard, and fixing one
- * is free because the assertion is `<=`. A ratchet can only be obeyed by improving.
- *
+ * Known offences, as a ceiling per file. A new one fails the guard, and fixing one
+ * needs no change here, because the assertion is `<=`. Only ever lower a number.
  * Any file not named here is held at zero.
  */
 const UNFIXED_BUDGET: Readonly<Record<string, number>> = {
@@ -204,9 +160,7 @@ describe('no element paints a label in its own background accent', () => {
   });
 
   /**
-   * A budget for a file that no longer exists, or that was renamed, is a hole: the
-   * offences move to a new path and land under a fresh zero, which is fine — but the
-   * stale entry stays behind implying debt that is not there. Cheap to check.
+   * An entry for a file that was removed or renamed implies debt that is not there.
    */
   it('carries no budget entries for files that no longer exist', () => {
     const scanned = new Set(sources.map((f) => relative(ROOT, f)));
@@ -214,9 +168,8 @@ describe('no element paints a label in its own background accent', () => {
   });
 
   /**
-   * A guard that finds nothing because its pattern is broken passes exactly like
-   * a guard that finds nothing because the code is clean. Prove the matcher still
-   * recognises the defect it was written for.
+   * A guard whose pattern is broken finds nothing, just as on clean code. Prove that
+   * the matcher still recognises the defect.
    */
   it('still recognises the original defect', () => {
     const defect =
@@ -229,7 +182,7 @@ describe('no element paints a label in its own background accent', () => {
     expect(accentAlphaTint('purple').test(literal ?? '')).toBe(true);
   });
 
-  /** …and that a healed concatenation seam cannot be used to smuggle one past. */
+  /** …and that a class string split by a concatenation does not slip past. */
   it('sees through a class string split across a concatenation', () => {
     const split = "const x = 'bg-[var(--arc-accent-cyan)]/20 ' + 'text-[var(--arc-accent-cyan)]';";
     const [literal] = split.replace(CONCAT_SEAM, '').match(STRING_LITERAL) ?? [];

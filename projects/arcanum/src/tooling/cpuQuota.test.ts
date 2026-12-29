@@ -120,8 +120,8 @@ describe('resolveMaxWorkers', () => {
   });
 
   it('is a no-op on an unconstrained developer machine', () => {
-    // The regression this guards: a change that made the cap unconditional
-    // would silently serialise local runs. Quota >= cores must stay null.
+    // A cap that applied here would silently serialise local runs. Quota >= cores must
+    // stay null.
     expect(resolveMaxWorkers(14, 14)).toBeNull();
   });
 

@@ -113,70 +113,17 @@ export function makeTheme(
 // ── Theme definitions ─────────────────────────────────────────────────────
 
 /*
- * The text ramp (`textMuted` → `textSecondary` → `textPrimary`) is a contract,
- * not decoration. PRODUCT.md sets a hard floor of 4.5:1 for body text against
- * its actual surface, and `textMuted` is used for compact row metadata — labels
- * that users scan to understand status at a glance.
- * Every tier therefore clears 4.5:1 against `bgDeep`, `bgAlt`, `bgSurface` *and*
- * `bgHover` in every theme, and the tiers stay ≥0.04 apart on the OKLab lightness
- * axis so the hierarchy survives the higher floor. `themes.contrast.test.ts`
- * asserts both halves of that; raising or dimming any value here without
- * re-checking it will fail the suite.
+ * Rules for the colours below. `themes.contrast.test.ts` asserts them for every
+ * theme, and ADR 025 has the reasons:
  *
- * `bgHover` is in that list for a reason that is easy to miss. A hovered row
- * brightens its ink to `textPrimary`, so it looks as though the dimmer tiers
- * never meet the hover surface — but rows can declare `textMuted` on a label
- * span itself, and an explicit declaration beats an inherited one. Those
- * labels keep their muted colour while the background lightens under them, so
- * `bgHover` is the *lightest* surface the ramp has to survive, and it is what
- * sets the floor for `textMuted` in every dark theme. Fixing that by flattening
- * `bgHover` toward `bgSurface` would only trade a legibility bug for an
- * invisible hover state, so the suite pins that step too.
- *
- * Historically `textMuted` was a *ghosting* value (2.35:1 at worst) that only
- * suited dividers and receding glyphs. It was lifted per-theme by blending the
- * original toward that theme's own `textSecondary`, which keeps each palette's
- * hue relationship intact instead of substituting a generic grey.
- *
- * Accents carry two different floors, on purpose. Every accent clears the 3:1
- * non-text floor on all four surfaces, which covers its use as dots, borders and
- * glyphs. The accents that are also rendered as *foreground text* — blue, cyan,
- * purple, green, gold, red and orange (button labels, error copy, status labels,
- * the "Prune stale" worktree action and every link in rendered prose) —
- * additionally clear the 4.5:1 body-text floor on the three content surfaces text
- * lands on (bgDeep, bgAlt, bgSurface). teal and bright are never used as text, so
- * they carry only the 3:1 floor. That "which accents are text" set is NOT hand-
- * maintained: `themes.contrast.test.ts` derives it at runtime by scanning the
- * component sources for `text-[var(--arc-accent-*)]` (and inline `color:` uses), so
- * a newly-added `text-[var(--arc-accent-teal)]` pulls teal into the 4.5:1 floor and
- * fails the suite until the token is lifted or the call site moves to ink. Orange
- * earns the text floor via the app-wide "Prune stale" label in
- * RepoDetailContent.tsx. The token is app-wide, so its blast radius is too;
- * the since-removed nord and obligatory-light orange were
- * lifted to clear it.
- *
- * Where an accent had to be lifted to reach a floor it was re-lit in linear light,
- * which raises luminance without moving hue, so a red still reads as the same red
- * rather than drifting toward orange. The one exception was the since-removed gruvbox-dark's red: it
- * sits at the sRGB gamut edge, so scaling its luminance clips the red channel and
- * shifts the hue ~5° toward orange — past the signal-hue guard. It was instead
- * lifted by holding its frozen baseline hue and adding just enough luminance to
- * clear the floor. `themes.contrast.test.ts` asserts both floors and pins every
- * signal hue; raising a value here without re-checking it will fail the suite.
- *
- * A few of these lifts were then nudged a little further past the text floor — not
- * to clear contrast, but to keep StatusDot's fills separable in greyscale. The dots
- * (cues.tsx) carry status on shape *and* colour; two fills landing on the same
- * luminance would lean the whole load onto shape. cues.tsx paints five distinct fills
- * — accentBlue, accentPurple, accentGreen, accentGold and textMuted — and the lift
- * collapsed two pairs: obligatory-light gold/green went luminance-identical, and
- * lifting accentBlue for the text floor collapsed blue/purple in nord (since removed) and arcanum.
- * So obligatory-light's gold was darkened past its own text floor (to ~4.9:1) — which
- * in a light theme both raises its contrast and reopens the gap to green — and nord
- * and arcanum blue were brightened past 4.5:1 (holding hue and chroma) to pull them
- * off purple. Every pair now clears the smallest greyscale gap the real five-fill set
- * shipped (obligatory-light green/gold, 0.00393). That guard lives in the test file,
- * where the fill set is *derived* from cues.tsx rather than hand-mirrored.
+ * - Text (`textMuted`, `textSecondary`, `textPrimary`) clears 4.5:1 on `bgDeep`,
+ *   `bgAlt`, `bgSurface` and `bgHover`, with the tiers ≥0.04 apart in OKLab
+ *   lightness. `bgHover` counts because a label that declares `textMuted` keeps it
+ *   while its row is hovered.
+ * - `bgHover` stays a visible step from `bgSurface`.
+ * - Accents clear 3:1 on all four surfaces, and 4.5:1 on the first three when the
+ *   app uses them as text, which the test finds out from the sources.
+ * - An accent keeps its hue and most of its chroma when it is lifted.
  */
 
 const tokyoNight = makeTheme(
@@ -249,12 +196,8 @@ export const THEME_IDS = Object.keys(THEMES);
 export const DEFAULT_THEME_ID: ThemeId = SKINS[DEFAULT_SKIN_ID].defaultTheme;
 
 /**
- * Map of CSS variable name → ArcanumTheme property key.
- *
- * Exported so tests can resolve a `--arc-*` name to its real per-theme value
- * without restating the mapping. Duplicating it would let the copy drift as
- * tokens are added, which is exactly the kind of silent staleness a contrast
- * sweep is supposed to catch rather than contain.
+ * Map of CSS variable name → ArcanumTheme property key. Exported so that tests can
+ * resolve a `--arc-*` name to its value per theme without a copy that could drift.
  */
 export const CSS_VAR_MAP: readonly (readonly [string, keyof ArcanumTheme])[] = [
   ['--arc-bg-deep', 'bgDeep'],

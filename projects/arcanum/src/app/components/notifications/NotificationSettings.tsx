@@ -147,10 +147,8 @@ function ToggleCardInline({ title, description, checked, onChange }: Readonly<Om
 
 /**
  * Settings › Notifications: the master switch, the per-category delivery matrix
- * (severity floor / desktop / on), the global digest card, and delivery
- * fallbacks (desktop-when-hidden, collapse repeats). Replaces the old flat list
- * whose single global severity/desktop pair could not express per-category
- * intent and whose category switches silently did nothing (B1).
+ * (severity floor / desktop / on), the global digest card, and delivery fallbacks
+ * (desktop-when-hidden, collapse repeats).
  */
 export function NotificationSettings() {
   const { prefs, loading, error, save } = useNotificationPreferencesEditor();

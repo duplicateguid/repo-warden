@@ -48,21 +48,14 @@ export function NotificationPanel({ onNavigate }: Readonly<NotificationPanelProp
   const { notifications, deleteNotifications, isLoading, setPanelOpen } = useNotificationContext();
   const navigate = useNavigate();
 
-  // The panel deliberately has no category filter. Each row already carries a
-  // severity icon, title, detail, repo and timestamp, which is enough to tell
-  // notifications apart -- so a tab per category was pure chrome, and with five
-  // categories the bar had started to scroll horizontally, costing a row of
-  // vertical space to show nothing the rows did not already say.
+  // No category filter, on purpose: each row already carries a severity icon, title,
+  // detail, repo and timestamp, which is enough to tell notifications apart.
   const visible = useMemo(() => collapseRepeats(notifications), [notifications]);
 
-  // A row that carries its own deep link routes there directly. Without this,
-  // an event's actionUrl is inert data: rows fell back to the repo-detail
-  // handler or, with no repoId at
-  // all, were not clickable. The panel closes itself first: the bell stays
-  // mounted across route changes, so a deep link that only navigates would
-  // leave the panel and its backdrop hanging over the destination. The
-  // repo-detail path needs no such call, since the bell's onNavigate wrapper
-  // already closes the panel there.
+  // A row that carries its own deep link routes there directly. The panel closes
+  // itself first: the bell stays mounted across route changes, so the panel and its
+  // backdrop would otherwise hang over the destination. The repo-detail path needs
+  // no such call, since the bell's onNavigate wrapper closes the panel there.
   const openActionUrl = useCallback((url: string) => {
     setPanelOpen(false);
     navigate(url);

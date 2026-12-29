@@ -22,8 +22,7 @@ describe('SettingsContent — extended settings coverage', () => {
     await user.click(await screen.findByText('Notifications'));
     expect(await screen.findByText('Enable notifications')).toBeInTheDocument();
 
-    // Toggling a category off is the flag that replaced the broken mutedTypes
-    // category push (B1): it must persist categories.<cat>.enabled = false.
+    // Toggling a category off must persist categories.<cat>.enabled = false.
     await user.click(screen.getByRole('switch', { name: 'Security notifications' }));
     await waitFor(() => {
       expect(notificationMock.updateNotificationPreferences).toHaveBeenCalledWith(

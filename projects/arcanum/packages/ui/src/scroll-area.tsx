@@ -6,19 +6,13 @@ import * as ScrollAreaPrimitive from "@radix-ui/react-scroll-area";
 import { cn } from "@loom/utils";
 
 /**
- * Overrides the inline `display: table` Radix sets on the viewport's content
- * wrapper. A table box sizes to its max-content width, so a `truncate` child
- * grows the wrapper instead of clipping — every ellipsis in the app silently
- * became a horizontal overflow.
+ * Overrides the inline `display: table` that Radix sets on the viewport's content
+ * wrapper. A table box grows to its content, so a `truncate` child would overflow
+ * instead of clipping. The `!` is needed to beat an inline style
+ * (scroll-area.test.tsx guards it).
  *
- * Applied unconditionally rather than behind a prop because `ScrollArea` renders
- * `<ScrollBar />` with the default `orientation="vertical"` and exposes no way to
- * change it, so no consumer of this component can be relying on the table box to
- * measure horizontal scroll width. Reach for `ScrollBar` directly if you ever
- * need a horizontal one, and revisit this then.
- *
- * The `!` is load-bearing: Radix writes `display: table` as an inline style, and
- * a class cannot beat an inline style without it.
+ * `ScrollArea` only scrolls vertically, so nothing relies on the table box to
+ * measure a horizontal scroll width. Revisit this for a horizontal `ScrollBar`.
  */
 const VIEWPORT_CONTENT_BLOCK = "[&>div]:block!";
 

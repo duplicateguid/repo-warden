@@ -43,9 +43,8 @@ describe('SettingsContent — scan root concurrency guard', () => {
     const input = await screen.findByLabelText('Scan Roots');
     await user.type(input, '/home/user/projects');
 
-    // First Enter kicks off the scan and clears the input. Re-typing and pressing
-    // Enter again while the scan is still in progress must be ignored because the
-    // handler now short-circuits on scanningRoot (matching the disabled button).
+    // The first Enter starts the scan and clears the input. A second one while the
+    // scan is in progress must be ignored, as the disabled button would be.
     await user.type(input, '{Enter}');
     await user.type(input, '/home/user/projects');
     await user.type(input, '{Enter}');

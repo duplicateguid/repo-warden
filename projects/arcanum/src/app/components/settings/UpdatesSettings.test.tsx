@@ -70,21 +70,11 @@ describe('SettingsContent — extended settings coverage', () => {
     expect(screen.getByText('Every 24 hours')).toBeInTheDocument();
   });
 
-  // Both cases assert the same property: every deferred reload timer this
-  // component schedules is cleared before the component goes away.
-  //
-  // These used to prove that by unmounting and then sleeping 2.5s of real time
-  // before asserting `reload` had not been called. That was slow (5s of pure
-  // waiting) and, worse, it was the weaker claim: a sleep can only ever show
-  // the timer had not fired *yet*, never that it cannot fire. It also made the
-  // result a function of how loaded the machine was, which is exactly how a
-  // suite acquires a timeout that reproduces only in CI.
-  //
-  // Recording the ids instead turns the frequency question into a structural
-  // one, and answers it in milliseconds: the 2s reload timers are identified
-  // as they are scheduled, and unmount must have cleared all of them. The
-  // count of scheduled timers is asserted too, so a component that quietly
-  // stopped scheduling would fail here rather than pass vacuously.
+  // Both cases check that every deferred reload timer the component schedules is
+  // cleared before it goes away. They record the timer ids: waiting to see whether
+  // `reload` is called would be slow and could only show that it has not fired yet.
+  // The number of scheduled timers is asserted too, so that a component which
+  // schedules none fails.
   it.each([
     { label: 'on unmount so it cannot fire into a torn-down document', updates: ['9.9.9'] },
     { label: 'for every run of the re-entrant handler, not just the most recent', updates: ['9.9.9', '9.9.10'] },

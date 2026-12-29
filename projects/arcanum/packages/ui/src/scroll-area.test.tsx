@@ -52,7 +52,7 @@ describe('ScrollArea viewport content wrapper', () => {
     const viewport = document.querySelector('[data-slot=scroll-area-viewport]');
     expect(viewport).not.toBeNull();
     // `display: table` is written inline by Radix, so only the important
-    // modifier can beat it. Losing the `!` silently reinstates the bug.
+    // modifier can beat it.
     expect(viewport?.className).toContain('[&>div]:block!');
   });
 

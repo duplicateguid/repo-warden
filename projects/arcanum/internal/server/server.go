@@ -105,10 +105,15 @@ type Server struct {
 	familiars *familiarService
 
 	// PR cache
-	prCache      []prItem
-	prCacheTime  time.Time
+	prCache     []prItem
+	prCacheTime time.Time
+	// prCacheAsked is when the fetch of prCache began.
+	prCacheAsked time.Time
 	prCacheMu    sync.RWMutex
 	prRefreshing bool
+
+	// badges holds what gh said about branches that prCache does not cover.
+	badges badgeCache
 }
 
 // SetUpdateApplied registers what runs once the update endpoint has replaced

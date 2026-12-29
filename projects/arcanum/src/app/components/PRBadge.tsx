@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { PencilLine } from 'lucide-react';
 import { api, type PRInfo, type PRDisplayFields } from '../api/client';
+import { PRBadgesContext } from '../context/PRBadgesContext';
 import { formatRelativeTime, PR_AGE } from '../lib/relativeTime';
 
 interface PRBadgeProps {
@@ -36,21 +37,27 @@ const defaultFields: PRDisplayFields = {
 export function PRBadge({ repoId, isGitHub, branch, displayFields = defaultFields, hideWhenEmpty = false, onPRLoaded }: Readonly<PRBadgeProps>) {
   const [pr, setPR] = useState<PRInfo | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const badges = useContext(PRBadgesContext);
 
   useEffect(() => {
-    if (!isGitHub) return;
+    // Without badges yet, the answer for every card is still on its way.
+    if (!isGitHub || !badges) return;
     let cancelled = false;
+    const show = (found: PRInfo | null) => {
+      setPR(found);
+      setLoaded(true);
+      onPRLoaded?.(repoId, found);
+    };
+    const cached = badges[repoId];
+    if (cached && cached.branch === branch) {
+      show(cached.pr);
+      return;
+    }
     api.getRepoPR(repoId, branch)
-      .then(({ pr }) => {
-        if (!cancelled) {
-          setPR(pr);
-          setLoaded(true);
-          onPRLoaded?.(repoId, pr);
-        }
-      })
+      .then(({ pr }) => { if (!cancelled) show(pr); })
       .catch(() => { if (!cancelled) setLoaded(true); });
     return () => { cancelled = true; };
-  }, [repoId, branch, isGitHub]);
+  }, [repoId, branch, isGitHub, badges]);
 
   if (!isGitHub) return null;
 

@@ -101,7 +101,11 @@ The response is the repository object plus `lastCommitMessage` and `pushed`.
 GET /api/repos/:id/pr?branch=
 ```
 
-`branch` defaults to the current branch. `{ "pr": null }` when there is none or the remote is not GitHub. `503` without the `gh` CLI.
+`branch` defaults to the current branch. `{ "pr": null }` when there is none or the remote is not GitHub.
+
+The answer comes from the cached [pull request list](../pull-requests/#list) when the branch is in it; a remote whose URL gives no `owner/repo`, such as an SSH host alias, is in no list. Otherwise `gh pr view` is asked, and what it says, no pull request included, is remembered until the list is next fetched or for `pr_cache_ttl_minutes`, whichever is sooner. `503` when `gh` is needed and not installed.
+
+For every repository at once, use [Card Badges](../pull-requests/#card-badges).
 
 ```json
 { "pr": { "number": 42, "title": "feat: add login", "state": "OPEN", "url": "https://github.com/user/repo/pull/42",

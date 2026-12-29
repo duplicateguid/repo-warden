@@ -8,12 +8,11 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/git"
 	gh "udit.ca/arcanum/internal/github"
 	"udit.ca/arcanum/internal/notification"
+	"udit.ca/arcanum/internal/parallel"
 	"udit.ca/arcanum/internal/shellenv"
 )
 
@@ -75,7 +74,7 @@ func (s *Server) handleListPRs(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// No cache or forced refresh — do synchronous fetch.
-	items, err := s.fetchPRs()
+	items, trackedRepos, err := s.fetchPRs()
 	if err != nil {
 		status := http.StatusInternalServerError
 		if err.Error() == errGHNotFound {
@@ -85,26 +84,28 @@ func (s *Server) handleListPRs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	trackedRepos := s.buildTrackedRepoSet(r.Context())
 	writeJSON(w, http.StatusOK, prListResponse{
 		PRs:          items,
 		TrackedRepos: mapKeys(trackedRepos),
 	})
 }
 
-func (s *Server) fetchPRs() ([]prItem, error) {
+// fetchPRs searches GitHub and caches what it found. It also returns the
+// tracked repositories it marked the pull requests with.
+func (s *Server) fetchPRs() ([]prItem, map[string]bool, error) {
 	expandedPath := shellenv.ExpandedPath()
 	ghPath, err := lookPathFn("gh", expandedPath)
 	if err != nil {
-		return nil, fmt.Errorf(errGHNotFound)
+		return nil, nil, fmt.Errorf(errGHNotFound)
 	}
 
 	env := shellenv.CommandEnv(expandedPath)
 	ctx, cancel := s.ghReadContext()
 	defer cancel()
+	asked := time.Now()
 	prs, err := gh.SearchAssignedPRs(ctx, ghPath, env)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	// The result is cached, so it does not depend on one request, nor on what
@@ -123,9 +124,10 @@ func (s *Server) fetchPRs() ([]prItem, error) {
 	s.prCacheMu.Lock()
 	s.prCache = items
 	s.prCacheTime = time.Now()
+	s.prCacheAsked = asked
 	s.prCacheMu.Unlock()
 
-	return items, nil
+	return items, trackedRepos, nil
 }
 
 func (s *Server) triggerPRRefresh() {
@@ -144,7 +146,7 @@ func (s *Server) triggerPRRefresh() {
 	}
 	started := s.startBG(func(context.Context) {
 		defer refreshed()
-		_, err := s.fetchPRs()
+		_, _, err := s.fetchPRs()
 		if err != nil {
 			return
 		}
@@ -238,9 +240,12 @@ func (s *Server) handleBulkPRAction(w http.ResponseWriter, r *http.Request) {
 
 // buildTrackedRepoSet returns a map of "owner/repo" → true for all tracked GitHub repos.
 func (s *Server) buildTrackedRepoSet(ctx context.Context) map[string]bool {
+	names := parallel.Map(s.RepoPaths(), func(_ int, repoPath string) string {
+		name, _ := s.githubRemote(ctx, repoPath)
+		return name
+	})
 	tracked := make(map[string]bool)
-	for _, repoPath := range s.RepoPaths() {
-		fullName := git.GetRepoFullName(ctx, repoPath)
+	for _, fullName := range names {
 		if fullName != "" {
 			tracked[fullName] = true
 		}
@@ -258,50 +263,3 @@ func mapKeys(m map[string]bool) []string {
 
 // extractRepoFullName extracts "owner/repo" from a GitHub remote URL.
 func extractRepoFullName(remoteURL string) string { return git.GitHubFullName(remoteURL) }
-
-func (s *Server) handleRepoPR(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	repoPath := s.findRepoByID(id)
-	if repoPath == "" {
-		writeJSON(w, http.StatusNotFound, errorBody(errRepoNotFound))
-		return
-	}
-
-	info, err := s.git.GetRepoInfo(r.Context(), repoPath)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
-		return
-	}
-
-	if !info.IsGitHub {
-		writeJSON(w, http.StatusOK, map[string]interface{}{"pr": nil})
-		return
-	}
-
-	expandedPath := shellenv.ExpandedPath()
-	ghPath, err := lookPathFn("gh", expandedPath)
-	if err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, errorBody(errGHNotFound))
-		return
-	}
-
-	env := shellenv.CommandEnv(expandedPath)
-	branch := r.URL.Query().Get("branch")
-	if branch == "" {
-		branch = info.Branch
-	}
-	ctx, cancel := s.ghReadContext()
-	defer cancel()
-	pr, err := gh.GetPRForBranch(ctx, repoPath, branch, ghPath, env)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
-		return
-	}
-
-	if pr == nil {
-		writeJSON(w, http.StatusOK, map[string]interface{}{"pr": nil})
-		return
-	}
-
-	writeJSON(w, http.StatusOK, map[string]interface{}{"pr": pr})
-}

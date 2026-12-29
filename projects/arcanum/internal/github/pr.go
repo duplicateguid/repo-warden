@@ -25,6 +25,24 @@ type PRInfo struct {
 	BaseBranch     string `json:"baseBranch"`
 }
 
+// Info is the part of a searched pull request that a branch's lookup also gives.
+func (p SearchPRInfo) Info() PRInfo {
+	return PRInfo{
+		Number:         p.Number,
+		Title:          p.Title,
+		State:          p.State,
+		URL:            p.URL,
+		ReviewDecision: p.ReviewDecision,
+		CheckStatus:    p.CheckStatus,
+		HeadBranch:     p.HeadBranch,
+		IsDraft:        p.IsDraft,
+		CreatedAt:      p.CreatedAt,
+		Additions:      p.Additions,
+		Deletions:      p.Deletions,
+		BaseBranch:     p.BaseBranch,
+	}
+}
+
 type ghPRResponse struct {
 	Number         int             `json:"number"`
 	Title          string          `json:"title"`

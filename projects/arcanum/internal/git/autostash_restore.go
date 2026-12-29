@@ -166,7 +166,9 @@ func (s *autoStash) restore(ctx context.Context, repoPath string) error {
 
 // apply merges the changes into the working tree, and stages again what was.
 func (s *autoStash) apply(ctx context.Context, repoPath string) error {
-	_, err := run(ctx, repoPath, gitSubcmdStash, stashApply, "--quiet", "--index", s.sha)
+	// A directory rename would carry a new file to a path where the user can have
+	// an ignored one, which git then overwrites.
+	_, err := run(ctx, repoPath, "-c", configNoDirectoryRenames, gitSubcmdStash, stashApply, "--quiet", "--index", s.sha)
 	if err == nil {
 		return nil
 	}
@@ -178,7 +180,7 @@ func (s *autoStash) apply(ctx context.Context, repoPath string) error {
 	}
 	// What was staged is a patch to the index, which must fit as it is. If it
 	// does not, git has changed nothing yet, and the files can still be merged.
-	out, err := run(ctx, repoPath, gitSubcmdStash, stashApply, "--quiet", s.sha)
+	out, err := run(ctx, repoPath, "-c", configNoDirectoryRenames, gitSubcmdStash, stashApply, "--quiet", s.sha)
 	if err == nil {
 		return s.stagedIsBack(ctx, repoPath)
 	}

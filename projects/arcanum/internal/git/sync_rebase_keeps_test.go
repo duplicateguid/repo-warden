@@ -251,6 +251,53 @@ func TestSyncRepo_DirectoryRenamedUpstream(t *testing.T) {
 	}
 }
 
+// TestSyncRepo_StagedFileInARenamedDirectory has a new file staged, and
+// uncommitted, in a directory that upstream renamed. Restoring it must not carry
+// it onto the ignored file at the new path.
+func TestSyncRepo_StagedFileInARenamedDirectory(t *testing.T) {
+	t.Parallel()
+	const (
+		staged = oldDir + "/added.txt"
+		hidden = newDir + "/added.txt"
+	)
+	tests := []struct {
+		name    string
+		branch  string
+		setting string
+	}{
+		{name: "fast-forward with git's default", branch: "main"},
+		{name: "fast-forward with merge.directoryRenames set", branch: "main", setting: "true"},
+		{name: "rebase with git's default", branch: sharedBranch},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := newSharedBranchEnv(t)
+			if tt.setting != "" {
+				gitRun(t, e.mine, "config", "merge.directoryRenames", tt.setting)
+			}
+			e.seedRenamedDirectory()
+			gitRun(t, e.mine, "checkout", tt.branch)
+			gitRun(t, e.mine, "merge", "--ff-only", remoteBranchP)
+			e.renameDirectoryUpstream()
+			e.write(staged, mineEdit)
+			gitRun(t, e.mine, "add", staged)
+			e.write(localExcludes, hidden+"\n")
+			e.mkdir(newDir)
+			e.write(hidden, envEdit)
+
+			res, err := SyncRepo(t.Context(), e.mine)
+
+			if err != nil || res.Status != SyncStatusSynced {
+				t.Errorf("SyncRepo() = %+v, %v, want it synced", res, err)
+			}
+			assertFile(t, e.mine, hidden, envEdit)
+			assertFile(t, e.mine, staged, mineEdit)
+			e.assertNoStash()
+		})
+	}
+}
+
 // TestSyncRepo_UnwrittenFilesDoNotStopARebase replays a commit beside an ignored
 // and an untracked file that it does not write.
 func TestSyncRepo_UnwrittenFilesDoNotStopARebase(t *testing.T) {

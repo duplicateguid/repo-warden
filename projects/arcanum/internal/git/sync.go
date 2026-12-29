@@ -69,9 +69,9 @@ func GetDefaultBranch(ctx context.Context, repoPath string) (string, error) {
 	return strings.TrimPrefix(ref, prefix), nil
 }
 
-// configNoDirectoryRenames keeps a new file of a replayed commit in the
-// directory where it was committed, although upstream renamed that one. Git would
-// otherwise write it to a path that unsafeToRebase did not look at.
+// configNoDirectoryRenames keeps a new file, of a replayed commit or of a stash,
+// in the directory where the user put it, although upstream renamed that one. Git
+// would otherwise write it to a path that nothing has looked at.
 const configNoDirectoryRenames = "merge.directoryRenames=false"
 
 // Rebase runs git rebase onto the given branch (e.g. "origin/main"), following

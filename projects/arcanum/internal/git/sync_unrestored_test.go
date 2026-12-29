@@ -135,7 +135,7 @@ func TestSyncRepo_EditedWhileStashed(t *testing.T) {
 			gitRun(t, e.mine, "checkout", "main")
 			e.write(fileShared, mineEdit)
 			routeRunner(t, &hookRunner{Runner: execRunner{}, dir: e.mine, before: func(args []string) (bool, string, error) {
-				if strings.HasPrefix(strings.Join(args, " "), step) {
+				if strings.HasPrefix(strings.Join(withoutConfig(args), " "), step) {
 					e.write(fileShared, later)
 				}
 				return false, "", nil

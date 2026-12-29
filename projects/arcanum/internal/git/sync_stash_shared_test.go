@@ -77,7 +77,7 @@ func TestUsersStashIsLeftAlone(t *testing.T) {
 			e.write(fileWIP, mineEdit)
 			pushed := false
 			routeRunner(t, &hookRunner{Runner: execRunner{}, dir: e.mine, before: func(args []string) (bool, string, error) {
-				if strings.HasPrefix(strings.Join(args, " "), step) && !pushed {
+				if strings.HasPrefix(strings.Join(withoutConfig(args), " "), step) && !pushed {
 					pushed = true
 					gitRun(t, sibling, "stash", "push", "-u", "-m", message)
 				}

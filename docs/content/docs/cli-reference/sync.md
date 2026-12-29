@@ -95,7 +95,7 @@ A rebase writes over ignored files without asking, and aborting one puts every t
 
 Move the file away, or unmark it, and sync again. A file that you move back while those commits are still on the branch stops the next rebase again.
 
-The rebase does not follow directory renames, whatever `merge.directoryRenames` says. A file that a commit of yours added to a directory which was renamed upstream stays in the old directory: move it yourself.
+Neither the rebase nor the restore of your changes follows a directory rename, whatever `merge.directoryRenames` says. A new file of yours in a directory that was renamed upstream stays in the old directory, where you put it: move it yourself.
 
 ## Known problems
 

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { baseConfig, renderSettings, setupMocks } from './settingsFixture';
@@ -57,4 +57,52 @@ describe('SettingsContent — scan root concurrency guard', () => {
       expect(apiMock.getConfig).toHaveBeenCalled();
     });
   }, 15000);
+});
+
+describe('SettingsContent — refetching the repository list after a save', () => {
+  const repos = [{ path: '/home/dev/projects/arcanum' }] as never[];
+
+  beforeEach(() => {
+    setupMocks({ ...baseConfig, repos, scan_roots: ['/home/dev/projects'] as never[] });
+  });
+
+  async function openRepositories(onConfigChanged: () => void) {
+    const user = userEvent.setup();
+    renderSettings({ onConfigChanged });
+    await user.click(await screen.findByRole('tab', { name: 'Repositories' }));
+    return user;
+  }
+
+  it.each([
+    { removed: 'Remove repository', saved: { repos: [] }, refetches: 1 },
+    { removed: 'Remove scan root', saved: { scan_roots: [] }, refetches: 0 },
+  ])('$removed refetches $refetches times', async ({ removed, saved, refetches }) => {
+    const onConfigChanged = vi.fn();
+    const user = await openRepositories(onConfigChanged);
+
+    await user.click(await screen.findByTitle(removed));
+
+    await waitFor(() => expect(apiMock.updateConfig).toHaveBeenCalledWith(saved));
+    expect(onConfigChanged).toHaveBeenCalledTimes(refetches);
+  });
+
+  it('refetches after adding a scan root', async () => {
+    const onConfigChanged = vi.fn();
+    const user = await openRepositories(onConfigChanged);
+
+    await user.type(await screen.findByLabelText('Scan Roots'), '/home/dev/other{Enter}');
+
+    await waitFor(() => expect(onConfigChanged).toHaveBeenCalledTimes(1));
+  }, 15000);
+
+  it('does not refetch when the save fails', async () => {
+    apiMock.updateConfig.mockRejectedValue(new Error('disk full'));
+    const onConfigChanged = vi.fn();
+    const user = await openRepositories(onConfigChanged);
+
+    await user.click(await screen.findByTitle('Remove repository'));
+
+    await waitFor(() => expect(apiMock.updateConfig).toHaveBeenCalled());
+    expect(onConfigChanged).not.toHaveBeenCalled();
+  });
 });

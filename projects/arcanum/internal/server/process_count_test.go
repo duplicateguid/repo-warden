@@ -101,8 +101,8 @@ func TestProcessCounts(t *testing.T) {
 		maxGit int
 		maxGH  int
 	}{
-		{name: "repos, per plain repository", repo: plain, target: listTarget, maxGit: 8, maxGH: 0},
-		{name: "repos, per repository with 2 linked worktrees", repo: busy, target: listTarget, maxGit: 29, maxGH: 0},
+		{name: "repos, per plain repository", repo: plain, target: listTarget, maxGit: 4, maxGH: 0},
+		{name: "repos, per repository with 2 linked worktrees", repo: busy, target: listTarget, maxGit: 12, maxGH: 0},
 		{name: "prs, cold cache, 1 repository", repo: plain, target: prsTarget, maxGit: 1, maxGH: 3},
 		{name: "prs, cold cache, listed repository", repo: plain, target: prsTarget, warmUp: []string{listTarget}, maxGit: 0, maxGH: 3},
 		{name: "prs, warm cache, 1 repository", repo: plain, target: prsTarget, warmUp: []string{prsTarget}, maxGit: 1, maxGH: 0},

@@ -36,55 +36,6 @@ func TestParseBranch(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// parseAheadBehind (uses runner)
-// ---------------------------------------------------------------------------
-
-func TestParseAheadBehind(t *testing.T) {
-	t.Run("success", func(t *testing.T) {
-		useMock(t, newMock(map[string]resp{
-			"/repo rev-parse --abbrev-ref @{upstream}":               {output: "origin/main"},
-			"/repo rev-list --left-right --count HEAD...@{upstream}": {output: "3\t2"},
-		}))
-		a, b := parseAheadBehind(t.Context(), "/repo")
-		if a != 3 || b != 2 {
-			t.Errorf("got (%d,%d), want (3,2)", a, b)
-		}
-	})
-
-	t.Run("no upstream", func(t *testing.T) {
-		useMock(t, newMock(map[string]resp{
-			"/repo rev-parse --abbrev-ref @{upstream}": {err: fmt.Errorf("no upstream")},
-		}))
-		a, b := parseAheadBehind(t.Context(), "/repo")
-		if a != 0 || b != 0 {
-			t.Errorf("got (%d,%d), want (0,0)", a, b)
-		}
-	})
-
-	t.Run("malformed rev-list", func(t *testing.T) {
-		useMock(t, newMock(map[string]resp{
-			"/repo rev-parse --abbrev-ref @{upstream}":               {output: "origin/main"},
-			"/repo rev-list --left-right --count HEAD...@{upstream}": {output: "garbage"},
-		}))
-		a, b := parseAheadBehind(t.Context(), "/repo")
-		if a != 0 || b != 0 {
-			t.Errorf("got (%d,%d), want (0,0)", a, b)
-		}
-	})
-
-	t.Run("rev-list error", func(t *testing.T) {
-		useMock(t, newMock(map[string]resp{
-			"/repo rev-parse --abbrev-ref @{upstream}":               {output: "origin/main"},
-			"/repo rev-list --left-right --count HEAD...@{upstream}": {err: fmt.Errorf("fail")},
-		}))
-		a, b := parseAheadBehind(t.Context(), "/repo")
-		if a != 0 || b != 0 {
-			t.Errorf("got (%d,%d), want (0,0)", a, b)
-		}
-	})
-}
-
-// ---------------------------------------------------------------------------
 // Fetch
 // ---------------------------------------------------------------------------
 

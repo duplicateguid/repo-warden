@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"udit.ca/arcanum/internal/boundedexec"
-	"udit.ca/arcanum/internal/boundedexec/execguard"
 )
 
 const (
@@ -21,10 +20,6 @@ const (
 	// hanging leaves a child that holds the output too.
 	hanging = "sleep 60 & sleep 60"
 )
-
-func TestNoFileReachesForExecDirectly(t *testing.T) {
-	execguard.Check(t, nil)
-}
 
 // within fails instead of hanging when call is not bounded.
 func within(t *testing.T, call func() error) error {

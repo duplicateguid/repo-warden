@@ -17,9 +17,9 @@ import (
 // pager, which hold its output open. Package boundedexec has what bounds both,
 // and why a context alone does not.
 //
-// TestNoFileReachesForExecDirectly holds this shut: it parses the package and
-// fails for a file that makes a command with os/exec. This comment once claimed
-// as much without a test, and was wrong on the day it was written.
+// TestNoFileReachesForExecDirectly of boundedexec/execguard holds this shut: it
+// fails any file that makes a command with os/exec. This comment once claimed as
+// much without a test, and was wrong on the day it was written.
 //
 // # The deadline is the caller's to choose, not this file's
 //

@@ -10,14 +10,7 @@ import (
 	"time"
 
 	"udit.ca/arcanum/internal/boundedexec"
-	"udit.ca/arcanum/internal/boundedexec/execguard"
 )
-
-// TestNoFileReachesForExecDirectly holds the bound on every git command of this
-// package, and of gol, in place: a new call cannot be written without it.
-func TestNoFileReachesForExecDirectly(t *testing.T) {
-	execguard.Check(t, nil)
-}
 
 // useFakeGit puts a shell script in the place of git.
 func useFakeGit(t *testing.T, script string) {

@@ -11,28 +11,61 @@ import (
 
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/notification"
+	"udit.ca/arcanum/internal/platform"
 	"udit.ca/arcanum/internal/server"
 )
 
 const testUpdateVersion = "v1.2.3"
 
-func TestUpdateStartLoopDisabled(t *testing.T) {
+func TestStartUpdateLoop(t *testing.T) {
 	t.Parallel()
 
-	disabled := false
-	cfg := &config.Config{AutoUpdate: &disabled}
-	var log strings.Builder
-
-	done := startUpdateLoop(context.Background(), cfg, &lifecycle{srv: &server.Server{}, logWriter: &log})
-
-	select {
-	case <-done:
-	case <-time.After(time.Second):
-		t.Fatal("expected disabled auto-update loop to return a closed channel")
+	testCases := []struct {
+		name       string
+		goos       string
+		autoUpdate bool
+		wantLoop   bool
+		wantLog    string
+	}{
+		{name: "linux", goos: platform.Linux, autoUpdate: true, wantLoop: true, wantLog: "enabled"},
+		{name: "linux, turned off", goos: platform.Linux, wantLog: "disabled"},
+		{name: "darwin", goos: platform.Darwin, autoUpdate: true, wantLog: "arc update"},
+		{name: "darwin, turned off", goos: platform.Darwin, wantLog: "arc update"},
 	}
 
-	if !strings.Contains(log.String(), "disabled") {
-		t.Fatalf("expected disabled log message, got %q", log.String())
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Ended well before the first check, so that none is made.
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			var log strings.Builder
+			done := startUpdateLoop(ctx, &config.Config{AutoUpdate: &tc.autoUpdate}, &lifecycle{
+				srv: &server.Server{}, logWriter: &log, capabilities: platform.For(tc.goos),
+			})
+
+			if !strings.Contains(log.String(), tc.wantLog) {
+				t.Errorf("log = %q, want it to contain %q", log.String(), tc.wantLog)
+			}
+			select {
+			case <-done:
+				if tc.wantLoop {
+					t.Fatal("no update loop is running, want one")
+				}
+			default:
+				if !tc.wantLoop {
+					t.Fatal("an update loop is running, want none")
+				}
+			}
+
+			cancel()
+			select {
+			case <-done:
+			case <-time.After(time.Second):
+				t.Fatal("the update loop did not end with its context")
+			}
+		})
 	}
 }
 

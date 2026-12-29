@@ -9,6 +9,7 @@ import (
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/daemon"
 	"udit.ca/arcanum/internal/notification"
+	"udit.ca/arcanum/internal/platform"
 	"udit.ca/arcanum/internal/server"
 	"udit.ca/arcanum/internal/ui"
 	"udit.ca/arcanum/internal/updater"
@@ -21,22 +22,23 @@ const updateCheckInterval = 24 * time.Hour
 const updateGracePeriod = 5 * time.Second
 
 // startUpdateLoop launches a background goroutine that checks for updates
-// on startup and then every 24 hours. Returns a channel that is closed when
-// the loop exits.
+// on startup and then every 24 hours, unless automatic updates are off or the
+// daemon cannot update itself on this platform. Returns a channel that is closed
+// when the loop exits, or already closed if there is none.
 func startUpdateLoop(ctx context.Context, cfg *config.Config, life *lifecycle) <-chan struct{} {
 	logWriter := life.logWriter
 	done := make(chan struct{})
 
-	if !cfg.IsAutoUpdateEnabled() {
-		_, _ = fmt.Fprintf(logWriter, twoColumnRowFormat,
-			ui.Dim.Render("Auto-update:"),
-			ui.Dim.Render("disabled"))
+	label := ui.Dim.Render("Auto-update:")
+
+	if off := autoUpdateOffReason(cfg, life.capabilities); off != "" {
+		_, _ = fmt.Fprintf(logWriter, twoColumnRowFormat, label, ui.Dim.Render(off))
 		close(done)
 		return done
 	}
 
 	_, _ = fmt.Fprintf(logWriter, twoColumnRowFormat,
-		ui.Dim.Render("Auto-update:"),
+		label,
 		ui.Success.Render("enabled (checks every 24h)"))
 
 	go func() {
@@ -45,6 +47,18 @@ func startUpdateLoop(ctx context.Context, cfg *config.Config, life *lifecycle) <
 	}()
 
 	return done
+}
+
+// autoUpdateOffReason says why the daemon does not update itself, or returns ""
+// if it does.
+func autoUpdateOffReason(cfg *config.Config, capabilities platform.Capabilities) string {
+	if !capabilities.InAppUpdate {
+		return "not available on this operating system (run `arc update`)"
+	}
+	if !cfg.IsAutoUpdateEnabled() {
+		return "disabled"
+	}
+	return ""
 }
 
 // runUpdateLoop performs the periodic update check. On successful update,

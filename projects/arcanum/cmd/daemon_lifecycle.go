@@ -12,6 +12,7 @@ import (
 
 	"udit.ca/arcanum/internal/background"
 	"udit.ca/arcanum/internal/daemon"
+	"udit.ca/arcanum/internal/platform"
 	"udit.ca/arcanum/internal/server"
 )
 
@@ -28,6 +29,8 @@ type lifecycle struct {
 	srv       *server.Server
 	logWriter io.Writer
 	isService bool
+	// capabilities decides whether the daemon may update itself.
+	capabilities platform.Capabilities
 	// hurry ends when the user asks a second time to stop: a sync is then
 	// stopped and not waited for.
 	hurry context.Context

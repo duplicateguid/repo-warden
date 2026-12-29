@@ -205,3 +205,36 @@ func TestNewStoreIsUnderTheConfigDirectory(t *testing.T) {
 	// The default logger takes what it is given.
 	store.Delete("..")
 }
+
+// TestWhatAPartialUpdateLeftStaysPartial has later syncs find the files that git
+// left, one reason at a time. Told to commit them, the user would commit an update
+// cut short.
+func TestWhatAPartialUpdateLeftStaysPartial(t *testing.T) {
+	many := &git.SyncResult{Status: git.SyncStatusBlocked, Blocked: git.NewSyncBlock(git.SyncBlockPartial, "work", "restore", strings.Split("0 1 2 3 4 5 6 7 8 9 new", " "))}
+	tests := []struct {
+		name  string
+		first *git.SyncResult
+		found *git.SyncResult
+		want  git.SyncBlockReason
+		files []string
+		count int
+	}{
+		{name: "a new file of git's", first: blocked(git.SyncBlockPartial, "restore", "b", "new"), found: blocked(git.SyncBlockInTheWay, "move", "new"), want: git.SyncBlockPartial, files: []string{"b", "new"}, count: 2},
+		{name: "one of the user's too", first: blocked(git.SyncBlockPartial, "restore", "b", "new"), found: blocked(git.SyncBlockInTheWay, "move", "mine", "new"), want: git.SyncBlockInTheWay, files: []string{"mine", "new"}, count: 2},
+		{name: "one that was not listed", first: many, found: blocked(git.SyncBlockInTheWay, "move", "new"), want: git.SyncBlockPartial, files: []string{"new"}, count: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			store, _ := newStore(t)
+			store.Record(testID, tt.first)
+			store.Record(testID, tt.found)
+			got := store.Get(testID)
+			if got == nil || got.Reason != tt.want || !slices.Equal(got.Files, tt.files) || got.FileCount != tt.count {
+				t.Fatalf("record = %+v, want %s: %q", got, tt.want, tt.files)
+			}
+			if tt.want == git.SyncBlockPartial && got.Detail != "restore" {
+				t.Errorf("detail = %q, want the first one", got.Detail)
+			}
+		})
+	}
+}

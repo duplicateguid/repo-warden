@@ -96,28 +96,29 @@ func TestSyncRepo_CleanupKeepsUnpushedDefaultBranchCommits(t *testing.T) {
 
 func TestRealignDefaultBranch(t *testing.T) {
 	const countCmd = testRepo + " rev-list --count origin/main..main"
-	const mergeCmd = testRepo + " merge --ff-only --no-overwrite-ignore origin/main"
+	const mergeCmd = testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore origin/main"
 	tests := []struct {
 		name       string
 		mock       map[string]resp
 		wantDetail string
+		wantErr    string
 	}{
 		{name: "nothing unpushed moves it", mock: map[string]resp{countCmd: {output: "0\n"}, mergeCmd: {output: ""}}},
 		{name: "unpushed commits are kept", mock: map[string]resp{countCmd: {output: "2\n"}}, wantDetail: "not updated"},
 		{name: "count failure keeps the branch", mock: map[string]resp{countCmd: {err: errTest}}, wantDetail: "not updated"},
 		{name: "unreadable count keeps the branch", mock: map[string]resp{countCmd: {output: "x"}}, wantDetail: "not updated"},
-		{name: "a refused update is reported", mock: map[string]resp{countCmd: {output: "0"}, mergeCmd: {err: errTest}}, wantDetail: "could not update"},
+		{name: "a refused update is reported", mock: map[string]resp{countCmd: {output: "0"}, mergeCmd: {err: errTest}}, wantErr: "fast-forward failed"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			m := newMock(tt.mock)
 			useMock(t, m)
-			got := realignDefaultBranch(t.Context(), testRepo, "main")
-			if tt.wantDetail == "" && got != "" {
-				t.Fatalf("detail = %q, want none", got)
+			got, err := realignDefaultBranch(t.Context(), testRepo, "main")
+			if (err != nil) != (tt.wantErr != "") || (err != nil && !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Fatalf("error = %v, want %q", err, tt.wantErr)
 			}
-			if !strings.Contains(got, tt.wantDetail) {
-				t.Fatalf("detail = %q, want it to contain %q", got, tt.wantDetail)
+			if (got == "") != (tt.wantDetail == "") || !strings.Contains(got, tt.wantDetail) {
+				t.Fatalf("detail = %q, want %q", got, tt.wantDetail)
 			}
 		})
 	}

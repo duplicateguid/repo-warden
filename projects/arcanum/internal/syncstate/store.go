@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"udit.ca/arcanum/internal/atomicfile"
@@ -93,8 +94,9 @@ func (s *Store) block(repoID string, result *git.SyncResult) bool {
 }
 
 // merged is the record of a repository that is blocked as found says, when it was
-// recorded as before, which may be nil. An update that stopped part-way reads as
-// uncommitted changes from then on, so that reason and its detail are kept.
+// recorded as before, which may be nil. The files that an update left when it
+// stopped part-way read as uncommitted changes or as in the way from then on, so
+// that reason and its detail are kept.
 func merged(before *git.SyncBlock, found git.SyncBlock) git.SyncBlock {
 	if found.Since.IsZero() {
 		found.Since = time.Now()
@@ -106,10 +108,28 @@ func merged(before *git.SyncBlock, found git.SyncBlock) git.SyncBlock {
 		return found
 	}
 	found.Since = before.Since
-	if before.Reason == git.SyncBlockPartial && found.Reason == git.SyncBlockUncommitted {
+	if before.Reason != git.SyncBlockPartial {
+		return found
+	}
+	if found.Reason == git.SyncBlockInTheWay && leftBy(before, found.Files) {
+		// These are only some of them: the changed ones are not looked for then. A
+		// list that was cut short may not name what is in the way now.
+		if before.FileCount == len(before.Files) {
+			found.Files, found.FileCount = before.Files, before.FileCount
+		}
+		found.Reason, found.Detail = before.Reason, before.Detail
+	}
+	if found.Reason == git.SyncBlockUncommitted {
 		found.Reason, found.Detail = before.Reason, before.Detail
 	}
 	return found
+}
+
+// leftBy reports whether the files are all among those that a partial update left,
+// or can be, since a block lists only the first ones.
+func leftBy(partial *git.SyncBlock, files []string) bool {
+	return partial.FileCount > len(partial.Files) ||
+		!slices.ContainsFunc(files, func(name string) bool { return !slices.Contains(partial.Files, name) })
 }
 
 // Delete removes the record of a repository, if there is one. A failure is

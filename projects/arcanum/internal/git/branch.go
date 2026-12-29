@@ -14,7 +14,7 @@ func parseBranch(ctx context.Context, repoPath string) (string, error) {
 }
 
 func Fetch(ctx context.Context, repoPath string) error {
-	out, err := run(ctx, repoPath, "fetch", "--all")
+	out, err := run(ctx, repoPath, gitSubcmdFetch, "--all")
 	if err != nil {
 		return fmt.Errorf(gitOutputErrorFormat, err, out)
 	}

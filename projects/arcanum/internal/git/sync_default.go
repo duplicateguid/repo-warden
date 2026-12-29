@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -13,16 +14,6 @@ const (
 	detailUpToDate          = "up to date"
 	detailFastForwardFailed = "fast-forward failed: %s"
 )
-
-// fastForward moves the checked-out branch to a ref as last fetched. It is not a
-// pull, which would talk to the remote again and could then be stopped while it
-// writes the files.
-//
-// Git would overwrite an ignored file that is where the update adds one. Here
-// it refuses, as it does for any other untracked file.
-func fastForward(ctx context.Context, repoPath, ref string) (string, error) {
-	return run(ctx, repoPath, "merge", flagFFOnly, flagKeepIgnored, ref)
-}
 
 // upstreamDistance counts the commits that only HEAD has, and those that only
 // its upstream has. On an error, out is what git said.
@@ -38,8 +29,8 @@ func upstreamDistance(ctx context.Context, repoPath string) (ahead, behind int, 
 }
 
 // syncDefaultBranch handles Phase 1: fast-forward the default branch.
-func syncDefaultBranch(ctx context.Context, tree *workTree, defaultBranch string) (*SyncResult, error) {
-	ahead, behind, out, err := upstreamDistance(ctx, tree.repoPath)
+func syncDefaultBranch(ctx context.Context, repoPath, defaultBranch string) (*SyncResult, error) {
+	ahead, behind, out, err := upstreamDistance(ctx, repoPath)
 	switch {
 	case boundedexec.Interrupted(err):
 		return nil, fmt.Errorf("comparing %s with its upstream: %w", defaultBranch, err)
@@ -55,58 +46,103 @@ func syncDefaultBranch(ctx context.Context, tree *workTree, defaultBranch string
 			DivergedBranch: defaultBranch,
 		}, nil
 	}
-	if err := tree.setAside(ctx); err != nil {
-		return nil, err
-	}
-	out, err = fastForward(ctx, tree.repoPath, currentUpstream)
-	if boundedexec.Interrupted(err) {
-		return nil, fmt.Errorf("fast-forwarding %s: %w", defaultBranch, err)
-	}
-	if err != nil {
-		return &SyncResult{Status: SyncStatusSkipped, Detail: fmt.Sprintf(detailFastForwardFailed, out)}, nil
+	if err := FastForward(ctx, repoPath, defaultBranch, currentUpstream); err != nil {
+		return resultOf(err)
 	}
 	return &SyncResult{Status: SyncStatusSynced, Detail: "fast-forwarded " + defaultBranch}, nil
 }
 
 // syncMergedBranch handles Phase 2: cleanup of a branch whose remote was pruned.
 // The caller has established that the branch was pushed at some point.
-func syncMergedBranch(ctx context.Context, tree *workTree, currentBranch, defaultBranch string) (*SyncResult, error) {
-	if err := tree.setAside(ctx); err != nil {
-		return nil, err
-	}
-	repoPath := tree.repoPath
-	if err := checkoutBranch(ctx, repoPath, defaultBranch); err != nil {
-		return &SyncResult{Status: SyncStatusFailed, Detail: fmt.Sprintf("checkout %s: %s", defaultBranch, err)}, nil
+func syncMergedBranch(ctx context.Context, repoPath, currentBranch, defaultBranch string) (*SyncResult, error) {
+	if err := leaveMergedBranch(ctx, repoPath, currentBranch, defaultBranch); err != nil {
+		return resultOf(err)
 	}
 	if err := deleteLocalBranch(ctx, repoPath, currentBranch); boundedexec.Interrupted(err) {
 		return nil, err
 	}
-	if _, err := fastForward(ctx, repoPath, currentUpstream); err != nil {
-		if detail := realignDefaultBranch(ctx, repoPath, defaultBranch); detail != "" {
-			return &SyncResult{Status: SyncStatusCleaned, Detail: detail}, nil
+	removed := fmt.Sprintf("merged branch %s removed, now on %s", currentBranch, defaultBranch)
+	left, err := realignDefaultBranch(ctx, repoPath, defaultBranch)
+	if err != nil {
+		result, err := resultOf(err)
+		if err != nil {
+			return nil, err
 		}
+		result.Detail = removed + ", but " + result.Detail
+		result.Changed = true
+		return result, nil
 	}
-	return &SyncResult{Status: SyncStatusCleaned, Detail: fmt.Sprintf("merged branch %s removed, now on %s", currentBranch, defaultBranch)}, nil
+	if left != "" {
+		return &SyncResult{Status: SyncStatusCleaned, Detail: left}, nil
+	}
+	return &SyncResult{Status: SyncStatusCleaned, Detail: removed}, nil
 }
 
-// realignDefaultBranch moves the default branch to its branch on origin after
-// the fast-forward to its upstream failed, for it may have no upstream or
+// advanceDefaultBranch moves the default branch, which is not checked out, forward
+// to its branch on origin, and returns the ref that a checkout of it will read.
+// Checking out an old one can fail for ever: it can still track a file that the
+// merged branch stopped tracking, and that is then in the way. It is a fetch from
+// this repository, since that moves nothing but the ref, only forwards, and not
+// when another worktree has the branch checked out.
+//
+// When it fails the clean-up goes on: the branch is brought forward once it is
+// checked out. The refs are named in full, since a prune, which the user may have
+// set, would otherwise not find the source and delete the branch.
+func advanceDefaultBranch(ctx context.Context, repoPath, defaultBranch string) (ref string, err error) {
+	local, remote := localRefsPrefix+defaultBranch, remoteRefsOriginPrefix+defaultBranch
+	if _, err := run(ctx, repoPath, gitSubcmdRevParse, "--verify", local); err != nil {
+		// The checkout makes it from the one on origin, and sets its upstream.
+		return remote, onlyInterrupted(err)
+	}
+	_, _ = run(ctx, repoPath, gitSubcmdFetch, "--no-prune", "--no-tags", flagNoRecurse, "--no-write-fetch-head", "--no-auto-maintenance",
+		thisRepository, remote+":"+local)
+	return local, nil
+}
+
+const (
+	localRefsPrefix    = "refs/heads/"
+	detailMergedBranch = "the branch was merged and is to be removed, but has uncommitted changes, which belong to it. Commit, stash or discard them, then sync again"
+)
+
+// leaveMergedBranch checks out the default branch, unless there are uncommitted
+// changes. Git would carry some of those over to it.
+func leaveMergedBranch(ctx context.Context, repoPath, currentBranch, defaultBranch string) error {
+	ref, err := advanceDefaultBranch(ctx, repoPath, defaultBranch)
+	if err != nil {
+		return err
+	}
+	update, err := newFileUpdate(ctx, repoPath, currentBranch, ref)
+	if err != nil {
+		return err
+	}
+	if files := update.before.uncommitted; len(files) > 0 {
+		return blocked(SyncBlockUncommitted, currentBranch, detailMergedBranch, files)
+	}
+	if err := checkoutBranch(ctx, repoPath, defaultBranch); err != nil {
+		return update.refused(ctx, "%s", err.Error(), err)
+	}
+	return nil
+}
+
+// realignDefaultBranch moves the default branch, once it is checked out, to its
+// upstream, or else to its branch on origin, for it may have no upstream or
 // another one. It returns a detail message when it leaves the branch alone.
 //
 // It is a fast-forward too, not a reset: that would lose commits that are not on
 // the remote, and untracked files in the place of new ones.
-func realignDefaultBranch(ctx context.Context, repoPath, defaultBranch string) string {
+func realignDefaultBranch(ctx context.Context, repoPath, defaultBranch string) (left string, err error) {
+	err = FastForward(ctx, repoPath, defaultBranch, currentUpstream)
+	if stopped := (*BlockedError)(nil); err == nil || errors.As(err, &stopped) || boundedexec.Interrupted(err) {
+		return "", err
+	}
 	remote := remoteOriginPrefix + defaultBranch
 	out, err := run(ctx, repoPath, gitRevList, "--count", remote+".."+defaultBranch)
 	if boundedexec.Interrupted(err) {
-		return fmt.Sprintf("checked out %s, not updated: %s", defaultBranch, err)
+		return "", err
 	}
 	unpushed, convErr := strconv.Atoi(strings.TrimSpace(out))
 	if err != nil || convErr != nil || unpushed > 0 {
-		return fmt.Sprintf("checked out %s, not updated: it has commits that are not on %s", defaultBranch, remote)
+		return fmt.Sprintf("checked out %s, not updated: it has commits that are not on %s", defaultBranch, remote), nil
 	}
-	if out, err := fastForward(ctx, repoPath, remote); err != nil {
-		return fmt.Sprintf("checked out %s, could not update: %s: %s", defaultBranch, err, out)
-	}
-	return ""
+	return "", FastForward(ctx, repoPath, defaultBranch, remote)
 }

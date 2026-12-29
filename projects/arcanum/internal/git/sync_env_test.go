@@ -3,6 +3,8 @@ package git
 import (
 	"bytes"
 	"context"
+	"fmt"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -10,6 +12,92 @@ import (
 	"strings"
 	"testing"
 )
+
+const (
+	siblingEdit  = "edited in the sibling\n"
+	mineEdit     = "edited in mine\n"
+	upstreamEdit = "from upstream\n"
+)
+
+// snapshot is what a sync that is blocked must leave as it is: the commit, the
+// index, every file, the stashes, and the branches of the remote.
+func (e *sharedBranchEnv) snapshot() string {
+	e.t.Helper()
+	parts := []string{
+		e.mineCurrentBranch(), e.head(),
+		gitRun(e.t, e.mine, "ls-files", "-v", "--stage"),
+		gitRun(e.t, e.mine, "for-each-ref", autoStashRefs, "refs/stash"),
+		gitBare(e.t, e.remote, "for-each-ref"),
+	}
+	err := filepath.WalkDir(e.mine, func(path string, entry fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case entry.Name() == ".git" && entry.IsDir():
+			return filepath.SkipDir
+		case entry.IsDir():
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		content, _ := os.ReadFile(path)
+		target, _ := os.Readlink(path)
+		parts = append(parts, fmt.Sprintf("%s %s %q %q", path, info.Mode(), target, content))
+		return nil
+	})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return strings.Join(parts, "\n")
+}
+
+// assertBlocked runs a sync that must be blocked by the files, for the reason,
+// and must change nothing.
+func (e *sharedBranchEnv) assertBlocked(reason SyncBlockReason, files ...string) *SyncResult {
+	e.t.Helper()
+	before := e.snapshot()
+	res := e.assertBlockedSomewhere(reason, files...)
+	if after := e.snapshot(); after != before {
+		e.t.Errorf("after the sync:\n%s\nwant:\n%s", after, before)
+	}
+	if res.Changed {
+		e.t.Errorf("SyncRepo() = %+v, want nothing changed", res)
+	}
+	return res
+}
+
+// assertBlockedSomewhere is assertBlocked for a sync that may have moved the
+// branch before.
+func (e *sharedBranchEnv) assertBlockedSomewhere(reason SyncBlockReason, files ...string) *SyncResult {
+	e.t.Helper()
+	res, err := SyncRepo(e.t.Context(), e.mine)
+	if err != nil {
+		e.t.Fatalf("SyncRepo() = %v, want it blocked", err)
+	}
+	if res.Status != SyncStatusBlocked || res.Blocked == nil {
+		e.t.Fatalf("SyncRepo() = %+v, want it blocked", res)
+	}
+	got := res.Blocked
+	if got.Reason != reason || !slices.Equal(got.Files, files) || got.FileCount != len(files) || got.Branch != e.mineCurrentBranch() || got.Detail == "" {
+		e.t.Errorf("blocked = %+v, want %s: %q on %s", got, reason, files, e.mineCurrentBranch())
+	}
+	return res
+}
+
+// assertSynced runs a sync that must end with status.
+func (e *sharedBranchEnv) assertSynced(status string) *SyncResult {
+	e.t.Helper()
+	res, err := SyncRepo(e.t.Context(), e.mine)
+	if err != nil {
+		e.t.Fatalf("SyncRepo() = %v, want %s", err, status)
+	}
+	if res.Status != status {
+		e.t.Fatalf("SyncRepo() = %+v, want %s", res, status)
+	}
+	return res
+}
 
 // assertNoStash checks that no stash is left, neither one of a sync nor one that
 // was moved to the user's.

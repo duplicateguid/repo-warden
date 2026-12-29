@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -104,8 +103,9 @@ func TestSyncRepo_CanceledAfterEachCommand(t *testing.T) {
 				e.deleteSharedBranchOnRemote()
 			},
 			want: SyncStatusCleaned,
-			// The default branch may have been checked out already.
-			wantNext: SyncStatusSynced,
+			// The default branch, which is up to date by then, may have been
+			// checked out already.
+			wantNext: SyncStatusUnchanged,
 		},
 		{
 			name: "default branch",
@@ -230,12 +230,12 @@ func TestSyncRepo_UnansweredQuestions(t *testing.T) {
 	const gitDirCmd = testRepo + " rev-parse --git-dir"
 	base := map[string]resp{
 		gitDirCmd: {output: "/nonexistent"},
-		testRepo + " rev-list --left-right --count HEAD...@{upstream}":            {output: "0\t1"},
-		testRepo + " symbolic-ref refs/remotes/origin/HEAD":                       {output: "refs/remotes/origin/main"},
-		testRepo + " fetch --all --prune":                                         {},
-		testRepo + " config --get branch.feature.remote":                          {output: "origin"},
-		testRepo + " checkout --no-recurse-submodules --no-overwrite-ignore main": {},
-		testRepo + " merge --ff-only --no-overwrite-ignore @{upstream}":           {},
+		testRepo + " rev-list --left-right --count HEAD...@{upstream}":                             {output: "0\t1"},
+		testRepo + " symbolic-ref refs/remotes/origin/HEAD":                                        {output: "refs/remotes/origin/main"},
+		testRepo + " fetch --all --prune":                                                          {},
+		testRepo + " config --get branch.feature.remote":                                           {output: "origin"},
+		testRepo + " checkout --no-recurse-submodules --no-overwrite-ignore main":                  {},
+		testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore @{upstream}": {},
 	}
 	tests := []struct {
 		name    string
@@ -245,7 +245,7 @@ func TestSyncRepo_UnansweredQuestions(t *testing.T) {
 		{name: "whether a rebase is under way", command: gitDirCmd, branch: "feature"},
 		{name: "whether the remote branch exists", command: testRepo + " rev-parse --verify refs/remotes/origin/feature", branch: "feature"},
 		{name: "whether the merged branch was deleted", command: testRepo + " branch -D feature", branch: "feature"},
-		{name: "whether the default branch moved", command: testRepo + " merge --ff-only --no-overwrite-ignore @{upstream}", branch: "main"},
+		{name: "whether the default branch moved", command: testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore @{upstream}", branch: "main"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -264,9 +264,8 @@ func TestSyncRepo_UnansweredQuestions(t *testing.T) {
 
 func TestRealignDefaultBranchTimeout(t *testing.T) {
 	useMock(t, newMock(map[string]resp{testRepo + " rev-list --count origin/main..main": {err: errStopped}}))
-	got := realignDefaultBranch(t.Context(), testRepo, "main")
-	if !strings.Contains(got, "not updated: "+errStopped.Error()) {
-		t.Errorf("detail = %q, want the timeout and not a claim about commits", got)
+	if left, err := realignDefaultBranch(t.Context(), testRepo, "main"); !errors.Is(err, errStopped) {
+		t.Errorf("realignDefaultBranch() = %q, %v, want the timeout and not a claim about commits", left, err)
 	}
 }
 

@@ -147,7 +147,7 @@ export interface RefreshStatus {
 export interface SyncResult {
   /**
    * `status` is one of the SyncStatus constants: "synced", "unchanged",
-   * "cleaned", "skipped", "failed", "unrestored" or "blocked".
+   * "cleaned", "skipped", "failed" or "blocked".
    */
   status: string;
   detail: string;

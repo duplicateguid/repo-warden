@@ -1,5 +1,10 @@
 package git
 
+// This file can be deleted, with stash_recovery_lock_*.go and the call in
+// SyncRepo, once nobody updates from a version whose syncs still stashed (before
+// ADR 026). It gives back what such a sync left behind when it was killed.
+// Nothing makes such a stash any more.
+
 import (
 	"context"
 	"fmt"
@@ -10,39 +15,19 @@ import (
 )
 
 const (
-	// autoStashRefs is where the changes that a sync puts aside are kept.
-	//
-	// It is not refs/stash, which every worktree of the repository and the user
-	// share. Git can only take an entry off that by its position, which is someone
-	// else's entry once they push. A ref of its own is deleted by name. An entry
-	// that could not be restored is moved to refs/stash, where the user looks.
+	// autoStashRefs is where those syncs kept the changes that they put aside.
 	autoStashRefs = "refs/arcanum/autostash/"
 
 	stashMessage        = "arcanum-auto-stash"
 	gitSubcmdStash      = "stash"
 	stashList           = "list"
-	stashApply          = "apply"
 	gitSubcmdUpdateRef  = "update-ref"
 	gitSubcmdForEachRef = "for-each-ref"
 )
 
-const (
-	// stashStored: the working tree still has the changes too.
-	stashStored stashState = iota
-	// stashClearing: the working tree has some of them, if the reset was stopped.
-	stashClearing
-	// stashCleared: only the stash has them.
-	stashCleared
-)
-
-// autoStash holds what a sync put aside: a commit such as `git stash` makes, and
+// autoStash is what such a sync put aside: a commit such as `git stash` makes, and
 // a ref that keeps it.
-type autoStash struct {
-	ref     string
-	sha     string
-	state   stashState
-	release func()
-}
+type autoStash struct{ ref, sha string }
 
 // shaLine is a line that is the name of a commit and nothing else.
 var shaLine = regexp.MustCompile(`(?m)^[0-9a-f]{40,64}$`)
@@ -100,7 +85,8 @@ func recoverStashes(ctx context.Context, repoPath string) (*SyncResult, error) {
 	}
 	release, claimed := claimStashes(ctx, repoPath)
 	if !claimed {
-		// A sync of another worktree is at work, and they can be its own.
+		// An older arc that still runs is syncing a worktree of the repository, and
+		// they can be its own.
 		return nil, nil
 	}
 	defer release()
@@ -114,19 +100,20 @@ func recoverStashes(ctx context.Context, repoPath string) (*SyncResult, error) {
 		names[i] = "git stash apply " + stashes[i].keep(ctx, repoPath)
 	}
 	return &SyncResult{
-		Status: SyncStatusUnrestored,
+		Status: SyncStatusFailed,
 		Detail: fmt.Sprintf("not synced: an earlier sync of this repository or a worktree of it was cut off and may not have given uncommitted changes back. A stash has them: %s", strings.Join(names, ", ")),
 	}, nil
 }
 
-// claimStashes reports whether no auto-stash of this repository is in use, and
-// keeps it so until release is called.
+// claimStashes reports whether no stash of a sync is in use in this repository, by
+// the lock that a sync which stashes holds, and keeps it so until release is
+// called.
 func claimStashes(ctx context.Context, repoPath string) (release func(), claimed bool) {
 	dir, err := gitCommonDir(ctx, repoPath)
 	if err != nil {
 		return nil, false
 	}
-	release, busy := tryLockDir(dir, true)
+	release, busy := tryLockDir(dir)
 	return release, !busy
 }
 

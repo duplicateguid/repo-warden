@@ -14,7 +14,7 @@ import (
 func TestSyncDefaultBranch(t *testing.T) {
 	const (
 		distance = testRepo + " rev-list --left-right --count HEAD...@{upstream}"
-		merge    = testRepo + " merge --ff-only --no-overwrite-ignore @{upstream}"
+		merge    = testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore @{upstream}"
 	)
 	tests := []struct {
 		name       string
@@ -29,14 +29,14 @@ func TestSyncDefaultBranch(t *testing.T) {
 		{name: "diverged", mock: map[string]resp{distance: {output: "1\t2"}}, wantStatus: SyncStatusSkipped, wantDetail: "commits that are not on its upstream"},
 		{name: "no upstream", mock: map[string]resp{distance: {output: "no upstream configured", err: errTest}}, wantStatus: SyncStatusSkipped, wantDetail: "no upstream configured"},
 		{name: "unreadable counts", mock: map[string]resp{distance: {output: "none"}}, wantStatus: SyncStatusSkipped, wantDetail: "fast-forward failed: none"},
-		{name: "refused", mock: map[string]resp{distance: {output: "0\t2"}, merge: {output: "fatal", err: errTest}}, wantStatus: SyncStatusSkipped, wantDetail: "fast-forward failed: fatal"},
+		{name: "refused", mock: map[string]resp{distance: {output: "0\t2"}, merge: {output: "fatal", err: errTest}}, wantStatus: SyncStatusFailed, wantDetail: "fast-forward failed: fatal"},
 		{name: "distance stopped", mock: map[string]resp{distance: {err: errStopped}}, wantErr: errStopped},
 		{name: "merge stopped", mock: map[string]resp{distance: {output: "0\t2"}, merge: {err: errStopped}}, wantErr: errStopped},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
-			r, err := syncDefaultBranch(t.Context(), &workTree{repoPath: testRepo}, "main")
+			r, err := syncDefaultBranch(t.Context(), testRepo, "main")
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("error = %v, want %v", err, tt.wantErr)
 			}
@@ -49,11 +49,11 @@ func TestSyncDefaultBranch(t *testing.T) {
 
 func TestSyncMergedBranch_Success(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
-		testRepo + " checkout --no-recurse-submodules --no-overwrite-ignore main": {output: ""},
-		testRepo + " branch -D feature":                                           {output: ""},
-		testRepo + " merge --ff-only --no-overwrite-ignore @{upstream}":           {output: "Already up to date."},
+		testRepo + " checkout --no-recurse-submodules --no-overwrite-ignore main":                  {output: ""},
+		testRepo + " branch -D feature":                                                            {output: ""},
+		testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore @{upstream}": {output: "Already up to date."},
 	}))
-	r, err := syncMergedBranch(t.Context(), &workTree{repoPath: testRepo}, "feature", "main")
+	r, err := syncMergedBranch(t.Context(), testRepo, "feature", "main")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -66,7 +66,7 @@ func TestSyncMergedBranch_CheckoutFails(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
 		testRepo + " checkout --no-recurse-submodules --no-overwrite-ignore main": {output: "error", err: fmt.Errorf("fail")},
 	}))
-	r, err := syncMergedBranch(t.Context(), &workTree{repoPath: testRepo}, "feature", "main")
+	r, err := syncMergedBranch(t.Context(), testRepo, "feature", "main")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -77,13 +77,13 @@ func TestSyncMergedBranch_CheckoutFails(t *testing.T) {
 
 func TestSyncMergedBranch_PullFails_RealignSucceeds(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
-		testRepo + " checkout --no-recurse-submodules --no-overwrite-ignore main": {output: ""},
-		testRepo + " branch -D feature":                                           {output: ""},
-		testRepo + " merge --ff-only --no-overwrite-ignore @{upstream}":           {output: "fatal", err: fmt.Errorf("fail")},
-		testRepo + " rev-list --count origin/main..main":                          {output: "0\n"},
-		testRepo + " merge --ff-only --no-overwrite-ignore origin/main":           {output: "Updating abc123..def456"},
+		testRepo + " checkout --no-recurse-submodules --no-overwrite-ignore main":                  {output: ""},
+		testRepo + " branch -D feature":                                                            {output: ""},
+		testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore @{upstream}": {output: "fatal", err: fmt.Errorf("fail")},
+		testRepo + " rev-list --count origin/main..main":                                           {output: "0\n"},
+		testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore origin/main": {output: "Updating abc123..def456"},
 	}))
-	r, err := syncMergedBranch(t.Context(), &workTree{repoPath: testRepo}, "feature", "main")
+	r, err := syncMergedBranch(t.Context(), testRepo, "feature", "main")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -97,20 +97,20 @@ func TestSyncMergedBranch_PullFails_RealignSucceeds(t *testing.T) {
 
 func TestSyncMergedBranch_PullFails_RealignFails(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
-		testRepo + " checkout --no-recurse-submodules --no-overwrite-ignore main": {output: ""},
-		testRepo + " branch -D feature":                                           {output: ""},
-		testRepo + " merge --ff-only --no-overwrite-ignore @{upstream}":           {output: "fatal", err: fmt.Errorf("fail")},
-		testRepo + " rev-list --count origin/main..main":                          {output: "0\n"},
-		testRepo + " merge --ff-only --no-overwrite-ignore origin/main":           {output: "error", err: fmt.Errorf("fail")},
+		testRepo + " checkout --no-recurse-submodules --no-overwrite-ignore main":                  {output: ""},
+		testRepo + " branch -D feature":                                                            {output: ""},
+		testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore @{upstream}": {output: "fatal", err: fmt.Errorf("fail")},
+		testRepo + " rev-list --count origin/main..main":                                           {output: "0\n"},
+		testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore origin/main": {output: "error", err: fmt.Errorf("fail")},
 	}))
-	r, err := syncMergedBranch(t.Context(), &workTree{repoPath: testRepo}, "feature", "main")
+	r, err := syncMergedBranch(t.Context(), testRepo, "feature", "main")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if r.Status != SyncStatusCleaned {
-		t.Errorf("Status = %q, want %q", r.Status, SyncStatusCleaned)
+	if r.Status != SyncStatusFailed || !r.Changed {
+		t.Errorf("result = %+v, want it failed after a change", r)
 	}
-	if !strings.Contains(r.Detail, "could not update") {
+	if !strings.Contains(r.Detail, "removed, now on main, but fast-forward failed") {
 		t.Errorf("Detail %q should mention update failure", r.Detail)
 	}
 }

@@ -1,42 +1,6 @@
-export type Severity = 'Critical' | 'High' | 'Medium' | 'Low' | 'Negligible' | 'Unknown';
+import type { Severity } from '../../api/generated/security';
 
-export type ScanStatus = 'idle' | 'building' | 'scanning' | 'complete' | 'failed';
-
-export type FixStatus = 'idle' | 'creating_worktree' | 'analyzing' | 'fixing' | 'committing' | 'verifying' | 'creating_pr' | 'done' | 'failed';
-
-export interface Vulnerability {
-  package: string;
-  installed: string;
-  fixedIn: string;
-  type: string;
-  cve: string;
-  severity: Severity;
-  location?: string;
-  description?: string;
-  link?: string;
-}
-
-export interface ScanSummary {
-  critical: number;
-  high: number;
-  medium: number;
-  low: number;
-  negligible: number;
-  total: number;
-}
-
-export interface ScanResult {
-  repoId: string;
-  repoPath: string;
-  branch: string;
-  scannedAt: string;
-  duration: string;
-  vulnerabilities: Vulnerability[];
-  summary: ScanSummary;
-  rawOutput: string;
-  error?: string;
-  status: ScanStatus;
-}
+export type * from '../../api/generated/security';
 
 export interface FixProgress {
   step: number;

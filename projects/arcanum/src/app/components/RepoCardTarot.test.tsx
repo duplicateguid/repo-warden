@@ -86,9 +86,8 @@ describe('tarotTitle', () => {
 const summary = (critical: number, high: number) => ({ critical, high, medium: 4, low: 1, negligible: 0, total: critical + high + 5 });
 
 describe('sickLevel', () => {
-  it.each<[string, ReturnType<typeof summary> | null | undefined, string | undefined]>([
+  it.each<[string, ReturnType<typeof summary> | undefined, string | undefined]>([
     ['no scan', undefined, undefined],
-    ['null summary', null, undefined],
     ['only medium and low', summary(0, 0), undefined],
     ['a high', summary(0, 1), 'high'],
     ['a critical', summary(1, 0), 'critical'],

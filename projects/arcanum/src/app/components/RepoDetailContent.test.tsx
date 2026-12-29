@@ -94,6 +94,9 @@ function makeWorktree(overrides: Partial<WorktreeInfo> = {}): WorktreeInfo {
     merged: false,
     status: 'clean',
     uncommittedChanges: 0,
+    ahead: 0,
+    behind: 0,
+    remoteGone: false,
     ...overrides,
   };
 }

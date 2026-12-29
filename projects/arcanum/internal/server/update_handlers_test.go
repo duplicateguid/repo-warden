@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"udit.ca/arcanum/internal/config"
+	"udit.ca/arcanum/internal/platform"
 	"udit.ca/arcanum/internal/updater"
 )
 
@@ -242,26 +243,55 @@ func TestHandleForceUpdateRunsUpdateAppliedHook(t *testing.T) {
 }
 
 func TestHandleVersion(t *testing.T) {
-	cfg := &config.Config{}
-	srv := NewWithDeps(cfg, &mockGit{}, &mockScanner{}, func(*config.Config) error { return nil }, WithVersion("1.2.3"))
-	ts := httptest.NewServer(srv.Handler())
-	defer ts.Close()
-
-	resp, err := http.Get(ts.URL + "/api/version")
-	if err != nil {
-		t.Fatal(err)
+	const version = "1.2.3"
+	testCases := []struct {
+		name string
+		opts []TestOption
+		want platform.Capabilities
+	}{
+		{name: "running platform by default", want: platform.Current()},
+		{
+			name: "linux",
+			opts: []TestOption{WithCapabilities(platform.For(platform.Linux))},
+			want: platform.For(platform.Linux),
+		},
+		{
+			name: "darwin",
+			opts: []TestOption{WithCapabilities(platform.For(platform.Darwin))},
+			want: platform.For(platform.Darwin),
+		},
 	}
-	defer resp.Body.Close()
 
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200, got %d", resp.StatusCode)
-	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := append([]TestOption{WithVersion(version)}, tc.opts...)
+			srv := NewWithDeps(&config.Config{}, &mockGit{}, &mockScanner{}, func(*config.Config) error { return nil }, opts...)
+			ts := httptest.NewServer(srv.Handler())
+			defer ts.Close()
 
-	var body map[string]string
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		t.Fatalf("failed to decode response: %v", err)
-	}
-	if body["version"] != "1.2.3" {
-		t.Fatalf("expected version 1.2.3, got %s", body["version"])
+			resp, err := http.Get(ts.URL + "/api/version")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = resp.Body.Close() }()
+
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("expected 200, got %d", resp.StatusCode)
+			}
+
+			var body struct {
+				Version      string                `json:"version"`
+				Capabilities platform.Capabilities `json:"capabilities"`
+			}
+			if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+				t.Fatalf("failed to decode response: %v", err)
+			}
+			if body.Version != version {
+				t.Errorf("version = %q, want %q", body.Version, version)
+			}
+			if body.Capabilities != tc.want {
+				t.Errorf("capabilities = %+v, want %+v", body.Capabilities, tc.want)
+			}
+		})
 	}
 }

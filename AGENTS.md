@@ -45,6 +45,7 @@ In `projects/arcanum`, Go:
 | `internal/security/` | Vulnerability scans and fixes |
 | `internal/terminal/`, `internal/session/`, `internal/shellenv/` | Browser terminal; saved command output; the shell and environment commands run in |
 | `internal/daemon/`, `internal/health/`, `internal/hostsetup/`, `internal/updater/` | systemd service; health probe; host setup report; self-update |
+| `internal/platform/` | What `arc` can do on each operating system, taken from `GOOS` |
 | `internal/cluster/`, `internal/golemstats/`, `internal/docserver/` | Helm chart lookup; golem run history; a repository's docs server |
 | `internal/repolabel/`, `internal/usage/`, `internal/ui/` | Card labels; local usage records; terminal styling |
 | `internal/atomicfile/`, `internal/safepath/`, `internal/parallel/` | Crash-safe writes; paths from untrusted names; bounded concurrency |

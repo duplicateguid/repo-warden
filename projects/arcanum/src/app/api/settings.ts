@@ -1,5 +1,5 @@
 import { request } from './request';
-import type { AppConfig, CopilotModels } from './types/settings';
+import type { AppConfig, CopilotModels, VersionInfo } from './types/settings';
 
 export const settingsApi = {
   getConfig(): Promise<AppConfig> {
@@ -28,7 +28,7 @@ export const settingsApi = {
     });
   },
 
-  getVersion(): Promise<{ version: string }> {
-    return request<{ version: string }>('/version');
+  getVersion(): Promise<VersionInfo> {
+    return request<VersionInfo>('/version');
   },
 };

@@ -13,9 +13,19 @@ tags = ["api", "update", "daemon"]
 | Method and path | Returns |
 |-----------------|---------|
 | `GET /api/health` | `{ "status": "ok" }` (no token) |
-| `GET /api/version` | `{ "version": "..." }` (no token) |
+| `GET /api/version` | `{ "version": "...", "capabilities": { ... } }` (no token) |
 | `GET /api/version/changelog?tag=` | `{ "body": "<release notes>" }`; `tag` defaults to the running version |
 | `POST /api/update` | `{ "status": "updated", "version": "..." }` or `"up_to_date"` |
+
+`capabilities` says which platform-dependent features work on the server's operating system. Linux has all of them; macOS has none.
+
+| Field | Meaning |
+|-------|---------|
+| `os` | The operating system, `linux` or `darwin` |
+| `service_management` | The server can run as a service that `arc daemon` controls |
+| `in_app_update` | The server can replace its own binary and restart into it |
+| `bare_url` | The dashboard can be served without a port in its URL |
+| `zellij_reaper` | Orphaned zellij processes can be found and stopped |
 
 ```bash
 curl https://localhost:8420/api/health

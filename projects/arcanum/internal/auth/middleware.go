@@ -65,8 +65,9 @@ func AuthMiddleware(token string) func(http.Handler) http.Handler {
 // isExemptPath returns true for paths that do not require authentication.
 // /api/version is exempt (exact match only; /api/version/changelog stays gated)
 // so a tab holding a stale per-daemon token can still discover a restarted
-// daemon's version. It exposes only the version string and the config_migrated
-// flag. A trailing slash is a different path and is not exempt.
+// daemon's version. It exposes only the version string and what the platform
+// supports, its operating system included. A trailing slash is a different path
+// and is not exempt.
 func isExemptPath(path string) bool {
 	return path == healthPath || path == versionPath
 }

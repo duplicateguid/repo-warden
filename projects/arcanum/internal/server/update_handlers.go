@@ -14,7 +14,7 @@ var (
 )
 
 func (s *Server) handleVersion(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"version": s.version})
+	writeJSON(w, http.StatusOK, map[string]any{"version": s.version, "capabilities": s.capabilities})
 }
 
 func (s *Server) handleVersionChangelog(w http.ResponseWriter, r *http.Request) {

@@ -2,6 +2,7 @@ package server
 
 import (
 	"udit.ca/arcanum/internal/familiar"
+	"udit.ca/arcanum/internal/platform"
 	"udit.ca/arcanum/internal/terminal"
 )
 
@@ -38,6 +39,7 @@ type testOptions struct {
 	authToken   string
 	terminals   *terminal.Manager
 
+	capabilities  platform.Capabilities
 	sessionSource familiar.Source
 	lineageDirs   familiar.LineageDirs
 }
@@ -68,6 +70,14 @@ func WithSecurityDir(dir string) TestOption {
 func WithVersion(v string) TestOption {
 	return func(o *testOptions) {
 		o.version = v
+	}
+}
+
+// WithCapabilities makes the server behave as on another platform, for example
+// platform.For(platform.Darwin). The default is the platform the test runs on.
+func WithCapabilities(c platform.Capabilities) TestOption {
+	return func(o *testOptions) {
+		o.capabilities = c
 	}
 }
 

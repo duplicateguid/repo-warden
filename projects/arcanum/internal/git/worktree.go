@@ -35,7 +35,7 @@ type WorktreeInfo struct {
 	// not moved since, so that it has no commits of its own although Merged is
 	// true of it.
 	Fresh              bool       `json:"fresh,omitempty"`
-	Status             RepoStatus `json:"status"`
+	Status             RepoStatus `json:"status" ts:"Exclude<RepoStatus, 'missing' | 'unreadable'> | ''"`
 	UncommittedChanges int        `json:"uncommittedChanges"`
 	// Ahead and Behind count commits against the branch's upstream; both are
 	// zero when it has none.

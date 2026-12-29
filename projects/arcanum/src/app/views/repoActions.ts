@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { api, type SyncResult } from '../api/client';
 import type { Repository } from '../components/RepoCard';
 import { errorMessage } from '../lib/errorMessage';
+import { syncBlockAction, syncBlockSummary } from '../lib/syncBlock';
 
 /** Dependencies a repo action needs to mutate dashboard state. */
 export interface RepoActionContext {
@@ -49,6 +50,21 @@ export async function openTerminalAction(repo: Repository): Promise<void> {
   }
 }
 
+/** How long the toast of a blocked sync stays. The card keeps the state, so it need not wait to be closed. */
+const BLOCKED_TOAST_MS = 15_000;
+
+/** What a blocked sync result says in a list or toast: the reason and the files. */
+export function blockedDetail(result: SyncResult): string {
+  return result.blocked ? syncBlockSummary(result.blocked) : result.detail;
+}
+
+function showBlocked(name: string, result: SyncResult): void {
+  toast.error(`Can't sync ${name}: ${blockedDetail(result)}`, {
+    description: result.blocked && syncBlockAction(result.blocked),
+    duration: BLOCKED_TOAST_MS,
+  });
+}
+
 /** Records the toast + sync-error state for a completed sync result. */
 function reportSyncResult(ctx: RepoActionContext, result: SyncResult): void {
   const { repo, setSyncErrors } = ctx;
@@ -58,6 +74,8 @@ function reportSyncResult(ctx: RepoActionContext, result: SyncResult): void {
     toast.success(`${repo.name}: ${result.detail}`);
   } else if (result.status === 'skipped') {
     toast.info(`${repo.name}: ${result.detail}`);
+  } else if (result.status === 'blocked') {
+    showBlocked(repo.name, result); // The card shows repo.syncBlocked, not a sync error.
   } else {
     setSyncErrors(prev => new Map(prev).set(repo.id, result.detail));
     toast.error(`${repo.name}: ${result.detail}`, { duration: Infinity });

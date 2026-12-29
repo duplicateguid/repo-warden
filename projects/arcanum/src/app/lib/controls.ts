@@ -1,12 +1,7 @@
 /**
- * Shared control vocabulary for the dashboard's toolbars.
- *
- * Before this existed, the Repositories toolbar drew its buttons at
- * `px-5 py-2.5` with `border-2` and 20px icons, while every other control in the
- * app used a 1px border and 14–16px icons — three button sizes and five icon
- * sizes across one screen. Consistency is the whole point of a product surface:
- * the same conceptual weight should get the same visual weight everywhere, so
- * toolbars compose from these strings instead of inventing geometry per view.
+ * Shared control vocabulary for the dashboard's toolbars. Compose a toolbar from
+ * these strings rather than inventing geometry per view, so that the same weight of
+ * action looks the same everywhere.
  *
  * Roles:
  *   primary   — the one action the screen exists to offer. Solid accent fill.
@@ -45,56 +40,17 @@ export function toolbarIconButton(on = false): string {
 /*
  * ── Accent-tinted actions and badges ──────────────────────────────────────
  *
- * Shared action language: a control or badge that carries an accent hue.
- * Before this existed, ~37 sites hand-wrote the same class string, and every one
- * of them made the same mistake — painting the *label* in the accent while
- * tinting the *background* with that same accent:
+ * Two rules, asserted in `controls.contrast.test.ts`; ADR 025 has the reasons:
  *
- *   bg-[var(--arc-accent-purple)]/20 text-[var(--arc-accent-purple)]
- *   hover:bg-[var(--arc-accent-purple)]/30
+ * 1. The fill is an opaque `color-mix` with `--arc-bg-surface`, not an alpha tint,
+ *    whose contrast would depend on what is behind the control.
+ * 2. The label is ink from the text ramp, never an accent: an accent on a tint of
+ *    itself often misses 4.5:1, and lifting the accent does not fix it, because the
+ *    tint gets lighter too.
  *
- * That pairing cannot be rescued by lifting the accent token, which is the thing
- * most likely to be tried first. The tint is *derived from* the accent, so
- * raising the accent raises the ink and the background together and the ratio
- * barely moves. Measured over the four surfaces one of these controls can land
- * on, accent ink on its own alpha tint sat below the 4.5:1 small-text floor in
- * 59 of 128 theme/accent/surface combinations at `/15` and 108 of 128 at `/30`,
- * worst case 2.36:1 — and hover was always the worst state, which is exactly
- * backwards, because that is the moment the user commits. Those figures are from
- * *after* the accents were lifted to the text floor; before that they were 64 and
- * 108. That is the whole argument in one line: the fix has to be structural.
- *
- * Two rules, both asserted in `controls.contrast.test.ts`:
- *
- * 1. **The fill is an opaque `color-mix`, not an alpha tint.** A `/20` tint is
- *    transparent, so the control's real background is whatever happens to be
- *    behind it — these buttons land on `--arc-bg-deep` inside a dialog and on
- *    `--arc-bg-surface` inside a panel, and the alpha measurements above swing by
- *    more than a full ratio point across those backdrops. That makes the contrast
- *    unknowable, and unknowable contrast cannot be asserted. Mixing against
- *    `--arc-bg-surface` makes the fill deterministic per theme.
- *    `lib/contrast.ts#mixOklab` mirrors this exact `color-mix`, so the guard
- *    computes the colour the browser actually paints.
- *
- * 2. **The label is ink from the text ramp, never an accent.** Accents are tuned
- *    to the 3:1 *non-text* floor (see the accent matrix in
- *    `themes.contrast.test.ts`) because they were designed as dots, borders and
- *    glyphs. The moment one spells a word it owes 4.5:1. Hue survives in the fill
- *    and the border, which are non-text and legitimately sit at 3:1.
- *
- * The percentages are not free parameters. Hover is the tight one: at 24% the
- * full-strength border still clears 3:1 against the fill it encloses (3.08:1,
- * the since-removed dracula/purple; 28% drops it to 2.88:1) and the label still clears 4.5:1
- * (5.04:1, the since-removed catppuccin-mocha/green; 32% drops it to 4.20:1). The resting 10% is
- * pinned from the other side — it has to sit far enough below the hover fill to
- * read as a different state, and it moves 0.050 in OKLab lightness, above the
- * 0.04 step the text ramp already uses as "visibly separate".
- *
- * The border clears 3:1 against its own fill in *both* states. That is a recent
- * luxury: before the accent tokens were lifted to the text floor the hover
- * fill closed to 2.58:1 and the inner edge was allowed to fade on the argument
- * that convergence *is* the hover signal. It no longer has to, so the guard now
- * asserts the stronger property in both states rather than preserving the excuse.
+ * The percentages are bounded on both sides. More accent on hover breaks the 3:1 of
+ * the border against its own fill, and more at rest makes hover look the same as
+ * rest. The tests name the limit when a palette moves it.
  */
 
 /** The accents this vocabulary paints. Others exist, but nothing composes them. */
@@ -121,7 +77,7 @@ export const ACCENT_FILL_PERCENT = 10;
 /** How much accent is mixed in on hover. Must exceed the resting mix. */
 export const ACCENT_FILL_HOVER_PERCENT = 24;
 
-/** Sizes for accent actions. Three, replacing the five that grew by hand. */
+/** Sizes for accent actions. */
 export type ActionSize = 'sm' | 'md' | 'lg';
 
 /** Geometry and motion shared by every accent action. */
@@ -144,13 +100,12 @@ export const ACTION_INK = 'text-[var(--arc-text-primary)]';
 
 /**
  * The resting fill on its own, for sites whose geometry cannot accept a whole
- * action (a segmented pill toolbar, a tinted parent that is only a *backdrop*
- * for a label elsewhere in its subtree).
+ * action (a segmented pill toolbar, a tinted parent that is only a *backdrop* for a
+ * label elsewhere in its subtree).
  *
- * Written out per accent rather than built from `ACCENT_TOKEN` because Tailwind
- * scans source text: a class name assembled at runtime is invisible to it and
- * would ship as an unstyled button. Concatenating whole literals, as the skins
- * below do, is safe — the literal each scanner sees is still complete.
+ * Written out per accent, not built from `ACCENT_TOKEN`: Tailwind scans source text
+ * and does not see a class name assembled at runtime. Concatenating whole literals,
+ * as the skins below do, is safe.
  */
 export const ACCENT_FILL: Record<AccentName, string> = {
   purple: 'bg-[color-mix(in_oklab,var(--arc-accent-purple)_10%,var(--arc-bg-surface))]',
@@ -192,14 +147,12 @@ export const ACTION_SKIN: Record<AccentName, string> = {
 };
 
 /**
- * Fill and ink for a *static* accent badge — a count bubble, a `FEATURE` tag, a
- * cited-quote chip. Colour only: badges are genuinely different shapes, so each
- * site keeps its own radius and padding. What they must not keep is their own
- * opinion about which colour the label is.
+ * Fill and ink for a *static* accent badge: a count bubble, a `FEATURE` tag, a
+ * cited-quote chip. Each site keeps its own radius and padding, but not its own
+ * label colour. No hover variant, because a badge is not a control.
  *
- * No hover variant, because a badge is not a control. Sites that tint a *parent*
- * and rely on it as the backdrop for a label compose this on the parent, so the
- * label's real background stays deterministic.
+ * A site that tints a *parent* as the backdrop for a label composes this on the
+ * parent, so that the label's real background stays known.
  */
 export const BADGE_SKIN: Record<AccentName, string> = {
   purple: `${ACCENT_FILL.purple} ${ACTION_INK}`,

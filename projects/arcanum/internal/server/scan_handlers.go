@@ -123,6 +123,17 @@ func currentBranch(ctx context.Context, repoPath string) string {
 	return branch
 }
 
+// scanResponse is the JSON payload for POST /api/scan.
+type scanResponse struct {
+	Found   int      `json:"found"`
+	Added   int      `json:"added"`
+	Removed int      `json:"removed"`
+	Repos   []string `json:"repos"`
+	// Missing are the registered scan roots that no longer exist on disk and
+	// were skipped.
+	Missing []string `json:"missing"`
+}
+
 func (s *Server) handleScan(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Path string `json:"path"`
@@ -160,12 +171,12 @@ func (s *Server) handleScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
-		"found":   len(found.repos),
-		"added":   added,
-		"removed": removed,
-		"repos":   found.repos,
-		"missing": found.missing,
+	writeJSON(w, http.StatusOK, scanResponse{
+		Found:   len(found.repos),
+		Added:   added,
+		Removed: removed,
+		Repos:   found.repos,
+		Missing: found.missing,
 	})
 
 	// No sync happened, so only repositories without a scan get one.
@@ -236,6 +247,7 @@ func (s *Server) collectRepos(scanPaths []string) (scanOutcome, error) {
 // pruned, and an explicitly scanned path is remembered as a root. Roots that
 // could not be read are never pruned against: "unavailable" is not "empty".
 func (s *Server) registerScanResults(found scanOutcome, explicit string) (added, removed int, err error) {
+	var pruned []string
 	err = s.updateConfig(func() {
 		for _, repoPath := range found.repos {
 			if s.cfg.AddRepo(repoPath) {
@@ -243,13 +255,16 @@ func (s *Server) registerScanResults(found scanOutcome, explicit string) (added,
 			}
 		}
 		for _, sp := range found.scanned {
-			removed += len(s.cfg.PruneReposUnder(sp, found.repos))
+			pruned = append(pruned, s.cfg.PruneReposUnder(sp, found.repos)...)
 		}
 		if explicit != "" {
 			s.cfg.AddScanRoot(explicit)
 		}
 	})
-	return added, removed, err
+	if err == nil {
+		s.syncStates.Forget(pruned...)
+	}
+	return added, len(pruned), err
 }
 
 // isExistingDir reports whether name is an existing directory.

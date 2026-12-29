@@ -26,4 +26,4 @@ Categories are `refresh`, `security`, `command` and `system`. `ids` must not be 
 { "id": "...", "type": "security.scan.failed", "severity": "error", "title": "...", "timestamp": "2026-04-05T12:00:00Z", "read": false }
 ```
 
-A notification may also have `detail`, `repoId`, `actionUrl` and `metadata`. `session_waiting` is sent when an agent session starts waiting for you, in `system`, with `metadata.sessionId`; it is never held for a digest.
+A notification may also have `detail`, `repoId`, `actionUrl` and `metadata`. `refresh.blocked`, with `error` severity and `repoId`, is sent when a repository becomes [blocked](../repositories/#blocked-repositories). `session_waiting` is sent when an agent session starts waiting for you, in `system`, with `metadata.sessionId`; it is never held for a digest.

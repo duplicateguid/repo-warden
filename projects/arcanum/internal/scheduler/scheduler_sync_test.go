@@ -11,20 +11,9 @@ import (
 	"udit.ca/arcanum/internal/refresh"
 )
 
-// ---------------------------------------------------------------------------
-// syncAllRepos concurrency tests
-//
-// syncAllRepos (scheduler.go) fans repos out across parallel.Map and
-// serializes aliases of the same repository via a keyed lock on
-// git.CanonicalRepoKey. git.SyncRepo has no injectable per-call runner of its
-// own, but the git package already exposes a package-level runner hook
-// (git.SetRunner, used elsewhere in this file's mockRunner) that every git.*
-// helper — including SyncRepo and CanonicalRepoKey — goes through. That
-// existing seam is enough to drive syncAllRepos deterministically without a
-// real git repository or a production code change, reusing the gating and
-// peak-concurrency patterns already established in
-// internal/refresh/refresh_test.go (gatedRunner / trackingRunner).
-// ---------------------------------------------------------------------------
+// syncAllRepos concurrency tests. git.SetRunner is the seam that drives
+// syncAllRepos without a real repository, since SyncRepo and CanonicalRepoKey both
+// go through it.
 
 // syncFakeRunner drives git.SyncRepo through its default-branch fast-forward
 // path (checkout is on the default branch, fetch and pull both succeed, so
@@ -163,10 +152,9 @@ func TestSyncAllRepos_RunsDistinctReposConcurrently(t *testing.T) {
 	}
 }
 
-// TestSyncAllRepos_SerializesAliasedRepos is the regression test for the
-// keyed lock: two repo paths that alias the same underlying git directory
-// (e.g. a symlink or a duplicate config entry) must never fetch/rebase at
-// the same time, even though they are still processed for every entry.
+// TestSyncAllRepos_SerializesAliasedRepos checks the keyed lock: two paths of the
+// same git directory (a symlink, a duplicate config entry) are both processed,
+// but never at the same time.
 func TestSyncAllRepos_SerializesAliasedRepos(t *testing.T) {
 	repos := []string{"/repos/real", "/repos/alias-of-real"}
 

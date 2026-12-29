@@ -1,30 +1,8 @@
 /** The data the Codex view hands to its presenters. */
 import type { ReactNode } from 'react';
-import type { Cantrip } from '../api/client';
+import type { AspectInfo, Cantrip, RuneInfo } from '../api/client';
 
-export interface RuneInfo {
-  name: string;
-  version: string;
-  shortDescription: string;
-  enabled: boolean;
-  locked?: boolean;
-  author?: string;
-  source?: { type: string; url?: string };
-  subcommands?: string[];
-}
-
-export interface AspectInfo {
-  name: string;
-  version: string;
-  shortDescription: string;
-  enabled: boolean;
-  type: string;
-  author?: string;
-  tabs?: { id: string; label: string }[];
-  core?: boolean;
-  locked?: boolean;
-  bundled?: boolean;
-}
+export type { AspectInfo, RuneInfo };
 
 /** The cantrips of one group, as `[name, cantrip]` pairs. */
 export interface CantripGroup {

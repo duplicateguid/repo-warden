@@ -209,10 +209,8 @@ func TestHandleCommandRun_MultilineOutput(t *testing.T) {
 
 	tmpDir := t.TempDir()
 
-	// Create a deterministic set of untracked files so `git status --porcelain`
-	// emits exactly one line per file regardless of git version or config. The
-	// default `git status` human output varies (advice hints, branch naming),
-	// which previously made this assertion flaky.
+	// Untracked files give `git status --porcelain` exactly one line each,
+	// whatever the git version or config.
 	const wantFiles = 3
 	for i := 0; i < wantFiles; i++ {
 		name := filepath.Join(tmpDir, "file"+strconv.Itoa(i)+".txt")
@@ -412,6 +410,39 @@ func TestHandleCommandRun_SessionPersistence(t *testing.T) {
 	}
 	if !hasDone {
 		t.Error("expected done event")
+	}
+}
+
+// The file is read as it is, since loading a session would hide a saved null.
+func TestHandleCommandRun_SilentCommandSavesAnEmptyOutput(t *testing.T) {
+	cfg := &config.Config{ServerPort: 0, MaxSessionSizeMB: 1}
+	sessions := t.TempDir()
+	srv := NewWithDeps(cfg, &mockGit{}, &mockScanner{}, func(*config.Config) error { return nil },
+		WithPluginDirs(t.TempDir(), t.TempDir()),
+		WithSessionDir(sessions),
+	)
+	t.Cleanup(srv.Close)
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	repo := t.TempDir()
+	assertExitZero(t, runCommand(t, ts, `{"command": "git init --quiet", "repo": "`+repo+`"}`))
+
+	srv.Close() // waits for the entry to be written
+	data, err := os.ReadFile(filepath.Join(sessions, git.PathToID(repo)+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved struct {
+		Entries []struct {
+			Output json.RawMessage `json:"output"`
+		} `json:"entries"`
+	}
+	if err := json.Unmarshal(data, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if len(saved.Entries) != 1 || string(saved.Entries[0].Output) != "[]" {
+		t.Errorf("session file = %s, want one entry with an empty output", data)
 	}
 }
 

@@ -10,20 +10,9 @@ import {
 } from './notification-types';
 
 /**
- * The browser half of a rule implemented twice: here, and again in Go as
- * Preferences.ShouldPush / ShouldShowInInbox.
- *
- * Both halves are asserted against the SAME fixture, read from the Go package's
- * testdata rather than copied — a copy is just the same drift one directory
- * over. The original of this file carried the reason, and it is worth keeping
- * verbatim because it describes the exact failure this guards:
- *
- *   "Two implementations of one rule drift silently otherwise, which is exactly
- *    how the silent-event exclusion below came to be missing from this half."
- *
- * That is not hypothetical. It happened, it shipped, and it was found in
- * review rather than by a test — which is why the harness outlived the channel
- * model it was originally written against.
+ * The browser half of a rule implemented twice: here, and in Go as
+ * Preferences.ShouldDeliver. Both are asserted against the same fixture, read from
+ * the Go package's testdata rather than copied, so that they cannot drift.
  */
 interface EligibilityCase {
   name: string;
@@ -43,16 +32,9 @@ function loadCases(): EligibilityCase[] {
   return doc.cases;
 }
 
-// Named for what it actually asserts. It used to say "push and inbox
-// eligibility", which after the ADR 011 port would have claimed coverage of two
-// predicates while evaluating one — the same "name asserting coverage that
-// isn't there" this suite exists to catch.
-//
-// The client has exactly one live implementation of the delivery rule
-// (shouldDeliver, reached from shouldShowToast and visibleNotifications), so
-// that is the only seam where drift is possible. wantInbox is still asserted,
-// on the Go side, by eligibility_symmetry_test.go against ShouldShowInInbox --
-// the column is live, this half just stops cross-checking it.
+// The client has one implementation of the delivery rule, shouldDeliver, so that is
+// the only place where drift is possible, and all that this asserts. The Go side
+// checks wantInbox against ShouldShowInInbox (eligibility_symmetry_test.go).
 describe('client delivery mirror matches the shared fixture', () => {
   const cases = loadCases();
 
@@ -60,18 +42,12 @@ describe('client delivery mirror matches the shared fixture', () => {
     expect(cases.length).toBeGreaterThan(0);
   });
 
-  // Silent cases are skipped, and the reason is the point of this file.
+  // Silent cases are skipped: the client has no rule for transport that could drift.
+  // visibleNotificationFromMessage drops silent envelopes before any preference
+  // decision, and the push and inbox flags are the server's answer.
   //
-  // The client never evaluates a rule for transport: visibleNotificationFromMessage
-  // drops silent envelopes before any preference decision, and the socket's
-  // push/inbox flags are the server's answer. So there is no second
-  // implementation of the transport rule to drift from, and asserting one here
-  // would mean keeping a client function alive purely to be tested.
-  //
-  // For every non-silent notification the two server predicates and the client
-  // mirror all reduce to the same question, so wantInbox is what shouldDeliver
-  // must return. That is a real two-implementation seam: shouldDeliver is live
-  // on this side, reached from shouldShowToast and visibleNotifications.
+  // For every other notification the two server predicates and shouldDeliver answer
+  // the same question, so wantInbox is what shouldDeliver must return.
   it.each(cases.filter(c => !c.notification.silent).map(c => [c.name, c] as const))(
     '%s',
     (_name, tc) => {
@@ -80,29 +56,15 @@ describe('client delivery mirror matches the shared fixture', () => {
   );
 
   it('keeps no case where a notification is inboxed but unpushable', () => {
-    // The OTHER direction of disagreement, deliberately absent.
-    //
-    // Under the channel model this was the headline case: an unsubscribed
-    // channel was inbox:true, push:false — quietened but never erased. It
-    // existed only because the inbox predicate ignored subscription state, the
-    // "muting never destroys the audit trail" promise. ADR 011 makes muting a
-    // routing decision taken before delivery, and that promise was consciously
-    // released when it was adopted.
-    //
-    // So under ADR 011 the two decisions coincide for every non-transport
-    // notification: verified exhaustively, push&&!inbox occurs 48 ways and
-    // !push&&inbox occurs zero ways. This asserts that zero, because the way
-    // this direction would come back is somebody restoring the audit-trail
-    // behaviour inside the inbox predicate without realising they were
-    // reinstating a contract the user released.
+    // Inbox without push must not occur: muting a category keeps its events out of the
+    // panel as well, by decision (ADR 011). It would come back if the inbox predicate
+    // kept muted notifications as an audit trail.
     expect(cases.some(c => !c.wantPush && c.wantInbox)).toBe(false);
   });
 
   it('keeps a case where push and inbox disagree', () => {
-    // Transport: pushed so a pane can live-refresh, never inbox history. This
-    // is contract 2's evidence — the reason the wire carries two fields rather
-    // than one is that they are SUPPOSED to disagree, and this is the direction
-    // in which ADR 011 still makes them.
+    // Transport: pushed so a pane can refresh, never inbox history. It is the reason
+    // why the envelope carries two fields rather than one.
     expect(cases.some(c => c.wantPush && !c.wantInbox)).toBe(true);
   });
 

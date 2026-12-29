@@ -103,12 +103,8 @@ func TestPathToIDTruncationDoesNotCollide(t *testing.T) {
 	}
 }
 
-// The digest suffix is the only thing separating two paths whose surviving
-// tails are identical, so it must be wide enough that such pairs cannot be
-// found by search. These two inputs are a real collision found against the
-// earlier 8-hex-character (32-bit) suffix: both produced
-// "aaa...aaa-609a1509", which made findRepoByID route them to the same
-// repository.
+// Only the digest suffix separates two paths whose surviving tails are the
+// same. These two collide under a suffix of 8 hex characters.
 func TestPathToIDTruncationResistsBirthdaySearch(t *testing.T) {
 	tail := strings.Repeat("a", 70)
 	tests := []struct {

@@ -17,7 +17,7 @@ params:
 
 ## Context and Problem Statement
 
-The daemon restarted 5 seconds after an update whatever it was doing, and on a signal it exited without waiting for its background work. A sync could be cut off with changes stashed or a rebase half done. systemd made it worse: by default it signals every process of a service at once, git included. Scans, fixes and dashboard commands have [sessions of their own](../019-bounded-subprocesses/), so Ctrl-C at a terminal did not reach them and they outlived the daemon. How should it end?
+The daemon restarted 5 seconds after an update whatever it was doing, and on a signal it exited without waiting for its background work. A sync could be cut off with a rebase half done. systemd made it worse: by default it signals every process of a service at once, git included. Scans, fixes and dashboard commands have [sessions of their own](../019-bounded-subprocesses/), so Ctrl-C at a terminal did not reach them and they outlived the daemon. How should it end?
 
 ## Considered Options
 
@@ -43,7 +43,7 @@ Chosen option: **wait, then stop**, for signals and for updates alike. `server.S
 
 ### Positive Consequences
 
-- An update or a restart does not cut off a sync that finishes in time, and one that does not gets to give stashed changes back.
+- An update or a restart does not cut off a sync that finishes in time, and one that does not gets to undo its rebase.
 - Nothing that the daemon started in the background outlives it, under systemd or at a terminal.
 - A client that never sends its request, or never reads the answer, cannot keep the daemon from ending.
 

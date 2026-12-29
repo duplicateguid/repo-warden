@@ -41,8 +41,8 @@ func (s *Server) refuseWhileDraining(next http.Handler) http.Handler {
 // changes, and gives the changes to repositories that are under way, such as a
 // sync, until patience is over or hurry ends to finish. Then it stops everything
 // that still runs. Last, it waits up to grace for those changes, the scheduler,
-// scans and fixes to have ended, which for a sync includes giving stashed changes
-// back, and reports whether they did.
+// scans and fixes to have ended, which for a sync includes taking back a rebase,
+// and reports whether they did.
 //
 // Requests, the commands they run and other background work are stopped too, but
 // not waited for: http.Server.Shutdown and Close do that. The server still answers

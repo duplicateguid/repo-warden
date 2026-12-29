@@ -1,17 +1,12 @@
 /**
  * Font catalog and appearance application helpers.
  *
- * The dashboard exposes three independently-configurable typographic
- * surfaces, each with a curated family list and a pixel size:
- *   - `ui`       — the general sans interface text
- *   - `code`     — monospace code & log output panes
- *   - `terminal` — the integrated xterm.js terminal
- *   - `card`     — the name, label and numerals on Tarot repository cards
+ * Four surfaces have a family list and a pixel size of their own: `ui` (interface
+ * text), `code` (code and log output), `terminal` (xterm.js) and `card` (name, label
+ * and numerals on Tarot repository cards).
  *
- * Font families are referenced by stable `id`s (persisted in config); each id
- * resolves to a CSS font-family *stack* so an unavailable family degrades
- * gracefully to the next entry. No font binaries are bundled — the curated
- * lists name common/system families with sensible fallbacks.
+ * Families are referenced by stable `id`s, which config stores. Each resolves to a
+ * CSS font-family *stack*, so a family that is not installed degrades to the next.
  */
 
 import { DEFAULT_SKIN_ID, isSkinId, resolveSkin, type SkinId } from '../skins/registry';
@@ -147,9 +142,8 @@ export type Density = 'comfortable' | 'compact';
 export const DENSITIES: readonly Density[] = ['comfortable', 'compact'];
 
 /**
- * Pixel sizing for the floating dock per icon-size preset: `item` is the square
- * nav button, `icon` the glyph inside it. `small` matches the historical
- * `w-11`/`w-5` values so the default layout is unchanged.
+ * Pixel sizing for the floating dock per icon-size preset: `item` is the square nav
+ * button, `icon` the glyph inside it. `small` is the default.
  */
 export const SIDEBAR_ICON_SIZES: Record<SidebarIconSize, { item: number; icon: number }> = {
   small: { item: 44, icon: 20 },
@@ -158,31 +152,14 @@ export const SIDEBAR_ICON_SIZES: Record<SidebarIconSize, { item: number; icon: n
 };
 
 /**
- * Content-panel `max-width` per workspace-width preset. Each is viewport-relative
- * (so windowed laptops scale fluidly) wrapped in a `clamp()` with a shared floor
- * (small windows stay usable) and a per-preset ceiling that **caps the panel as a
- * centered float** — it never grows to fill very wide/4K displays. Instead it
- * stays narrow and centered, leaving large balanced gutters that intentionally
- * reveal the arcane background animation.
+ * Content-panel `max-width` per workspace-width preset: a share of the viewport, in
+ * a `clamp()` with a shared floor for small windows and a ceiling per preset. The
+ * ceiling keeps the panel a centered float on wide displays, with gutters that show
+ * the background animation.
  *
- * The default `comfortable` preset caps at **1500px**, wide enough for a
- * three-zone workspace. A clamp's ceiling only engages once the viewport reaches
- * `ceiling / vw-fraction`, so `comfortable` (1500px / 0.85) holds its fluid
- * `85vw` up to ~1765px: a 1366px laptop still fills comfortably (~1161px)
- * rather than feeling cramped, a 1920px display lands on the 1500px float, and
- * 1440p/4K/ultrawide settle there too with growing gutters. The other presets
- * engage at ~1410px (`compact`), 2000px (`wide`) and ~2340px (`extra-wide`),
- * shifting the same float narrower/wider for users who opt in.
- *
- * `extra-wide` is capped at 2200px rather than higher for a specific reason: at
- * a 2400px ceiling the clamp only engaged at ~2553px, so a common 2560px
- * display rendered the panel at 2400px with just ~160px of total gutter (~80px
- * a side) — the centered float degenerating into effectively full-bleed on the
- * very hardware the preset exists for. At 2200px the ceiling engages at
- * ~2340px, so 2560px caps properly and keeps ~360px of total gutter. Nothing
- * functional was lost: the widest layout here needs ~1440px, so 2200px still
- * leaves ~760px of headroom, and the centre column exceeds its own readable
- * measure long before the ceiling.
+ * A ceiling only engages at `ceiling / vw-fraction`. Keep that below the common
+ * displays the preset is for: `extra-wide` stops at 2200px so that it still leaves
+ * gutters at 2560px. `fonts.test.ts` only checks the gutters at 3840px.
  */
 export const WORKSPACE_WIDTHS: Record<WorkspaceWidth, string> = {
   compact: 'clamp(960px, 78vw, 1100px)',

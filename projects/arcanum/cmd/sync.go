@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"udit.ca/arcanum/internal/git"
+	"udit.ca/arcanum/internal/syncstate"
 	"udit.ca/arcanum/internal/ui"
 )
 
@@ -29,9 +30,12 @@ func syncCmd() *cobra.Command {
     rebase onto the default branch and push with --force-with-lease pinned to the
     fetched remote commit. Nothing is pushed when the branch already matches the remote.
 
-Uncommitted changes to tracked files are stashed when the branch has to move, and
-restored afterwards. If they conflict with the update, the result starts with ⚠
-and names the stash that keeps them. Untracked files stay where they are.
+Uncommitted changes are never stashed or moved. With changes to tracked files a
+branch is still fast-forwarded and pushed, unless the update changes the same
+files. Where a rebase or the cleanup of a merged branch is needed, or where a file
+that git does not track is in the way, the repository is reported as blocked, with
+those files, which stay as they are. Commit, stash, discard or move them and sync
+again: the dashboard shows the repository as blocked until a sync succeeds.
 Skips repos with an active rebase or merge, and task branches with no upstream.
 
 With worktree_auto_prune on, each synced repository then has its landed and
@@ -87,7 +91,21 @@ orphaned worktrees removed, along with their git-ignored files.`,
 // syncSucceeded reports whether a repository is as the sync should leave it. One
 // that was skipped is.
 func syncSucceeded(result *git.SyncResult) bool {
-	return result.Status != git.SyncStatusFailed && result.Status != git.SyncStatusUnrestored
+	switch result.Status {
+	case git.SyncStatusFailed, git.SyncStatusBlocked:
+		return false
+	}
+	return true
+}
+
+// syncRecorded syncs one repository and records whether it is blocked, which the
+// daemon reads.
+func syncRecorded(ctx context.Context, repoPath string) (*git.SyncResult, error) {
+	result, err := git.SyncRepo(ctx, repoPath)
+	if err == nil {
+		syncstate.NewStore().Record(git.PathToID(repoPath), result)
+	}
+	return result, err
 }
 
 func printSyncResult(result *git.SyncResult) {
@@ -98,22 +116,41 @@ func printSyncResult(result *git.SyncResult) {
 		fmt.Println(ui.CyanText.Render("♻ " + result.Detail))
 	case git.SyncStatusSkipped:
 		fmt.Println(ui.Warning.Render("⏭ " + result.Detail))
-	case git.SyncStatusUnrestored:
-		fmt.Println(ui.Error.Render("⚠ " + result.Detail))
 	case git.SyncStatusFailed:
 		fmt.Println(ui.Error.Render("✗ " + result.Detail))
+	case git.SyncStatusBlocked:
+		fmt.Println(ui.Error.Render("✗ blocked: " + result.Detail))
+		printBlockedFiles(result.Blocked)
 	}
 }
 
-// syncOneRepo syncs one repository. ok is false when the sync failed, or left
-// uncommitted changes in a stash.
+// printBlockedFiles lists the files that block a sync.
+func printBlockedFiles(block *git.SyncBlock) {
+	if block == nil {
+		return
+	}
+	printFiles(block.Files, block.FileCount)
+}
+
+// printFiles lists files, which are the first of count.
+func printFiles(files []string, count int) {
+	for _, file := range files {
+		fmt.Println("      " + file)
+	}
+	if more := count - len(files); more > 0 {
+		fmt.Println(ui.Dim.Render(fmt.Sprintf("      and %d more", more)))
+	}
+}
+
+// syncOneRepo syncs one repository. ok is false when the sync failed or was
+// blocked.
 func syncOneRepo(ctx context.Context, repoPath, name string, dryRun bool) (ok bool, err error) {
 	if dryRun {
 		return true, dryRunSync(ctx, repoPath, name)
 	}
 
 	fmt.Printf(inlineProgressFormat, ui.Dim.Render("⟳"), ui.Bold.Render(name))
-	result, err := git.SyncRepo(ctx, repoPath)
+	result, err := syncRecorded(ctx, repoPath)
 	if err != nil {
 		fmt.Println(ui.Error.Render("✗ ERROR"))
 		return false, err
@@ -147,11 +184,34 @@ func dryRunSync(ctx context.Context, repoPath, name string) error {
 	if onDefault {
 		detail = fmt.Sprintf("✓ would fast-forward %s", defaultBranch)
 	}
-	if git.HasUncommittedChanges(ctx, repoPath) {
-		detail += " (auto-stash if needed)"
-	}
 	fmt.Println(ui.Success.Render(detail))
+	printMayBlock(ctx, repoPath, onDefault)
 	return nil
+}
+
+// printMayBlock names the files that would block a sync, and says when.
+func printMayBlock(ctx context.Context, repoPath string, onDefault bool) {
+	when := "if it has to rebase, or changes these files"
+	if onDefault {
+		when = "if it changes these files"
+	}
+	uncommitted, err := git.UncommittedFiles(ctx, repoPath)
+	printBlocker("uncommitted changes", when, uncommitted, err)
+	hidden, err := git.AssumedUnchanged(ctx, repoPath)
+	printBlocker("files marked assume-unchanged", when, hidden, err)
+}
+
+// printBlocker prints files unless there are none, or err when they are not known.
+func printBlocker(what, when string, files []string, err error) {
+	if err != nil {
+		fmt.Println(ui.Error.Render("      " + err.Error()))
+		return
+	}
+	if len(files) == 0 {
+		return
+	}
+	fmt.Println(ui.Warning.Render(fmt.Sprintf("      would be blocked by %s %s:", what, when)))
+	printFiles(files[:min(len(files), git.MaxBlockedFiles)], len(files))
 }
 
 // syncAllRepos syncs every repository and returns the paths of those synced and
@@ -172,7 +232,7 @@ func syncAllRepos(ctx context.Context, repos []string, dryRun bool) (ok, notOK [
 		}
 
 		fmt.Printf(inlineProgressFormat, ui.Dim.Render("⟳"), ui.Bold.Render(info.Name))
-		result, err := git.SyncRepo(ctx, repoPath)
+		result, err := syncRecorded(ctx, repoPath)
 		if err != nil {
 			fmt.Println(ui.Error.Render("✗ ERROR: " + err.Error()))
 			counts[git.SyncStatusFailed]++
@@ -204,8 +264,8 @@ func syncSummary(counts map[string]int) string {
 		ui.Dim.Render(strconv.Itoa(counts[git.SyncStatusUnchanged])),
 		ui.Dim.Render(strconv.Itoa(counts[git.SyncStatusSkipped])),
 		ui.Error.Render(strconv.Itoa(counts[git.SyncStatusFailed])))
-	if unrestored := counts[git.SyncStatusUnrestored]; unrestored > 0 {
-		summary += fmt.Sprintf(", %s with uncommitted changes left in a stash", ui.Error.Render(strconv.Itoa(unrestored)))
+	if blocked := counts[git.SyncStatusBlocked]; blocked > 0 {
+		summary += fmt.Sprintf(", %s blocked", ui.Error.Render(strconv.Itoa(blocked)))
 	}
 	return summary
 }

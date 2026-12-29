@@ -15,10 +15,8 @@ type CategoryPreference struct {
 	// MinSeverity is the floor on the info < warning < error ladder. It does not
 	// govern success notifications; see IncludeSuccess.
 	MinSeverity Severity `json:"minSeverity" yaml:"min_severity"`
-	// IncludeSuccess governs success notifications, which sit on a separate axis
-	// from severity. Success is a valence rather than a magnitude, so folding it
-	// into the ladder forced the UI to claim success was "more severe than info",
-	// and made "chatter and problems, but no success confirmations" unsayable.
+	// IncludeSuccess governs success notifications, which are not on the severity
+	// ladder: see SeverityRank.
 	IncludeSuccess bool `json:"includeSuccess" yaml:"include_success"`
 	Desktop        bool `json:"desktop" yaml:"desktop"`
 }
@@ -86,20 +84,21 @@ func (d DigestPreference) Duration() time.Duration {
 // Delivery is decided by the master switch, explicit event mutes, and each
 // category's delivery contract.
 type Preferences struct {
-	// SchemaVersion records which migrations have already been applied. It is
-	// absent (0) in every config written by 0.56 or earlier.
+	// SchemaVersion records which migrations have been applied, 0 being every
+	// config written by 0.56 or earlier. It cannot be derived: an old config with
+	// an info floor looks the same as a new one with success turned off, and the
+	// two need opposite outcomes.
 	//
-	// Presence-based detection is not sufficient for the success-axis migration:
-	// a pre-0.58 config whose floor is "info" is byte-identical to a 0.58 config
-	// where the user deliberately turned success off, yet the two need opposite
-	// outcomes. Only an explicit marker can tell them apart.
+	// A client must send it back intact on every save. A body without it arrives
+	// as 0 and runs the migration again, which turns IncludeSuccess back on for
+	// every category with an info floor.
 	SchemaVersion int                             `json:"schemaVersion" yaml:"schema_version"`
 	Enabled       bool                            `json:"enabled" yaml:"enabled"`
 	Categories    map[Category]CategoryPreference `json:"categories" yaml:"categories"`
 	// MutedTypes suppresses individual event types regardless of category. It
 	// holds fully-qualified event types ("security.scan.failed"), never bare
 	// category names.
-	MutedTypes        []string         `json:"mutedTypes" yaml:"muted_types"`
+	MutedTypes        []string         `json:"mutedTypes" yaml:"muted_types" ts:"readonly string[]"`
 	Digest            DigestPreference `json:"digest" yaml:"digest"`
 	DesktopWhenHidden bool             `json:"desktopWhenHidden" yaml:"desktop_when_hidden"`
 	// CollapseRepeats folds adjacent repeats of the same event on the same repo.
@@ -109,22 +108,24 @@ type Preferences struct {
 	// --- Legacy fields, read once by Normalize and then cleared ---
 
 	// LegacyBrowserNotify is the pre-0.57 global desktop switch.
-	LegacyBrowserNotify *bool `json:"browserNotify,omitempty" yaml:"browser_notify,omitempty"`
+	LegacyBrowserNotify *bool `json:"browserNotify,omitempty" ts:"-" yaml:"browser_notify,omitempty"`
 	// LegacyMinSeverity is the pre-0.57 global severity floor.
-	LegacyMinSeverity *Severity `json:"minSeverity,omitempty" yaml:"min_severity,omitempty"`
+	LegacyMinSeverity *Severity `json:"minSeverity,omitempty" ts:"-" yaml:"min_severity,omitempty"`
+}
+
+// defaultCategoryPreference is the contract of a category nobody has set.
+func defaultCategoryPreference() CategoryPreference {
+	return CategoryPreference{Enabled: true, MinSeverity: SeverityInfo, IncludeSuccess: true, Desktop: false}
 }
 
 // DefaultCategoryPreferences returns a live contract for every category: on,
-// desktop off, and an info floor.
-//
-// The floor is info rather than warning because digest mode is what keeps that
-// survivable. Shipping a warning floor by default would silently hide every
-// success event — which is one of the bugs this redesign exists to remove.
+// desktop off, and an info floor. Digest mode is what keeps that floor bearable;
+// a warning floor would hide too much.
 func DefaultCategoryPreferences() map[Category]CategoryPreference {
 	categories := AllCategories()
 	prefs := make(map[Category]CategoryPreference, len(categories))
 	for _, c := range categories {
-		prefs[c] = CategoryPreference{Enabled: true, MinSeverity: SeverityInfo, IncludeSuccess: true, Desktop: false}
+		prefs[c] = defaultCategoryPreference()
 	}
 	return prefs
 }
@@ -206,7 +207,7 @@ func (p *Preferences) normalizeCategories() {
 	for _, c := range AllCategories() {
 		cur, ok := p.Categories[c]
 		if !ok {
-			cur = CategoryPreference{Enabled: true, MinSeverity: SeverityInfo, IncludeSuccess: true}
+			cur = defaultCategoryPreference()
 		}
 		if SeverityRank(cur.MinSeverity) < 0 {
 			cur.MinSeverity = SeverityInfo
@@ -227,13 +228,9 @@ const schemaVersionSuccessAxis = 1
 // CurrentSchemaVersion is the version Normalize brings preferences up to.
 const CurrentSchemaVersion = schemaVersionSuccessAxis
 
-// migrateSuccessFloors converts a MinSeverity of "success" -- the old
-// single-ladder model -- onto the two-axis model, and is exactly
-// behaviour-preserving for every stored value.
-//
-// This is reachable in practice: a shipped 0.56 config could set the global
-// minSeverity to "success", and migrateLegacy promotes that global floor into
-// every category before this pass runs. Hence the ordering in Normalize.
+// migrateSuccessFloors converts a stored MinSeverity of the old ladder, which had
+// "success" on it, to a floor plus IncludeSuccess. What is delivered stays the
+// same (TestMigrateSuccessFloorsPreservesDelivery):
 //
 //	old floor    ->  new floor + IncludeSuccess  ->  delivers
 //	info             info,    true                   info, success, warning, error
@@ -241,18 +238,9 @@ const CurrentSchemaVersion = schemaVersionSuccessAxis
 //	warning          warning, false                  warning, error
 //	error            error,   false                  error
 //
-// The old ladder is a strict subset of the new model, so nobody's notifications
-// change. Only the vocabulary does.
-//
-// This must run before normalizeCategories, which rejects any floor failing
-// SeverityRank -- and "success" now deliberately fails it. Without this pass
-// first, every success floor would be silently reset to info, turning a
-// deliberate "outcomes only" setting into full chatter.
-//
-// It must also run at most once, which is why Normalize gates it on
-// SchemaVersion: re-running it against a current config would force
-// IncludeSuccess back on for anyone whose floor is info, destroying the one
-// combination this whole change exists to make expressible.
+// Run it after migrateLegacy, which can put a "success" floor in every category,
+// and before normalizeCategories, which resets one to info. Run it only once, by
+// SchemaVersion: a second run turns IncludeSuccess back on for an info floor.
 func (p *Preferences) migrateSuccessFloors() {
 	if p.Categories == nil {
 		return
@@ -263,15 +251,12 @@ func (p *Preferences) migrateSuccessFloors() {
 			cp.MinSeverity = SeverityWarning
 			cp.IncludeSuccess = true
 		case SeverityInfo:
-			// A floor of info used to sweep success in with everything else.
+			// On the old ladder a floor of info let success through as well.
 			cp.IncludeSuccess = true
 		case SeverityWarning, SeverityError:
-			// These floors excluded success under the old ladder. Assign rather
-			// than assume it is already false: on the migrateLegacy path the
-			// category was just seeded from DefaultCategoryPreferences, where
-			// IncludeSuccess is true, and applyLegacyGlobals only overwrites the
-			// floor. Leaving it untouched would hand every legacy warning/error
-			// user their success notifications back.
+			// These floors excluded success under the old ladder. The flag has to be
+			// cleared: migrateLegacy seeds a category from DefaultCategoryPreferences,
+			// where it is true, and overwrites only the floor.
 			cp.IncludeSuccess = false
 		default:
 			// Unrecognised; normalizeCategories resets the floor to info, so
@@ -282,14 +267,10 @@ func (p *Preferences) migrateSuccessFloors() {
 	}
 }
 
-// migrateLegacy folds the pre-0.57 global fields into the per-category map.
-//
-// The old UI wrote bare category names into MutedTypes while every filter
-// compared them against fully-qualified event types, so category muting never
-// actually suppressed anything. Migration reads those entries for what the user
-// plainly meant — mute the category — and moves them into Categories.
-// It reports whether it folded anything in, so Normalize can run the
-// success-axis pass over the values it just promoted.
+// migrateLegacy folds the pre-0.57 global fields into the per-category map. In
+// those configs MutedTypes also holds bare category names, which are read as what
+// the user meant: that category is off. It reports whether it folded anything in,
+// so that Normalize can run the success-axis pass over the result.
 func (p *Preferences) migrateLegacy() bool {
 	if p.LegacyMinSeverity == nil && p.LegacyBrowserNotify == nil && !p.hasLegacyMutedCategory() {
 		return false
@@ -326,13 +307,9 @@ func (p *Preferences) applyLegacyMutes() {
 // onto every category.
 func (p *Preferences) applyLegacyGlobals() {
 	for c, cur := range p.Categories {
-		// Validated with SeverityPriority, not SeverityRank: the legacy value
-		// was written against the old four-value ladder, where "success" was a
-		// legitimate floor. SeverityRank now deliberately rejects success as
-		// off-ladder, so using it here would discard a stored success floor
-		// entirely and hand the user the default info floor -- turning a
-		// deliberate "outcomes only" setting into full chatter on upgrade.
-		// migrateSuccessFloors converts the promoted value straight after.
+		// Checked with SeverityPriority, not SeverityRank, which rejects "success":
+		// the old ladder had it as a floor, and migrateSuccessFloors converts it
+		// straight after.
 		if p.LegacyMinSeverity != nil && SeverityPriority(*p.LegacyMinSeverity) >= 0 {
 			cur.MinSeverity = *p.LegacyMinSeverity
 		}
@@ -391,24 +368,14 @@ func (p Preferences) ShouldDeliver(n Notification) bool {
 	return SeverityRank(n.Severity) >= SeverityRank(cp.MinSeverity)
 }
 
-// ShouldPush reports whether a notification may reach the client's live
-// surfaces at all — the WebSocket, and from there the panel and any toast.
+// ShouldPush reports whether a notification may reach the client's live surfaces:
+// the WebSocket, and from there the panel and any toast. It is ShouldDeliver,
+// except that a silent notification always passes.
 //
-// It is deliberately NOT a second copy of ShouldDeliver's rules: it delegates,
-// so the two cannot drift. It adds exactly one thing, and that one thing is the
-// whole reason it exists.
-//
-// A Silent notification bypasses the preference model entirely. Silent events
-// are internal live-refresh transport — the PR pane re-fetching — and they were never audible,
-// so they cannot be muted. Suppressing one does not quieten anything; it breaks
-// a pane. Switching notifications off must not cost you live refresh.
-//
-// The Silent check comes FIRST, before the master toggle, and the order is
-// load-bearing. Checked second, a transport signal would be suppressed by a
-// user-facing switch that has no business reaching it, and live refresh would then
-// survive only because nothing downstream happens to drop a push=false frame — a
-// guarantee one defensive early-return away from vanishing. Checked first, the
-// preference model is never consulted for transport at all.
+// Silent events are transport by which panes refresh, so no preference may stop
+// them. Keep that check first, before the master toggle:
+// TestEligibilityRulesMatchTheSharedFixture guards it. That the hub broadcasts
+// regardless is guarded by TestSilentSignalsSurviveEveryPreferenceOff.
 func (p Preferences) ShouldPush(n Notification) bool {
 	if n.Silent {
 		return true
@@ -416,16 +383,9 @@ func (p Preferences) ShouldPush(n Notification) bool {
 	return p.ShouldDeliver(n)
 }
 
-// ShouldShowInInbox reports whether a notification belongs in the bell/inbox.
-//
-// Under ADR 011 this is ShouldDeliver minus transport: a category the user
-// switched off is routed away before delivery, so it does not reach the panel.
-// That is a change from the channel model, which kept muted notifications
-// visible as an audit trail; the audit-trail promise was consciously released
-// when ADR 011 was adopted, and this function is not a place to reinstate it.
-//
-// Silent events are excluded because they are never history. The store does not
-// persist them, so the only way one could appear here is if this said yes.
+// ShouldShowInInbox reports whether a notification belongs in the bell/inbox:
+// ShouldDeliver, less silent events, which are never history. A muted category
+// does not reach the panel, by decision (ADR 011).
 func (p Preferences) ShouldShowInInbox(n Notification) bool {
 	if n.Silent {
 		return false
@@ -463,5 +423,5 @@ func (p Preferences) categoryPreference(c Category) (CategoryPreference, bool) {
 	if cp, ok := p.Categories[c]; ok {
 		return cp, true
 	}
-	return CategoryPreference{Enabled: true, MinSeverity: SeverityInfo, IncludeSuccess: true}, true
+	return defaultCategoryPreference(), true
 }

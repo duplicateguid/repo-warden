@@ -30,18 +30,14 @@ type ChartMapping struct {
 // error means that it was stopped before it knew.
 type VersionResolver func(repoPath string) (string, error)
 
-// ScanCharts scans the given repo paths for Helm charts and builds a
-// chart-name → repo mapping. It walks up to two levels deep:
+// ScanCharts maps chart names to the repos that hold them, reading
+// helm-charts/*/Chart.yaml and helm-charts/*/charts/*/Chart.yaml, or the
+// directory that .golem.yaml names instead of helm-charts.
 //
-//	helm-charts/*/Chart.yaml          (top-level charts)
-//	helm-charts/*/charts/*/Chart.yaml (sub-charts inside parent charts)
-//
-// A repo that renames helm-charts in its .golem.yaml is scanned there instead.
-//
-// If resolver is non-nil, it is called once per repo to obtain the version
-// string (e.g. from `gol repo-version`). A nil resolver or empty return
-// falls back to the version in Chart.yaml. So does an error, which does not fail
-// the scan: the charts are marked with VersionUnknown.
+// A non-nil resolver is called once per repo for the version, for instance from
+// `gol repo-version`. When it returns "" the version in Chart.yaml is used. So it
+// is on an error, which does not fail the scan: the charts are marked with
+// VersionUnknown.
 func ScanCharts(repoPaths []string, resolver VersionResolver) ([]ChartMapping, error) {
 	var mappings []ChartMapping
 	for _, repoPath := range repoPaths {

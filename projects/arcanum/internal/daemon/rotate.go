@@ -13,11 +13,9 @@ import (
 var renameFn = os.Rename
 
 const (
-	// maxLogSize is the size at which the log file is rotated. It mirrors the
-	// 10M threshold the previous /etc/logrotate.d/arcanum config used.
+	// maxLogSize is the size at which the log file is rotated.
 	maxLogSize = 10 * 1024 * 1024
-	// maxLogBackups is how many gzipped archives are kept, matching the old
-	// "rotate 4" logrotate setting.
+	// maxLogBackups is how many gzipped archives are kept.
 	maxLogBackups = 4
 	// retiringSuffix marks the archive that has aged out while a rotation is
 	// in flight. It is only deleted once the new archive is safely in place.
@@ -25,11 +23,9 @@ const (
 )
 
 // RotatingWriter is an io.WriteCloser that rotates its backing file once it
-// exceeds maxLogSize, keeping maxLogBackups gzipped archives.
-//
-// Rotation happens in-process because the daemon now runs as a user service
-// writing under $XDG_STATE_HOME: the system logrotate only reads root-owned
-// configs in /etc/logrotate.d and does not traverse home directories.
+// exceeds maxLogSize, keeping maxLogBackups gzipped archives. It rotates
+// in-process because the system logrotate reads only root-owned configs and does
+// not traverse home directories.
 type RotatingWriter struct {
 	mu   sync.Mutex
 	path string

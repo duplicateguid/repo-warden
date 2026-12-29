@@ -167,6 +167,16 @@ describe('RepositoriesView rendering', () => {
     expect(screen.queryByTestId('repo-card')).not.toBeInTheDocument();
   });
 
+  it('announces the repositories that cannot be synced', () => {
+    const syncBlocked = { reason: 'uncommitted', branch: 'main', detail: '', files: [], fileCount: 1, since: '' };
+    const { container, rerender } = renderView({ loading: true });
+    const region = container.querySelector('[aria-live="polite"]')!;
+    expect(region).toBeEmptyDOMElement();
+
+    rerender(<RepositoriesView ws={makeWs({ loading: true, repositories: [{ ...baseRepos[0], syncBlocked }, baseRepos[1]] } as unknown as Partial<RepoWorkspace>)} />);
+    expect(region).toHaveTextContent(/^Can't sync: Alpha$/);
+  });
+
   // First in the file to draw cards, so their code has not loaded yet.
   it('holds each card place while the card code loads', async () => {
     const { container } = renderView();

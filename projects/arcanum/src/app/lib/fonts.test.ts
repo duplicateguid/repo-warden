@@ -52,14 +52,9 @@ describe('appearance defaults', () => {
   });
 
   /*
-   * The design invariant is not "the cap is <= some number we bump each time" —
-   * that is a ratchet, not a test. It is that the panel stays a *bounded
-   * centered float*: even on a 3840px 4K display it must leave real gutters on
-   * both sides rather than growing to fill. Asserting the ceiling stays under
-   * 70% of 3840px pins that (>=30% of the width survives as gutter) and keeps
-   * failing for the case that actually matters — a preset that abandons the
-   * float. A preset written without an `Npx` ceiling parses to NaN, and NaN
-   * fails this comparison too, so an unbounded `clamp()` cannot sneak through.
+   * The panel must stay a bounded centered float: even on a 3840px display it leaves
+   * real gutters. A ceiling under 70% of that keeps at least 30% of the width. A
+   * preset without an `Npx` ceiling parses to NaN, which fails the comparison too.
    */
   const FOUR_K_WIDTH = 3840;
   const MAX_FLOAT_FRACTION_OF_4K = 0.7;
@@ -73,11 +68,9 @@ describe('appearance defaults', () => {
   );
 
   /*
-   * `--arc-workspace-max` in theme.css is the first-paint value, used before
-   * `applyAppearanceToDOM` runs and overwrites it from WORKSPACE_WIDTHS. If the
-   * two drift, nothing throws — the panel just renders at the stale width for
-   * one frame and then snaps, a flash that is easy to ship and hard to notice.
-   * Pin them together so the drift is a red test instead of a silent reflow.
+   * `--arc-workspace-max` in theme.css is the first-paint value, which
+   * `applyAppearanceToDOM` overwrites from WORKSPACE_WIDTHS. If the two drift, the
+   * panel changes width after one frame.
    * (Vitest runs with the package root as cwd — see vite.config.ts `root`.)
    */
   it('keeps the theme.css first-paint fallback in sync with the comfortable preset', () => {

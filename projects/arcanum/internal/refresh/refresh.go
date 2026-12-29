@@ -24,7 +24,7 @@ const (
 	StatusSkipped                        // Diverged — not safe to fast-forward
 	StatusNoUpstream                     // No upstream tracking branch configured
 	StatusError                          // Git operation failed
-	StatusUnrestored                     // A sync left uncommitted changes in a stash; a refresh never does
+	StatusBlocked                        // Files in the working tree stop a sync; a refresh never says so
 )
 
 // BranchResult holds the outcome for a single branch.
@@ -49,7 +49,7 @@ type RepoResult struct {
 
 // Summary holds the aggregate result of refreshing multiple repositories.
 type Summary struct {
-	Repos           []RepoResult `json:"repos"`
+	Repos           []RepoResult `json:"repos" ts:"-"`
 	TotalRepos      int          `json:"totalRepos"`
 	TotalUpdated    int          `json:"totalUpdated"`
 	TotalUpToDate   int          `json:"totalUpToDate"`
@@ -81,7 +81,7 @@ func RefreshRepo(ctx context.Context, repoPath string, r git.Runner) *RepoResult
 		return result
 	}
 
-	currentBranch, err := r.Run(ctx, repoPath, "rev-parse", "--abbrev-ref", "HEAD")
+	currentBranch, err := r.Run(ctx, repoPath, "branch", "--show-current")
 	if err != nil {
 		result.Error = fmt.Sprintf("getting current branch: %v", err)
 		return result
@@ -165,7 +165,7 @@ func RefreshAll(ctx context.Context, repos []string, r git.Runner, locks *repolo
 				s.TotalNoUpstream++
 			case StatusError:
 				s.TotalErrors++
-			case StatusUnrestored:
+			case StatusBlocked:
 			}
 		}
 	}
@@ -175,7 +175,8 @@ func RefreshAll(ctx context.Context, repos []string, r git.Runner, locks *repolo
 }
 
 func listBranches(ctx context.Context, repoPath string, r git.Runner) ([]branchInfo, error) {
-	format := "%(refname:short)|%(upstream:short)|%(upstream:track)"
+	// Not refname:short, which is heads/<name> when a tag has the same name.
+	format := "%(refname:lstrip=2)|%(upstream:short)|%(upstream:track)"
 	output, err := r.Run(ctx, repoPath, "for-each-ref", "--format="+format, "refs/heads/")
 	if err != nil {
 		return nil, err
@@ -269,7 +270,9 @@ func fastForwardBranch(ctx context.Context, repoPath string, b branchInfo, curre
 		// Not a pull: that would fetch again, and be stopped with ctx while it
 		// writes the files.
 		submodules := git.ReadSubmodules(ctx, r, repoPath)
-		_, err = r.Run(ctx, repoPath, "merge", "--ff-only", "@{upstream}")
+		// The helper of a sync: a bare merge overwrites ignored files, and can
+		// drop the update by the user's merge options.
+		err = git.ForRetry(git.FastForward(ctx, repoPath, b.name, "@{upstream}"))
 		if err == nil {
 			err = submodules.Update(ctx)
 		}

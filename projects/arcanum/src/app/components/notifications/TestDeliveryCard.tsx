@@ -32,14 +32,10 @@ function outcomeText(result: TestNotificationResult): string {
 }
 
 /**
- * Provokes a real notification per category so the user can confirm the
- * settings do what they claim.
- *
- * The bugs this redesign fixed were invisible ones — a category switch that
- * muted nothing, a desktop toggle that never reached the desktop. Both look
- * identical to "nothing has been emitted yet", which is why they survived so
- * long. The outcome line matters as much as the notification: a suppressed test
- * has to say it was suppressed, or the user is back to guessing.
+ * Provokes a real notification per category so the user can confirm that the
+ * settings do what they claim. A suppressed test has to say that it was
+ * suppressed: a setting that does nothing looks the same as nothing having been
+ * emitted yet.
  */
 export function TestDeliveryCard({ disabled }: Readonly<{ disabled: boolean }>) {
   const [pending, setPending] = useState<NotificationCategory | null>(null);

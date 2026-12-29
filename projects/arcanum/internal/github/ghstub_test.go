@@ -15,30 +15,13 @@ import (
 
 // Shared gh-stub plumbing for this package's tests.
 //
-// WHY THIS EXISTS: writing an executable and then running it is racy when other
-// goroutines are forking concurrently, which is exactly what a package full of
-// `t.Parallel()` tests that shell out to `gh` does. The kernel refuses to exec a
-// file that any process holds open for writing (ETXTBSY). os.WriteFile's fd is
-// open only briefly, but a fork during that window gives the child a copy of it;
-// the fd stays open in the child until its own exec closes it, and until then
-// our exec of that file fails with "text file busy". The victim is whichever
-// test happens to be starting a process, so the failure moves around and reads
-// like a bug in the code under test rather than in the harness. This is
-// golang/go#22315.
+// Linux refuses to run a file that any process has open for writing (ETXTBSY).
+// While a stub is written, a parallel test that forks passes a copy of the open
+// file to its child, so running the stub can fail at random (golang/go#22315). A
+// path of its own or a rename does not help, since the inode stays the same.
 //
-// WHAT DOES NOT FIX IT: giving each test its own stub path (already true here,
-// every helper uses t.TempDir) and writing to a temp name then os.Rename-ing it
-// into place. ETXTBSY is charged to the inode's writer count, and neither a
-// fresh path nor a rename changes the inode. Both were measured: with 8
-// background forkers, unique paths failed 59/300 and rename 54/300, i.e. no
-// improvement.
-//
-// WHAT THIS DOES: after writing the stub, run it once with a sentinel argument
-// that makes it exit immediately, retrying while that run reports ETXTBSY. A
-// successful run proves no process holds a write fd on the inode any more, and
-// nothing ever opens the stub for writing again, so every later exec is safe.
-// Same measurement: 0/300. This removes the race without giving up t.Parallel,
-// which matters across a 3300-test suite.
+// writeGHStub therefore runs each new stub once, with an argument that makes it
+// exit at once, until that works. Nothing writes to the stub afterwards.
 
 // stubWarmupArg is passed to a stub to make it exit before doing anything. No
 // production call site passes it, so the guard is unreachable in a real run.
@@ -109,16 +92,9 @@ func waitExecutable(t *testing.T, path string) {
 	}
 }
 
-// TestWriteGHStubSurvivesConcurrentForks is the regression guard for the fix
-// described at the top of this file.
-//
-// It reproduces the race deliberately instead of waiting for it: background
-// goroutines fork continuously while the test writes and runs stub after stub,
-// which is the shape that makes ETXTBSY likely. Against a helper that writes an
-// executable and runs it directly this fails within a few iterations; with the
-// warm-up it does not fail. If someone simplifies writeGHStub back to a bare
-// os.WriteFile, this test goes red immediately rather than seeding an
-// intermittent failure somewhere else in the package.
+// TestWriteGHStubSurvivesConcurrentForks reproduces the race described at the top
+// of this file: background goroutines fork while stub after stub is written and
+// run. It fails within a few iterations when writeGHStub only writes the file.
 func TestWriteGHStubSurvivesConcurrentForks(t *testing.T) {
 	t.Parallel()
 
@@ -134,10 +110,8 @@ func TestWriteGHStubSurvivesConcurrentForks(t *testing.T) {
 					return
 				default:
 					_ = exec.Command("/bin/true").Run()
-					// Throttled: the race needs fork pressure, not a busy
-					// loop. This still catches a reverted helper on every
-					// run (measured) while leaving CPU for the rest of the
-					// suite, which runs in parallel with this test.
+					// Throttled: the race needs forks, not a busy loop, and the rest of the
+					// suite runs beside this test.
 					time.Sleep(200 * time.Microsecond)
 				}
 			}

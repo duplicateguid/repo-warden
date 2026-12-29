@@ -93,16 +93,16 @@ type golWork struct {
 }
 
 type golAchievement struct {
-	ID       string   `json:"id"`
-	Name     string   `json:"name"`
-	About    string   `json:"about"`
-	Group    string   `json:"group"`
-	Earned   bool     `json:"earned"`
-	Tier     string   `json:"tier"`
-	Tiers    []string `json:"tiers"`
-	Progress float64  `json:"progress"`
-	Now      string   `json:"now"`
-	Icon     string   `json:"icon"`
+	ID       string           `json:"id"`
+	Name     string           `json:"name"`
+	About    string           `json:"about"`
+	Group    AchievementGroup `json:"group"`
+	Earned   bool             `json:"earned"`
+	Tier     Tier             `json:"tier"`
+	Tiers    []Tier           `json:"tiers"`
+	Progress float64          `json:"progress"`
+	Now      string           `json:"now"`
+	Icon     string           `json:"icon"`
 	// Read as text, so that a time this cannot read costs only the date and
 	// not the whole answer. A later plugin may rename the key to the second.
 	EarnedAt     string `json:"earned_at"`

@@ -1,5 +1,7 @@
 // Package usage keeps a local record of which features are used and which
 // errors occur, so the Stats view can show them. Nothing leaves this machine.
+//
+// Entry points: NewStore and Store.Report.
 package usage
 
 import (
@@ -78,7 +80,8 @@ type (
 	}
 )
 
-// Report is what the Stats view shows.
+// Report is what the Stats view shows: everything recorded about feature use,
+// errors and cantrip runs on this machine.
 type Report struct {
 	Since    time.Time    `json:"since"`
 	Features []FeatureRow `json:"features"`

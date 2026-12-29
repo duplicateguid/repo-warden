@@ -1,14 +1,12 @@
-// Package hostsetup reports whether this machine is set up to serve arcanum
-// on https://arcanum, and tells the user how to finish the setup if not.
+// Package hostsetup reports whether this machine is set up to serve arcanum on
+// https://arcanum, and tells the user how to finish the setup if not.
 //
-// Nothing here mutates system state. Both remaining requirements — an
-// /etc/hosts entry and permission to bind a privileged port — need root, and
-// arcanum runs as an unprivileged user service, so the package probes the
-// current state and surfaces exact one-time commands rather than shelling out
-// to sudo (which fails outright on hosts where the user is not a sudoer).
+// It changes nothing: the /etc/hosts entry and the permission to bind a
+// privileged port need root, which the user service does not have, so it only
+// gives the commands. The probes are Linux's; a platform without bare-URL support
+// gets an unsupported Result.
 //
-// The probes and commands are Linux's, so a platform without bare-URL support
-// gets an unsupported Result and nothing is probed.
+// Entry point: Check.
 package hostsetup
 
 import (

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"udit.ca/arcanum/internal/config"
@@ -323,6 +324,59 @@ echo '[{"name":"rel","namespace":"ns","revision":"1","updated":"now","status":"d
 			requireStatus(t, serveRecorder(srv, http.MethodGet, tt.path, ""), http.StatusOK)
 		})
 	}
+}
+
+// The dashboard's types have no null for a list, so an empty cluster is sent as
+// empty lists, as is one whose kubectl output cannot be read.
+func TestClusterHandlersSendEmptyLists(t *testing.T) {
+	tests := []struct{ name, kubectlOutput string }{
+		{name: "empty cluster", kubectlOutput: "{}"},
+		{name: "kubectl output that is not JSON", kubectlOutput: "not-json"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := newEmptyClusterServer(t, tt.kubectlOutput)
+			for _, path := range []string{
+				"/api/cluster/pods/problems",
+				"/api/cluster/nodes/resources",
+				"/api/cluster/events",
+				"/api/cluster/charts",
+				"/api/cluster/helm/releases",
+				"/api/cluster/deploys/drift",
+			} {
+				t.Run(path, func(t *testing.T) { requireEmptyList(t, srv, path) })
+			}
+		})
+	}
+}
+
+func requireEmptyList(t *testing.T, srv *Server, path string) {
+	t.Helper()
+	w := serveRecorder(srv, http.MethodGet, path, "")
+	requireStatus(t, w, http.StatusOK)
+	if body := w.Body.String(); strings.Contains(body, "null") || !strings.Contains(body, "[]") {
+		t.Errorf("body = %s, want an empty list", body)
+	}
+}
+
+// newEmptyClusterServer is a server whose kubectl prints kubectlOutput and whose
+// helm knows of no release.
+func newEmptyClusterServer(t *testing.T, kubectlOutput string) *Server {
+	t.Helper()
+	binDir := t.TempDir()
+	writeFakeTool(t, filepath.Join(binDir, "kubectl"), "#!/bin/sh\necho '"+kubectlOutput+"'\n")
+	writeFakeTool(t, filepath.Join(binDir, "helm"), "#!/bin/sh\necho 'null'\n")
+	home := t.TempDir()
+	writeGolemConfig(t, home, "active-cluster: dev\nclusters:\n  dev:\n    kube-context: ctx-dev\n")
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	original := lookPathFn
+	t.Cleanup(func() { lookPathFn = original })
+	lookPathFn = func(name, _ string) (string, error) { return exec.LookPath(name) }
+
+	srv := NewWithDeps(&config.Config{}, &mockGit{}, &mockScanner{}, nil, WithPluginDirs(t.TempDir(), t.TempDir()))
+	t.Cleanup(func() { srv.Close() })
+	return srv
 }
 
 func TestClusterHelmInvalidJSONBranches(t *testing.T) {

@@ -1,19 +1,13 @@
-// Package shellenv resolves the POSIX shell used to run user-facing commands.
+// Package shellenv resolves the POSIX shell used to run user-facing commands, and
+// builds the search path and environment that child processes run with, which must
+// also hold up under systemd.
 //
-// Arcanum shells out with "bash -l -c" throughout. That is correct on Linux and
-// macOS but breaks on Windows in two distinct ways:
+// Linux and macOS use "bash -l -c". On Windows a bare "bash" is WSL's, which does
+// not see the paths a command expects, and a login shell rebuilds PATH without the
+// Windows one that has gol, grype, docker and gh. There it finds Git Bash itself
+// and skips the login shell.
 //
-//  1. A bare "bash" resolves to WSL's bash, because System32 precedes Git on
-//     PATH. WSL cannot see the Windows filesystem layout the command expects
-//     and fails with: execvpe(/bin/bash) failed: No such file or directory.
-//  2. A login shell (-l) re-derives PATH from a POSIX .bash_profile, discarding
-//     the inherited Windows PATH that carries gol, grype, docker and gh.
-//
-// This package locates Git Bash explicitly and skips the login shell on
-// Windows, while leaving Linux and macOS behaviour untouched.
-//
-// It also builds what child processes run with: an executable search path and
-// environment that hold up when Arcanum itself runs as a systemd service.
+// Entry points: Path, Args and CommandEnv.
 package shellenv
 
 import (
@@ -47,10 +41,9 @@ func Path() string {
 	return resolve(runtime.GOOS, os.Getenv, fileExists, gitFromPath, gitExecPath)
 }
 
-// ScriptPath returns the shell used for plugin hooks, which historically ran
-// under a plain "sh -c". POSIX hosts keep "sh" exactly, so hook semantics are
-// genuinely unchanged there; Windows has no "sh" on PATH in a standard Git for
-// Windows install, so the resolved Git Bash is used instead.
+// ScriptPath returns the shell used for plugin hooks, which run under a plain
+// "sh -c". Git for Windows usually has no "sh" on PATH, so Windows gets the
+// resolved Git Bash instead.
 func ScriptPath() string {
 	if runtime.GOOS != "windows" {
 		return "sh"
@@ -123,12 +116,8 @@ func resolve(goos string, getenv func(string) string, exists func(string) bool, 
 		}
 	}
 
-	// Nothing was found. The bare name is a deliberate last resort: on a
-	// machine with WSL it resolves to WSL's bash and fails with
-	// execvpe(/bin/bash), which is no worse than having no shell at all, and
-	// on a machine without WSL it produces a plain "not found". Callers cannot
-	// do anything useful with a failure here that they would not also do with
-	// a failed command, so the signature stays a plain string.
+	// Nothing was found. The bare name is a last resort: it fails like any other
+	// missing command, or runs WSL's bash, which is no worse than no shell.
 	return "bash"
 }
 
@@ -195,9 +184,8 @@ func Args(command string, extra ...string) []string {
 	return args(runtime.GOOS, command, extra...)
 }
 
-// ScriptArgs is Args without the login shell, for callers that historically ran
-// a plain "sh -c" and must keep those semantics. Pair it with ScriptPath, which
-// keeps "sh" itself on POSIX hosts.
+// ScriptArgs is Args without the login shell, for callers that need a plain
+// "sh -c". Pair it with ScriptPath, which keeps "sh" itself on POSIX hosts.
 func ScriptArgs(command string, extra ...string) []string {
 	return append([]string{"-c", command}, extra...)
 }

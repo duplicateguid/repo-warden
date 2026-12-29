@@ -3,41 +3,22 @@ import os from 'node:os';
 import path from 'node:path';
 import react from '@vitejs/plugin-react';
 
-import { detectCpuLimit, describeWorkerPool, parseWorkerOverride, resolveWorkerCap } from './src/app/lib/cpuQuota';
+import { detectCpuLimit, describeWorkerPool, parseWorkerOverride, resolveWorkerCap } from './src/tooling/cpuQuota';
 
-// CI runs this suite inside a Kubernetes pod,
-// where `os.availableParallelism()` reports the *node's* cores rather than the
-// pod's CPU quota. Left uncorrected, vitest sizes its pool from that inflated
-// number and every worker time-slices, inflating wall time per test until
-// correct tests trip wall-clock timeouts. Capping the pool at the real quota
-// removes the inflation without touching a single assertion, threshold, or
-// timeout.
+// In a Kubernetes pod vitest would size its pool from the node's cores, not the
+// pod's CPU quota, and correct tests would exceed their time limits. The pool is
+// therefore capped at `VITEST_MAX_WORKERS` or else the cgroup quota; with neither,
+// as on a developer machine, this changes nothing. See src/tooling/cpuQuota.ts.
 //
-// Precedence: an explicit `VITEST_MAX_WORKERS` override wins, then automatic
-// cgroup detection. The override is the deterministic knob for the case cgroup
-// detection cannot see — a pod (or the golem build container it spawns) that
-// carries a CPU *request* but no hard *limit*, where no quota is readable and
-// the pool would otherwise be sized from the whole node.
-//
-// `resolveWorkerCap` returns null whenever there is no override and no quota is
-// readable (or the quota already covers every visible core), so this is a no-op
-// on developer machines and only takes effect where the pool was genuinely
-// oversubscribed.
-//
-// `os.availableParallelism()` is preferred over `os.cpus().length` because on
-// Linux it honours the process CPU-affinity mask, so a cpuset-limited pod is
-// sized correctly without any further configuration.
+// `os.availableParallelism()` rather than `os.cpus().length`, because on Linux it
+// honours the CPU-affinity mask of the process.
 const cpuLimit = detectCpuLimit();
 const hostCpus = os.availableParallelism();
 const workerOverride = parseWorkerOverride(process.env.VITEST_MAX_WORKERS);
 const maxWorkers = resolveWorkerCap(workerOverride, cpuLimit, hostCpus);
 
-// Always printed, capped or not. Announcing only the capped case made the
-// failure mode silent: `VITEST_MAX_WORKERS` was set on the CI job but never
-// forwarded into the golem build container, so no override and no cgroup quota
-// were readable, vitest sized its pool from the whole Kubernetes node, and the
-// only evidence was a log line that did not appear. An uncapped pool inside CI
-// is now as loud as a capped one.
+// Always printed, capped or not: an uncapped pool in CI means that
+// `VITEST_MAX_WORKERS` was not forwarded into the golem build container.
 console.info(`[vitest] ${describeWorkerPool(maxWorkers, workerOverride, cpuLimit, hostCpus)}`);
 
 export default defineConfig({

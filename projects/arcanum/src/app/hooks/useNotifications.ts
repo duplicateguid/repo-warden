@@ -66,23 +66,15 @@ export function useNotifications(): UseNotificationsReturn {
     notif: NotificationData,
     decisions: DeliveryDecisions,
   ) => {
-    // Digest summaries are shown but never archived — the events they roll up
-    // are already in the store, so persisting the summary would double-count.
+    // Digest summaries are shown but never archived: the events they roll up are
+    // already in the store.
     //
-    // Inbox and push are deliberately ASYMMETRIC, and the asymmetry is the
-    // design rather than an oversight — do not "fix" it.
-    //
-    // Inbox is server-wins outright. It is not a second opinion: the server
-    // knows the true preference state, including mutes made in another tab,
-    // and a client re-deciding from a stale or never-loaded copy is what makes
-    // the live feed disagree with the query path it is supposed to be a view
-    // of. Suppressing on a local guess would silently empty the bell.
-    //
-    // Push, below, is the opposite: server AND local, conservative in both
-    // directions, so whichever side is fresher can veto. That is what stops a
-    // notification the user just muted from toasting while the save is still
-    // in flight. "Don't interrupt me" tolerates a false negative; "don't show
-    // me my own history" does not.
+    // Inbox and push differ on purpose (ADR 011). Whether an event enters the store
+    // is the server's decision alone. The local preferences only filter the list
+    // that is shown (visibleNotifications). Push, below, needs the server's yes and
+    // the local one, so that a notification the user just muted does not toast while
+    // the save is in flight.
+    // useNotifications.betweensaves.test.ts guards both.
     if (!notif.transient && decisions.inbox !== false) append(notif);
 
     // The server's push decision is honoured IN ADDITION to the local check,

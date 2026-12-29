@@ -98,18 +98,29 @@ func TestSyncRepo_SaysWhetherItChangedAnything(t *testing.T) {
 			wantStatus:  SyncStatusCleaned,
 			wantChanged: true,
 		},
-		{name: "updated, but changes are in a stash", setup: (*sharedBranchEnv).conflictingEdit, wantStatus: SyncStatusUnrestored, wantChanged: true},
 		{
-			name: "not synced, since an earlier sync left a stash",
+			name: "blocked",
 			setup: func(e *sharedBranchEnv) {
+				e.commitMine("mine\n")
+				e.advanceMain()
 				e.write(fileShared, mineEdit)
-				killed := &workTree{repoPath: e.mine}
-				if err := killed.setAside(e.t.Context()); err != nil {
-					e.t.Fatal(err)
-				}
-				killed.stash.release()
 			},
-			wantStatus: SyncStatusUnrestored,
+			wantStatus: SyncStatusBlocked,
+		},
+		{
+			name: "blocked after a fast-forward",
+			setup: func(e *sharedBranchEnv) {
+				e.collaboratorPushes(fileTheirs, "theirs\n")
+				e.advanceMain()
+				e.write(fileShared, mineEdit)
+			},
+			wantStatus:  SyncStatusBlocked,
+			wantChanged: true,
+		},
+		{
+			name:       "not synced, since an earlier sync left a stash",
+			setup:      func(e *sharedBranchEnv) { e.leaveStash(e.mine) },
+			wantStatus: SyncStatusFailed,
 		},
 	}
 	for _, tt := range tests {
@@ -152,29 +163,40 @@ func (r *failingRunner) Run(ctx context.Context, repoPath string, args ...string
 }
 
 // TestSyncRepo_FailedAfterTheBranchMoved covers syncs that fail with HEAD on
-// another commit than before. The next sync has nothing to do, so this one has to
-// say that the repository has changed.
+// another commit than before. This one has to say that the
+// repository has changed, since the next one may not.
 func TestSyncRepo_FailedAfterTheBranchMoved(t *testing.T) {
 	t.Parallel()
+	own := func(e *sharedBranchEnv) { e.commitMine("mine\n") }
 	tests := []struct {
 		name        string
+		setup       func(e *sharedBranchEnv)
 		refused     []string
 		wantChanged bool
 	}{
-		{name: "push failed, reverted", refused: []string{"push"}},
-		{name: "push failed, could not revert", refused: []string{"push", "reset"}, wantChanged: true},
+		{name: "push failed, reverted", setup: own, refused: []string{"push"}},
+		{name: "push failed, could not revert", setup: own, refused: []string{"push", "reset"}, wantChanged: true},
+		{name: "push failed, fast-forwarded", setup: func(*sharedBranchEnv) {}, refused: []string{"push"}, wantChanged: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			e := newSharedBranchEnv(t)
+			tt.setup(e)
 			e.advanceMain()
-			routeRunner(t, &failingRunner{Runner: execRunner{}, prefixes: tt.refused})
+			unroute := routeRunner(t, &failingRunner{Runner: execRunner{}, prefixes: tt.refused})
 
 			res, err := SyncRepo(t.Context(), e.mine)
 
 			if err != nil || res.Status != SyncStatusFailed || res.Changed != tt.wantChanged {
 				t.Errorf("SyncRepo() = %+v, %v, want it failed, changed %v", res, err, tt.wantChanged)
+			}
+			unroute()
+			if len(tt.refused) == 1 {
+				e.assertSynced(SyncStatusSynced)
+				if e.remoteSHA() != e.head() {
+					t.Error("the next sync did not push")
+				}
 			}
 		})
 	}

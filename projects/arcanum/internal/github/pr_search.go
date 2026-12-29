@@ -10,23 +10,23 @@ import (
 
 // SearchPRInfo extends PRInfo with cross-repo metadata.
 type SearchPRInfo struct {
-	Number         int      `json:"number"`
-	Title          string   `json:"title"`
-	State          string   `json:"state"`
-	URL            string   `json:"url"`
-	ReviewDecision string   `json:"reviewDecision"`
-	CheckStatus    string   `json:"checkStatus"`
-	HeadBranch     string   `json:"headBranch"`
-	IsDraft        bool     `json:"isDraft"`
-	CreatedAt      string   `json:"createdAt"`
-	Additions      int      `json:"additions"`
-	Deletions      int      `json:"deletions"`
-	BaseBranch     string   `json:"baseBranch"`
-	RepoFullName   string   `json:"repoFullName"`
-	Author         string   `json:"author"`
-	Labels         []string `json:"labels"`
-	Role           string   `json:"role"` // "reviewer", "assignee", or "author"
-	BodySnippet    string   `json:"bodySnippet"`
+	Number         int        `json:"number"`
+	Title          string     `json:"title"`
+	State          string     `json:"state"`
+	URL            string     `json:"url"`
+	ReviewDecision string     `json:"reviewDecision"`
+	CheckStatus    string     `json:"checkStatus"`
+	HeadBranch     string     `json:"headBranch"`
+	IsDraft        bool       `json:"isDraft"`
+	CreatedAt      string     `json:"createdAt"`
+	Additions      int        `json:"additions"`
+	Deletions      int        `json:"deletions"`
+	BaseBranch     string     `json:"baseBranch"`
+	RepoFullName   string     `json:"repoFullName"`
+	Author         string     `json:"author"`
+	Labels         []string   `json:"labels"`
+	Role           SearchRole `json:"role"`
+	BodySnippet    string     `json:"bodySnippet"`
 	// IsCrossRepository and ViewerDidAuthor tell which local branches the pull
 	// request can belong to. They are not part of the API.
 	IsCrossRepository bool `json:"-"`
@@ -205,19 +205,10 @@ func SearchAssignedPRs(ctx context.Context, ghPath string, env []string) ([]Sear
 	return merged, nil
 }
 
-// allSearchesFailed reports that no role's search produced anything, carrying
-// every underlying failure rather than a rendering of them.
-//
-// It is a type rather than a fmt.Errorf over strings.Join because the join was
-// destroying exactly the information the chokepoint takes trouble to preserve.
-// runGH wraps ctx.Err() so a caller can tell a deadline from a refusal — that is
-// the whole reason it wraps rather than reporting "signal: killed" — and
-// flattening the three role errors into one string threw the wrapping away one
-// frame later. The daemon's PR pane then rendered a timed-out search as a
-// GitHub failure, sending a reader to check their token over a slow network.
-//
-// Unwrap returning a slice is what makes errors.Is walk all three causes, so a
-// deadline on any one of them is visible to the caller.
+// allSearchesFailed reports that no role's search produced anything. It keeps the
+// errors rather than joining their texts, and Unwrap returns all of them, so that
+// errors.Is still tells a deadline from a refusal by GitHub.
+// TestAllSearchesFailedKeepsBothTheWordsAndTheSentinels guards it.
 type allSearchesFailed struct {
 	causes []error
 }
@@ -303,7 +294,7 @@ func parseGraphQLResponse(output string, role SearchRole) ([]SearchPRInfo, error
 			RepoFullName:   node.Repository.NameWithOwner,
 			Author:         node.Author.Login,
 			Labels:         labels,
-			Role:           string(role),
+			Role:           role,
 			BodySnippet:    truncateBody(node.BodyText, 200),
 
 			IsCrossRepository: node.IsCrossRepository,

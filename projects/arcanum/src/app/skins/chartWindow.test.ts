@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { contrastRatio } from '../lib/contrast';
-import { stripComments } from '../lib/jsxScan';
-import { NON_TEXT_MIN, TEXT_MIN } from '../lib/stateContrast';
+import { contrastRatio } from '../../testing/contrast';
+import { stripComments } from '../../testing/jsxScan';
+import { NON_TEXT_MIN, TEXT_MIN } from '../../testing/stateContrast';
 import { CSS_VAR_MAP, THEMES, type ArcanumTheme } from '../lib/themes';
 
 /**

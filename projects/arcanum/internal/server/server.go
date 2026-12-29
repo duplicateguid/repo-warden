@@ -27,6 +27,7 @@ import (
 	"udit.ca/arcanum/internal/security"
 	"udit.ca/arcanum/internal/session"
 	"udit.ca/arcanum/internal/shellenv"
+	"udit.ca/arcanum/internal/syncstate"
 	"udit.ca/arcanum/internal/terminal"
 	"udit.ca/arcanum/internal/usage"
 )
@@ -65,8 +66,8 @@ type Server struct {
 	wsUpgrader      websocket.Upgrader
 	limiter         *CommandLimiter
 
-	// locks holds a repository for whatever moves its HEAD, stashes or rewrites
-	// a branch: requests here, and the scheduler's syncs.
+	// locks holds a repository for whatever moves its HEAD or rewrites a
+	// branch: requests here, and the scheduler's syncs.
 	locks *repolock.Locks
 
 	// work runs the background goroutines, so that Close can wait for them and
@@ -79,6 +80,7 @@ type Server struct {
 
 	// Security scanning
 	securityStore   *security.Store
+	syncStates      *syncstate.Store
 	securityScanner *security.Scanner
 	securityFixer   *security.Fixer
 
@@ -153,6 +155,7 @@ type serverDeps struct {
 	sessions      *session.Store
 	terminals     *terminal.Manager
 	securityStore *security.Store
+	syncStates    *syncstate.Store
 	// securityScanLog and securityFixLog may be nil to log nothing.
 	securityScanLog func(format string, args ...any)
 	securityFixLog  func(format string, args ...any)
@@ -181,12 +184,14 @@ func newServer(d serverDeps) *Server {
 		docs:          docserver.NewManager(),
 		usage:         usage.NewStore(d.usageDir),
 		securityStore: d.securityStore,
+		syncStates:    d.syncStates,
 		notifStore:    notification.NewStore(d.notificationsDir),
 	}
 	s.securityScanner = security.NewScanner(d.securityStore, d.securityScanLog)
 	s.securityFixer = security.NewFixer(s.securityScanner, d.securityStore, d.securityFixLog)
 	s.securityFixer.RecoverStaleFixes()
 	s.notifStore.SetLogger(prefixedLog(d.logWriter, "notifications: "))
+	s.syncStates.SetLogger(prefixedLog(d.logWriter, "sync state: "))
 
 	// Notification system: event bus → store (persistence) + hub (push)
 	bus := s.startNotifications()
@@ -238,6 +243,7 @@ func New(cfg *config.Config, logWriter io.Writer, version string, opts ...Server
 		sessions:         session.NewStore(cfg.MaxSessionSizeMB),
 		terminals:        terminal.NewManager(30 * time.Minute),
 		securityStore:    security.NewStore(),
+		syncStates:       syncstate.NewStore(),
 		securityScanLog:  prefixedLog(logWriter, "security: "),
 		securityFixLog:   prefixedLog(logWriter, "security-fix: "),
 	})
@@ -275,6 +281,10 @@ func NewWithDeps(cfg *config.Config, gitSvc GitService, scanSvc Scanner, saver C
 	if to.securityDir != "" {
 		secStore = security.NewStoreWithDir(to.securityDir)
 	}
+	syncStates := syncstate.NewStore()
+	if to.syncStateDir != "" {
+		syncStates = syncstate.NewStoreWithDir(to.syncStateDir)
+	}
 	s := newServer(serverDeps{
 		cfg:              cfg,
 		git:              gitSvc,
@@ -289,6 +299,7 @@ func NewWithDeps(cfg *config.Config, gitSvc GitService, scanSvc Scanner, saver C
 		sessions:         sessions,
 		terminals:        to.terminals,
 		securityStore:    secStore,
+		syncStates:       syncStates,
 	})
 	s.authToken = to.authToken
 	if to.sessionSource == nil {
@@ -308,6 +319,7 @@ func NewWithDeps(cfg *config.Config, gitSvc GitService, scanSvc Scanner, saver C
 func (s *Server) SetScheduler(sched *scheduler.Scheduler) {
 	s.scheduler = sched
 	sched.SetLocks(s.locks)
+	sched.SetSyncStates(s.syncStates)
 	sched.SetAfterSync(s.afterScheduledSync)
 	if s.eventBus != nil {
 		sched.SetEventBus(s.eventBus)

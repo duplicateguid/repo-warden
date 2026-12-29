@@ -1,5 +1,5 @@
 import { request } from './request';
-import type { DocsState, RefreshStatus, RepoLabel, Repository, ScanResult, SyncResult, TerminalRequest, TerminalResponse } from './types/repos';
+import type { AmendResponse, DocsState, RefreshStatus, RepoLabel, Repository, ScanResult, SyncResponse, TerminalRequest, TerminalResponse } from './types/repos';
 
 export const reposApi = {
   listRepos(): Promise<Repository[]> {
@@ -80,15 +80,15 @@ export const reposApi = {
     return request<{ message: string }>(`/repos/${encodeURIComponent(id)}/last-commit`);
   },
 
-  amendRepo(id: string, options?: { push?: boolean; message?: string }): Promise<Repository & { lastCommitMessage: string; pushed: boolean }> {
-    return request<Repository & { lastCommitMessage: string; pushed: boolean }>(`/repos/${encodeURIComponent(id)}/amend`, {
+  amendRepo(id: string, options?: { push?: boolean; message?: string }): Promise<AmendResponse> {
+    return request<AmendResponse>(`/repos/${encodeURIComponent(id)}/amend`, {
       method: 'POST',
       body: JSON.stringify({ push: options?.push ?? true, message: options?.message ?? '' }),
     });
   },
 
-  syncRepo(id: string): Promise<{ result: SyncResult; repo: Repository }> {
-    return request<{ result: SyncResult; repo: Repository }>(`/repos/${encodeURIComponent(id)}/sync`, {
+  syncRepo(id: string): Promise<SyncResponse> {
+    return request<SyncResponse>(`/repos/${encodeURIComponent(id)}/sync`, {
       method: 'POST',
     });
   },

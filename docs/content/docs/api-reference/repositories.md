@@ -42,7 +42,24 @@ tags = ["api", "repositories"]
 }]
 ```
 
-`status` is `clean`, `uncommitted`, `ahead`, `behind`, `diverged`, `conflict`, `missing` (its directory is gone) or `unreadable` (git failed or did not answer in time). The list sends the last two with only `id`, `name` and `path` filled in and `branch` set to `unknown`; for `unreadable`, `error` has the reason. These fields appear only where they apply: `securitySummary`, `securityStatus`, `ecosystems`, `ecosystemPaths`, `mainRepoPath`, `worktrees` (see [Worktrees](../worktrees/)) and `version`. `worktreeCount` (linked worktrees) and `worktreeState` (the most urgent [state](../familiars/#states)) are sent by the list only.
+`status` is `clean`, `uncommitted`, `ahead`, `behind`, `diverged`, `conflict`, `missing` (its directory is gone) or `unreadable` (git failed or did not answer in time). The list sends the last two with only `id`, `name` and `path` filled in and `branch` set to `unknown`; for `unreadable`, `error` has the reason. These fields appear only where they apply: `securitySummary`, `securityStatus`, `ecosystems`, `ecosystemPaths`, `mainRepoPath`, `worktrees` (see [Worktrees](../worktrees/)), `version` and [`syncBlocked`](#blocked-repositories). `worktreeCount` (linked worktrees) and `worktreeState` (the most urgent [state](../familiars/#states)) are sent by the list only.
+
+## Blocked repositories
+
+A repository has `syncBlocked` when the last sync that reached an outcome found something to sync, and files in the working tree stopped it. The list and every response that sends a repository object carry it.
+
+```json
+{ "reason": "uncommitted", "branch": "feat/login", "detail": "...", "files": ["cmd/main.go"], "fileCount": 1, "since": "2026-04-03T12:00:00Z" }
+```
+
+| `reason` | The files that stop the sync |
+|----------|------------------------------|
+| `uncommitted` | Tracked files with changes |
+| `in-the-way` | Untracked or ignored files where the update writes |
+| `hidden` | Files marked assume-unchanged |
+| `partial` | Files of an update that stopped part-way |
+
+`files` holds at most 10 paths from the top of the repository, and `fileCount` counts all of them. `since` is when the repository became blocked. Only a sync that ends as `synced`, `unchanged` or `cleaned` clears it, whether the daemon or `arc sync` ran it: not one that is skipped or fails, and not a clean working tree. Removing the repository from Arcanum deletes it too.
 
 ## One change at a time
 
@@ -64,7 +81,7 @@ Syncs according to the current branch:
 { "result": { "status": "synced", "detail": "rebased onto origin/main" }, "repo": { "id": "home-user-Git-my-project" } }
 ```
 
-`status` is `synced`, `unchanged`, `cleaned`, `skipped`, `failed` or `unrestored`. `synced` means that the branch was updated or pushed, and `unchanged` that nothing was updated or pushed. A default branch with commits that are not on the remote is `unchanged` too, since a sync does not push it. `unrestored` means that [uncommitted changes](../../cli-reference/sync/#uncommitted-changes) are in a stash instead of the working tree: `detail` says what became of the sync, and names the stash. `repo` is a full repository object.
+`status` is `synced`, `unchanged`, `cleaned`, `skipped`, `failed` or `blocked`. `blocked` means that files in the working tree stop the sync until you deal with them: `result.blocked` then says which and why, as [`syncBlocked`](#blocked-repositories) does. `synced` means that the branch was updated or pushed, and `unchanged` that nothing was updated or pushed. A default branch with commits that are not on the remote is `unchanged` too, since a sync does not push it. `repo` is a full repository object.
 
 A sync that changed something is followed by a [security scan](../sync-and-scan/#what-follows-a-sync). See also [Sync and Scan](../sync-and-scan/).
 

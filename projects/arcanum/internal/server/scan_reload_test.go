@@ -17,13 +17,10 @@ import (
 
 const scanEndpoint = "/api/scan"
 
-type scanResponse struct {
-	Found   int      `json:"found"`
-	Added   int      `json:"added"`
-	Removed int      `json:"removed"`
-	Repos   []string `json:"repos"`
-	Missing []string `json:"missing"`
-	Error   string   `json:"error"`
+// scanAnswer is what a scan request can answer: a result, or an error.
+type scanAnswer struct {
+	scanResponse
+	Error string `json:"error"`
 }
 
 // scanServer builds a server whose scanner serves canned results per root; a
@@ -56,10 +53,10 @@ func bestEffortTempDir(t *testing.T) string {
 	return dir
 }
 
-func postScan(t *testing.T, srv *Server, body string) (int, scanResponse) {
+func postScan(t *testing.T, srv *Server, body string) (int, scanAnswer) {
 	t.Helper()
 	rr := serveRecorder(srv, http.MethodPost, scanEndpoint, body)
-	var out scanResponse
+	var out scanAnswer
 	if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil {
 		t.Fatalf("invalid JSON %q: %v", rr.Body.String(), err)
 	}
@@ -312,8 +309,8 @@ func TestExternalConfigChangeIsPickedUp(t *testing.T) {
 	}
 }
 
-// TestDaemonSaveKeepsExternalChange is the regression test for the daemon
-// clobbering a CLI scan: its next save must build on the file, not replace it.
+// TestDaemonSaveKeepsExternalChange checks that the daemon's next save builds on a
+// file that the CLI changed, and does not replace it.
 func TestDaemonSaveKeepsExternalChange(t *testing.T) {
 	srv, file := reloadServer(t, &config.Config{})
 	file.write(&config.Config{Repos: []config.RepoEntry{{Path: "/repos/from-cli"}}})

@@ -1,16 +1,15 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { WORKTREE_STATES } from '../api/client';
 import { STATE_META } from '../components/familiar/stateMeta';
-import { readAppStyles } from '../lib/appStylesFixture';
-import { contrastRatio, formatHexColor, fromOklab, parseHexColor, toOklab } from '../lib/contrast';
-import { TEXT_MIN, NON_TEXT_MIN } from '../lib/stateContrast';
-import { stripComments } from '../lib/jsxScan';
+import { readAppStyles } from '../../testing/appStylesFixture';
+import { contrastRatio, formatHexColor, fromOklab, parseHexColor, toOklab } from '../../testing/contrast';
+import { TEXT_MIN, NON_TEXT_MIN } from '../../testing/stateContrast';
+import { stripComments } from '../../testing/jsxScan';
 import { CSS_VAR_MAP, THEMES, type ArcanumTheme } from '../lib/themes';
 import { SKINS, type SkinId } from './registry';
+import { readSkinStyles } from './skinStylesFixture';
 
 /**
  * Contrast guard for skins that put content on paper.
@@ -91,8 +90,8 @@ function computed(element: Declarations, root: Declarations): (name: string) => 
   return own;
 }
 
-// Vitest runs with the package root as cwd (see vitest.config.ts).
-const readRules = (file: string) => parseRules(readFileSync(resolve(process.cwd(), 'src/styles', file), 'utf8'));
+const rulesBySkin = new Map(Object.values(SKINS).map(({ id }) => [id, parseRules(readSkinStyles(id))]));
+const rulesOf = (skin: SkinId): Rules => rulesBySkin.get(skin)!;
 
 const appRules = parseRules(readAppStyles());
 
@@ -108,6 +107,7 @@ interface PaperElement {
 const scoped = (skin: SkinId, selector: string) => `[data-skin='${skin}'] ${selector}`;
 const CARD_FROZEN = '.arc-paper-card[data-frozen]';
 const CARD_SICK = '.arc-paper-card[data-sick]';
+const CARD_BLOCKED = '.arc-paper-card[data-blocked]';
 const CARD_CRITICAL = ".arc-paper-card[data-sick='critical']";
 
 const ELEMENTS: PaperElement[] = [
@@ -116,6 +116,7 @@ const ELEMENTS: PaperElement[] = [
   { name: 'frozen card', selectors: (skin) => [scoped(skin, CARD_FROZEN)], hovers: false },
   { name: 'sick card', selectors: (skin) => [scoped(skin, CARD_SICK)], hovers: false },
   { name: 'critical card', selectors: (skin) => [scoped(skin, CARD_SICK), scoped(skin, CARD_CRITICAL)], hovers: false },
+  { name: 'blocked card', selectors: (skin) => [scoped(skin, CARD_BLOCKED)], hovers: false },
 ];
 
 const paperSelector = (skin: SkinId) => `${scoped(skin, '.arc-paper')}, ${scoped(skin, '.arc-surface')}`;
@@ -134,7 +135,7 @@ function declarationsOf(rules: Rules, selector: string): Declarations {
 
 /** The token values of one kind of paper element under a skin and theme. */
 function paperTokens(skin: SkinId, theme: ArcanumTheme, element: PaperElement): (name: string) => string {
-  const rules = readRules(`skins/${skin}.css`);
+  const rules = rulesOf(skin);
   const themeValues = Object.fromEntries(CSS_VAR_MAP.map(([name, key]) => [name, theme[key] as string]));
   const root: Declarations = {
     ...declarationsOf(appRules, ':root'),
@@ -221,9 +222,27 @@ describe('paper skins clear the contrast floors in every theme', () => {
     expect(CONTROL_PAIRS.flatMap(([ink, fill]) => failures(values, [ink], fill, TEXT_MIN))).toEqual([]);
   });
 
+  it.each(cases)('$skin, $theme, $element: the band of a blocked repository is at least 4.5:1', ({ tokens }) => {
+    expect(failures(tokens(), ['--arc-bg-deep'], '--arc-accent-red', TEXT_MIN)).toEqual([]);
+  });
+
+  it.each(paperSkins)('$id: a dark-theme panel ground is the rule the panel cases measure', ({ id }) => {
+    const grounds = [...rulesOf(id)].filter(([selector, own]) => selector.startsWith('html.dark') && '--arc-paper' in own);
+    expect(grounds.map(([selector]) => selector).filter((selector) => selector !== nightSelector(id))).toEqual([]);
+  });
+
   it.each(paperSkins)('$id draws the whole-card focus ring in the theme ink, on the page', ({ id }) => {
-    const ring = declarationsOf(readRules(`skins/${id}.css`), scoped(id, '.arc-paper-card > button:focus-visible'));
+    const ring = declarationsOf(rulesOf(id), scoped(id, '.arc-paper-card > button:focus-visible'));
     expect(ring['outline-color']).toBe('var(--arc-raw-text-primary)');
+  });
+});
+
+describe('a blocked repository on a panel', () => {
+  it.each(Object.values(THEMES))('$id: its band and its headline are at least 4.5:1', (theme) => {
+    const values = Object.fromEntries(CSS_VAR_MAP.map(([name, key]) => [name, theme[key] as string]));
+    const token = (name: string) => values[name];
+    expect(failures(token, ['--arc-bg-deep'], '--arc-accent-red', TEXT_MIN)).toEqual([]);
+    expect(failures(token, ['--arc-accent-red'], '--arc-bg-surface', TEXT_MIN)).toEqual([]);
   });
 });
 

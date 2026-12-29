@@ -230,10 +230,10 @@ describe('useRepoWorkspace global actions', () => {
     expect(apiMock.syncRepo).toHaveBeenCalledWith('r1');
   });
 
-  it.each(['failed', 'unrestored'])('records failures and surfaces the failure toast when a repo sync ends %s', async (status) => {
+  it('records failures and surfaces the failure toast when a repo sync fails', async () => {
     apiMock.syncRepo.mockImplementation((id: string) => {
       if (id === 'r2') return Promise.reject(new Error('sync exploded'));
-      return Promise.resolve({ result: { status, detail: 'conflict' }, repo: repo() });
+      return Promise.resolve({ result: { status: 'failed', detail: 'conflict' }, repo: repo() });
     });
     const rendered = await renderWorkspace([
       repo(),

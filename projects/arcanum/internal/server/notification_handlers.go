@@ -219,14 +219,17 @@ type notificationMetadataResponse struct {
 	Severities    []notification.Severity     `json:"severities"`
 }
 
-// handleTestNotification publishes a notification for one category so the user
-// can confirm their settings actually do what they say.
-//
-// This exists because the failures this redesign fixed were all invisible: a
-// muted category that never muted, and a desktop switch that never reached the
-// desktop, both look exactly like "nothing happened to be emitted yet". Being
-// able to provoke one on demand is the difference between a setting the user
-// trusts and a setting they merely hope about.
+// testNotificationResponse is what the current preferences would do with a
+// notification in the tested category.
+type testNotificationResponse struct {
+	Delivered bool `json:"delivered"`
+	Desktop   bool `json:"desktop"`
+	Digested  bool `json:"digested"`
+}
+
+// handleTestNotification publishes a notification for one category so the user can
+// confirm that their settings do what they say: a setting that does nothing looks
+// the same as nothing having been emitted yet.
 func (s *Server) handleTestNotification(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Category notification.Category `json:"category"`
@@ -255,10 +258,10 @@ func (s *Server) handleTestNotification(w http.ResponseWriter, r *http.Request) 
 
 	// Reporting what the current settings would do with it turns a silent
 	// non-delivery into an explanation.
-	writeJSON(w, http.StatusOK, map[string]bool{
-		"delivered": prefs.ShouldDeliver(n),
-		"desktop":   prefs.ShouldDesktopNotify(n),
-		"digested":  notification.ShouldDigest(prefs, n),
+	writeJSON(w, http.StatusOK, testNotificationResponse{
+		Delivered: prefs.ShouldDeliver(n),
+		Desktop:   prefs.ShouldDesktopNotify(n),
+		Digested:  notification.ShouldDigest(prefs, n),
 	})
 }
 

@@ -115,7 +115,7 @@ function useDisplaySettings() {
   useEffect(() => {
     api.getConfig().then(cfg => {
       if (cfg.pr_display) setDisplayFields(cfg.pr_display);
-      if (cfg.pr_expanded_view !== undefined) setExpandedView(cfg.pr_expanded_view);
+      if (cfg.pr_expanded_view != null) setExpandedView(cfg.pr_expanded_view);
       if (cfg.pr_layout) setLayout(cfg.pr_layout);
     }).catch(() => {});
   }, []);

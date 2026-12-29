@@ -328,8 +328,12 @@ func (s *Server) handleGetSecurityFixState(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, state)
 }
 
-// attachSecurityInfo populates lightweight security summary on a RepoInfo.
-func (s *Server) attachSecurityInfo(info *git.RepoInfo) {
+// attachStoredState puts on a RepoInfo what is kept on disk about the
+// repository: why it cannot be synced, and a summary of its last security scan.
+// Every response that sends a RepoInfo calls it, or the dashboard loses that
+// state when the response replaces the repository it has.
+func (s *Server) attachStoredState(info *git.RepoInfo) {
+	s.syncStates.Attach(info)
 	summary, status, err := s.securityStore.GetSummary(info.ID)
 	if err == nil && summary != nil {
 		info.SecuritySummary = summary

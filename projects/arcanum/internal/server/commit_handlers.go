@@ -10,6 +10,13 @@ import (
 	"udit.ca/arcanum/internal/git"
 )
 
+// amendResponse is the JSON payload for POST /api/repos/{id}/amend.
+type amendResponse struct {
+	*git.RepoInfo
+	LastCommitMessage string `json:"lastCommitMessage"`
+	Pushed            bool   `json:"pushed"`
+}
+
 func (s *Server) handleRepoAmend(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	repoPath := s.findRepoByID(id)
@@ -50,11 +57,7 @@ func (s *Server) handleRepoAmend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	type amendResponse struct {
-		*git.RepoInfo
-		LastCommitMessage string `json:"lastCommitMessage"`
-		Pushed            bool   `json:"pushed"`
-	}
+	s.attachStoredState(info)
 	writeJSON(w, http.StatusOK, amendResponse{
 		RepoInfo:          info,
 		LastCommitMessage: msg,

@@ -33,17 +33,12 @@ function isNotificationMessage(
 }
 
 /**
- * Subscribes to WebSocket notification messages and invokes `handler` whenever a
- * notification whose type is in `eventTypes` arrives. Bursts are debounced and the
- * handler receives the most recent matching notification payload.
+ * Invokes `handler` when a WebSocket notification whose type is in `eventTypes`
+ * arrives. Bursts are debounced, and the handler gets the most recent payload.
  *
  * It is also invoked, with `null`, after the WebSocket reconnects: events sent
- * while it was down are lost, so any of them may have been missed. A handler
- * must not take `null` to mean that a particular event happened.
- *
- * This is the shared foundation for event-driven UI refresh: data views subscribe
- * to the relevant backend event types and re-run their existing fetch functions
- * instead of waiting for a manual browser reload.
+ * while it was down are lost, so any of them may have been missed. A handler must
+ * not take `null` to mean that a particular event happened.
  */
 export function useLiveRefresh(
   eventTypes: string[],

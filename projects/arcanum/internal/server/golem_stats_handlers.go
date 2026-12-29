@@ -23,13 +23,13 @@ const (
 )
 
 // golemStatsResponse is the JSON payload for GET /api/repos/{id}/golem-stats.
-// Available is false when golem has saved nothing for the repository. Golem is
-// absent when `gol stats --json` did not answer and arc worked the summary out
-// itself.
 type golemStatsResponse struct {
+	// Available is false when golem has saved nothing for the repository.
 	Available bool               `json:"available"`
 	Summary   golemstats.Summary `json:"summary"`
-	Golem     *golemstats.Golem  `json:"golem,omitempty"`
+	// Golem is absent when `gol stats --json` did not answer and arc worked the
+	// summary out itself.
+	Golem *golemstats.Golem `json:"golem,omitempty" ts:"GolemStatsDetail"`
 }
 
 // golemStatsDays reads the ?days= window: 0 covers every saved run, and a

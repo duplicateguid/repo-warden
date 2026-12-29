@@ -29,9 +29,8 @@ func newGitStubRunner() *gitStubRunner {
 }
 
 func (r *gitStubRunner) Run(_ context.Context, repoPath string, args ...string) (string, error) {
-	if len(args) > 2 && args[0] == "stash" && args[1] == "create" {
-		// The message is different each time.
-		args = args[:2]
+	for len(args) > 2 && args[0] == "-c" {
+		args = args[2:]
 	}
 	key := gitStubKey(repoPath, args...)
 	r.mu.Lock()
@@ -106,15 +105,21 @@ func seedPullSuccess(r *gitStubRunner, repoPath string) {
 	const upstream = "refs/remotes/origin/main"
 	r.set(repoPath, "", nil, "fetch", "--all", "--prune")
 	r.set(repoPath, upstream, nil, "rev-parse", "--symbolic-full-name", "@{upstream}")
-	r.set(repoPath, "", nil, "pull", "--ff-only", "--no-recurse-submodules", ".", upstream)
+	r.set(repoPath, "0\t1", nil, "rev-list", "--left-right", "--count", "HEAD...@{upstream}")
+	r.set(repoPath, "main", nil, "branch", "--show-current")
+	r.set(repoPath, "", nil, "diff", "--raw", "-z", "--no-renames", "--ignore-submodules=none", "HEAD", upstream, "--")
+	r.set(repoPath, "", nil, "status", "--porcelain=v2", "-z", "--untracked-files=no", "--ignore-submodules=dirty", "--no-renames")
+	r.set(repoPath, "", nil, "merge", "--ff-only", "--no-autostash", "--no-squash", "--no-overwrite-ignore", upstream)
 }
 
 func seedSyncSuccess(r *gitStubRunner, repoPath string) {
 	r.set(repoPath, ".git", nil, "rev-parse", "--git-dir")
-	r.set(repoPath, "", nil, "stash", "create")
+	r.set(repoPath, "", nil, "diff", "--raw", "-z", "--no-renames", "--ignore-submodules=none", "HEAD", "@{upstream}", "--")
+	r.set(repoPath, "", nil, "status", "--porcelain=v2", "-z", "--untracked-files=no", "--ignore-submodules=dirty", "--no-renames")
+	r.set(repoPath, "", nil, "ls-files", "-v", "-z")
 	r.set(repoPath, "0\t1", nil, "rev-list", "--left-right", "--count", "HEAD...@{upstream}")
 	r.set(repoPath, "refs/remotes/origin/main", nil, "symbolic-ref", "refs/remotes/origin/HEAD")
 	r.set(repoPath, "main", nil, "rev-parse", "--abbrev-ref", "HEAD")
 	r.set(repoPath, "", nil, "fetch", "--all", "--prune")
-	r.set(repoPath, "", nil, "merge", "--ff-only", "--no-overwrite-ignore", "@{upstream}")
+	r.set(repoPath, "", nil, "merge", "--ff-only", "--no-autostash", "--no-squash", "--no-overwrite-ignore", "@{upstream}")
 }

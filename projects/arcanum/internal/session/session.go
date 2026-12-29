@@ -30,19 +30,19 @@ type RepoSession struct {
 type SessionEntry struct {
 	ID        string       `json:"id"`
 	Timestamp time.Time    `json:"timestamp"`
-	Tab       string       `json:"tab"`
+	Tab       string       `json:"tab"` // "terminal" or "golem"
 	Command   string       `json:"command"`
 	Output    []OutputLine `json:"output"`
 	ExitCode  int          `json:"exit_code"`
 	Duration  string       `json:"duration"`
-	Source    string       `json:"source"`
+	Source    string       `json:"source"` // "manual", "cantrip:{name}" or "golem:{action}"
 	Trimmed   bool         `json:"trimmed,omitempty"`
 }
 
 // OutputLine is a single line of command output.
 type OutputLine struct {
 	Text   string `json:"text"`
-	Stream string `json:"stream"`
+	Stream string `json:"stream"` // "stdout", "stderr" or "trimmed"
 }
 
 // Store manages session persistence for repos.
@@ -181,7 +181,18 @@ func (s *Store) loadUnlocked(repoID string) (*RepoSession, error) {
 	if sess.Entries == nil {
 		sess.Entries = []SessionEntry{}
 	}
+	emptyOutputs(sess.Entries)
 	return &sess, nil
+}
+
+// emptyOutputs gives an entry without output an empty list: files saved earlier
+// hold null, which the dashboard cannot read.
+func emptyOutputs(entries []SessionEntry) {
+	for i := range entries {
+		if entries[i].Output == nil {
+			entries[i].Output = []OutputLine{}
+		}
+	}
 }
 
 // saveUnlocked writes a session atomically without acquiring the mutex.

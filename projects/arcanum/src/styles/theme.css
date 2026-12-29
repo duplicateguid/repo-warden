@@ -7,15 +7,11 @@
   --arc-workspace-max: clamp(960px, 85vw, 1500px);
 
   /*
-   * Density spacing tokens — consumed by cards, lists, and grids so a single
-   * global toggle (Settings → Appearance → "Compact density") tightens spacing
-   * app-wide. The values below are the default ("comfortable") rhythm; the
-   * `[data-density="compact"]` block overrides them with the tighter 4K-mockup
-   * variant. The `data-density` attribute is set on <html> by
-   * `applyAppearanceToDOM` (see lib/fonts.ts).
+   * Density spacing tokens, used by cards, lists and grids. These are the default
+   * ("comfortable") values; `[data-density="compact"]` tightens them.
+   * `applyAppearanceToDOM` (lib/fonts.ts) sets that attribute on <html>.
    *
-   * A component opts in by referencing a token via a Tailwind arbitrary value
-   * instead of a fixed spacing utility, e.g.:
+   * A component opts in by naming a token instead of a fixed spacing utility:
    *   p-3            -> p-[var(--arc-density-card-pad)]
    *   gap-4 / mb-2   -> gap-[var(--arc-density-grid-gap)] / mb-[var(--arc-density-card-gap)]
    *   py-2 (rows)    -> py-[var(--arc-density-row-pad)]
@@ -26,22 +22,12 @@
   --arc-density-row-pad: 0.5rem;    /* vertical padding of list/table rows */
 
   /*
-   * Text roles.
+   * Text roles. The themes ship three text colours, --arc-text-primary, -secondary
+   * and -muted, injected by `applyThemeToDOM`; the rules in `lib/themes.ts` keep them
+   * legible and apart.
    *
-   * The runtime themes ship three text values (--arc-text-primary /
-   * -secondary / -muted, injected by `applyThemeToDOM`). All three clear the
-   * 4.5:1 body-text floor against `--arc-bg-deep`, `--arc-bg-alt` and
-   * `--arc-bg-surface` in every bundled theme, and stay far enough apart on
-   * the OKLab lightness axis to read as three distinct tiers. See the ramp
-   * comment in `lib/themes.ts` and the guard in `lib/themes.contrast.test.ts`.
-   *
-   * `--arc-text-tertiary` predates that: it was a color-mix escape hatch added
-   * when `--arc-text-muted` was still a ghosting value (2.35:1 at worst) and
-   * surfaces needed *some* legible dim tier. Now that muted itself is legible,
-   * a fourth tier would only crowd the ramp — roughly 0.05 OKLab L from its
-   * neighbours on either side, which is hierarchy in name only. The token
-   * stays as an alias so existing call sites keep working; new code should
-   * reach for `--arc-text-muted` directly.
+   * `--arc-text-tertiary` is an alias kept for existing call sites: a fourth tier
+   * would not be told apart from its neighbours. Use `--arc-text-muted` in new code.
    */
   --arc-text-tertiary: var(--arc-text-muted);
 
@@ -80,14 +66,11 @@
   --font-weight-medium: 500;
   --font-weight-normal: 400;
   /*
-   * Focus ring. `--ring` is the single source of truth for keyboard focus:
-   * the `*` rule and the `:focus-visible` rule in @layer base both read it, and
-   * shadcn's `ring-ring` utilities inherit it for free. It tracks the active
-   * theme's brightest ink rather than an accent, for two reasons: the ink is
-   * the only token guaranteed ≥6:1 against every surface in all seven themes,
-   * and it can never collide with the accent tint a control already wears when
-   * focused (cyan-on-cyan is why the ring used to disappear on Dracula and
-   * Rosé Pine). The literal is the pre-theme fallback only.
+   * Focus ring. `--ring` is the single source for keyboard focus: the `*` rule and
+   * the `:focus-visible` rule in @layer base read it, and shadcn's `ring-ring`
+   * utilities inherit it. It is the theme's brightest ink, not an accent, because
+   * that ink clears every surface and cannot match the accent tint of a focused
+   * control. The literal is the pre-theme fallback only.
    */
   --ring: var(--arc-text-primary, oklch(0.145 0 0));
   --chart-1: oklch(0.646 0.222 41.116);
@@ -273,13 +256,9 @@
   }
 
   /*
-   * Keyboard focus. The `*` rule above contributes a colour but no width, so
-   * the ring falls back to whatever the UA draws — invisible on transparent
-   * overlay buttons (the full-card hit targets on repo cards, for one).
-   * Declaring a real ring once here means every control in the app, including
-   * the ones nobody remembered to style, is keyboard-visible. Both rules read
-   * the same themed `--ring` token, so the colour never depends on which of
-   * them wins.
+   * Keyboard focus. The `*` rule above sets a colour but no width, so without this
+   * the ring is whatever the browser draws, which is invisible on transparent overlay
+   * buttons. Declared once here, it covers every control in the app.
    */
   :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
     outline: 2px solid var(--ring);

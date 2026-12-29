@@ -12,9 +12,8 @@ import { useNotificationContext } from '../context/NotificationContext';
 const SAVE_FAILED_MESSAGE = 'Failed to save notification preferences';
 
 /**
- * Test-only: drop the module-scoped read/write ordering between test cases.
- * Kept here because that ordering used to live in this module and callers still
- * reach for it by this name.
+ * Test-only: drop the module-scoped read/write ordering between test cases. The
+ * ordering is in lib/notification-preferences-io.
  */
 export function resetNotificationPreferencesEditorState(): void {
   resetPreferencesIoState();

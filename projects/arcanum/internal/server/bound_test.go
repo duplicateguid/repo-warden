@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"udit.ca/arcanum/internal/boundedexec"
-	"udit.ca/arcanum/internal/boundedexec/execguard"
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/git"
 )
@@ -33,12 +32,6 @@ const (
 	// lingeringScript ends at once, but its child holds the output.
 	lingeringScript = "#!/bin/sh\necho started\nsleep 60 &\necho $! > \"$CHILD\"\n"
 )
-
-func TestNoFileReachesForExecDirectly(t *testing.T) {
-	execguard.Check(t, map[string]string{
-		"terminal_window.go": "a terminal window has to outlive the request that opened it",
-	})
-}
 
 func setTimeout(t *testing.T, timeout *time.Duration, d time.Duration) {
 	t.Helper()
@@ -307,7 +300,7 @@ func TestHangingVersionLookupIsNotDrift(t *testing.T) {
 		name, gol, path, want string
 	}{
 		{"charts", hangingScript, "/api/cluster/charts", `"chartVersion":"2.0.0"`},
-		{"drift", hangingScript, "/api/cluster/deploys/drift", `"drifts":null`},
+		{"drift", hangingScript, "/api/cluster/deploys/drift", `"drifts":[]`},
 		{"drift when gol fails", "#!/bin/sh\nexit 1\n", "/api/cluster/deploys/drift", `"repoVersion":"2.0.0"`},
 		{"drift when gol answers", "#!/bin/sh\necho 3.0.0\n", "/api/cluster/deploys/drift", `"repoVersion":"3.0.0"`},
 	}

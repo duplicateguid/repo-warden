@@ -19,15 +19,15 @@ func TestKindOf(t *testing.T) {
 			"for-each-ref refs/heads/", "merge-base --is-ancestor a b", "merge-tree --write-tree a b",
 			"symbolic-ref refs/remotes/origin/HEAD", "remote get-url origin", "worktree list --porcelain",
 			"config --get branch.x.remote", "reflog show HEAD", "ls-files --others -z -- a", "-c a=b status",
-			"stash list --format=%H", "diff --name-status HEAD --", "hash-object -- a b", "cat-file blob abc", "submodule status --recursive", "config --get --type=bool a.b",
+			"stash list --format=%H", "diff --name-status HEAD --", "cat-file --filters HEAD:a", "submodule status --recursive", "config --get --type=bool a.b",
 		},
 		localWrite: {
-			"add -A", "merge --ff-only @{upstream}", "pull . origin/x", "pull --ff-only . origin/x", "commit --amend --no-edit", "rebase origin/main", "rebase --abort", "checkout main",
+			"add -A", "merge --ff-only @{upstream}", "pull . origin/x", "fetch --no-tags . a:b", "pull --ff-only . origin/x", "commit --amend --no-edit", "rebase origin/main", "rebase --abort", "checkout main",
 			"branch -D x", "branch -f x origin/x", "reset --hard HEAD", "stash create x", "stash apply x", "stash store x", "update-ref -d x",
 			"submodule update --no-fetch --recursive --", "submodule add x",
 			"remote set-url origin x", "worktree remove -- /wt", "-c a=b worktree remove -- /wt",
 			"symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main", "config user.name x",
-			"reflog expire --all", "hash-object -w -- a", "unknown", "worktree", "-c a=b", "",
+			"reflog expire --all", "unknown", "worktree", "-c a=b", "",
 		},
 	}
 	for want, commands := range tests {

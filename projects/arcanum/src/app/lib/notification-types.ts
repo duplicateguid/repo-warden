@@ -1,37 +1,41 @@
-// Notification data model returned by the backend REST and WebSocket APIs.
+// The notification rules of the dashboard. The types, lists, labels and default
+// preferences are generated from internal/notification.
 //
-// This file mirrors internal/notification (types.go, preferences.go, digest.go).
 // The delivery predicates here MUST stay in lockstep with their Go counterparts:
 // shouldDeliver ↔ Preferences.ShouldDeliver, shouldDigest ↔ ShouldDigest,
 // shouldDesktopNotify ↔ Preferences.ShouldDesktopNotify. If they drift, a
 // notification can be both digested on the server and toasted on the client.
+import type { CategoryPreference, NotificationCategory, NotificationData, NotificationPreferences } from '../api/generated/notifications';
+import {
+  ALL_CATEGORIES,
+  CATEGORY_LABELS,
+  DIGEST_SUFFIX,
+  NOTIFICATION_SESSION_WAITING,
+  SESSION_WAITING_CATEGORY,
+  SEVERITY_FLOORS,
+  defaultNotificationPreferences,
+} from '../api/generated/notificationValues';
 
-export type Severity = 'info' | 'success' | 'warning' | 'error';
-
-export interface NotificationData {
-  id: string;
-  type: string;
-  severity: Severity;
-  title: string;
-  detail?: string;
-  repoId?: string;
-  timestamp: string;
-  read: boolean;
-  actionUrl?: string;
-  metadata?: Record<string, string>;
-  /**
-   * Internal signal pushed to clients for live UI refresh. Silent notifications
-   * are not persisted server-side and must not be shown as toasts or listed in
-   * the notification center.
-   */
-  silent?: boolean;
-  /**
-   * Shown to the user but not archived. Digest summaries are transient: the
-   * notifications they roll up already live in the store, so persisting the
-   * summary too would double-count them in the panel.
-   */
-  transient?: boolean;
-}
+export type {
+  CategoryPreference,
+  DigestPreference,
+  DigestWindow,
+  NotificationCategory,
+  NotificationData,
+  NotificationListResponse,
+  NotificationPreferences,
+  Severity,
+} from '../api/generated/notifications';
+export {
+  ALL_CATEGORIES,
+  CURRENT_SCHEMA_VERSION,
+  DEFAULT_DIGEST_WINDOW,
+  DIGEST_WINDOWS,
+  NOTIFICATION_SESSION_WAITING,
+  SESSION_WAITING_CATEGORY,
+  SEVERITY_FLOORS,
+  defaultNotificationPreferences,
+} from '../api/generated/notificationValues';
 
 /**
  * Type of the message this client broadcasts to itself when the notifications
@@ -40,35 +44,7 @@ export interface NotificationData {
  */
 export const NOTIFICATIONS_RECONNECTED = 'reconnected';
 
-// --- Categories (mirror notification.AllCategories) ---
-
-export type NotificationCategory =
-  | 'refresh'
-  | 'security'
-  | 'command'
-  | 'system';
-
-export const ALL_CATEGORIES: NotificationCategory[] = [
-  'refresh', 'security', 'command', 'system',
-];
-
-// Mirrors notification.CategoryLabel so digest titles rendered on the server
-// read the same as headings rendered here.
-const CATEGORY_LABELS: Record<NotificationCategory, string> = {
-  refresh: 'Git',
-  security: 'Security',
-  command: 'Commands',
-  system: 'System',
-};
-
-/** User-facing notification: an agent session started waiting for the user. */
-export const NOTIFICATION_SESSION_WAITING = 'session_waiting';
-/**
- * Preference category of NOTIFICATION_SESSION_WAITING. The type name has no
- * "category." prefix, so the category cannot be derived from it. Mirrors
- * familiar.SessionWaitingCategory.
- */
-export const SESSION_WAITING_CATEGORY: NotificationCategory = 'system';
+// --- Categories ---
 
 function isKnownCategory(value: string): value is NotificationCategory {
   return (ALL_CATEGORIES as string[]).includes(value);
@@ -103,27 +79,10 @@ export function getCategoryLabel(cat: NotificationCategory): string {
 // digest roll-ups are assembled server-side, so the client never needs to rank
 // success against info.
 
-/** Every severity, least to most prominent. */
-const ALL_SEVERITIES: Severity[] = ['info', 'success', 'warning', 'error'];
-
-/** Ladder position, mirroring Go's SeverityRank. Success is off-ladder (-1). */
-const SEVERITY_ORDER: Record<string, number> = { info: 0, warning: 1, error: 2 };
-
-/**
- * The severities offered as a min-severity floor. Mirrors
- * notification.AllSeverityFloors, and derived the same way -- a floor is any
- * severity on the ladder -- so the two lists cannot drift apart.
- *
- * Success is absent deliberately: it is a valence, not a magnitude, so it sits
- * on its own axis (CategoryPreference.includeSuccess). Listing it here would
- * make the picker claim success is more severe than info again.
- *
- * This is a client-side constant: the severity ladder is a closed three-value
- * enum that cannot change without a coordinated change to both sides anyway.
- */
-export const SEVERITY_FLOORS: Severity[] = ALL_SEVERITIES.filter(
-  (s) => (SEVERITY_ORDER[s] ?? -1) >= 0,
-);
+/** Ladder position, as Go's SeverityRank: -1 for success, which is off-ladder, and for an unknown one. */
+function severityRank(severity: string): number {
+  return (SEVERITY_FLOORS as string[]).indexOf(severity);
+}
 
 /**
  * Check whether a notification meets the minimum severity threshold.
@@ -135,7 +94,7 @@ export const SEVERITY_FLOORS: Severity[] = ALL_SEVERITIES.filter(
 export function meetsSeverity(severity: string, minSeverity: string): boolean {
   // An unrecognised severity ranks -1, mirroring Go's SeverityRank, so it fails
   // every floor rather than passing the lowest one.
-  return (SEVERITY_ORDER[severity] ?? -1) >= (SEVERITY_ORDER[minSeverity] ?? 0);
+  return severityRank(severity) >= Math.max(severityRank(minSeverity), 0);
 }
 
 /** Check whether a notification type is in the muted list. */
@@ -143,88 +102,18 @@ export function isMutedType(type: string, mutedTypes: readonly string[]): boolea
   return mutedTypes.includes(type);
 }
 
-// --- Digest events (mirror notification.DigestEventType / IsDigest) ---
-
-const DIGEST_SUFFIX = '.digest';
-
-export type DigestWindow = '30s' | '2m' | '5m' | '15m';
-
-export const DIGEST_WINDOWS: DigestWindow[] = ['30s', '2m', '5m', '15m'];
-
-export const DEFAULT_DIGEST_WINDOW: DigestWindow = '2m';
+// --- Digest events (mirror notification.IsDigest) ---
 
 /** Reports whether an event type is a synthetic digest roll-up. */
 export function isDigestType(type: string): boolean {
   return type.endsWith(DIGEST_SUFFIX);
 }
 
-// --- Preferences (mirror notification.Preferences) ---
-
-export interface CategoryPreference {
-  enabled: boolean;
-  /** Floor on the info < warning < error ladder. Does not govern success. */
-  minSeverity: Severity;
-  /** Governs success notifications, which sit on a separate axis from severity. */
-  includeSuccess: boolean;
-  desktop: boolean;
-}
-
-export interface DigestPreference {
-  enabled: boolean;
-  window: DigestWindow;
-  breakOutErrors: boolean;
-  includeDesktop: boolean;
-}
-
-/** Mirrors notification.CurrentSchemaVersion. */
-export const CURRENT_SCHEMA_VERSION = 1;
-
-export interface NotificationPreferences {
-  /**
-   * Which preference migrations have already been applied server-side.
-   *
-   * This must be round-tripped intact on every save. The PUT handler decodes
-   * into a zero-value Preferences, so a body omitting it arrives as 0 and
-   * re-triggers the success-axis migration -- which would force includeSuccess
-   * back on for every info-floor category, destroying the one setting the
-   * two-axis model exists to make expressible. Declared here so that
-   * requirement is typed rather than incidental.
-   */
-  schemaVersion: number;
-  enabled: boolean;
-  categories: Record<NotificationCategory, CategoryPreference>;
-  /** Fully-qualified event types only, never bare category names. */
-  mutedTypes: readonly string[];
-  digest: DigestPreference;
-  desktopWhenHidden: boolean;
-  collapseRepeats: boolean;
-}
+// --- Preferences ---
 
 /** Default per-category contract: on, info floor, desktop off. */
 export function defaultCategoryPreferences(): Record<NotificationCategory, CategoryPreference> {
-  const out = {} as Record<NotificationCategory, CategoryPreference>;
-  for (const cat of ALL_CATEGORIES) {
-    out[cat] = { enabled: true, minSeverity: 'info', includeSuccess: true, desktop: false };
-  }
-  return out;
-}
-
-/** Placeholder preferences used only as initial state while the real ones load. */
-export function defaultNotificationPreferences(): NotificationPreferences {
-  return {
-    schemaVersion: CURRENT_SCHEMA_VERSION,
-    enabled: true,
-    categories: defaultCategoryPreferences(),
-    mutedTypes: [],
-    digest: {
-      enabled: true,
-      window: DEFAULT_DIGEST_WINDOW,
-      breakOutErrors: true,
-      includeDesktop: true,
-    },
-    desktopWhenHidden: true,
-    collapseRepeats: true,
-  };
+  return defaultNotificationPreferences().categories;
 }
 
 function categoryPreference(
@@ -236,7 +125,7 @@ function categoryPreference(
   if (cp) return cp;
   // A category the stored config predates falls back to the default contract,
   // matching the Go categoryPreference resolver.
-  return { enabled: true, minSeverity: 'info', includeSuccess: true, desktop: false };
+  return defaultCategoryPreferences()[cat];
 }
 
 /**
@@ -276,10 +165,4 @@ export function shouldDigest(prefs: NotificationPreferences, notif: Notification
   if (notif.type === NOTIFICATION_SESSION_WAITING) return false;
   if (prefs.digest.breakOutErrors && notif.severity === 'error') return false;
   return shouldDeliver(prefs, notif);
-}
-
-export interface NotificationListResponse {
-  notifications: NotificationData[];
-  total: number;
-  unreadCount: number;
 }

@@ -1,6 +1,6 @@
-import { createContext, memo, useContext } from 'react';
+import { createContext, memo, useContext, useId } from 'react';
 import { cn } from '@loom/utils';
-import { Flame, GitBranch, Pin, PinOff, Snowflake, Sparkle, Thermometer } from 'lucide-react';
+import { Flame, GitBranch, Lock, Pin, PinOff, Snowflake, Sparkle, Thermometer } from 'lucide-react';
 import { PRBadge } from './PRBadge';
 import { CantripMenu } from './CantripMenu';
 import { CardDocsControls, SERVE_TONE_CYAN } from './DocsControls';
@@ -9,6 +9,9 @@ import { FrostOverlay } from './FrostOverlay';
 import { FeverOverlay, type SickLevel } from './FeverOverlay';
 import { EntityCard } from '../skins/primitives/EntityCard';
 import {
+  BlockedBand,
+  BlockedDescription,
+  BlockedNotes,
   HttpsBadge,
   RepoActions,
   RepoCardHandle,
@@ -24,6 +27,7 @@ import { useRepoCardDnd } from './useRepoCardDnd';
 import { defaultStatus, statusConfig } from './repoStatus';
 import { romanNumeral } from '../lib/sigil';
 import { resolveCardLabel } from '../lib/repoLabel';
+import { syncBlockText } from '../lib/syncBlock';
 import { useAppearance } from '../context/AppearanceContext';
 import { useRepoLabels } from '../context/RepoLabelsContext';
 
@@ -42,6 +46,7 @@ const STATUS_TITLES: Record<RepoStatus, string> = {
   behind: 'The Wanderer',
   diverged: 'The Crossroads',
   conflict: 'The Tower',
+  missing: UNKNOWN_TITLE,
   unreadable: 'The Silent',
 };
 
@@ -76,7 +81,7 @@ const BARE_ACTION = 'flex h-6 w-6 shrink-0 items-center justify-center rounded-s
 const BARE_ICON = 'h-4 w-4';
 const GOLD_INK = 'text-[var(--arc-accent-gold)]';
 const MUTED_INK = 'text-[var(--arc-text-muted)]';
-// Hover motion lives in skins/tarot.css; a syncing sigil keeps its own spin and a frozen one stays still.
+// Hover motion lives in skins/tarot-cards.css; a syncing sigil keeps its own spin and a frozen one stays still.
 const SIGIL_BREATHE = 'arc-sigil-breathe';
 const PIN_LABEL = 'Pin to top';
 const UNPIN_LABEL = 'Unpin';
@@ -99,6 +104,40 @@ function CornerMark({ pinned, frozen, sick }: Readonly<{ pinned: boolean; frozen
   return <span />;
 }
 
+const BLOCKED_INK = 'text-[var(--arc-accent-red)]';
+const BLOCKED_FRAME = 'border-[var(--arc-accent-red)] outline-[var(--arc-accent-red)]/60';
+
+interface ArchArtProps {
+  name: string;
+  ink: string;
+  blocked: boolean;
+  frozen: boolean;
+  loading: boolean;
+}
+
+/** What the arch shows: the repository's sigil, or a lock when it cannot be synced and no sync is running. */
+function ArchArt({ name, ink, blocked, frozen, loading }: Readonly<ArchArtProps>) {
+  if (blocked && !loading) return <Lock aria-hidden="true" data-testid="blocked-lock" className={`h-16 w-16 ${BLOCKED_INK}`} strokeWidth={1.75} />;
+  return (
+    <div className="relative h-[6.5rem] w-[6.5rem]">
+      <SigilRays className={`arc-sigil-rays absolute -inset-2 ${GOLD_INK}`} />
+      <RepoSigil name={name} spinning={loading} className={`relative h-full w-full ${loading || frozen ? '' : SIGIL_BREATHE} ${ink}`} />
+    </div>
+  );
+}
+
+/** The branch, and beside it how far a blocked repository is behind, or else the last pull. */
+function BranchLine({ repo, blocked }: Readonly<{ repo: RepoCardProps['repo']; blocked: boolean }>) {
+  const behind = blocked && repo.behind > 0;
+  return (
+    <div className="flex w-full min-w-0 items-center justify-center gap-1 text-[13px] text-[var(--arc-text-secondary)]">
+      <GitBranch className="h-3 w-3 shrink-0 text-[var(--arc-accent-purple)]" />
+      <span className="truncate">{repo.branch}</span>
+      <span className="shrink-0 text-[var(--arc-text-muted)]" title={behind ? 'Commits behind the remote' : 'Last pull'}>· {behind ? `${repo.behind} behind` : repo.lastPull}</span>
+    </div>
+  );
+}
+
 function BareToggle({ label, active, activeInk, onClick, children }: Readonly<{ label: string; active: boolean; activeInk: string; onClick: () => void; children: React.ReactNode }>) {
   return (
     <button type="button" aria-label={label} aria-pressed={active} title={label} onClick={onClick} className={`${BARE_ACTION} ${active ? activeInk : MUTED_INK}`}>
@@ -119,8 +158,11 @@ function RepoCardTarotComponent({ repo, index, onAction, moveRepo, onDrop, isLoa
   const frozen = !!isFrozen;
   const loading = !!isLoading;
   const pinned = !!isPinned;
-  // A frozen card shows only the frost; its vulnerability chips still say what is wrong.
-  const sick = frozen ? undefined : sickLevel(repo.securitySummary);
+  const blocked = syncBlockText(repo);
+  const blockedId = useId();
+  // One look at a time, the most urgent. The chips and the freeze button still tell the rest.
+  const iced = frozen && !blocked;
+  const sick = frozen || blocked ? undefined : sickLevel(repo.securitySummary);
   const ink = tarotInk(repo.status, frozen, loading, sick);
   const numeralInk = pinned ? GOLD_INK : MUTED_INK;
   const { appearance } = useAppearance();
@@ -132,7 +174,9 @@ function RepoCardTarotComponent({ repo, index, onAction, moveRepo, onDrop, isLoa
     state: appearance.labelState,
   });
 
-  const caption = label && (
+  const caption = blocked ? (
+    <p className={`w-full break-words text-[0.88em] font-semibold leading-tight ${BLOCKED_INK}`}>{blocked.headline}</p>
+  ) : label && (
     <p
       data-label-source={label.source}
       className={`w-full truncate text-[0.88em] italic leading-tight ${ink}`}
@@ -153,48 +197,45 @@ function RepoCardTarotComponent({ repo, index, onAction, moveRepo, onDrop, isLoa
       data-repo-card={repo.id}
       data-card-style="tarot"
       data-pinned={pinned || undefined}
-      data-frozen={frozen || undefined}
+      data-frozen={iced || undefined}
+      data-blocked={blocked ? true : undefined}
       data-sick={sick}
       className={cn('text-inherit', isOver && 'ring-2 ring-[var(--arc-accent-cyan)]')}
       name={repo.name}
       nameTitle={repo.path}
       caption={caption}
+      frameClassName={blocked && BLOCKED_FRAME}
+      banner={blocked && <BlockedBand className="relative -mt-6" />}
       numeral={<CardNumeral />}
       numeralClassName={numeralInk}
       corner={isDndEnabled ? <RepoCardHandle isDndEnabled isPinned={isPinned} dragRef={drag} onPin={() => onAction(repo.id, 'pin')} /> : undefined}
       mark={<CornerMark pinned={pinned} frozen={frozen} sick={sick} />}
-      art={
-        <div className="relative h-[6.5rem] w-[6.5rem]">
-          <SigilRays className={`arc-sigil-rays absolute -inset-2 ${GOLD_INK}`} />
-          <RepoSigil name={repo.name} spinning={loading} className={`relative h-full w-full ${loading || frozen ? '' : SIGIL_BREATHE} ${ink}`} />
-        </div>
-      }
+      art={<ArchArt name={repo.name} ink={ink} blocked={!!blocked} frozen={frozen} loading={loading} />}
       underlay={
         <button
           type="button"
           aria-label={`Open ${repo.name} details`}
+          aria-describedby={blocked && blockedId}
           onClick={() => onAction(repo.id, 'detail')}
           className={DETAIL_HIT_AREA}
         />
       }
       overlay={
         <>
-          {frozen && <FrostOverlay />}
+          <BlockedDescription id={blockedId} repo={repo} />
+          {iced && <FrostOverlay />}
           {sick && <FeverOverlay level={sick} />}
         </>
       }
     >
-      <div className="flex w-full min-w-0 items-center justify-center gap-1 text-[13px] text-[var(--arc-text-secondary)]">
-        <GitBranch className="h-3 w-3 shrink-0 text-[var(--arc-accent-purple)]" />
-        <span className="truncate">{repo.branch}</span>
-        <span className="shrink-0 text-[var(--arc-text-muted)]" title="Last pull">· {repo.lastPull}</span>
-      </div>
+      <BranchLine repo={repo} blocked={!!blocked} />
+      <BlockedNotes repo={repo} className="w-full items-center" />
 
       <div className="flex flex-wrap items-center justify-center gap-1 text-[13px]">
         <VersionChip repo={repo} />
         <WorktreeBadge repo={repo} />
         <HttpsBadge repo={repo} isLoading={isLoading} onAction={onAction} />
-        <RepoCountChips repo={repo} onAction={onAction} />
+        <RepoCountChips repo={repo} onAction={onAction} hideBehind={!!blocked} />
         <RepoErrorNotes repo={repo} syncError={syncError} />
       </div>
 

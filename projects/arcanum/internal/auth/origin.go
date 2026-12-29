@@ -67,18 +67,15 @@ func IsLoopbackHost(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// HostMiddleware rejects requests whose Host header does not name this daemon.
-// It stops DNS rebinding, where a page on an attacker's domain re-points that
-// domain at the daemon and so becomes same-origin with it. Ports are ignored,
-// because a forwarded local port may be any port.
+// HostMiddleware rejects requests whose Host header does not name this daemon,
+// which stops DNS rebinding (ADR 005). Ports are ignored, because a forwarded
+// local port may be any port.
 //
-// The bare dashboard hostname is a name an attacker on the network can answer
-// for. It is accepted over TLS, where that attacker has no trusted certificate,
-// and otherwise only when namePinned says this machine's hosts file, which the
-// browser reads, maps it to loopback.
-//
-// The hosts of allowedOrigins are accepted as well: those origins may already
-// read the auth token through CORS, so this gives them nothing new.
+// An attacker on the network can answer for the bare dashboard hostname. It is
+// accepted over TLS, where that attacker has no trusted certificate, and
+// otherwise only when namePinned says that this machine's hosts file maps it to
+// loopback. The hosts of allowedOrigins are accepted too: they may already read
+// the token through CORS.
 func HostMiddleware(listenAddress string, namePinned bool, allowedOrigins ...string) func(http.Handler) http.Handler {
 	listenHost := normalizeHost(listenAddress)
 	originHosts := hostsOf(allowedOrigins)

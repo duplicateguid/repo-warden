@@ -1,18 +1,13 @@
 package familiar
 
 // Lineage says which session started another session or a subagent worktree.
-// Claude records it in two places, neither a documented interface:
+// Claude records it in two places, neither a documented interface: the desktop
+// app's <account>/<org>/local_<id>.json (cliSessionId, spawnedFrom.sessionId) and
+// the path of the CLI's <project>/<session id>/subagents/agent-<id>.meta.json.
 //
-//   - the desktop app keeps <account>/<org>/local_<id>.json per session, naming
-//     the session's own cliSessionId and the local_ id of the one that started
-//     it (spawnedFrom.sessionId);
-//   - the CLI keeps <project>/<session id>/subagents/agent-<id>.meta.json for
-//     each subagent, and a subagent's worktree is .claude/worktrees/agent-<id>.
-//
-// Those files also hold prompts and settings. Only the ids named above and the
-// session's title are decoded from the desktop records, and a subagent record
-// is never opened: its path is all that is needed. Anything missing, unreadable or in an unexpected
-// shape is left out, which yields no parent rather than an error.
+// Those files also hold prompts and settings. Decode only the ids named above and
+// the title from a desktop record, and never open a subagent record. Anything
+// missing or in an unexpected shape yields no parent rather than an error.
 
 import (
 	"encoding/json"

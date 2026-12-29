@@ -1,36 +1,50 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { readAppStyles } from '../lib/appStylesFixture';
-import { stripComments } from '../lib/jsxScan';
-import { SKINS } from './registry';
+import { readAppStyles } from '../../testing/appStylesFixture';
+import { stripComments } from '../../testing/jsxScan';
+import { SKINS, type SkinId } from './registry';
+import { importedSkinSheets, readSkinStyles, skinOfSheet, skinSheetFiles } from './skinStylesFixture';
 
-// Vitest runs with the package root as cwd (see vitest.config.ts).
-const read = (file: string) => readFileSync(resolve(process.cwd(), 'src/styles', file), 'utf8');
-
-const index = read('index.css');
 const skins = Object.values(SKINS);
 const PAPER = 'arc-paper';
 
 describe('skin stylesheets', () => {
+  it('imports every sheet once, and each belongs to a skin', () => {
+    expect(importedSkinSheets().sort()).toEqual(skinSheetFiles().sort());
+    expect(skinSheetFiles().filter((file) => skinOfSheet(file) === undefined)).toEqual([]);
+  });
+
+  it.each([
+    ['night.css', 'night'],
+    ['night-cards.css', 'night'],
+    ['night-sky.css', 'night-sky'],
+    ['night-sky-cards.css', 'night-sky'],
+    ['nightfall.css', undefined],
+  ])('gives %s to the skin %s', (file, owner) => {
+    expect(skinOfSheet(file, ['night', 'night-sky'])).toBe(owner);
+  });
+
+  it('fails on a skin without a sheet rather than reading nothing', () => {
+    expect(() => readSkinStyles('gone' as SkinId)).toThrow('no stylesheet for the skin gone');
+  });
+
   it.each(skins)('$id ships an imported stylesheet that styles the primitives', ({ id }) => {
-    expect(index).toContain(`@import './skins/${id}.css';`);
-    const css = read(`skins/${id}.css`);
+    expect(importedSkinSheets()).toContain(`${id}.css`);
+    const css = readSkinStyles(id);
     for (const name of ['arc-surface', 'arc-surface-header', 'arc-table-head-cell', 'arc-table-cell']) {
-      expect(css).toContain(`[data-skin='${id}'] .${name}`);
+      expect(css).toContain(`[data-skin='${id}'] .${name} {`);
     }
   });
 
   it.each(skins)('$id declares a paper ground exactly when its panels are paper', ({ id, paperGround }) => {
-    const panelOnPaper = read(`skins/${id}.css`).includes(`[data-skin='${id}'] .${PAPER},\n[data-skin='${id}'] .arc-surface {`);
+    const panelOnPaper = readSkinStyles(id).includes(`[data-skin='${id}'] .${PAPER},\n[data-skin='${id}'] .arc-surface {`);
     expect(panelOnPaper).toBe(paperGround);
   });
 });
 
 describe('paper ground and card finish', () => {
-  const tarot = read('skins/tarot.css');
+  const tarot = readSkinStyles('tarot');
 
   it('keeps one parchment for the dark themes', () => {
     expect(tarot).toContain('--arc-paper-warm: #d9cdb6;');
@@ -67,8 +81,9 @@ describe('paper ground and card finish', () => {
 
 describe('dangerous cards', () => {
   it.each(skins)('$id gives a danger card and slip a red rim', ({ id }) => {
-    const css = read(`skins/${id}.css`);
-    expect(css).toContain("[data-tone='danger']");
-    expect(css).toContain('accent-red)');
+    const rims = [...stripComments(readSkinStyles(id)).matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter(([, selector]) => ['.arc-entity', '.arc-slip', "[data-tone='danger']"].every((part) => selector.includes(part)))
+      .map(([, , body]) => body);
+    expect(rims.join('\n')).toMatch(/border(-color)?:[^;]*accent-red\)/);
   });
 });

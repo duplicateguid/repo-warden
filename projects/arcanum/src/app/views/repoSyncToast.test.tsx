@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { showSyncFailures } from './repoSyncToast';
+import { showSyncBlocked, showSyncFailures } from './repoSyncToast';
 
 const toastMock = vi.hoisted(() => ({
   custom: vi.fn(),
@@ -41,6 +41,15 @@ describe('showSyncFailures', () => {
 
     fireEvent.click(container.querySelector('button')!);
     expect(toastMock.dismiss).toHaveBeenCalledWith('sync-failures-1234');
+  });
+
+  it('lists blocked repositories under their own title', () => {
+    showSyncBlocked([{ name: 'repo-one', detail: '1 uncommitted change: a.ts' }]);
+
+    expect(toastMock.custom).toHaveBeenCalledWith(expect.any(Function), expect.objectContaining({ id: 'sync-blocked-1234' }));
+    render((toastMock.custom.mock.calls[0][0] as () => React.ReactElement)());
+    expect(screen.getByText("Can't sync (1)")).toBeInTheDocument();
+    expect(screen.getByText('1 uncommitted change: a.ts')).toBeInTheDocument();
   });
 
   it('pages through multiple failures and bounds previous/next navigation', () => {

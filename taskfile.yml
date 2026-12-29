@@ -23,10 +23,8 @@ tasks:
   # ─── Build Tasks ────────────────────────────────────────────
   build-arcanum:
     desc: "Build arcanum through Golem with the mise-pinned local pnpm and Go toolchain"
-    # The frontend is packaged into the Go binary via //go:embed all:dist, so the
-    # two seams MUST run in order: the pnpm build produces internal/server/dist
-    # (the embed input), then the Go build embeds it. Both builders run on the
-    # host by default; containerized builds remain available through LOCAL_BUILD_ARG.
+    # The order matters: the pnpm build produces internal/server/dist, which the Go
+    # build embeds.
     vars:
       # Built every time. The linux/amd64 binary is named arc, any other one
       # arc-<os>-<arch>.
@@ -90,11 +88,20 @@ tasks:
       - cmd: ./scripts/check.sh all
         silent: true
 
+  # ─── Generated Code ─────────────────────────────────────────
+  generate-types:
+    desc: "Generate the dashboard's API types from the Go types, after changing one"
+    cmds:
+      - cmd: |
+          set -e
+          MISE="$(command -v mise || echo "$HOME/.local/bin/mise")"
+          cd projects/arcanum
+          "$MISE" exec -- go run ./internal/tsgen/cmd
+        silent: true
+
   # ─── Prerequisite Tooling ───────────────────────────────────
-  # Provisions the toolchain pinned in mise.toml (go, node, pnpm, jq) so that
-  # `task dev` / `task build-projects` work from a fresh clone. Requires mise
-  # (https://mise.jdx.dev) — the one prerequisite a contributor must install
-  # themselves; everything else is managed from here.
+  # Provisions the toolchain pinned in mise.toml. mise (https://mise.jdx.dev) is the
+  # one thing a contributor has to install first.
   setup:
     desc: "Provision the pinned toolchain (go, node, pnpm, jq) via mise"
     cmds:
@@ -118,8 +125,7 @@ tasks:
           bash "{{.TASKFILE_DIR}}/scripts/doctor.sh" --quiet || true
         silent: true
 
-  # Diagnose toolchain/environment problems (read-only). Run this first when a
-  # build behaves oddly — it reports conflicts and the exact fix for each.
+  # Read-only. Run this first when a build behaves oddly.
   doctor:
     desc: "Diagnose toolchain/environment issues (mise, node managers, stale deps)"
     cmds:
@@ -148,9 +154,7 @@ tasks:
   dev:
     desc: Build arc and run the service development workflow (installation currently disabled)
     cmds:
-      # The daemon is a systemd *user* service, so stopping it needs no sudo.
-      # This also releases the running binary so the install step can
-      # overwrite it without hitting "Text file busy".
+      # A systemd *user* service, so this needs no sudo.
       - cmd: systemctl --user stop arcanum 2>/dev/null || true
         silent: true
       - task: build-arcanum
@@ -160,34 +164,24 @@ tasks:
           TARGET="$HOME/bin/arc"
           SERVICE_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/arcanum.service"
           LEGACY_UNIT="/etc/systemd/system/arcanum.service"
-          # The fast path is only safe once the legacy system-wide unit is gone.
-          # A previously aborted migration leaves a correctly staged user unit
-          # on disk next to a still-running legacy daemon, and starting it here
-          # would put both in contention for the same port. While the legacy
-          # unit exists, always go through 'arc daemon install', which migrates
-          # transactionally or refuses to start anything at all.
+          # While the legacy system-wide unit exists, its daemon may still hold the
+          # port, even if a user unit is staged. Only 'arc daemon install' may start
+          # the service then: it migrates, or starts nothing.
           if [ ! -e "$LEGACY_UNIT" ] && [ -f "$SERVICE_FILE" ] && grep -q "ExecStart=$TARGET daemon foreground" "$SERVICE_FILE"; then
             systemctl --user start arcanum 2>/dev/null || true
           else
             echo "Repointing arcanum service to $TARGET..."
-            # Non-fatal: installing may stop to ask for a one-time privileged
-            # step (migrating a legacy system-wide service). The build itself
-            # has already succeeded, so surface it rather than failing.
+            # Non-fatal: it may need a one-time privileged step, and the build
+            # itself has succeeded.
             "$TARGET" daemon install || echo "WARNING: 'arc daemon install' did not complete; see the instructions above"
           fi
         silent: true
-      # One-time privileged setup (/etc/hosts entry, permission to bind :443,
-      # and removing a legacy system-wide unit once the user service that
-      # replaces it is up). It runs last, after the build has succeeded and the
-      # user service is installed and started, so nothing privileged happens
-      # while the machine's only daemon might still be the legacy one.
-      # Idempotent and a no-op once done, and it never fails the build.
+      # Keep this after the user service is started: it removes a legacy system-wide
+      # unit, which until then may be the machine's only daemon. A no-op once done.
       - task: host-setup
-      # Restart so the daemon picks up a capability granted just above (binding
-      # the bare :80/:443 port) on the very first run rather than the next one.
-      # Skipped while a legacy system unit survives: in that state the install
-      # above deliberately left the user service down, and starting it here
-      # would recreate the port conflict the abort exists to prevent.
+      # Restart so the daemon picks up a permission granted just above (binding
+      # :80/:443). Not while a legacy system unit remains: the install then left the
+      # user service down, and both would want the same port.
       - cmd: |
           if [ ! -e /etc/systemd/system/arcanum.service ]; then
             systemctl --user restart arcanum 2>/dev/null || true

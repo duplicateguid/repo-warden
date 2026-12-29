@@ -12,22 +12,11 @@ import (
 	"udit.ca/arcanum/internal/notification"
 )
 
-// Contract 5, ported to ADR 011.
-//
-// The shared eligibility fixture is asserted in three places, and this is the
-// one that matters most: through the HTTP endpoint a client actually calls.
-// The other two (Go and TS predicate tests) pin the rule's DEFINITION. This
-// pins its USE.
-//
-// That distinction was learned the hard way. An earlier version of this harness
-// asserted the predicates directly and kept passing when the handler was
-// mutated to call the wrong one — the rule stayed perfectly correct while
-// nothing consulted it. The rules that came out of it, all three preserved
-// here:
-//
-//  1. Read the fixture through the call path that consumes the rule.
-//  2. Verify the path can produce a positive before trusting the negatives.
-//  3. The positives are the liveness check, not decoration.
+// The shared eligibility fixture, asserted through the HTTP endpoint that a client
+// calls. The Go and TypeScript predicate tests pin what the rule says; this pins
+// that the handler uses it, so it must not call the predicates itself. The
+// positive cases show that the path can say yes, without which the negative ones
+// prove nothing.
 
 type eligibilityCase struct {
 	Name         string                    `json:"name"`
@@ -37,12 +26,9 @@ type eligibilityCase struct {
 	WantInbox    bool                      `json:"wantInbox"`
 }
 
-// loadSharedEligibilityCases reads the fixture the notification package owns.
-//
-// The loader is duplicated rather than shared, deliberately: what must not be
-// duplicated is the RULE, and that lives in the JSON. Two copies of
-// json.Unmarshal cannot disagree about what a disabled category means, whereas
-// an exported test-support package would report as uncovered.
+// loadSharedEligibilityCases reads the fixture the notification package owns. The
+// loader is a copy on purpose: only the rule must not be duplicated, and that is
+// in the JSON.
 func loadSharedEligibilityCases(t *testing.T) []eligibilityCase {
 	t.Helper()
 
@@ -84,12 +70,9 @@ func TestInboxQueryPathHonoursTheSharedFixture(t *testing.T) {
 			t.Cleanup(func() { srv.Close() })
 			ts := newHTTPTestServer(t, srv)
 
-			// The fixture's timestamp is fixed so both language halves stay
-			// deterministic, but the store prunes anything older than 30 days.
-			// Age is not part of the eligibility rule, so stamping it now keeps
-			// the case about preferences rather than about the clock — without
-			// this every case returns zero rows and every negative passes for
-			// entirely the wrong reason.
+			// The fixture's timestamp is fixed, but the store prunes anything older than 30
+			// days. Without a fresh one every case returns no rows, and every negative
+			// passes for the wrong reason.
 			n := tc.Notification
 			n.Timestamp = time.Now()
 			if err := srv.notifStore.Add(n); err != nil {

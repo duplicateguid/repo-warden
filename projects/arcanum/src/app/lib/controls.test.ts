@@ -53,10 +53,8 @@ describe('toolbar control vocabulary', () => {
   it('tints an active toggle instead of filling it, so it cannot rival the primary', () => {
     const on = toolbarToggle(true);
 
-    // The fill is the shared 10% opaque mix, not a bare alpha tint. It used to be
-    // `bg-[var(--arc-accent-cyan)]/15` with cyan ink, which put the label in the same
-    // accent that tinted it -- the defect this vocabulary exists to remove. The mix is
-    // quieter than the old tint, so the "cannot rival the primary" intent still holds.
+    // The fill is the shared 10% opaque mix, not an alpha tint of the accent with ink in
+    // the same accent. It stays quiet enough not to rival the primary.
     expect(on).toContain(ACCENT_FILL.cyan);
     expect(on).toContain(ACTION_INK);
     // Not the primary's solid fill or its inverted ink.

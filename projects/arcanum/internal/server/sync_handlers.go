@@ -17,28 +17,39 @@ import (
 	"udit.ca/arcanum/internal/repolock"
 )
 
+// refreshStatusResponse is the JSON payload for GET /api/refresh-status.
+type refreshStatusResponse struct {
+	// Enabled is false when the interval is 0.
+	Enabled bool `json:"enabled"`
+	// Interval is the time between two runs, in minutes.
+	Interval int  `json:"interval"`
+	Running  bool `json:"running"`
+	// LastRefreshed is absent until a run has finished.
+	LastRefreshed string           `json:"lastRefreshed,omitempty"`
+	LastResult    *refresh.Summary `json:"lastResult,omitempty"`
+}
+
+// syncResponse is the JSON payload for POST /api/repos/{id}/sync.
+type syncResponse struct {
+	Result *git.SyncResult `json:"result" ts:"SyncResult"`
+	Repo   *git.RepoInfo   `json:"repo" ts:"RepoInfo"`
+}
+
 func (s *Server) handleRefreshStatus(w http.ResponseWriter, r *http.Request) {
 	// The dashboard polls this, so an edit of the file reaches the schedule even
 	// while no run is due.
 	s.reloadConfigIfChanged()
 	var interval int
 	s.readConfig(func() { interval = s.cfg.RefreshInterval })
-	resp := map[string]any{
-		"enabled":  interval > 0,
-		"interval": interval,
-	}
+	resp := refreshStatusResponse{Enabled: interval > 0, Interval: interval}
 
 	if s.scheduler != nil {
 		last := s.scheduler.LastRefreshed()
-		resp["running"] = s.scheduler.IsRunning()
+		resp.Running = s.scheduler.IsRunning()
 		if !last.IsZero() {
-			resp["lastRefreshed"] = last.Format(time.RFC3339)
+			resp.LastRefreshed = last.Format(time.RFC3339)
 		}
-		if result := s.scheduler.LastResult(); result != nil {
-			resp["lastResult"] = result
-		}
-	} else {
-		resp["running"] = false
+		resp.LastResult = s.scheduler.LastResult()
 	}
 
 	writeJSON(w, http.StatusOK, resp)
@@ -49,7 +60,7 @@ func (s *Server) handleRefreshStatus(w http.ResponseWriter, r *http.Request) {
 // is for the wait until another worktree of the repository is done; once the sync
 // runs, only the end of the server stops it. See whileHeld for the errors.
 func (s *Server) syncHeld(waiting context.Context, repoPath string, read func(ctx context.Context)) (*git.SyncResult, error) {
-	return refresh.SyncHeld(waiting, s.locks, s.eventBus, repoPath, func() (*git.SyncResult, error) {
+	return refresh.SyncHeld(waiting, s.locks, s.eventBus, s.syncStates, repoPath, func() (*git.SyncResult, error) {
 		ctx := s.changeContext()
 		result, err := s.git.SyncRepo(ctx, repoPath)
 		if err != nil {
@@ -153,15 +164,12 @@ func (s *Server) handleRepoSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	type syncResponse struct {
-		Result *git.SyncResult `json:"result"`
-		Repo   *git.RepoInfo   `json:"repo"`
-	}
 	// The sync itself is done either way, so a failure here must not skip the
 	// follow-up detection below.
 	if infoErr != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody("sync finished, but "+errReadRepoState+infoErr.Error()))
 	} else {
+		s.attachStoredState(info)
 		writeJSON(w, http.StatusOK, syncResponse{Result: result, Repo: info})
 	}
 

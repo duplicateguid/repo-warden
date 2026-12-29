@@ -70,9 +70,11 @@ The dashboard is React and TypeScript, styled with Tailwind CSS and built with V
 | [011](../../adrs/011-per-category-notifications-with-digest/) | Per-category notifications with a digest |
 | [017](../../adrs/017-app-skins/) | App skins |
 | [019](../../adrs/019-bounded-subprocesses/) | Bounded subprocesses |
-| [020](../../adrs/020-auto-stash-under-its-own-ref/) | Auto-stash under its own ref |
 | [021](../../adrs/021-one-lock-per-repository/) | One lock per repository |
 | [022](../../adrs/022-drain-before-stopping/) | Drain before stopping |
 | [023](../../adrs/023-platform-support/) | Linux first, macOS with stated gaps, Windows through WSL |
+| [024](../../adrs/024-api-types-generated-from-go/) | API types generated from Go |
+| [025](../../adrs/025-contrast-floors-for-every-theme/) | Contrast floors for every theme |
+| [026](../../adrs/026-sync-stops-at-uncommitted-changes/) | A sync stops at uncommitted changes |
 
 The [full list](../../adrs/) has the rest.

@@ -1,49 +1,11 @@
 import type { PRDisplayFields, PRInfo, Repository as ApiRepository } from '../api/client';
 
-export type RepoStatus = 'clean' | 'uncommitted' | 'ahead' | 'behind' | 'diverged' | 'conflict' | 'unreadable';
+export type { RepoStatus, WorktreeInfo } from '../api/client';
 
-export interface WorktreeInfo {
-  path: string;
-  branch: string;
-  head: string;
-  isMain: boolean;
-  isBare: boolean;
-  detached: boolean;
-  locked: boolean;
-  lockReason?: string;
-  prunable: boolean;
-  prunableReason?: string;
-  merged: boolean;
-  status: Exclude<RepoStatus, 'unreadable'> | '';
-  uncommittedChanges: number;
-}
+type OptionalOnCards = 'hasDocs' | 'headCommit' | 'isWorktree';
 
-export interface Repository extends Pick<ApiRepository, 'worktreeState' | 'worktreeCount' | 'error'> {
-  id: string;
-  name: string;
-  path: string;
-  branch: string;
-  status: RepoStatus;
-  lastCommit: string;
-  lastPull: string;
-  ahead: number;
-  behind: number;
-  uncommittedChanges: number;
-  isGitHub: boolean;
-  hasGolem: boolean;
-  hasDocs?: boolean;
-  ecosystems?: string[];
-  ecosystemPaths?: Record<string, string[]>;
-  headCommit?: string;
-  securitySummary?: { critical: number; high: number; medium: number; low: number; negligible: number; total: number } | null;
-  securityStatus?: string;
-  remoteUrl: string;
-  remoteProtocol: 'ssh' | 'https' | 'unknown';
-  isWorktree?: boolean;
-  mainRepoPath?: string;
-  worktrees?: WorktreeInfo[];
-  version?: string;
-}
+/** A repository as the cards take it, which need less than the API sends. */
+export interface Repository extends Omit<ApiRepository, OptionalOnCards>, Partial<Pick<ApiRepository, OptionalOnCards>> {}
 
 /** Total linked worktrees beyond the main one, and whether any are dirty. */
 export function worktreeSummary(repo: Pick<Repository, 'worktrees'>): { count: number; dirty: number } {

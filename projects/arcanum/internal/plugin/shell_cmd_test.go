@@ -8,9 +8,8 @@ import (
 	"udit.ca/arcanum/internal/shellenv"
 )
 
-// Plugin hooks historically ran under a plain "sh -c". The Windows fix must not
-// silently promote them to a login shell, and installer tests all replace
-// runShellFn, so the command construction is asserted directly here.
+// Plugin hooks run under a plain "sh -c", never a login shell. The installer tests
+// all replace runShellFn, so the command is checked here.
 func TestBuildShellCmd(t *testing.T) {
 	dir := t.TempDir()
 	cmd := buildShellCmd(t.Context(), dir, "echo hello")

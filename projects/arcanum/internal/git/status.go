@@ -12,6 +12,7 @@ import (
 	"udit.ca/arcanum/internal/security"
 )
 
+// RepoStatus says how a checkout stands against its upstream and its last commit.
 type RepoStatus string
 
 const (
@@ -21,12 +22,16 @@ const (
 	StatusBehind      RepoStatus = "behind"
 	StatusDiverged    RepoStatus = "diverged"
 	StatusConflict    RepoStatus = "conflict"
-	StatusMissing     RepoStatus = "missing"
+	// StatusMissing is for a repository whose directory is gone. Only the
+	// repository list sends it.
+	StatusMissing RepoStatus = "missing"
 	// StatusUnreadable is for a repository that is there but could not be read,
 	// so that nothing is known of it. RepoInfo.Error says why.
 	StatusUnreadable RepoStatus = "unreadable"
 )
 
+// RepoInfo is a repository as the API sends it. The repository list adds a
+// familiar.RepoSummary to each.
 type RepoInfo struct {
 	ID                 string     `json:"id"`
 	Name               string     `json:"name"`
@@ -55,6 +60,9 @@ type RepoInfo struct {
 	Version         string                `json:"version,omitempty"`
 	// Error is why the repository could not be read. The rest is then not known.
 	Error string `json:"error,omitempty"`
+	// SyncBlocked says why the repository could not be synced. It stays until a
+	// sync succeeds.
+	SyncBlocked *SyncBlock `json:"syncBlocked,omitempty"`
 }
 
 func determineStatus(uncommitted int, ahead, behind int) RepoStatus {

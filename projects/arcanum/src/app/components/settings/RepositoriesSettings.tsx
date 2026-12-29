@@ -89,10 +89,9 @@ export function RepositoriesSettings({
   const [newScanRoot, setNewScanRoot] = useState('');
   const [scanningRoot, setScanningRoot] = useState(false);
 
-  // Mirrors `arc scan <path>`: registers the root on the backend AND scans it
-  // for repos in the same request, instead of only persisting scan_roots
-  // (which previously left newly-added roots unscanned until the next manual
-  // "Scan Now" — the UI looked like it did nothing on a fresh install).
+  // Mirrors `arc scan <path>`: registers the root on the backend and scans it in the
+  // same request. Only saving scan_roots would leave a new root unscanned until the
+  // next "Scan Now".
   const addScanRootAndScan = useCallback(async (root: string) => {
     setScanningRoot(true);
     try {

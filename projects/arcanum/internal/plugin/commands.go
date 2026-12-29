@@ -98,8 +98,8 @@ func runShell(ctx context.Context, dir, command string) error {
 }
 
 // buildShellCmd constructs the command used to run plugin hooks. It uses the
-// script-shell contract rather than the login-shell helpers so POSIX hosts keep
-// the historical plain "sh -c" semantics.
+// script shell, not the login shell, so that POSIX hosts run them with a plain
+// "sh -c".
 func buildShellCmd(ctx context.Context, dir, command string) *boundedexec.Cmd {
 	cmd := mayAsk(boundedexec.Command(ctx, shellenv.ScriptPath(), shellenv.ScriptArgs(command)...))
 	cmd.Dir = dir

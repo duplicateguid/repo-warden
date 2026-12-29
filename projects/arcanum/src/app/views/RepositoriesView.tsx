@@ -16,6 +16,7 @@ import { PRBadgesProvider } from '../context/PRBadgesContext';
 import { BADGE_SKIN, TOOLBAR_ICON, TOOLBAR_PRIMARY, sectionIconButton, toolbarIconButton } from '../lib/controls';
 import { AWAITING_FIRST_REFRESH } from '../lib/refreshText';
 import { formatRelativeTime, REFRESH_AGE } from '../lib/relativeTime';
+import { BLOCKED_LABEL } from '../lib/syncBlock';
 import { SkinSlot } from '../skins/SkinSlot';
 import { useSkin } from '../skins/useSkin';
 import type { RepoWorkspace, SortMode } from './useRepoWorkspace';
@@ -359,6 +360,12 @@ export function repoCountSubtitle(shown: number, total: number, pinned: number):
   return pinned > 0 ? `${counts} · ${pinned} pinned` : counts;
 }
 
+/** Tells screen readers which repositories cannot be synced. Always present, so that a change is announced. */
+function BlockedAnnouncer({ repositories }: Readonly<Pick<RepoWorkspace, 'repositories'>>) {
+  const names = repositories.filter((repo) => repo.syncBlocked).map((repo) => repo.name);
+  return <p aria-live="polite" className="sr-only">{names.length > 0 && `${BLOCKED_LABEL}: ${names.join(', ')}`}</p>;
+}
+
 function firstSectionKind(hasPinned: boolean, pinnedHasUserPins: boolean): SectionKind {
   if (!hasPinned) return 'all';
   return pinnedHasUserPins ? 'pinned' : 'docs';
@@ -389,6 +396,7 @@ export function RepositoriesView({ ws }: Readonly<{ ws: RepoWorkspace }>) {
   return (
     <div className="w-full px-6 pb-6 pt-1">
       <HeaderActions ws={ws} />
+      <BlockedAnnouncer repositories={ws.repositories} />
       <SectionHeader kind={firstSectionKind(hasPinned, pinnedHasUserPins)}>
         <ViewControls ws={ws} />
       </SectionHeader>

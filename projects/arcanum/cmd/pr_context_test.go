@@ -39,9 +39,8 @@ func TestPRReadsAreBoundedByTheCommandContext(t *testing.T) {
 			script: "#!/bin/sh\nsleep 60 &\nexit 0\n",
 		},
 		{
-			// Blocks in the foreground, so there is a live child for the
-			// deadline to kill. Remove the deadline — pass context.Background()
-			// as these call sites used to — and this one hangs instead.
+			// Blocks in the foreground, so there is a live child for the deadline to
+			// kill. Without the deadline this one hangs.
 			name:   "gh never exits",
 			script: "#!/bin/sh\nsleep 60\n",
 		},
@@ -166,15 +165,9 @@ func TestPRReadContextAppliesItsOwnCeiling(t *testing.T) {
 	}
 }
 
-// TestPRCommandRunEThreadsTheCommandContext covers the path the production
-// binary actually takes, which the unit tests above bypass by calling the
-// helpers directly.
-//
-// The gap this closes is the one that let `Execute` hand a
-// `context.Background()` to every command for as long as it did: `prCmd`'s
-// `RunE` is the only place `cmd.Context()` is read, and nothing exercised it. A
-// cancelled context must reach `gh` and come back, not be quietly discarded at
-// the command boundary.
+// TestPRCommandRunEThreadsTheCommandContext covers the path the binary takes,
+// which the tests above bypass by calling the helpers: prCmd's RunE is the only
+// place cmd.Context() is read, and a cancelled context must reach gh from there.
 func TestPRCommandRunEThreadsTheCommandContext(t *testing.T) {
 	repo := initGitHubRepo(t)
 	writeTestConfig(t, &config.Config{Repos: []config.RepoEntry{{Path: repo}}})
@@ -231,12 +224,9 @@ func TestPRCommandRunEThreadsTheCommandContext(t *testing.T) {
 }
 
 // TestExecuteInstallsSignalAwareness pins that the root command runs under a
-// context that can actually be cancelled.
-//
-// It asserts the property rather than delivering a signal, because raising
-// SIGINT inside `go test` would take the test binary down with it. What can be
-// checked without that is the thing that was wrong: that the context reaching a
-// command is not `context.Background()`, which has no Done channel at all.
+// context that can be cancelled. It checks for a Done channel, which
+// context.Background() has not, because raising SIGINT inside `go test` would
+// end the test binary.
 func TestExecuteInstallsSignalAwareness(t *testing.T) {
 	var (
 		cancellable bool
@@ -277,20 +267,10 @@ func TestExecuteInstallsSignalAwareness(t *testing.T) {
 	}
 }
 
-// TestReleaseSignalsOnCancelRestoresDefaultHandling pins the second half of
-// Execute's signal handling.
-//
-// `signal.NotifyContext` keeps SIGINT trapped until `stop` is called, and while
-// it is trapped the process does not die on it. A `defer stop()` alone releases
-// the trap only once the command has returned — so during the seconds a command
-// spends winding down after the first Ctrl-C, a second Ctrl-C is swallowed
-// exactly as the first was, and an operator pressing it again (which is what
-// someone does when the first press appears not to have worked) finds the
-// process unkillable.
-//
-// The property is asserted through the wiring rather than by sending a signal,
-// because sending the second one would terminate the test binary — the very
-// behaviour being verified.
+// TestReleaseSignalsOnCancelRestoresDefaultHandling pins that the signal handler
+// is released as soon as the context ends, so that a second Ctrl-C kills a
+// command that is still winding down. The wiring is checked, not a signal, since
+// a second one would end the test binary.
 func TestReleaseSignalsOnCancelRestoresDefaultHandling(t *testing.T) {
 	t.Parallel()
 

@@ -5,21 +5,12 @@ import { DEFAULT_THEME_ID, THEMES, applyThemeToDOM } from './themes';
 import { DEFAULT_APPEARANCE, applyAppearanceToDOM } from './fonts';
 
 /**
- * Token-coverage guard.
+ * Token-coverage guard. A `var(--arc-…)` that names a token nobody emits does not
+ * throw: it resolves to nothing, or to a hex fallback that hides the miss. So a
+ * rename in `themes.ts`, `fonts.ts` or `styles/theme.css` can strand its users.
  *
- * PRODUCT.md principle 5 — "nothing hard-codes a color" — is only half a
- * contract: a component can compose from `--arc-*` faithfully and still render
- * off-brand if the token it names is never emitted. `var(--arc-typo)` does not
- * throw, it silently resolves to nothing (or to a hex fallback someone pasted in
- * to make the miss invisible), so a rename in `themes.ts`, `fonts.ts` or
- * `styles/theme.css` can quietly strand every call site referencing the old name.
- *
- * This walks the real component sources, collects every `var(--arc-…)`
- * reference, and checks each one against the tokens the theme system actually
- * emits — read back off the DOM after the appliers run, rather than from a
- * hand-copied list, so the assertion tracks the appliers instead of drifting
- * from them. Rename `--arc-accent-red` to `--arc-accent-crimson` and every
- * component still asking for the old name fails here.
+ * This collects every `var(--arc-…)` in the component sources and checks it against
+ * the tokens that the appliers put on the DOM, not against a list kept by hand.
  */
 
 // Vitest runs with the package root as cwd (see vite.config.ts).

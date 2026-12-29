@@ -95,6 +95,24 @@ func (s *Server) persistCorrectedCopilotModel(configured, resolved string) {
 	}
 }
 
+// copilotModelsResponse is the JSON payload for GET /api/copilot/models: the
+// Copilot models available to the "Fix CVEs" workflow.
+type copilotModelsResponse struct {
+	// Models holds only models this account may actually use, not every
+	// identifier the CLI recognises.
+	Models     []copilotmodels.Model `json:"models"`
+	Configured string                `json:"configured"`
+	// Resolved is the model that will actually be used. A retired configured
+	// model is upgraded, and Corrected is then true.
+	Resolved  string `json:"resolved"`
+	Corrected bool   `json:"corrected"`
+	// Source is "cli" for a live, authoritative list from the installed Copilot
+	// CLI, "stale" for real models from an expired cache because discovery is
+	// failing (nothing is corrected then), and "fallback" for the built-in list
+	// used when discovery is unavailable.
+	Source string `json:"source"`
+}
+
 // handleListCopilotModels reports the models the installed Copilot CLI can
 // actually use, along with the currently configured and effective fix models
 // so the settings UI can render a picker and flag an auto-correction.
@@ -111,11 +129,11 @@ func (s *Server) handleListCopilotModels(w http.ResponseWriter, r *http.Request)
 	if available == nil {
 		available = []copilotmodels.Model{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"models":     available,
-		"configured": configured,
-		"resolved":   resolved,
-		"corrected":  corrected,
-		"source":     src.String(),
+	writeJSON(w, http.StatusOK, copilotModelsResponse{
+		Models:     available,
+		Configured: configured,
+		Resolved:   resolved,
+		Corrected:  corrected,
+		Source:     src.String(),
 	})
 }

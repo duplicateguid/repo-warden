@@ -33,3 +33,23 @@ func TestErrorBody(t *testing.T) {
 		t.Fatalf("want error=test, got %v", got)
 	}
 }
+
+func TestOrEmpty(t *testing.T) {
+	tests := []struct {
+		name string
+		list []int
+		want string
+	}{
+		{"nil", nil, "[]"},
+		{"empty", []int{}, "[]"},
+		{"filled", []int{1, 2}, "[1,2]"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := json.Marshal(orEmpty(tt.list))
+			if err != nil || string(got) != tt.want {
+				t.Errorf("got %s, %v; want %s", got, err, tt.want)
+			}
+		})
+	}
+}

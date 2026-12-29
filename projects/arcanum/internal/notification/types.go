@@ -1,5 +1,7 @@
 // Package notification provides a notification system with an in-process event
 // bus, persistent store, and WebSocket push channel for real-time delivery.
+//
+// Entry points: NewEventBus, NewHub and NewDigester.
 package notification
 
 import (
@@ -19,19 +21,11 @@ const (
 	SeverityError   Severity = "error"
 )
 
-// SeverityRank returns a notification's position on the min-severity ladder.
-// Lower values are less severe. Used exclusively for min-severity filtering.
-//
-// The ladder is a magnitude: info < warning < error. SeveritySuccess is
-// deliberately NOT on it and returns -1, because success is a valence, not a
-// magnitude -- "a fix PR was created" is not more severe than "a refresh
-// finished", it is a different kind of statement. An earlier version ranked
-// success between info and warning, which made the settings UI claim exactly
-// that, and made "show me chatter and problems but not success confirmations"
-// impossible to express. Success is now filtered by CategoryPreference's
-// IncludeSuccess flag instead.
-//
-// Unknown severities also return -1, so they fail every floor and are dropped.
+// SeverityRank returns a severity's place on the ladder of the minimum-severity
+// filter: info < warning < error. SeveritySuccess is not on it and returns -1: it
+// says how something went, not how serious it is, so CategoryPreference's
+// IncludeSuccess filters it (ADR 011). An unknown severity also returns -1, which
+// fails every floor.
 func SeverityRank(s Severity) int {
 	switch s {
 	case SeverityInfo:
@@ -49,14 +43,9 @@ func SeverityRank(s Severity) int {
 	}
 }
 
-// SeverityPriority returns how much a severity deserves to lead a summary.
-// Higher wins. Unlike SeverityRank this covers all four severities, because
-// prominence IS a total order even though severity-as-a-floor is not: a digest
-// window holding successes and infos should headline as a success.
-//
-// This is the ordering the old SeverityRank encoded. It was always correct for
-// prominence and only ever wrong as a filter floor, so it keeps that job here
-// under a name that says what it means.
+// SeverityPriority returns how much a severity deserves to lead a summary. Higher
+// wins. Unlike SeverityRank it covers all four: a digest window that holds
+// successes and infos is headlined as a success.
 func SeverityPriority(s Severity) int {
 	switch s {
 	case SeverityInfo:
@@ -123,9 +112,9 @@ const (
 	EventRefreshComplete EventType = "refresh.complete"
 	EventRefreshError    EventType = "refresh.error"
 	EventRefreshDiverged EventType = "refresh.diverged"
-	// EventRefreshUnrestored is emitted at once by every sync that the server
-	// runs, scheduled or not. See Unrestored.
-	EventRefreshUnrestored EventType = "refresh.unrestored"
+	// EventRefreshBlocked is emitted at once by every sync that the server runs,
+	// when a repository becomes blocked. See Blocked.
+	EventRefreshBlocked EventType = "refresh.blocked"
 
 	// EventPRRefreshComplete is emitted after a background refresh of the
 	// cross-repo PR cache finishes. It is broadcast as a silent signal so the
@@ -192,8 +181,8 @@ func CategoryOf(t EventType) Category {
 }
 
 // CategoryLabel returns the human-readable display name for a category.
-// The frontend mirrors this list; keeping the canonical copy here means digest
-// titles rendered on the server read the same as headings rendered in the UI.
+// internal/tsgen generates the frontend's labels from it, so digest titles
+// rendered on the server read the same as headings rendered in the UI.
 func CategoryLabel(c Category) string {
 	switch c {
 	case CategoryRefresh:

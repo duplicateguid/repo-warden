@@ -11,11 +11,22 @@ tags = ["contributing"]
 ## Go
 
 - **No external git library** — We shell out to the `git` binary via `os/exec` for reliability and to match what the user has installed.
-- **Subprocesses go through `internal/boundedexec`**, never `os/exec` directly, so that a program that hangs cannot hang its caller. Pass a context that has a deadline. For git, use the `Runner` in `internal/git`, which sets one by the kind of command: add a new subcommand that only reads, or that talks to a remote, to the tables in `command_kind.go`, and one that changes files but never asks for a passphrase to `promptless`. Read output line by line with its `LineWriter`, not a pipe, add `KillGroup` unless the command may ask the user something at a terminal (`HasTerminal`), and do not read a command that was stopped (`Interrupted`) as one that answered "no". A package that has been moved over keeps it that way with a test that calls `execguard.Check(t, nil)`. [ADR 019](../../adrs/019-bounded-subprocesses/) has the reasons.
+- **Subprocesses go through `internal/boundedexec`**, never `os/exec` directly, so that a program that hangs cannot hang its caller. Pass a context that has a deadline. For git, use the `Runner` in `internal/git`, which sets one by the kind of command: add a new subcommand that only reads, or that talks to a remote, to the tables in `command_kind.go`, and one that changes files but never asks for a passphrase to `promptless`. Read output line by line with its `LineWriter`, not a pipe, add `KillGroup` unless the command may ask the user something at a terminal (`HasTerminal`), and do not read a command that was stopped (`Interrupted`) as one that answered "no". `TestNoFileReachesForExecDirectly` in `internal/boundedexec/execguard` fails any file outside `internal/boundedexec` that makes a command with `os/exec`. Its `repository_test.go` lists the exempt files with their reasons: those that must not be bounded, and those still to be moved over. [ADR 019](../../adrs/019-bounded-subprocesses/) has the reasons.
 - **Cobra** for CLI commands — Each command is a separate file in `cmd/`.
 - **Chi** for HTTP routing — Lightweight, stdlib-compatible.
 - **Lipgloss** for terminal styling — Tokyo Night color palette defined in `internal/ui/theme.go`.
 - Keep packages small and focused. Each `internal/` package has a single responsibility.
+
+## File size
+
+Source files stay under 500 lines and test files under 800, so split a longer one along a responsibility, in a commit that only moves code. `TestSourceFilesStayUnderTheirLimit` in `internal/sizeguard` checks Go, TypeScript, CSS, shell and Python in `projects/arcanum`, `docs`, `scripts` and `plugins`. Files with a `Code generated` line near the top and `testdata` are exempt; any other exception needs an entry with its reason in the test's `allowed` map, and an entry that is no longer needed fails.
+
+## Comments
+
+- **A comment states what the code cannot**: a constraint, or a reason that is not obvious, in a few lines. Name the test that guards it, if there is one.
+- **History goes in the commit message**, or in a [decision record](../../adrs/) when it explains a choice that still holds. Do not write how a fault was found, what the code did before, or which attempts failed.
+- Keep measured numbers out unless the reader needs them to change the code; the test that measures them stays right when they move.
+- A package comment says what the package is for and names its entry points.
 
 ## Frontend
 
@@ -24,7 +35,8 @@ tags = ["contributing"]
 - **@loom/ui** — shared component library (Radix primitives), imported as `@loom/ui/button`
 - **@loom/utils** — shared utilities (`cn()` helper)
 - **Sonner** for toast notifications
-- API client in `src/app/api/` — all fetch calls go through typed functions, one file per domain with its types in `types/<domain>.ts`; import them from `client.ts`, which re-exports them all
+- API client in `src/app/api/` — all fetch calls go through typed functions, one file per domain with its types in `types/<domain>.ts`; import them from `client.ts`, which re-exports them all. `src/app/apiAccess.guard.test.ts` fails a call of `fetch` or `fetchWithAuth` anywhere else in `src/app`, apart from the files it names
+- **API types are generated from Go**, comments included, into `src/app/api/generated/`: never edit those files. After changing a Go type, constant or comment that they come from, run `task generate-types` and commit the result; a Go test fails until then. For a new response, declare a named struct at package level (not inside the handler, and not a `map[string]any`), add it to `typeFiles` in `internal/tsgen/table.go`, and re-export it from `types/<domain>.ts`. Give a field with a fixed set of values a string type with constants, which becomes a union, and use the `ts` struct tag for what the Go type cannot say. [ADR 024](../../adrs/024-api-types-generated-from-go/) has the rules and what stays written by hand.
 - UI components live in `packages/ui/src/` and are consumed via pnpm workspace protocol
 
 ## Colour and contrast

@@ -14,6 +14,7 @@ Run these from the repository root, after `task setup` has provisioned the toolc
 |---|---|
 | `task check-go PKG=./internal/git/...` | After each Go change: vets and tests those packages |
 | `task check-ui FILES=src/app/hooks` | After each frontend change: typechecks everything, runs vitest on that path |
+| `task generate-types` | After changing a Go type, constant or comment that the dashboard's API types come from; commit the result |
 | `task check` | After a change that spans both: the two checks on the whole tree |
 | `task build-arcanum` | The gate: it must pass before you open a pull request. CI runs the same build |
 
@@ -38,18 +39,21 @@ In `projects/arcanum`, Go:
 | `internal/github/` | Pull requests, through the `gh` CLI |
 | `internal/scanner/`, `internal/refresh/`, `internal/scheduler/` | Finding repositories; fetch and fast-forward; periodic refresh |
 | `internal/background/` | Background work that is stopped and waited for together |
-| `internal/repolock/` | The one lock per repository, for whatever moves `HEAD`, stashes or rewrites a branch |
+| `internal/repolock/` | The one lock per repository, for whatever moves `HEAD` or rewrites a branch |
 | `internal/notification/` | Event bus, preferences, digest, stored history |
 | `internal/familiar/`, `internal/agentcli/`, `internal/copilotmodels/` | Agent sessions and their worktrees; AI CLI command lines; Copilot's models |
 | `internal/plugin/`, `internal/codex/`, `internal/cantrip/` | Installing and running runes and aspects; the registry of bundled plugins; cantrip scripts |
 | `internal/security/` | Vulnerability scans and fixes |
+| `internal/syncstate/` | Why a repository cannot be synced, kept on disk until a sync succeeds |
 | `internal/terminal/`, `internal/session/`, `internal/shellenv/` | Browser terminal; saved command output; the shell and environment commands run in |
 | `internal/daemon/`, `internal/health/`, `internal/hostsetup/`, `internal/updater/` | systemd service; health probe; host setup report; self-update |
 | `internal/platform/` | What `arc` can do on each operating system, taken from `GOOS` |
 | `internal/cluster/`, `internal/golemstats/`, `internal/docserver/` | Helm chart lookup; golem run history; a repository's docs server |
 | `internal/repolabel/`, `internal/usage/`, `internal/ui/` | Card labels; local usage records; terminal styling |
 | `internal/atomicfile/`, `internal/safepath/`, `internal/parallel/` | Crash-safe writes; paths from untrusted names; bounded concurrency |
-| `internal/boundedexec/` | Subprocesses that cannot hang their caller; `execguard/` is the test that packages use them |
+| `internal/boundedexec/` | Subprocesses that cannot hang their caller; `execguard/` is the test that no file goes round them |
+| `internal/sizeguard/` | Test only: the file size limits |
+| `internal/tsgen/` | Development only: generates the dashboard's API types; `table.go` lists them |
 | `internal/testenv/` | Test only: keeps test runs out of the real home directory |
 
 Frontend, in the same directory:
@@ -58,10 +62,11 @@ Frontend, in the same directory:
 |---|---|
 | `src/app/views/`, `src/app/shell/` | One view per tab, with its hooks; the frame around them |
 | `src/app/components/` | Shared components, with a folder each for the background animation, clusters, familiars, notifications, pull requests, security and settings |
-| `src/app/api/` | Typed API calls, one file per domain, types in `types/`; import from `client.ts` |
+| `src/app/api/` | Typed API calls, one file per domain, types in `types/`, most of them re-exported from `generated/`; import from `client.ts` |
 | `src/app/skins/` | Skin registry, slots, shared primitives, and the `ledger/` and `tarot/` presenters |
 | `src/app/lib/`, `src/app/hooks/`, `src/app/context/` | Helpers, themes and control classes; shared hooks; React contexts |
 | `src/styles/` | Global CSS, and one stylesheet or more per skin |
+| `src/testing/`, `src/tooling/` | Code that only tests import; code that only the Vite and Vitest configs import |
 | `packages/ui/`, `packages/utils/` | `@loom/ui` (Radix components) and `@loom/utils` (`cn()`) |
 
 ## Invariants
@@ -70,17 +75,18 @@ Where no test is named, nothing stops you breaking the rule: check it yourself.
 
 | Rule | Enforced by |
 |---|---|
-| Git runs through the `git` binary, never a Git library. New git operations go in `internal/git`, through its `Runner`, which sets a deadline by the kind of command (`command_kind.go`: list a new subcommand that reads or uses the network there). Inside the package call `run`, not the runner, so that a read made of several commands fails when one is stopped. Fetch first, then change files with a command that does not touch the network: a pull can be stopped half-way. Give a reset or checkout `flagNoRecurse`, since git overwrites edits in submodules otherwise. Pass on the caller's context; undo work under `context.WithoutCancel` | `TestNoFileReachesForExecDirectly` in `internal/git`: only the runner starts a process there. No test yet for other packages; some older code outside `internal/git` runs `git` itself, and `internal/security` has to, since `internal/git` imports it |
-| Any other subprocess that a request or a background job waits for is built with `internal/boundedexec`, not `os/exec`, and gets a context that has a deadline: the package sets the `WaitDelay` but no deadline. For `gh`, use `runGH` or `ghCommand` in `internal/github/run.go`, which do the same | `TestNoFileReachesForExecDirectly`, in packages that call `execguard.Check`: `internal/git`, `internal/github`, `internal/plugin`, `internal/security`, `internal/server` and `internal/updater` so far (#124 adds a repository-wide test). No test checks that callers pass a deadline. Many older calls elsewhere are unbounded |
+| Git runs through the `git` binary, never a Git library. New git operations go in `internal/git`, through its `Runner`, which sets a deadline by the kind of command (`command_kind.go`: list a new subcommand that reads or uses the network there). Inside the package call `run`, not the runner, so that a read made of several commands fails when one is stopped. Fetch first, then change files with a command that does not touch the network: a pull can be stopped half-way. Give a reset or checkout `flagNoRecurse`, since git overwrites edits in submodules otherwise. Pass on the caller's context; undo work under `context.WithoutCancel` | No test: the subprocess guard below forbids `os/exec`, not a `git` command built with `boundedexec` elsewhere. Some older code outside `internal/git` runs `git` itself, and `internal/security` has to, since `internal/git` imports it |
+| Any other subprocess that a request or a background job waits for is built with `internal/boundedexec`, not `os/exec`, and gets a context that has a deadline: the package sets the `WaitDelay` but no deadline. For `gh`, use `runGH` or `ghCommand` in `internal/github/run.go`, which do the same | `TestNoFileReachesForExecDirectly` in `internal/boundedexec/execguard`, over every Go package; its `repository_test.go` lists the exempt files, those still to be moved over apart. No test checks that callers pass a deadline |
 | Background work of the server starts with `Server.startBG`, never a bare `go`, and ends with the context it is given, so that a stop can cancel it and wait for it. A change that a request makes runs under `changeContext()` | No test |
 | Every Go package with tests has `func TestMain(m *testing.M) { testenv.Run(m) }`; one that needs its own set-up calls `testenv.Isolate` in `TestMain` | `TestEveryPackageIsIsolated` in `internal/testenv` |
 | Dashboard colours come from theme tokens (`--arc-*`), never literals | `src/app/lib/themeTokenCoverage.test.ts` fails on a token no theme emits and on a hex fallback in `var()`, in TypeScript sources only. Stylesheets and other literal colours are not checked |
 | Text and accents stay readable in every theme; build accent buttons and badges with `lib/controls.ts` | `themes.contrast`, `controls.contrast` and `accent-ink.guard` tests in `src/app/lib/`; `src/app/skins/skins.contrast.test.ts` |
 | Code outside `src/app/skins/` never compares the active skin's id; use a slot, a primitive or a field of the skin | `src/app/skins/skinIdComparison.guard.test.ts` |
 | `plugins/` and `codex.yaml` match `internal/codex/registry/`; change both | `TestPluginsMirrorRegistry`, `TestRootIndexMatchesEmbeddedIndex` |
-| Notification rules written in both Go and TypeScript agree | `TestEligibilityRulesMatchTheSharedFixture` and `src/app/lib/notification-types.symmetry.test.ts`, on one shared fixture, for delivery eligibility only. Category mapping, labels and default preferences have no cross-language test: change both sides by hand |
-| REST calls go through `src/app/api/`. The one exception is `src/app/lib/command-stream.ts`, which streams `/api/command/run` through `fetchWithAuth`; do not add another | No test yet (#124) |
-| Source files stay under 500 lines, test files under 800. Split a larger file before editing it, in a commit that only moves code | No test yet (#124); several files are still over |
+| Notification rules written in both Go and TypeScript agree | `TestEligibilityRulesMatchTheSharedFixture` and `src/app/lib/notification-types.symmetry.test.ts`, on one shared fixture, for delivery eligibility only. The categories, labels, digest windows and default preferences are generated. The category of an event type (`CategoryOf`, `getCategoryFromType`) has no cross-language test: change both sides by hand |
+| API types and notification values in `src/app/api/generated/` come from Go: never edit them, run `task generate-types`. A response is a named struct at package level, listed in `internal/tsgen/table.go`, with `[]` rather than null for an empty list | `TestGeneratedFilesAreCurrent` in `internal/tsgen`, which every fast check runs. No test finds a response that is not listed, or a null list |
+| REST calls go through `src/app/api/`. The one exception is `src/app/lib/command-stream.ts`, which streams `/api/command/run` through `fetchWithAuth`; do not add another | `src/app/apiAccess.guard.test.ts` |
+| Source files stay under 500 lines, test files under 800. Split a larger file before editing it, in a commit that only moves code | `TestSourceFilesStayUnderTheirLimit` in `internal/sizeguard`: Go, TypeScript, CSS, shell and Python in `projects/arcanum`, `docs`, `scripts` and `plugins` |
 
 ## Writing code
 

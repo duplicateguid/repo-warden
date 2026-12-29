@@ -5,21 +5,13 @@ import { useLiveRefresh } from './useLiveRefresh';
 import { emitNotificationMessage } from '../api/notifications';
 
 /**
- * Live refresh with notifications off, asserted end to end on the client.
+ * Live refresh with notifications off, end to end on the client. A silent signal is
+ * transport, so it must still reach the pane that depends on it (ADR 011). The
+ * server half is TestSilentSignalsSurviveEveryPreferenceOff in Go.
  *
- * Switching notifications off must not break live refresh: a transport signal was never audible, so it cannot be muted. The
- * server half is pinned in Go (TestSilentSignalsSurviveEveryPreferenceOff);
- * this is the other half — that the signal, having arrived, actually reaches
- * the pane that depends on it.
- *
- * These assert BEHAVIOUR (the consumer refetches), never `push === true`. That
- * distinction is load-bearing: under the pre-reorder ordering the server sent
- * `push: false` for a silent signal whenever the master toggle was off, so a
- * test asserting the flag would have asserted exactly the wrong thing while the
- * pane quietly stopped updating.
- *
- * Mutation-verified: an early return on `push === false` inside
- * subscribeToNotificationMessages turns every case below red.
+ * Assert that the consumer refetches, never that `push === true`: the flag can be
+ * right while the pane has stopped updating. An early return on `push === false`
+ * in subscribeToNotificationMessages fails every case below.
  */
 
 const SILENT_TYPES = [

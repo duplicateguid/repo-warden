@@ -10,6 +10,7 @@ import (
 	"udit.ca/arcanum/internal/plugin"
 )
 
+// aspectListEntry is one aspect of GET /api/aspects.
 type aspectListEntry struct {
 	Name             string             `json:"name"`
 	Version          string             `json:"version"`
@@ -18,8 +19,10 @@ type aspectListEntry struct {
 	Type             string             `json:"type"`
 	Author           string             `json:"author,omitempty"`
 	Tabs             []plugin.AspectTab `json:"tabs,omitempty"`
-	Core             bool               `json:"core"`
-	Locked           bool               `json:"locked"`
+	// Core marks an essential built-in aspect.
+	Core bool `json:"core"`
+	// Locked marks an aspect that cannot be disabled.
+	Locked bool `json:"locked"`
 	// Bundled marks an aspect that ships with Arcanum. It cannot be removed,
 	// only disabled (unless it is also locked).
 	Bundled bool `json:"bundled"`

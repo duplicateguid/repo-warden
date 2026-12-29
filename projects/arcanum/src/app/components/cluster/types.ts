@@ -1,128 +1,14 @@
-// Cluster aspect shared types — matches backend JSON responses.
+import type {
+  ChartMapping,
+  ClusterHealthResponse,
+  DeployDrift,
+  HelmRelease,
+  NodeResource,
+  ProblemPod,
+  WarningEvent,
+} from '../../api/generated/cluster';
 
-// --- Health ---
-
-export interface ClusterHealthResponse {
-  available: boolean;
-  error?: string;
-  nodes: NodeSummary;
-  pods: PodSummary;
-}
-
-export interface NodeSummary {
-  total: number;
-  ready: number;
-}
-
-export interface PodSummary {
-  running: number;
-  pending: number;
-  failed: number;
-  total: number;
-}
-
-// --- Problem Pods ---
-
-export interface ProblemPodsResponse {
-  available: boolean;
-  error?: string;
-  pods: ProblemPod[];
-}
-
-export interface ProblemPod {
-  name: string;
-  namespace: string;
-  status: string;
-  reason: string;
-  restarts: number;
-  image: string;
-  node: string;
-  age: string;
-}
-
-// --- Node Resources ---
-
-export interface NodeResourcesResponse {
-  available: boolean;
-  error?: string;
-  nodes: NodeResource[];
-}
-
-export interface NodeResource {
-  name: string;
-  cpuUsage: string;
-  cpuTotal: string;
-  cpuPct: number;
-  memUsage: string;
-  memTotal: string;
-  memPct: number;
-  condition: string;
-}
-
-// --- Events ---
-
-export interface ClusterEventsResponse {
-  available: boolean;
-  error?: string;
-  events: WarningEvent[];
-}
-
-export interface WarningEvent {
-  type: string;
-  reason: string;
-  object: string;
-  message: string;
-  count: number;
-  firstSeen: string;
-  lastSeen: string;
-  namespace: string;
-}
-
-// --- Charts ---
-
-export interface ChartMapping {
-  chartName: string;
-  chartVersion: string;
-  repoPath: string;
-  repoName: string;
-}
-
-export interface ClusterChartsResponse {
-  charts: ChartMapping[];
-}
-
-// --- Helm Releases ---
-
-export interface HelmReleasesResponse {
-  available: boolean;
-  error?: string;
-  releases: HelmRelease[];
-}
-
-export interface HelmRelease {
-  name: string;
-  namespace: string;
-  revision: string;
-  updated: string;
-  status: string;
-  chart: string;
-  app_version: string;
-}
-
-// --- Deploy Drift ---
-
-export interface DeployDriftResponse {
-  available: boolean;
-  error?: string;
-  drifts: DeployDrift[];
-}
-
-export interface DeployDrift {
-  chartName: string;
-  repoName: string;
-  deployedVersion: string;
-  repoVersion: string;
-}
+export type * from '../../api/generated/cluster';
 
 // --- Subtab type ---
 

@@ -1,8 +1,34 @@
 import { describe, expect, it } from 'vitest';
 
 import { defaultPRDisplayFields } from '../PRBadge';
-import { buildClaudeModelOptions, buildCopilotModelOptions, deriveSettingsState, formatClusterPollInterval, formatRefreshInterval, getAgentCli, getCopilotSourceNotice, isCopilotModelStale, pluralize } from './settingsValues';
+import { buildClaudeModelOptions, buildCopilotModelOptions, changesRepoList, deriveSettingsState, formatClusterPollInterval, formatRefreshInterval, getAgentCli, getCopilotSourceNotice, isCopilotModelStale, pluralize } from './settingsValues';
 import type { AppConfig, PRDisplayFields } from '../../api/client';
+
+describe('changesRepoList', () => {
+  it.each<[Partial<AppConfig>, boolean]>([
+    [{ repos: [] }, true],
+    [{ pinned_repos: [] }, true],
+    [{ auto_sync_excluded_repos: [] }, true],
+    [{ pr_display: defaultPRDisplayFields }, true],
+    [{ scan_roots: [] }, false],
+    [{ server_port: 9000 }, false],
+    [{ refresh_interval: 0 }, false],
+    [{ cluster_poll_interval: 0 }, false],
+    [{ max_session_size_mb: 0 }, false],
+    [{ terminal_emulator: 'kitty' }, false],
+    [{ worktree_auto_prune: true }, false],
+    [{ auto_update: false }, false],
+    [{ agent_cli: 'claude' }, false],
+    [{ claude: { model: 'default' } }, false],
+    [{ copilot: { model: 'auto' } }, false],
+    [{ pr_layout: 'b' }, false],
+    [{ pr_expanded_view: true }, false],
+    [{ pr_cache_ttl_minutes: 5 }, false],
+    [{}, false],
+  ])('for %j answers %s', (partial, expected) => {
+    expect(changesRepoList(partial)).toBe(expected);
+  });
+});
 
 describe('formatClusterPollInterval', () => {
   it('reports disabled when the interval is zero', () => {

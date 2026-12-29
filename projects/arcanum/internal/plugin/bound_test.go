@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"udit.ca/arcanum/internal/boundedexec"
-	"udit.ca/arcanum/internal/boundedexec/execguard"
 )
 
 const (
@@ -26,12 +25,6 @@ const (
 	// hanging leaves a child that holds the output too, and records its ID.
 	hanging = "sleep 60 & echo $! > \"$CHILD\"; sleep 60"
 )
-
-func TestNoFileReachesForExecDirectly(t *testing.T) {
-	execguard.Check(t, map[string]string{
-		"executor.go": "a rune is the user's own command, and runs in the foreground until it or the user ends it",
-	})
-}
 
 func setTimeout(t *testing.T, timeout *time.Duration, d time.Duration) {
 	t.Helper()

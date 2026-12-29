@@ -12,7 +12,6 @@ import (
 
 	"udit.ca/arcanum/internal/agentcli"
 	"udit.ca/arcanum/internal/boundedexec"
-	"udit.ca/arcanum/internal/boundedexec/execguard"
 )
 
 const (
@@ -31,10 +30,6 @@ const (
 	hungRepo = "hung-repo"
 	nextRepo = "next-repo"
 )
-
-func TestNoFileReachesForExecDirectly(t *testing.T) {
-	execguard.Check(t, nil)
-}
 
 // within fails instead of hanging when call is not bounded.
 func within[T any](t *testing.T, call func() T) T {

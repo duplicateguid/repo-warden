@@ -49,7 +49,8 @@ In `projects/arcanum`, Go:
 | `internal/cluster/`, `internal/golemstats/`, `internal/docserver/` | Helm chart lookup; golem run history; a repository's docs server |
 | `internal/repolabel/`, `internal/usage/`, `internal/ui/` | Card labels; local usage records; terminal styling |
 | `internal/atomicfile/`, `internal/safepath/`, `internal/parallel/` | Crash-safe writes; paths from untrusted names; bounded concurrency |
-| `internal/boundedexec/` | Subprocesses that cannot hang their caller; `execguard/` is the test that packages use them |
+| `internal/boundedexec/` | Subprocesses that cannot hang their caller; `execguard/` is the test that no file goes round them |
+| `internal/sizeguard/` | Test only: the file size limits |
 | `internal/testenv/` | Test only: keeps test runs out of the real home directory |
 
 Frontend, in the same directory:
@@ -71,8 +72,8 @@ Where no test is named, nothing stops you breaking the rule: check it yourself.
 
 | Rule | Enforced by |
 |---|---|
-| Git runs through the `git` binary, never a Git library. New git operations go in `internal/git`, through its `Runner`, which sets a deadline by the kind of command (`command_kind.go`: list a new subcommand that reads or uses the network there). Inside the package call `run`, not the runner, so that a read made of several commands fails when one is stopped. Fetch first, then change files with a command that does not touch the network: a pull can be stopped half-way. Give a reset or checkout `flagNoRecurse`, since git overwrites edits in submodules otherwise. Pass on the caller's context; undo work under `context.WithoutCancel` | `TestNoFileReachesForExecDirectly` in `internal/git`: only the runner starts a process there. No test yet for other packages; some older code outside `internal/git` runs `git` itself, and `internal/security` has to, since `internal/git` imports it |
-| Any other subprocess that a request or a background job waits for is built with `internal/boundedexec`, not `os/exec`, and gets a context that has a deadline: the package sets the `WaitDelay` but no deadline. For `gh`, use `runGH` or `ghCommand` in `internal/github/run.go`, which do the same | `TestNoFileReachesForExecDirectly`, in packages that call `execguard.Check`: `internal/git`, `internal/github`, `internal/plugin`, `internal/security`, `internal/server` and `internal/updater` so far (#124 adds a repository-wide test). No test checks that callers pass a deadline. Many older calls elsewhere are unbounded |
+| Git runs through the `git` binary, never a Git library. New git operations go in `internal/git`, through its `Runner`, which sets a deadline by the kind of command (`command_kind.go`: list a new subcommand that reads or uses the network there). Inside the package call `run`, not the runner, so that a read made of several commands fails when one is stopped. Fetch first, then change files with a command that does not touch the network: a pull can be stopped half-way. Give a reset or checkout `flagNoRecurse`, since git overwrites edits in submodules otherwise. Pass on the caller's context; undo work under `context.WithoutCancel` | No test: the subprocess guard below forbids `os/exec`, not a `git` command built with `boundedexec` elsewhere. Some older code outside `internal/git` runs `git` itself, and `internal/security` has to, since `internal/git` imports it |
+| Any other subprocess that a request or a background job waits for is built with `internal/boundedexec`, not `os/exec`, and gets a context that has a deadline: the package sets the `WaitDelay` but no deadline. For `gh`, use `runGH` or `ghCommand` in `internal/github/run.go`, which do the same | `TestNoFileReachesForExecDirectly` in `internal/boundedexec/execguard`, over every Go package; its `repository_test.go` lists the exempt files, those still to be moved over apart. No test checks that callers pass a deadline |
 | Background work of the server starts with `Server.startBG`, never a bare `go`, and ends with the context it is given, so that a stop can cancel it and wait for it. A change that a request makes runs under `changeContext()` | No test |
 | Every Go package with tests has `func TestMain(m *testing.M) { testenv.Run(m) }`; one that needs its own set-up calls `testenv.Isolate` in `TestMain` | `TestEveryPackageIsIsolated` in `internal/testenv` |
 | Dashboard colours come from theme tokens (`--arc-*`), never literals | `src/app/lib/themeTokenCoverage.test.ts` fails on a token no theme emits and on a hex fallback in `var()`, in TypeScript sources only. Stylesheets and other literal colours are not checked |
@@ -80,8 +81,8 @@ Where no test is named, nothing stops you breaking the rule: check it yourself.
 | Code outside `src/app/skins/` never compares the active skin's id; use a slot, a primitive or a field of the skin | `src/app/skins/skinIdComparison.guard.test.ts` |
 | `plugins/` and `codex.yaml` match `internal/codex/registry/`; change both | `TestPluginsMirrorRegistry`, `TestRootIndexMatchesEmbeddedIndex` |
 | Notification rules written in both Go and TypeScript agree | `TestEligibilityRulesMatchTheSharedFixture` and `src/app/lib/notification-types.symmetry.test.ts`, on one shared fixture, for delivery eligibility only. Category mapping, labels and default preferences have no cross-language test: change both sides by hand |
-| REST calls go through `src/app/api/`. The one exception is `src/app/lib/command-stream.ts`, which streams `/api/command/run` through `fetchWithAuth`; do not add another | No test yet (#124) |
-| Source files stay under 500 lines, test files under 800. Split a larger file before editing it, in a commit that only moves code | No test yet (#124) |
+| REST calls go through `src/app/api/`. The one exception is `src/app/lib/command-stream.ts`, which streams `/api/command/run` through `fetchWithAuth`; do not add another | `src/app/apiAccess.guard.test.ts` |
+| Source files stay under 500 lines, test files under 800. Split a larger file before editing it, in a commit that only moves code | `TestSourceFilesStayUnderTheirLimit` in `internal/sizeguard`: Go, TypeScript, CSS, shell and Python in `projects/arcanum`, `docs`, `scripts` and `plugins` |
 
 ## Writing code
 

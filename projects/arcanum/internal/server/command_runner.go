@@ -290,7 +290,8 @@ func commandExitCode(err error) int {
 // report to and is not recorded. One that ended because the server is stopping,
 // which ends client too, is.
 func (s *Server) streamCommandOutput(client context.Context, run *commandRun, running *runningCommand) {
-	var outputLines []session.OutputLine
+	// Never nil: the dashboard reads the output of a command that printed nothing.
+	outputLines := []session.OutputLine{}
 	for tl := range running.lines {
 		emitOutputLine(run.w, run.flusher, tl, &outputLines)
 	}

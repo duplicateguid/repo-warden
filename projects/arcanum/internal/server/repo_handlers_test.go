@@ -83,6 +83,9 @@ func TestHandleListRepos_GitError_FallsBack(t *testing.T) {
 	if repos[0].Branch != "unknown" {
 		t.Fatalf("want branch 'unknown', got %q", repos[0].Branch)
 	}
+	if repos[0].RemoteProtocol != git.ProtocolUnknown {
+		t.Errorf("want remote protocol 'unknown', got %q", repos[0].RemoteProtocol)
+	}
 }
 
 // TestHandleListReposUnreadable has a repository that is there but that git did
@@ -102,7 +105,10 @@ func TestHandleListReposUnreadable(t *testing.T) {
 	var repos []git.RepoInfo
 	decodeJSON(t, resp, &repos)
 	if len(repos) != 1 || repos[0].Status != git.StatusUnreadable || repos[0].Error != reason {
-		t.Errorf("repos = %+v, want one that is unreadable, with the reason", repos)
+		t.Fatalf("repos = %+v, want one that is unreadable, with the reason", repos)
+	}
+	if repos[0].RemoteProtocol != git.ProtocolUnknown {
+		t.Errorf("want remote protocol 'unknown', got %q", repos[0].RemoteProtocol)
 	}
 }
 

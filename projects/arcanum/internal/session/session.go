@@ -181,7 +181,18 @@ func (s *Store) loadUnlocked(repoID string) (*RepoSession, error) {
 	if sess.Entries == nil {
 		sess.Entries = []SessionEntry{}
 	}
+	emptyOutputs(sess.Entries)
 	return &sess, nil
+}
+
+// emptyOutputs gives an entry without output an empty list: files saved earlier
+// hold null, which the dashboard cannot read.
+func emptyOutputs(entries []SessionEntry) {
+	for i := range entries {
+		if entries[i].Output == nil {
+			entries[i].Output = []OutputLine{}
+		}
+	}
 }
 
 // saveUnlocked writes a session atomically without acquiring the mutex.

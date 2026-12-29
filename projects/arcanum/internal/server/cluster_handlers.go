@@ -332,7 +332,7 @@ func (s *Server) handleClusterEvents(w http.ResponseWriter, r *http.Request) {
 	}
 
 	events := parseWarningEvents(data)
-	writeJSON(w, http.StatusOK, clusterEventsResponse{Available: true, Events: events})
+	writeJSON(w, http.StatusOK, clusterEventsResponse{Available: true, Events: orEmpty(events)})
 }
 
 // repoVersion returns what `gol repo-version` prints in repoPath, and "" when it

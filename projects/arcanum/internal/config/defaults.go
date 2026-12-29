@@ -81,7 +81,7 @@ func DefaultPRDisplay() PRDisplayFields {
 const DefaultServerPort = 8420
 
 func defaultConfig() *Config {
-	return &Config{
+	cfg := &Config{
 		ServerPort:                DefaultServerPort,
 		ListenAddress:             "127.0.0.1",
 		RefreshInterval:           DefaultRefreshInterval,
@@ -100,6 +100,22 @@ func defaultConfig() *Config {
 		AgentCLI:                  DefaultAgentCLI,
 		Claude:                    ClaudeConfig{Model: DefaultClaudeModel},
 		Copilot:                   CopilotConfig{Model: DefaultCopilotModel},
+	}
+	useEmptyLists(cfg)
+	return cfg
+}
+
+// useEmptyLists gives each list that the API always sends an empty value rather
+// than nil, which would be sent as null.
+func useEmptyLists(cfg *Config) {
+	if cfg.Repos == nil {
+		cfg.Repos = []RepoEntry{}
+	}
+	if cfg.ScanRoots == nil {
+		cfg.ScanRoots = []string{}
+	}
+	if cfg.PinnedRepos == nil {
+		cfg.PinnedRepos = []string{}
 	}
 }
 

@@ -213,6 +213,11 @@ func daemonLogsCmd() *cobra.Command {
 // state (/etc/hosts and the kernel's privileged-port threshold).
 var hostCheckFn = hostsetup.Check
 
+// bareURLUnsupportedMessage is printed where the platform has no bare URL.
+const bareURLUnsupportedMessage = "the bare URL is not available on this platform"
+
+const hostnameLabel = "Hostname:"
+
 const (
 	// bareURLProbeBudget is how long the probe keeps retrying. systemd has
 	// only just started the unit, so the first attempt can land before the
@@ -237,7 +242,7 @@ var probeArcanumFn = probeArcanum
 func daemonDashboardURL() string {
 	cfg, err := config.Load()
 	if err != nil {
-		return "https://arcanum"
+		return unloadedDashboardURL()
 	}
 
 	scheme := daemonScheme(cfg)
@@ -250,6 +255,14 @@ func daemonDashboardURL() string {
 		return fallback
 	}
 	return bare
+}
+
+// unloadedDashboardURL is the URL to advertise when the config cannot be read.
+func unloadedDashboardURL() string {
+	if hostCheckFn(true).Unsupported {
+		return fmt.Sprintf("https://localhost:%d", config.DefaultServerPort)
+	}
+	return "https://arcanum"
 }
 
 // daemonDashboardHost maps the configured listen address onto a host usable in
@@ -345,8 +358,13 @@ func reportHostSetup() {
 		return
 	}
 	result := hostCheckFn(cfg.TLS.ResolveEnabled(arctls.IsWSL()))
+	if result.Unsupported {
+		fmt.Printf(twoColumnRowFormat, ui.Dim.Render(hostnameLabel),
+			ui.Warning.Render(bareURLUnsupportedMessage))
+		return
+	}
 	if result.Ready() {
-		fmt.Printf(twoColumnRowFormat, ui.Dim.Render("Hostname:"),
+		fmt.Printf(twoColumnRowFormat, ui.Dim.Render(hostnameLabel),
 			ui.Success.Render("arcanum resolves and :"+strconv.Itoa(result.PrivilegedPort)+" is bindable"))
 		return
 	}

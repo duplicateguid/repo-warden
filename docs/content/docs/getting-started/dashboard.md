@@ -58,6 +58,8 @@ Under **WSL**, HTTPS is off by default and the dashboard is served at `http://12
 
 ## Use the local name
 
+The local name without a port is available on Linux only. On other platforms Arcanum says so when it starts and serves on its port.
+
 Serving `https://arcanum`, with no port, needs two changes that require root, once per machine:
 
 ```bash

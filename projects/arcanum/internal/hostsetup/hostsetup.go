@@ -6,6 +6,9 @@
 // arcanum runs as an unprivileged user service, so the package probes the
 // current state and surfaces exact one-time commands rather than shelling out
 // to sudo (which fails outright on hosts where the user is not a sudoer).
+//
+// The probes and commands are Linux's, so a platform without bare-URL support
+// gets an unsupported Result and nothing is probed.
 package hostsetup
 
 import (
@@ -13,6 +16,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"udit.ca/arcanum/internal/platform"
 )
 
 const (
@@ -32,10 +37,16 @@ const (
 )
 
 // Dependency injection points for testing.
-var readFile = os.ReadFile
+var (
+	readFile     = os.ReadFile
+	capabilities = platform.Current
+)
 
 // Result describes how much of the https://arcanum setup is in place.
 type Result struct {
+	// Unsupported reports that this platform cannot serve a bare URL. The
+	// other fields are then zero: there is nothing to set up.
+	Unsupported bool
 	// HostsEntryPresent reports whether "arcanum" resolves to localhost.
 	HostsEntryPresent bool
 	// PrivilegedPort is the port a bare https://arcanum URL implies.
@@ -55,6 +66,10 @@ func (r Result) Ready() bool {
 // Check inspects the machine and reports what, if anything, the user still
 // needs to do. It never modifies the system and never requires privileges.
 func Check(tlsEnabled bool) Result {
+	if !capabilities().BareURL {
+		return Result{Unsupported: true}
+	}
+
 	port := httpPort
 	if tlsEnabled {
 		port = httpsPort

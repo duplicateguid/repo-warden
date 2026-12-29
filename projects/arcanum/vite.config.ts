@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import path from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import { chunkFor } from './src/app/lib/chunks'
 
 export default defineConfig({
   plugins: [
@@ -19,31 +20,9 @@ export default defineConfig({
     outDir: 'internal/server/dist',
     emptyOutDir: true,
     target: 'es2022',
-    chunkSizeWarningLimit: 610,
     rollupOptions: {
       output: {
-        manualChunks(id) {
-          if (id.includes('node_modules')) {
-            if (id.includes('lucide-react')) {
-              return 'icons';
-            }
-            if (id.includes('@xterm') || id.includes('xterm')) {
-              return 'xterm';
-            }
-            if (id.includes('react-markdown') || id.includes('remark-') || id.includes('unified')
-              || id.includes('micromark') || id.includes('mdast') || id.includes('unist')
-              || id.includes('hast') || id.includes('devlop') || id.includes('ccount')
-              || id.includes('character-') || id.includes('decode-named')
-              || id.includes('property-information') || id.includes('space-separated')
-              || id.includes('comma-separated') || id.includes('vfile') || id.includes('bail')
-              || id.includes('trough') || id.includes('zwitch') || id.includes('stringify-entities')
-              || id.includes('html-void-elements')) {
-              return 'markdown';
-            }
-            // All other node_modules in one vendor chunk to avoid circular deps
-            return 'vendor';
-          }
-        },
+        manualChunks: chunkFor,
       },
     },
   },

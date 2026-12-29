@@ -1,10 +1,11 @@
-import { GitMerge, Terminal, Upload, Download, AlertCircle, GripVertical, Loader2, Pin, PinOff, RotateCcw, AlertTriangle, Globe, Tag, Snowflake } from 'lucide-react';
+import { GitMerge, Terminal, Upload, Download, AlertCircle, GripVertical, Loader2, Pin, PinOff, RotateCcw, AlertTriangle, Globe, Tag, Snowflake, Lock } from 'lucide-react';
 import type { ConnectDragSource } from 'react-dnd';
 import { SecurityShieldBadge } from './security/SecurityShieldBadge';
 import { useAppearance } from '../context/AppearanceContext';
 import { StateGlyph } from './familiar/StateGlyph';
 import { STATE_META } from './familiar/stateMeta';
 import { worktreeSummary, type Repository } from './repoCardTypes';
+import { BLOCKED_LABEL, firstFiles, syncBlockText } from '../lib/syncBlock';
 
 /** Chip text size. The Tarot paper face raises it through --arc-chip-size (skins/tarot.css). */
 const CHIP_TEXT = 'text-[length:var(--arc-chip-size,11px)]';
@@ -199,6 +200,55 @@ export function RepoErrorNotes({ repo, syncError }: Readonly<{ repo: Repository;
   );
 }
 
+/** The solid red band that marks a repository that cannot be synced. */
+export function BlockedBand({ className = '' }: Readonly<{ className?: string }>) {
+  return (
+    <div data-testid="blocked-band" className={`flex w-full items-center justify-center gap-1.5 rounded-sm bg-[var(--arc-accent-red)] px-2 py-1 text-xs font-semibold leading-tight text-[var(--arc-bg-deep)] ${className}`}>
+      <Lock aria-hidden="true" className={CHIP_ICON} />
+      {BLOCKED_LABEL}
+    </div>
+  );
+}
+
+const CARD_FILES = 2;
+
+/** A path in the width there is: the folder is cut before the file name. */
+function FilePath({ path }: Readonly<{ path: string }>) {
+  const nameAt = path.lastIndexOf('/', path.length - 2) + 1;
+  return (
+    <span data-testid="blocked-file" className="flex min-w-0 max-w-full">
+      {nameAt > 0 && <span className="min-w-0 shrink-[999] truncate">{path.slice(0, nameAt)}</span>}
+      <span className="min-w-0 truncate">{path.slice(nameAt)}</span>
+    </span>
+  );
+}
+
+/** The files that stop a sync, what to do about them and since when. */
+export function BlockedNotes({ repo, className = '' }: Readonly<{ repo: Repository; className?: string }>) {
+  const text = syncBlockText(repo);
+  if (!text || !repo.syncBlocked) return null;
+  const { shown, more } = firstFiles(repo.syncBlocked, CARD_FILES);
+  return (
+    <div className={`flex min-w-0 flex-col gap-0.5 ${CHIP_TEXT} leading-tight text-[var(--arc-text-secondary)] ${className}`}>
+      {!text.gone && (
+        <div className="flex w-full min-w-0 flex-col font-mono text-[11px] [align-items:inherit]">
+          {shown.map((path) => <FilePath key={path} path={path} />)}
+          {more > 0 && <span>+{more} more</span>}
+        </div>
+      )}
+      <p className="font-medium text-[var(--arc-text-primary)]">{text.action}</p>
+      <p className="max-w-full break-words text-[var(--arc-text-muted)]">{text.since}</p>
+    </div>
+  );
+}
+
+/** The blocked state in one sentence, for the `aria-describedby` of the button that opens the card. */
+export function BlockedDescription({ id, repo }: Readonly<{ id: string; repo: Repository }>) {
+  const text = syncBlockText(repo);
+  if (!text) return null;
+  return <span id={id} hidden>{`${BLOCKED_LABEL}: ${text.headline}. ${text.action}.`}</span>;
+}
+
 /** Resolved repo version chip, shown only when the appearance setting allows it. */
 export function VersionChip({ repo }: Readonly<{ repo: Repository }>) {
   const { appearance } = useAppearance();
@@ -211,8 +261,8 @@ export function VersionChip({ repo }: Readonly<{ repo: Repository }>) {
   );
 }
 
-/** Ahead / behind / uncommitted counts and the security shield. */
-export function RepoCountChips({ repo, onAction }: Readonly<{ repo: Repository; onAction: (repoId: string, action: string) => void }>) {
+/** Ahead / behind / uncommitted counts and the security shield. `hideBehind` is for a card that says it elsewhere. */
+export function RepoCountChips({ repo, onAction, hideBehind = false }: Readonly<{ repo: Repository; onAction: (repoId: string, action: string) => void; hideBehind?: boolean }>) {
   return (
     <>
       {repo.ahead > 0 && (
@@ -221,7 +271,7 @@ export function RepoCountChips({ repo, onAction }: Readonly<{ repo: Repository; 
           <span>{repo.ahead}↑</span>
         </div>
       )}
-      {repo.behind > 0 && (
+      {repo.behind > 0 && !hideBehind && (
         <div className={`${CHIP_BASE} text-[var(--arc-accent-blue)] bg-[var(--arc-accent-blue)]/10 border border-[var(--arc-accent-blue)]/30`} title={`${repo.behind} commits behind remote`}>
           <Download className={CHIP_ICON} />
           <span>{repo.behind}↓</span>

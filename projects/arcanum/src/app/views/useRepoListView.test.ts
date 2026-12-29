@@ -19,6 +19,27 @@ function view(statusFilter: StatusFilter) {
   })).result.current;
 }
 
+describe('useRepoListView with a blocked repository', () => {
+  const blocked: Repository = {
+    ...repo('z-blocked', 'clean'),
+    syncBlocked: { reason: 'hidden', branch: 'main', detail: '', files: ['a'], fileCount: 1, since: '2026-01-01T00:00:00Z' },
+  };
+  const conflict = { ...repo('a-conflict', 'conflict'), uncommittedChanges: 5000 };
+  const list = (statusFilter: StatusFilter) => renderHook(() => useRepoListView({
+    repositories: [conflict, repo('b-clean', 'clean'), blocked], statusFilter, searchQuery: '', sortMode: 'attention',
+    pinnedIds: new Set(), syncErrors: new Map([['a-conflict', 'boom']]), reposWithPR: new Set(),
+  })).result.current;
+
+  it('puts it first, above a conflict that also failed to sync', () => {
+    expect(list('all').sortedAndFilteredRepos.map((r) => r.name)).toEqual(['z-blocked', 'a-conflict', 'b-clean']);
+  });
+
+  it('counts and shows it as needing attention', () => {
+    expect(list('all').statusCounts['needs-attention']).toBe(2);
+    expect(list('needs-attention').sortedAndFilteredRepos.map((r) => r.name)).toEqual(['z-blocked', 'a-conflict']);
+  });
+});
+
 describe('useRepoListView with a repository that cannot be read', () => {
   it('counts it as needing attention and not as clean', () => {
     expect(view('all').statusCounts).toMatchObject({ all: 3, clean: 1, 'needs-attention': 2 });

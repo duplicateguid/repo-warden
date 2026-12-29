@@ -65,7 +65,8 @@ func onRemoteBranch(ctx context.Context, repoPath, branch, savedHead string, res
 }
 
 // integrateRemoteBranch rebases the local branch onto origin/<branch> (the
-// equivalent of pull --rebase) so commits pushed by collaborators are kept.
+// equivalent of pull --rebase) so commits pushed by collaborators are kept. With
+// no commits of its own the branch is fast-forwarded (moveOnto).
 // A remote tip this clone pushed itself is left alone, since pushing over it is
 // the intended outcome of a local amend or squash.
 // It returns a non-nil result when the sync must stop (the repo is restored),
@@ -89,7 +90,7 @@ func integrateRemoteBranch(ctx context.Context, tree *workTree, branch, remoteSH
 	if err := tree.setAside(ctx); err != nil {
 		return nil, false, err
 	}
-	if Rebase(ctx, repoPath, remoteOriginPrefix+branch) != nil {
+	if moveOnto(ctx, repoPath, remoteOriginPrefix+branch) != nil {
 		res := divergedResult(branch, abortAndRestore(ctx, repoPath, savedHead))
 		return onRemoteBranch(ctx, repoPath, branch, savedHead, res), true, nil
 	}
@@ -111,8 +112,8 @@ func localMergesOnDefault(ctx context.Context, repoPath, branch, defaultBranch, 
 	return res
 }
 
-// rebaseOntoDefault rebases HEAD onto the default branch, unless it is there
-// already. Its result is like that of integrateRemoteBranch.
+// rebaseOntoDefault rebases or fast-forwards HEAD onto the default branch,
+// unless it is there already. Its result is like that of integrateRemoteBranch.
 func rebaseOntoDefault(ctx context.Context, tree *workTree, branch, defaultBranch, savedHead string) (*SyncResult, error) {
 	repoPath, remote := tree.repoPath, remoteOriginPrefix+defaultBranch
 	merges, err := mergeCommits(ctx, repoPath, remote+"..HEAD")
@@ -129,7 +130,7 @@ func rebaseOntoDefault(ctx context.Context, tree *workTree, branch, defaultBranc
 	if err := tree.setAside(ctx); err != nil {
 		return nil, err
 	}
-	if err := Rebase(ctx, repoPath, remote); err != nil {
+	if err := moveOnto(ctx, repoPath, remote); err != nil {
 		detail := fmt.Sprintf("rebase conflicts (auto-aborted): %s", err)
 		if rerr := abortAndRestore(ctx, repoPath, savedHead); rerr != nil {
 			detail += fmt.Sprintf(restoreHeadFailedFmt, rerr)

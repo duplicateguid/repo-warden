@@ -71,9 +71,9 @@ func TestSyncRepo_HiddenEditAndNothingToReplay(t *testing.T) {
 	}
 }
 
-// TestSyncRepo_HiddenEditThatARebaseWithNothingToReplayChanges has the update
-// change the edited file. Git refuses the rebase by itself.
-func TestSyncRepo_HiddenEditThatARebaseWithNothingToReplayChanges(t *testing.T) {
+// TestSyncRepo_HiddenEditThatAFastForwardChanges has the update change the edited
+// file. Git refuses the fast-forward by itself.
+func TestSyncRepo_HiddenEditThatAFastForwardChanges(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name       string
@@ -91,7 +91,7 @@ func TestSyncRepo_HiddenEditThatARebaseWithNothingToReplayChanges(t *testing.T) 
 			wantStatus: SyncStatusFailed,
 		},
 		{
-			// The first rebase moves the branch before git refuses the second.
+			// The first fast-forward moves the branch before git refuses the second.
 			name: "onto the default branch after the remote one",
 			upstream: func(e *sharedBranchEnv) {
 				e.pushToBoth()

@@ -220,7 +220,8 @@ func hasUpstreamConfigured(ctx context.Context, repoPath, branch string) bool {
 //  4. task branch whose remote ref is gone (merged): check out the default
 //     branch, delete the task branch, fast-forward
 //  5. other task branch: rebase onto origin/<branch> if that has new commits,
-//     then onto origin/<default>; push if HEAD is not origin/<branch>, with
+//     then onto origin/<default>, or fast-forward when the branch has no
+//     commits to replay; push if HEAD is not origin/<branch>, with
 //     --force-with-lease pinned to the fetched SHA
 //  6. if submodule.recurse is on, check out the submodule commits
 //

@@ -15,9 +15,9 @@ import (
 // which a local `.env` cannot.
 const flagKeepIgnored = "--no-overwrite-ignore"
 
-// unsafeToRebase returns a result that skips the sync when a rebase onto the
-// commit could take away something that is not committed. It is asked before each
-// rebase of a sync, before that rebase moves anything.
+// unsafeToRebase returns a result that skips the sync when moving the branch onto
+// the commit (moveOnto) could take away something that is not committed. It is
+// asked each time, before anything moves.
 func unsafeToRebase(ctx context.Context, repoPath, onto string) (*SyncResult, error) {
 	edited, err := hiddenEditAtRisk(ctx, repoPath, onto)
 	if err != nil {
@@ -32,20 +32,17 @@ func unsafeToRebase(ctx context.Context, repoPath, onto string) (*SyncResult, er
 	return replayInTheWay(ctx, repoPath, onto)
 }
 
-// hiddenEditAtRisk is hiddenEdit for a rebase onto the commit. With no commit of
-// the branch to replay it returns "": nothing can conflict and be reset, and git
-// refuses by itself to change the file.
+// hiddenEditAtRisk is hiddenEdit for moving the branch onto the commit. With no
+// commit of the branch to replay it returns "": moveOnto then fast-forwards, which
+// resets nothing and which git refuses when it would change the file.
 func hiddenEditAtRisk(ctx context.Context, repoPath, onto string) (string, error) {
 	edited, err := hiddenEdit(ctx, repoPath)
 	if err != nil || edited == "" {
 		return "", err
 	}
-	out, err := answer(ctx, repoPath, gitRevList, "--max-count=1", onto+".."+gitRefHead, endOfOptions)
-	if err != nil {
-		return "", fmt.Errorf("listing the commits that are not in %s: %w: %s", onto, err, out)
-	}
-	if strings.TrimSpace(out) == "" {
-		return "", nil
+	replays, err := hasCommitsToReplay(ctx, repoPath, onto)
+	if err != nil || !replays {
+		return "", err
 	}
 	return edited, nil
 }

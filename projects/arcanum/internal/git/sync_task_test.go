@@ -15,12 +15,12 @@ type seqRunner struct {
 }
 
 func (s *seqRunner) Run(_ context.Context, repoPath string, args ...string) (string, error) {
-	args, isCreate := noChanges(args)
+	args, output, known := noChanges(args)
 	key := strings.Join(append([]string{repoPath}, args...), " ")
 	s.calls = append(s.calls, key)
 	list, ok := s.responses[key]
-	if !ok && isCreate {
-		return "", nil
+	if !ok && known {
+		return output, nil
 	}
 	if !ok || len(list) == 0 {
 		return "", fmt.Errorf("unexpected call: %s", key)

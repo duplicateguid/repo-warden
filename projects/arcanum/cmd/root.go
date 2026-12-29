@@ -94,7 +94,7 @@ func init() {
 	rootCmd.AddCommand(newCantripCmd())
 	rootCmd.AddCommand(newAspectCmd())
 	rootCmd.AddCommand(newCodexCmd())
-	rootCmd.AddCommand(tlsCmd())
+	rootCmd.AddCommand(tlsCmd(platform.Current()))
 	rootCmd.AddCommand(updateCmd())
 
 	// Discover and register rune plugins after built-in commands.

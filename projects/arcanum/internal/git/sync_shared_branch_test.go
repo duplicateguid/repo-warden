@@ -69,20 +69,28 @@ func nextAuthorDate() string {
 	return fmt.Sprintf("@%d +0000", 1700000000+commitSeq.Add(1)*60)
 }
 
-// isolateGitEnv hides the developer's git config and identity from both the
-// test's own git calls and those made by the code under test.
+// gitTestEnv hides the developer's git config and identity from both the tests'
+// own git calls and those made by the code under test.
+func gitTestEnv(globalConfig string) map[string]string {
+	return map[string]string{
+		"GIT_CONFIG_GLOBAL":   globalConfig,
+		"GIT_CONFIG_NOSYSTEM": "1",
+		"GIT_AUTHOR_NAME":     testUserName,
+		"GIT_COMMITTER_NAME":  testUserName,
+		"GIT_AUTHOR_EMAIL":    testUserEmail,
+		"GIT_COMMITTER_EMAIL": testUserEmail,
+	}
+}
+
+// isolateGitEnv gives one test a git config of its own, for a test that writes
+// to the global one. Such a test cannot run in parallel.
 func isolateGitEnv(t *testing.T) {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, ".gitconfig"))
-	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	for _, k := range []string{"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"} {
-		t.Setenv(k, testUserName)
-	}
-	for _, k := range []string{"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"} {
-		t.Setenv(k, testUserEmail)
+	for name, value := range gitTestEnv(filepath.Join(home, ".gitconfig")) {
+		t.Setenv(name, value)
 	}
 }
 
@@ -93,7 +101,6 @@ func newSharedBranchEnv(t *testing.T) *sharedBranchEnv {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not available")
 	}
-	isolateGitEnv(t)
 
 	root := t.TempDir()
 	e := &sharedBranchEnv{
@@ -159,6 +166,7 @@ func (e *sharedBranchEnv) collaboratorPushes(file, content string) {
 }
 
 func TestSyncRepo_SharedBranchKeepsCollaboratorCommits(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		localEdit  func(e *sharedBranchEnv)
@@ -185,6 +193,7 @@ func TestSyncRepo_SharedBranchKeepsCollaboratorCommits(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			e := newSharedBranchEnv(t)
 			tt.localEdit(e)
 			e.collaboratorPushes(fileTheirs, "theirs\n")
@@ -223,6 +232,7 @@ func (e *sharedBranchEnv) assertFilesOnBothSides(remote, local []string) {
 }
 
 func TestSyncRepo_SharedBranchConflictIsSkipped(t *testing.T) {
+	t.Parallel()
 	e := newSharedBranchEnv(t)
 	writeAndCommit(t, e.mine, fileShared, "mine\n", "local edit")
 	savedHead := gitRun(t, e.mine, revParseVerb, "HEAD")
@@ -251,6 +261,7 @@ func TestSyncRepo_SharedBranchConflictIsSkipped(t *testing.T) {
 }
 
 func TestSyncRepo_SharedBranchUpToDateDoesNotPush(t *testing.T) {
+	t.Parallel()
 	e := newSharedBranchEnv(t)
 	before := e.remoteSHA()
 
@@ -258,8 +269,8 @@ func TestSyncRepo_SharedBranchUpToDateDoesNotPush(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SyncRepo: %v", err)
 	}
-	if res.Status != SyncStatusSynced || res.Detail != "up to date" {
-		t.Errorf("got %q/%q, want synced/up to date", res.Status, res.Detail)
+	if res.Status != SyncStatusUnchanged || res.Detail != "up to date" {
+		t.Errorf("got %q/%q, want unchanged/up to date", res.Status, res.Detail)
 	}
 	if got := e.remoteSHA(); got != before {
 		t.Errorf("remote moved from %s to %s", before, got)
@@ -267,6 +278,7 @@ func TestSyncRepo_SharedBranchUpToDateDoesNotPush(t *testing.T) {
 }
 
 func TestSyncRepo_LocalRewriteOfOwnPushedCommitIsPushed(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		rewrite   func(e *sharedBranchEnv)
@@ -295,6 +307,7 @@ func TestSyncRepo_LocalRewriteOfOwnPushedCommitIsPushed(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			e := newSharedBranchEnv(t)
 			writeAndCommit(t, e.mine, fileMine, "mine\n", "own change")
 			gitRun(t, e.mine, "push", "origin", sharedBranch)
@@ -390,6 +403,7 @@ func (e *sharedBranchEnv) assertSkippedUntouched(remoteBefore, headBefore string
 }
 
 func TestSyncRepo_MissedAmendIsSkipped(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		setup func(e *sharedBranchEnv)
@@ -423,6 +437,7 @@ func TestSyncRepo_MissedAmendIsSkipped(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			e := newSharedBranchEnv(t)
 			e.seedBaseFile()
 			tt.setup(e)
@@ -432,6 +447,7 @@ func TestSyncRepo_MissedAmendIsSkipped(t *testing.T) {
 }
 
 func TestSyncRepo_MissedAmendWithConflictingLineIsSkipped(t *testing.T) {
+	t.Parallel()
 	e := newSharedBranchEnv(t)
 	writeAndCommit(t, e.mine, fileMine, "mine\n", "own change")
 	gitRun(t, e.mine, "push", "origin", sharedBranch)
@@ -445,6 +461,7 @@ func TestSyncRepo_MissedAmendWithConflictingLineIsSkipped(t *testing.T) {
 }
 
 func TestSyncRepo_LocalMergeOfDefaultIsNotReportedAsDiverged(t *testing.T) {
+	t.Parallel()
 	e := newSharedBranchEnv(t)
 	writeAndCommit(t, e.mine, fileMine, "mine\n", "local change")
 	e.advanceMain()
@@ -467,6 +484,7 @@ func TestSyncRepo_LocalMergeOfDefaultIsNotReportedAsDiverged(t *testing.T) {
 }
 
 func TestSyncRepo_LocalMergeWithContentOnlyInMergeIsSkipped(t *testing.T) {
+	t.Parallel()
 	e := newSharedBranchEnv(t)
 	writeAndCommit(t, e.mine, fileMine, "mine\n", "local change")
 	e.advanceMain()
@@ -483,6 +501,7 @@ func TestSyncRepo_LocalMergeWithContentOnlyInMergeIsSkipped(t *testing.T) {
 }
 
 func TestSyncRepo_CollaboratorMergeOnlyContentIsNotDroppedByDefaultRebase(t *testing.T) {
+	t.Parallel()
 	e := newSharedBranchEnv(t)
 	writeAndCommit(t, e.mine, fileMine, "mine\n", "local change")
 	e.advanceMain()

@@ -108,6 +108,7 @@ func (s *Server) registerAPIRoutes(r chi.Router) {
 
 			// PR management (cross-repo)
 			r.Get("/prs", s.handleListPRs)
+			r.Get("/prs/badges", s.handlePRBadges)
 			r.Post("/prs/bulk-action", s.handleBulkPRAction)
 
 			r.Get("/refresh-status", s.handleRefreshStatus)

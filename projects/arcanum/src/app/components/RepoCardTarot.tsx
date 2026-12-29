@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { createContext, memo, useContext } from 'react';
 import { cn } from '@loom/utils';
 import { Flame, GitBranch, Pin, PinOff, Snowflake, Sparkle, Thermometer } from 'lucide-react';
 import { PRBadge } from './PRBadge';
@@ -18,10 +18,9 @@ import {
   WorktreeBadge,
   FROZEN_LABEL_OFF,
   FROZEN_LABEL_ON,
-  useRepoCardDnd,
-  type RepoCardProps,
-  type RepoStatus,
-} from './RepoCard';
+} from './repoCardParts';
+import type { RepoCardProps, RepoStatus } from './repoCardTypes';
+import { useRepoCardDnd } from './useRepoCardDnd';
 import { defaultStatus, statusConfig } from './repoStatus';
 import { romanNumeral } from '../lib/sigil';
 import { resolveCardLabel } from '../lib/repoLabel';
@@ -82,6 +81,13 @@ const SIGIL_BREATHE = 'arc-sigil-breathe';
 const PIN_LABEL = 'Pin to top';
 const UNPIN_LABEL = 'Unpin';
 
+const OrdinalContext = createContext(0);
+
+/** The card's position in its grid. Reads it from context, so that a card that only moved renders just this. */
+function CardNumeral() {
+  return romanNumeral(useContext(OrdinalContext));
+}
+
 /** The mark between the two numerals: a thermometer or flame when sick, a star when pinned, a snowflake when frozen. */
 function CornerMark({ pinned, frozen, sick }: Readonly<{ pinned: boolean; frozen: boolean; sick?: SickLevel }>) {
   if (sick) {
@@ -108,7 +114,7 @@ function BareToggle({ label, active, activeInk, onClick, children }: Readonly<{ 
  */
 const DETAIL_HIT_AREA = 'absolute inset-0 z-[1] rounded-lg';
 
-function RepoCardTarotComponent({ repo, index, onAction, moveRepo, onDrop, isLoading, isPinned, isFrozen, isDndEnabled, syncError, prDisplayFields, onPRLoaded, ordinal }: Readonly<RepoCardProps>) {
+function RepoCardTarotComponent({ repo, index, onAction, moveRepo, onDrop, isLoading, isPinned, isFrozen, isDndEnabled, syncError, prDisplayFields, onPRLoaded }: Readonly<Omit<RepoCardProps, 'ordinal'>>) {
   const { ref, drag, isDragging, isOver } = useRepoCardDnd({ repo, index, moveRepo, onDrop, isDndEnabled });
   const frozen = !!isFrozen;
   const loading = !!isLoading;
@@ -117,7 +123,6 @@ function RepoCardTarotComponent({ repo, index, onAction, moveRepo, onDrop, isLoa
   const sick = frozen ? undefined : sickLevel(repo.securitySummary);
   const ink = tarotInk(repo.status, frozen, loading, sick);
   const numeralInk = pinned ? GOLD_INK : MUTED_INK;
-  const numeral = romanNumeral(ordinal ?? 0);
   const { appearance } = useAppearance();
   const { labels } = useRepoLabels();
   const stateLabel = (statusConfig[repo.status] ?? defaultStatus).label;
@@ -154,7 +159,7 @@ function RepoCardTarotComponent({ repo, index, onAction, moveRepo, onDrop, isLoa
       name={repo.name}
       nameTitle={repo.path}
       caption={caption}
-      numeral={numeral}
+      numeral={<CardNumeral />}
       numeralClassName={numeralInk}
       corner={isDndEnabled ? <RepoCardHandle isDndEnabled isPinned={isPinned} dragRef={drag} onPin={() => onAction(repo.id, 'pin')} /> : undefined}
       mark={<CornerMark pinned={pinned} frozen={frozen} sick={sick} />}
@@ -218,4 +223,16 @@ function RepoCardTarotComponent({ repo, index, onAction, moveRepo, onDrop, isLoa
   );
 }
 
-export const RepoCardTarot = memo(RepoCardTarotComponent);
+const MemoizedCard = memo(RepoCardTarotComponent);
+
+/**
+ * The Tarot card. Its ordinal changes for every card that another one passes when
+ * the list is sorted again, so it goes around the memoized card, not through it.
+ */
+export function RepoCardTarot({ ordinal = 0, ...card }: Readonly<RepoCardProps>) {
+  return (
+    <OrdinalContext.Provider value={ordinal}>
+      <MemoizedCard {...card} />
+    </OrdinalContext.Provider>
+  );
+}

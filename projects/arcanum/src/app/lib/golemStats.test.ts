@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { barHeight, describeWindow, formatSeconds, timesLabel } from './golemStats';
 

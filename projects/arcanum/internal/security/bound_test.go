@@ -139,6 +139,14 @@ func TestHungBuildDoesNotStopTheScan(t *testing.T) {
 }
 
 func TestRunCommandIsBounded(t *testing.T) {
+	if commandWaitDelay != boundedexec.DefaultWaitDelay {
+		t.Errorf("commandWaitDelay = %s, want the default", commandWaitDelay)
+	}
+	// Two of the cases below last as long as this.
+	old := commandWaitDelay
+	commandWaitDelay = 500 * time.Millisecond
+	t.Cleanup(func() { commandWaitDelay = old })
+
 	const said = "said before the end"
 	background := func(t *testing.T) context.Context { return t.Context() }
 	ending := func(t *testing.T) context.Context {
@@ -186,6 +194,12 @@ func TestRunCommandIsBounded(t *testing.T) {
 }
 
 func TestStreamAgentIsBounded(t *testing.T) {
+	// An agent that leaves something running is waited for this long. A second
+	// is ample for the scripts here; TestAgentCommand pins the real value.
+	old := agentWaitDelay
+	agentWaitDelay = time.Second
+	t.Cleanup(func() { agentWaitDelay = old })
+
 	tests := []struct {
 		name     string
 		script   string

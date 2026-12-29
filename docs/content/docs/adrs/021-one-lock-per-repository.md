@@ -31,7 +31,7 @@ Each bulk run made a lock of its own and the requests of the dashboard took none
 Chosen option: **refuse per checkout, wait per repository**, in `internal/repolock`. The server owns the one `Locks` of the daemon and gives it to the scheduler. Sync, pull, amend and branch refresh hold the repository while they run.
 
 - A checkout that is being changed, or already waits its turn, is refused at once: a second sync of it would add nothing. A sync reports `skipped` with `already syncing`; the other requests get `409`.
-- Another worktree of the same repository waits, so that it is synced and not reported as busy. No more can wait than the repository has checkouts, and every git command has a [time limit](../019-bounded-subprocesses/). A request that is waiting gives up when its client leaves or the daemon [is stopping](../022-drain-before-stopping/); a change that has started does not end with the request.
+- Another worktree of the same repository waits, so that it is synced and not reported as busy. No more can wait than the repository has checkouts, and every git command has a [time limit](../019-bounded-subprocesses/). A request for one repository that is waiting gives up when its client leaves. A sync of all repositories does not. Both give up when the daemon [is stopping](../022-drain-before-stopping/); a change that has started does not end with the request.
 - A blocking lock alone lets requests pile up behind a repository that is slow to answer. One that only refuses leaves all but one worktree out of a **Sync All**.
 
 ### Positive Consequences

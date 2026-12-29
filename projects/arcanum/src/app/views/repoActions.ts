@@ -54,7 +54,7 @@ function reportSyncResult(ctx: RepoActionContext, result: SyncResult): void {
   const { repo, setSyncErrors } = ctx;
   if (result.status === 'synced') {
     toast.success(`Synced ${repo.name}: ${result.detail}`);
-  } else if (result.status === 'cleaned') {
+  } else if (result.status === 'cleaned' || result.status === 'unchanged') {
     toast.success(`${repo.name}: ${result.detail}`);
   } else if (result.status === 'skipped') {
     toast.info(`${repo.name}: ${result.detail}`);
@@ -73,8 +73,6 @@ export async function syncRepoAction(ctx: RepoActionContext): Promise<void> {
     if (updated) setRepositories(prev => replaceRepoById(prev, repo.id, updated));
     clearSyncError(setSyncErrors, repo.id, result);
     reportSyncResult(ctx, result);
-    const succeeded = result.status === 'synced' || result.status === 'cleaned';
-    api.postSync(succeeded ? [repo.id] : []).catch(() => {});
   } catch (err) {
     const msg = errorMessage(err);
     setSyncErrors(prev => new Map(prev).set(repo.id, msg));

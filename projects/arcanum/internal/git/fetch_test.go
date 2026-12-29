@@ -14,6 +14,7 @@ const (
 // TestUpdatesFetchASkippedRemote has a remote that `git fetch --all` passes
 // over. Without a fetch of its own, an update would succeed and do nothing.
 func TestUpdatesFetchASkippedRemote(t *testing.T) {
+	t.Parallel()
 	sync := func(t *testing.T, repo string) {
 		if res, err := SyncRepo(t.Context(), repo); err != nil || !syncDone(res, err) {
 			t.Errorf("SyncRepo() = %+v, %v", res, err)
@@ -36,6 +37,7 @@ func TestUpdatesFetchASkippedRemote(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			e := newSharedBranchEnv(t)
 			gitRun(t, e.mine, "checkout", tt.branch)
 			gitRun(t, e.mine, "config", "remote.origin"+tt.key, "true")

@@ -27,6 +27,10 @@ type SearchPRInfo struct {
 	Labels         []string `json:"labels"`
 	Role           string   `json:"role"` // "reviewer", "assignee", or "author"
 	BodySnippet    string   `json:"bodySnippet"`
+	// IsCrossRepository and ViewerDidAuthor tell which local branches the pull
+	// request can belong to. They are not part of the API.
+	IsCrossRepository bool `json:"-"`
+	ViewerDidAuthor   bool `json:"-"`
 }
 
 // SearchRole defines the relationship between the user and the PR.
@@ -54,6 +58,8 @@ const graphQLQuery = `{
         additions
         deletions
         baseRefName
+        isCrossRepository
+        viewerDidAuthor
         bodyText
         repository { nameWithOwner }
         author { login }
@@ -112,7 +118,11 @@ type gqlPRNode struct {
 	Deletions      int    `json:"deletions"`
 	BaseRefName    string `json:"baseRefName"`
 	BodyText       string `json:"bodyText"`
-	Repository     struct {
+
+	IsCrossRepository bool `json:"isCrossRepository"`
+	ViewerDidAuthor   bool `json:"viewerDidAuthor"`
+
+	Repository struct {
 		NameWithOwner string `json:"nameWithOwner"`
 	} `json:"repository"`
 	Author struct {
@@ -295,6 +305,9 @@ func parseGraphQLResponse(output string, role SearchRole) ([]SearchPRInfo, error
 			Labels:         labels,
 			Role:           string(role),
 			BodySnippet:    truncateBody(node.BodyText, 200),
+
+			IsCrossRepository: node.IsCrossRepository,
+			ViewerDidAuthor:   node.ViewerDidAuthor,
 		})
 	}
 

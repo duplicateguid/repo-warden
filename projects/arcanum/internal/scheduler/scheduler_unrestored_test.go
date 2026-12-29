@@ -10,6 +10,7 @@ import (
 
 	"udit.ca/arcanum/internal/git"
 	"udit.ca/arcanum/internal/notification"
+	"udit.ca/arcanum/internal/refresh"
 )
 
 // newConflictingRepo makes a repository on main in which the user changed the
@@ -55,14 +56,16 @@ func TestSyncReportsUnrestoredChanges(t *testing.T) {
 	s := New(nil, io.Discard)
 	s.SetEventBus(bus)
 
-	summary := s.syncAllRepos(t.Context(), []string{repo}, nil)
+	synced := s.syncAllRepos(t.Context(), []string{repo}, nil)
+	summary := refresh.SummarizeSyncs(synced)
 	s.emitRefreshEvents(bus, summary)
 
 	if summary.TotalUpdated != 0 || summary.TotalErrors != 1 {
 		t.Errorf("summary = %+v, want one error and nothing updated", summary)
 	}
-	if synced, failed := splitSynced(summary, nil); len(synced) != 0 || !slices.Equal(failed, []string{repo}) {
-		t.Errorf("splitSynced() = %v, %v, want it kept from the prune", synced, failed)
+	// The update itself is done, so the repository has changed.
+	if got := splitSynced(synced); len(got.OK) != 0 || !slices.Equal(got.Failed, []string{repo}) || !slices.Equal(got.Changed, []string{repo}) {
+		t.Errorf("splitSynced() = %+v, want it changed, and kept from the prune", got)
 	}
 	unrestored, complete := <-events, <-events
 	sha := runGit(t, repo, "rev-parse", "refs/stash")

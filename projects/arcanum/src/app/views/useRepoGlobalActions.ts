@@ -5,6 +5,13 @@ import type { Repository } from '../components/RepoCard';
 import { type RepoActionContext, clearSyncError, replaceRepoById } from './repoActions';
 import { showSyncFailures, type SyncFailure } from './repoSyncToast';
 import { errorMessage } from '../lib/errorMessage';
+import { forEachLimited } from '../lib/forEachLimited';
+
+/**
+ * How many repositories "sync all" syncs at once. Half of the server's own limit
+ * for a bulk sync, so that other requests are still answered meanwhile.
+ */
+export const SYNC_ALL_LIMIT = 8;
 
 interface GlobalActionInputs extends Omit<RepoActionContext, 'repo'> {
   repositories: Repository[];
@@ -33,8 +40,7 @@ export function useRepoGlobalActions({
     const total = repositories.length;
     let done = 0;
     const failures: SyncFailure[] = [];
-    const counts = { synced: 0, cleaned: 0, skipped: 0, failed: 0 };
-    const updatedRepoIds: string[] = [];
+    const counts = { synced: 0, cleaned: 0, unchanged: 0, skipped: 0, failed: 0 };
 
     const progressId = toast.loading(`Syncing 0/${total} complete…`);
 
@@ -52,14 +58,12 @@ export function useRepoGlobalActions({
 
         if (result.status === 'synced') counts.synced++;
         else if (result.status === 'cleaned') counts.cleaned++;
+        else if (result.status === 'unchanged') counts.unchanged++;
         else if (result.status === 'skipped') counts.skipped++;
         else {
           counts.failed++;
           setSyncErrors(prev => new Map(prev).set(repo.id, result.detail));
           failures.push({ name: repo.name, detail: result.detail });
-        }
-        if (result.status === 'synced' || result.status === 'cleaned') {
-          updatedRepoIds.push(repo.id);
         }
       } catch (err) {
         counts.failed++;
@@ -73,13 +77,12 @@ export function useRepoGlobalActions({
       }
     };
 
-    await Promise.allSettled(repositories.map(syncOne));
-
-    api.postSync(updatedRepoIds).catch(() => {});
+    await forEachLimited(repositories, SYNC_ALL_LIMIT, syncOne);
 
     const parts: string[] = [];
     if (counts.synced > 0) parts.push(`${counts.synced} synced`);
     if (counts.cleaned > 0) parts.push(`${counts.cleaned} cleaned`);
+    if (counts.unchanged > 0) parts.push(`${counts.unchanged} unchanged`);
     if (counts.skipped > 0) parts.push(`${counts.skipped} skipped`);
     if (counts.failed > 0) parts.push(`${counts.failed} failed`);
     const summary = parts.join(', ');

@@ -12,7 +12,6 @@ const apiMock = vi.hoisted(() => ({
   listAspects: vi.fn(),
   updateConfig: vi.fn(),
   scan: vi.fn(),
-  postSync: vi.fn(),
   syncRepo: vi.fn(),
 }));
 
@@ -105,7 +104,6 @@ beforeEach(() => {
   apiMock.listAspects.mockResolvedValue({ aspects: [] });
   apiMock.updateConfig.mockResolvedValue(undefined);
   apiMock.scan.mockResolvedValue({ found: 0, added: 0, removed: 0 });
-  apiMock.postSync.mockResolvedValue({ status: 'ok' });
   apiMock.syncRepo.mockResolvedValue({ result: { status: 'synced', detail: 'ok' }, repo: repo() });
   docsContextMock.useDocsContext.mockReturnValue({ docsStatus: null, startDocs: vi.fn(), stopDocs: vi.fn() });
 });
@@ -230,7 +228,6 @@ describe('useRepoWorkspace global actions', () => {
     });
 
     expect(apiMock.syncRepo).toHaveBeenCalledWith('r1');
-    expect(apiMock.postSync).toHaveBeenCalled();
   });
 
   it.each(['failed', 'unrestored'])('records failures and surfaces the failure toast when a repo sync ends %s', async (status) => {
@@ -250,7 +247,6 @@ describe('useRepoWorkspace global actions', () => {
     expect(toastMock.warning).toHaveBeenCalled();
     // The rejected repo and the failed-status repo both land in syncErrors.
     await waitFor(() => expect(rendered.result.current.syncErrors.size).toBe(2));
-    expect(apiMock.postSync).toHaveBeenCalledWith([]);
   });
 
   it('ignores unknown global actions', async () => {

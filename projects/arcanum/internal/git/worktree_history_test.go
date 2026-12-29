@@ -1,79 +1,11 @@
 package git
 
 import (
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
-	"time"
 )
-
-func TestWorktreeHistoryHelpers(t *testing.T) {
-	const (
-		wt       = "/wt"
-		logKey   = wt + " log -1 --format=%ct%x00%s HEAD"
-		trackKey = wt + " for-each-ref --format=%(upstream:track) refs/heads/feat"
-		countKey = wt + " rev-list --count HEAD --not --remotes"
-	)
-	failed := errors.New("boom")
-	stamp := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
-
-	tests := []struct {
-		name         string
-		responses    map[string]resp
-		wantCommit   Commit
-		wantGone     bool
-		wantUnpushed bool
-	}{
-		{"all present", map[string]resp{
-			logKey:   {output: "1767261600\x00feat: add a thing"},
-			trackKey: {output: "[gone]"},
-			countKey: {output: "2"},
-		}, Commit{Subject: "feat: add a thing", At: stamp}, true, true},
-		{"empty subject", map[string]resp{
-			logKey:   {output: "1767261600\x00"},
-			trackKey: {output: ""},
-			countKey: {output: "0"},
-		}, Commit{At: stamp}, false, false},
-		{"unreadable time", map[string]resp{
-			logKey:   {output: "soon\x00feat: add a thing"},
-			trackKey: {output: ""},
-			countKey: {output: "0"},
-		}, Commit{}, false, false},
-		{"nothing to report", map[string]resp{
-			logKey:   {output: ""},
-			trackKey: {output: "[ahead 1]"},
-			countKey: {output: "0"},
-		}, Commit{}, false, false},
-		{"git fails", map[string]resp{
-			logKey:   {err: failed},
-			trackKey: {output: "[gone]", err: failed},
-			countKey: {output: "3", err: failed},
-		}, Commit{}, false, false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			useMock(t, newMock(tt.responses))
-			if got := lastCommit(t.Context(), wt); got != tt.wantCommit {
-				t.Errorf("lastCommit = %+v, want %+v", got, tt.wantCommit)
-			}
-			if got := upstreamGone(t.Context(), wt, "feat"); got != tt.wantGone {
-				t.Errorf("upstreamGone = %v, want %v", got, tt.wantGone)
-			}
-			if got := hasUnpushedCommits(t.Context(), wt); got != tt.wantUnpushed {
-				t.Errorf("hasUnpushedCommits = %v, want %v", got, tt.wantUnpushed)
-			}
-		})
-	}
-}
-
-func TestUpstreamGoneDetached(t *testing.T) {
-	useMock(t, newMock(nil))
-	if upstreamGone(t.Context(), "/wt", "") {
-		t.Error("a detached worktree has no upstream to lose")
-	}
-}
 
 // The git commands behave as assumed against a real repository.
 func TestListWorktreesHistory(t *testing.T) {

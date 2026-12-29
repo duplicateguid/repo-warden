@@ -5,8 +5,8 @@ package server
 // git last said about each repository, so that the poll runs no git. The cache
 // is written by the requests that list worktrees anyway, and by one background
 // goroutine that lists them when asked: at startup, after a refresh of the
-// repositories, when a session appears in or leaves a directory, and after a
-// worktree removal or prune.
+// repositories, and, for one repository only, when a session appears in or
+// leaves it and after a worktree removal or prune.
 //
 // The Familiars aspect can be disabled. The watcher then does not run and the
 // sessions are not shown, but the worktree cache is still kept, and removing or
@@ -84,10 +84,12 @@ type familiarService struct {
 	prMu      sync.Mutex
 	prAttempt time.Time
 
-	// dirty holds the repositories whose worktrees are to be listed again, and
-	// kick wakes the goroutine that lists them.
+	// dirty holds the repositories whose worktrees are to be listed again, moved
+	// the directories whose repositories are, and kick wakes the goroutine that
+	// lists them.
 	dirtyMu sync.Mutex
 	dirty   map[string]bool
+	moved   map[string]bool
 	kick    chan struct{}
 	// asked holds the unlisted repositories the poll has already requested.
 	asked map[string]bool

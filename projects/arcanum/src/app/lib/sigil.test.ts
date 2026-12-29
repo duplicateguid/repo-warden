@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { SIGIL_CENTRE, SIGIL_RADIUS, hashName, romanNumeral, sigilGeometry, sigilPointsAttr } from './sigil';
 

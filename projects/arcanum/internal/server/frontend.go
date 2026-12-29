@@ -12,7 +12,7 @@ import (
 // serveFrontend serves the embedded frontend assets or falls back to a message.
 func (s *Server) serveFrontend(r chi.Router) {
 	if frontendFS != nil {
-		fileServer := http.FileServer(http.FS(frontendFS))
+		assets := assetHandler(frontendFS)
 		r.Get("/*", func(w http.ResponseWriter, r *http.Request) {
 			// Try to serve the file directly
 			path := strings.TrimPrefix(r.URL.Path, "/")
@@ -29,7 +29,7 @@ func (s *Server) serveFrontend(r chi.Router) {
 			// Check if file exists in the embedded FS
 			if f, err := frontendFS.Open(path); err == nil {
 				f.Close()
-				fileServer.ServeHTTP(w, r)
+				assets.ServeHTTP(w, r)
 				return
 			}
 

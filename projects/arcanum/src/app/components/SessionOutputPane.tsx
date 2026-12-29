@@ -3,7 +3,7 @@ import { Loader2, Trash2, Copy, Terminal, Hash, WrapText, Search } from 'lucide-
 import { useVirtualizer } from '@tanstack/react-virtual';
 import Convert from 'ansi-to-html';
 import { toast } from 'sonner';
-import { type OutputLine, escapeHtml, lineColor, linkifyHtml, groupOutputBlocks, MONO_FONT } from '../lib/session-output';
+import { type OutputLine, escapeHtml, lineColor, linkifyHtml, findBlockIndex, groupOutputBlocks, MONO_FONT } from '../lib/session-output';
 import { TerminalSearch, highlightMatches } from './TerminalSearch';
 
 interface SessionOutputPaneProps {
@@ -46,7 +46,8 @@ export function SessionOutputPane({
   const searchCaseSensitive = false;
 
   const blocks = useMemo(() => groupOutputBlocks(output), [output]);
-  const outputTexts = useMemo(() => output.map(l => l.text), [output]);
+  // Only the search reads these, so output streaming past a closed search does not copy them.
+  const outputTexts = useMemo(() => (searchOpen ? output.map(l => l.text) : []), [output, searchOpen]);
 
   // Persist preferences
   useEffect(() => { localStorage.setItem('arc-line-numbers', String(showLineNumbers)); }, [showLineNumbers]);
@@ -115,17 +116,6 @@ export function SessionOutputPane({
     const cmd = block.commandText.replace(/^\$ /, '');
     await navigator.clipboard.writeText(cmd);
     toast.success('Command copied');
-  }, [blocks]);
-
-  // Map each line index to its block index for hover detection
-  const lineBlockMap = useMemo(() => {
-    const map = new Map<number, number>();
-    blocks.forEach((block, bi) => {
-      for (let i = block.startIndex; i <= block.endIndex; i++) {
-        map.set(i, bi);
-      }
-    });
-    return map;
   }, [blocks]);
 
   const renderLine = useCallback((line: OutputLine) => {
@@ -244,8 +234,8 @@ export function SessionOutputPane({
           <div style={{ height: `${virtualizer.getTotalSize()}px`, width: '100%', position: 'relative' }}>
             {virtualizer.getVirtualItems().map((virtualRow) => {
               const line = output[virtualRow.index];
-              const blockIdx = lineBlockMap.get(virtualRow.index);
-              const isBlockStart = blockIdx !== undefined && blocks[blockIdx]?.startIndex === virtualRow.index;
+              const blockIdx = findBlockIndex(blocks, virtualRow.index);
+              const isBlockStart = blocks[blockIdx]?.startIndex === virtualRow.index;
 
               return (
                 <div

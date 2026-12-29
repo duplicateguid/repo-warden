@@ -8,7 +8,7 @@ import { OpenSurfaces } from '../skins/primitives/Surface';
 import { toast } from 'sonner';
 import type { AnimationLayers } from './BackgroundAnimation';
 import { NotificationSettings } from './notifications/NotificationSettings';
-import { type SettingsConfigSnapshot, DEFAULT_COPILOT_MODEL, getAgentCli } from './settings/settingsValues';
+import { type SettingsConfigSnapshot, DEFAULT_COPILOT_MODEL, changesRepoList, getAgentCli } from './settings/settingsValues';
 import { useDebounce, useLoadSettings, useDebouncedConfigSaves, useCopilotModels } from './settings/useSettingsConfig';
 import { SearchingContext, SettingsPanel, getSettingsSections } from './settings/SettingsSections';
 import { UpdatesSettings } from './settings/UpdatesSettings';
@@ -92,7 +92,10 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
       if (options?.showToast ?? true) {
         toast.success('Settings updated');
       }
-      onConfigChanged?.();
+      // A refetch reads git status in every repository.
+      if (changesRepoList(partial)) {
+        onConfigChanged?.();
+      }
       return updated;
     } catch (err) {
       toast.error(`Failed to save: ${errorMessage(err)}`);

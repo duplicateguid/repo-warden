@@ -1,5 +1,5 @@
 import { trackFeature } from '../lib/usageTracking';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { api, type RefreshStatus, type PRDisplayFields, type PRInfo, type Cantrip, type InstalledPlugin, type RepoEntry } from '../api/client';
@@ -94,6 +94,12 @@ export function useRepoWorkspace(searchQuery: string) {
     setAnimationLayers(layers);
     localStorage.setItem('arcanum-animation-layers', JSON.stringify(layers));
   }, []);
+
+  // The cards' callbacks read the list from here. If they depended on it, a change
+  // to one repository would re-render every card. A layout effect, so that a drop
+  // right after a drag moved a card sees the new order.
+  const repositoriesRef = useRef(repositories);
+  useLayoutEffect(() => { repositoriesRef.current = repositories; }, [repositories]);
 
   // Mirror loadingRepos into a ref so event-driven refreshes can read the
   // latest in-flight set without re-subscribing.
@@ -223,7 +229,7 @@ export function useRepoWorkspace(searchQuery: string) {
   }, [navigate]);
 
   const handleRepoAction = useCallback(async (repoId: string, action: string) => {
-    const repo = repositories.find(r => r.id === repoId);
+    const repo = repositoriesRef.current.find(r => r.id === repoId);
     if (!repo) return;
 
     const ctx: RepoActionContext = { repo, setRepositories, setSyncErrors, addLoading, removeLoading };
@@ -261,13 +267,13 @@ export function useRepoWorkspace(searchQuery: string) {
       default:
         return;
     }
-  }, [repositories, setRepositories, setSyncErrors, addLoading, removeLoading, togglePin, toggleFreeze, navigate, setAmendRepo, setAmendDialogOpen]);
+  }, [setRepositories, setSyncErrors, addLoading, removeLoading, togglePin, toggleFreeze, navigate, setAmendRepo, setAmendDialogOpen]);
 
   const handleRunInTerminal = useCallback((repoId: string, command: string) => {
-    const repo = repositories.find(r => r.id === repoId);
+    const repo = repositoriesRef.current.find(r => r.id === repoId);
     if (!repo) return;
     navigate(`/repo/${repo.id}?tab=terminal`, { state: { command, key: Date.now() } });
-  }, [repositories, navigate]);
+  }, [navigate]);
 
   const handleRunFleetCantrip = (command: string) => {
     setFleetCommand(command);
@@ -317,8 +323,8 @@ export function useRepoWorkspace(searchQuery: string) {
 
   const onDropRepo = useCallback(() => {
     if (sortMode !== 'manual') return;
-    void persistRepoOrder(repositories.map(r => r.path));
-  }, [sortMode, repositories, persistRepoOrder]);
+    void persistRepoOrder(repositoriesRef.current.map(r => r.path));
+  }, [sortMode, persistRepoOrder]);
 
   const filterOrder: FilterKey[] = ['all', 'needs-attention', 'pending-prs', 'clean', 'uncommitted'];
 

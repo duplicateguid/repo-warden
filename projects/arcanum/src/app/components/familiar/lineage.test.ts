@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { buildLineage, familiarKeys, isUnder, linkParents, subagentId, visibleInLineage } from './lineage';
 import {

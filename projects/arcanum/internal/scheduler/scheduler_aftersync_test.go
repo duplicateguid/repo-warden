@@ -2,9 +2,11 @@ package scheduler
 
 import (
 	"context"
-	"slices"
+	"errors"
+	"reflect"
 	"testing"
 
+	"udit.ca/arcanum/internal/git"
 	"udit.ca/arcanum/internal/refresh"
 )
 
@@ -13,36 +15,38 @@ func TestDoRefreshCallsAfterSync(t *testing.T) {
 	s := New(nil, nil)
 	s.repos = func() []string { return []string{"/repos/a", "/repos/frozen", "/repos/b"} }
 	s.SetExcludeFunc(func(path string) bool { return path == "/repos/frozen" })
-	var calls int
-	var synced, failed []string
-	s.SetAfterSync(func(_ context.Context, ok, notOK []string) { calls, synced, failed = calls+1, ok, notOK })
+	var got []Synced
+	s.SetAfterSync(func(_ context.Context, synced Synced) { got = append(got, synced) })
 
 	s.doRefresh(t.Context())
 
-	if calls != 1 || !slices.Equal(synced, []string{"/repos/a", "/repos/b"}) || len(failed) != 0 {
-		t.Fatalf("calls %d, synced %v, failed %v", calls, synced, failed)
+	both := []string{"/repos/a", "/repos/b"}
+	if want := []Synced{{OK: both, Changed: both}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("after-sync calls = %+v, want %+v", got, want)
 	}
 }
 
 func TestSplitSynced(t *testing.T) {
-	summary := &refresh.Summary{Repos: []refresh.RepoResult{
-		{Path: "/ok"}, {Path: "/broken", Error: "rebase conflicts"}, {Path: "/frozen"},
-	}}
-	tests := []struct {
-		name     string
-		excluded func(string) bool
-		synced   []string
-	}{
-		{name: "nothing excluded", synced: []string{"/ok", "/frozen"}},
-		{name: "one excluded", synced: []string{"/ok"},
-			excluded: func(path string) bool { return path == "/frozen" }},
+	of := func(path, status string, changed bool) refresh.SyncedRepo {
+		return refresh.SyncedRepo{Path: path, Result: &git.SyncResult{Status: status, Changed: changed}}
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			synced, failed := splitSynced(summary, tt.excluded)
-			if !slices.Equal(synced, tt.synced) || !slices.Equal(failed, []string{"/broken"}) {
-				t.Errorf("synced %v, failed %v", synced, failed)
-			}
-		})
+	got := splitSynced([]refresh.SyncedRepo{
+		of("/updated", git.SyncStatusSynced, true),
+		of("/current", git.SyncStatusUnchanged, false),
+		of("/skipped", git.SyncStatusSkipped, false),
+		of("/conflict", git.SyncStatusFailed, false),
+		of("/moved, then failed", git.SyncStatusFailed, true),
+		of("/in a stash", git.SyncStatusUnrestored, true),
+		{Path: "/broken", Err: errors.New("no remote")},
+		{Path: "/frozen", Result: &git.SyncResult{Status: git.SyncStatusSkipped}, Excluded: true},
+		{Path: "/busy", Result: &git.SyncResult{Status: git.SyncStatusSkipped, Busy: true}},
+	})
+	want := Synced{
+		OK:      []string{"/updated", "/current", "/skipped"},
+		Failed:  []string{"/conflict", "/moved, then failed", "/in a stash", "/broken"},
+		Changed: []string{"/updated", "/moved, then failed", "/in a stash"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("splitSynced() = %+v, want %+v", got, want)
 	}
 }

@@ -91,6 +91,7 @@ func assertReturnsQuickly(t *testing.T, budget time.Duration, call func() error)
 // Remove the WaitDelay from boundedexec.Command and every case below hangs for
 // its full budget rather than failing.
 func TestGHCallsHonourTheDeadline(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		stub func(*testing.T) string
@@ -116,6 +117,7 @@ func TestGHCallsHonourTheDeadline(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			ghPath := tc.stub(t)
 			ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 			t.Cleanup(cancel)
@@ -141,6 +143,7 @@ func TestGHCallsHonourTheDeadline(t *testing.T) {
 // asserting, which is that *every* target is accounted for rather than the batch
 // stopping at the first wedge.
 func TestBulkPRWritesHonourTheDeadline(t *testing.T) {
+	t.Parallel()
 	targets := []BulkPRTarget{{Repo: "o/r", Number: 1}, {Repo: "o/r", Number: 2}}
 
 	cases := []struct {
@@ -163,6 +166,7 @@ func TestBulkPRWritesHonourTheDeadline(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			ghPath := hangingGHStub(t)
 			ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 			t.Cleanup(cancel)
@@ -191,6 +195,7 @@ func TestBulkPRWritesHonourTheDeadline(t *testing.T) {
 // gives up is reported as cancellation rather than as a GitHub refusal — the two
 // mean different things to the surfaces that render them.
 func TestGHCallsHonourCancellation(t *testing.T) {
+	t.Parallel()
 	ghPath := hangingGHStub(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
@@ -219,6 +224,7 @@ func TestGHCallsHonourCancellation(t *testing.T) {
 // fail good work because gh's credential helper took an extra breath. The output
 // is already in hand, so it is returned.
 func TestWaitDelayAfterACleanExitIsNotAFailure(t *testing.T) {
+	t.Parallel()
 	// Exits 0 with the real answer already written, but leaves a child holding
 	// stdout — exactly the lingering-helper shape, minus any failure.
 	ghPath := writeGHStub(t, "#!/bin/sh\nprintf '{\"body\":\"the body\"}'\nsleep 30 &\nexit 0\n")
@@ -236,6 +242,7 @@ func TestWaitDelayAfterACleanExitIsNotAFailure(t *testing.T) {
 
 // TestRunGHClassification covers the three error shapes at the chokepoint.
 func TestRunGHClassification(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		script    string
@@ -273,6 +280,7 @@ func TestRunGHClassification(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			ghPath := writeGHStub(t, tc.script)
 			ctx, cancel := tc.ctxFn()
 			t.Cleanup(cancel)
@@ -341,6 +349,7 @@ func TestGHCommandAlwaysSetsTheBound(t *testing.T) {
 // is never done, so ErrWaitDelay is the only thing that could turn this into an
 // error.
 func TestGetPRForBranchSurvivesALingeringHelper(t *testing.T) {
+	t.Parallel()
 	const body = `{"number":42,"title":"A real PR","state":"OPEN","reviewDecision":"","statusCheckRollup":[]}`
 	ghPath := writeGHStub(t, "#!/bin/sh\nprintf '"+body+"'\nsleep 30 &\nexit 0\n")
 
@@ -367,6 +376,7 @@ func TestGetPRForBranchSurvivesALingeringHelper(t *testing.T) {
 // the pipe, so each exercises the normalisation and the exit classification
 // together rather than one at a time.
 func TestGetPRForBranchStillReadsTheNoPRExit(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name    string
 		script  string
@@ -394,6 +404,7 @@ func TestGetPRForBranchStillReadsTheNoPRExit(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			ghPath := writeGHStub(t, tc.script)
 			pr, err := assertPRLookup(t, func() (*PRInfo, error) {
 				return GetPRForBranch(context.Background(), t.TempDir(), "main", ghPath, nil)

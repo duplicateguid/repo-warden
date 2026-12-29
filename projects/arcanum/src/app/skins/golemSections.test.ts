@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { GolemAchievement, GolemSecurity, GolemStatsDetail } from '../api/client';
 import { GOLEM, GOLEM_ACHIEVEMENTS } from './golemFixture';

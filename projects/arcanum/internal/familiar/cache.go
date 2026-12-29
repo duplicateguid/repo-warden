@@ -12,8 +12,12 @@ import (
 // RepoState is what a Cache keeps about one repository.
 type RepoState struct {
 	Worktrees []git.WorktreeInfo
-	// Remote is the GitHub "owner/repo" of the origin remote, empty otherwise.
+	// Remote is the GitHub "owner/repo" of the origin remote, empty when it is
+	// not on GitHub or its URL gives no name.
 	Remote string
+	// IsGitHub reports that the origin remote is on GitHub, whether or not
+	// Remote could be read from it.
+	IsGitHub bool
 	// Unlisted reports that Worktrees is empty because they could not be listed,
 	// and not because there are none.
 	Unlisted bool
@@ -98,6 +102,38 @@ func (c *Cache) Repos(paths []string) []Repo {
 		}
 	}
 	return repos
+}
+
+// ReposAt returns the repositories among paths that dir belongs to, as far as is
+// known: those that list the deepest worktree containing it, and those around
+// it that could not be listed.
+func (c *Cache) ReposAt(paths []string, dir string) []string {
+	repos := c.Repos(paths)
+	var at []string
+	if ref, found := deepestWorktree(repos, dir); found {
+		at = c.ReposListing(paths, repos[ref.repo].Worktrees[ref.worktree].Path)
+	}
+	for _, path := range paths {
+		if state, _ := c.Get(path); state.Unlisted && pathContains(path, dir) {
+			at = append(at, path)
+		}
+	}
+	return at
+}
+
+// ReposListing returns the repositories among paths that have a worktree at
+// exactly this directory. There can be several: two tracked entries can be
+// worktrees of one repository.
+func (c *Cache) ReposListing(paths []string, worktree string) []string {
+	worktree = filepath.Clean(worktree)
+	var listing []string
+	for _, path := range paths {
+		state, _ := c.Get(path)
+		if slices.ContainsFunc(state.Worktrees, func(wt git.WorktreeInfo) bool { return filepath.Clean(wt.Path) == worktree }) {
+			listing = append(listing, path)
+		}
+	}
+	return listing
 }
 
 // Missing returns the paths that have not been stored.

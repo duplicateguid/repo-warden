@@ -58,7 +58,7 @@ Theme and appearance choices are kept by the browser and also saved to the confi
 |---------|--------------|
 | List Layout | Ledger style only: the layout of the [list](../pull-requests/) |
 | Display Fields | Which details show: review decision, CI status, diff size, age, target branch and draft status |
-| Auto-refresh interval | How long the list is cached, 120 minutes by default (`pr_cache_ttl_minutes`) |
+| Auto-refresh interval | How long the list and the pull requests on repository cards are cached, 120 minutes by default (`pr_cache_ttl_minutes`) |
 | Expanded view | Ledger style only |
 
 ## Updates

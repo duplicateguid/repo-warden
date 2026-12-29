@@ -241,3 +241,21 @@ func TestConvertHTTPSToSSH(t *testing.T) {
 		})
 	}
 }
+
+func TestIsGitHubURL(t *testing.T) {
+	cases := []struct {
+		url  string
+		want bool
+	}{
+		{url: "git@github.com:owner/repo.git", want: true},
+		{url: "git@github.com-work:owner/repo.git", want: true},
+		{url: "https://GitHub.com/owner/repo.git", want: true},
+		{url: "https://gitlab.example.com/owner/repo.git"},
+		{url: ""},
+	}
+	for _, tc := range cases {
+		if got := IsGitHubURL(tc.url); got != tc.want {
+			t.Errorf("IsGitHubURL(%q) = %v, want %v", tc.url, got, tc.want)
+		}
+	}
+}

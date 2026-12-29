@@ -67,12 +67,11 @@ func (s *Server) prsByBranch() map[prKey]familiar.PRRef {
 	defer s.prCacheMu.RUnlock()
 	prs := make(map[prKey]familiar.PRRef, len(s.prCache))
 	for _, pr := range s.prCache {
-		// A head branch named like its base is a fork's default branch, not
-		// the local branch of that name.
-		if pr.RepoFullName == "" || pr.HeadBranch == "" || pr.HeadBranch == pr.BaseBranch {
+		key, ok := localBranchKey(pr)
+		if !ok {
 			continue
 		}
-		prs[prKey{repo: pr.RepoFullName, branch: pr.HeadBranch}] = familiar.PRRef{
+		prs[key] = familiar.PRRef{
 			Number: pr.Number, URL: pr.URL, State: pr.State, IsDraft: pr.IsDraft,
 			Title: pr.Title, Checks: pr.CheckStatus, Review: pr.ReviewDecision,
 		}

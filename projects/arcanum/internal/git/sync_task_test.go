@@ -127,7 +127,7 @@ func TestSyncTaskBranch(t *testing.T) {
 				headKey: {{output: "remote1"}}, remoteKey: {{output: "remote1"}},
 				ancestorKey: ok, rebaseMain: ok,
 			},
-			wantStatus: SyncStatusSynced, wantDetail: "up to date",
+			wantStatus: SyncStatusUnchanged, wantDetail: "up to date",
 			wantNot: []string{"push"},
 		},
 		{

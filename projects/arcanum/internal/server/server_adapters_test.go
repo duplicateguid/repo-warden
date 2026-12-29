@@ -28,18 +28,18 @@ func (r *adapterRecordingRunner) Run(_ context.Context, repoPath string, args ..
 	return adapterRunnerOutput(repoPath, key), nil
 }
 
+const adapterStatusCall = "status --porcelain=v2 --branch"
+
 func adapterRunnerOutput(repoPath, key string) string {
 	switch key {
 	case "rev-parse --abbrev-ref HEAD":
 		return "main"
-	case "status --porcelain --untracked-files=normal":
-		return ""
-	case "log -1 --format=%cr":
-		return "just now"
+	case adapterStatusCall:
+		return "# branch.oid abcdef1234567890\n# branch.head main\n"
+	case "log -1 --format=%h%x00%cr":
+		return "abcdef1\x00just now"
 	case "log -1 --format=%s":
 		return "initial commit"
-	case "rev-parse --short HEAD":
-		return "abcdef1"
 	case "remote get-url origin":
 		return "https://github.com/example/arcanum.git"
 	case "worktree list --porcelain":
@@ -68,7 +68,7 @@ func TestDefaultGitServiceMethodsDelegateToGitPackage(t *testing.T) {
 		act      func(defaultGitService) error
 		wantCall string
 	}{
-		{name: "get repo info", act: func(s defaultGitService) error { _, err := s.GetRepoInfo(t.Context(), repoPath); return err }, wantCall: "rev-parse --abbrev-ref HEAD"},
+		{name: "get repo info", act: func(s defaultGitService) error { _, err := s.GetRepoInfo(t.Context(), repoPath); return err }, wantCall: adapterStatusCall},
 		{name: "fetch", act: func(s defaultGitService) error { return s.Fetch(t.Context(), repoPath) }, wantCall: "fetch --all"},
 		{name: "pull", act: func(s defaultGitService) error { return s.Pull(t.Context(), repoPath) }, wantCall: "pull --ff-only --no-recurse-submodules . refs/remotes/origin/main"},
 		{name: "amend without push", act: func(s defaultGitService) error { return s.AmendAndPush(t.Context(), repoPath, "updated", false) }, wantCall: "commit --amend --message updated"},

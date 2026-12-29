@@ -12,6 +12,7 @@ import {
 import { FleetMenu } from '../components/FleetMenu';
 import { TopbarActions, useTopbar } from '../shell/ShellContext';
 import { useAppearance } from '../context/AppearanceContext';
+import { PRBadgesProvider } from '../context/PRBadgesContext';
 import { BADGE_SKIN, TOOLBAR_ICON, TOOLBAR_PRIMARY, sectionIconButton, toolbarIconButton } from '../lib/controls';
 import { AWAITING_FIRST_REFRESH } from '../lib/refreshText';
 import { formatRelativeTime, REFRESH_AGE } from '../lib/relativeTime';
@@ -70,32 +71,31 @@ interface RepoGridProps {
 function RepoGrid({ ws, which, trailing }: Readonly<RepoGridProps>) {
   const repos = which === 'pinned' ? ws.pinnedRepos : ws.unpinnedRepos;
   const gridClass = useRepoGridClass();
+  // Dragging works on positions in the whole list, not in this section.
+  const listIndex = useMemo(() => new Map(ws.repositories.map((repo, i) => [repo.id, i])), [ws.repositories]);
   return (
     <div className={gridClass}>
-      {repos.map((repo, position) => {
-        const originalIndex = ws.repositories.findIndex(r => r.id === repo.id);
-        return (
-          <SkinSlot
-            key={repo.id}
-            name="repoCard"
-            // The card's code loads on first use; hold its place so the landing view never blanks.
-            fallback={<RepoCardSkeleton />}
-            ordinal={position + 1}
-            repo={repo}
-            index={originalIndex}
-            onAction={ws.handleRepoAction}
-            moveRepo={ws.moveRepo}
-            onDrop={ws.onDropRepo}
-            isLoading={ws.loadingRepos.has(repo.id)}
-            isPinned={ws.pinnedIds.has(repo.id)}
-            isFrozen={ws.frozenIds.has(repo.id)}
-            isDndEnabled={ws.sortMode === 'manual'}
-            syncError={ws.syncErrors.get(repo.id)}
-            prDisplayFields={ws.prDisplayFields}
-            onPRLoaded={ws.handlePRLoaded}
-          />
-        );
-      })}
+      {repos.map((repo, position) => (
+        <SkinSlot
+          key={repo.id}
+          name="repoCard"
+          // The card's code loads on first use; hold its place so the landing view never blanks.
+          fallback={<RepoCardSkeleton />}
+          ordinal={position + 1}
+          repo={repo}
+          index={listIndex.get(repo.id) ?? -1}
+          onAction={ws.handleRepoAction}
+          moveRepo={ws.moveRepo}
+          onDrop={ws.onDropRepo}
+          isLoading={ws.loadingRepos.has(repo.id)}
+          isPinned={ws.pinnedIds.has(repo.id)}
+          isFrozen={ws.frozenIds.has(repo.id)}
+          isDndEnabled={ws.sortMode === 'manual'}
+          syncError={ws.syncErrors.get(repo.id)}
+          prDisplayFields={ws.prDisplayFields}
+          onPRLoaded={ws.handlePRLoaded}
+        />
+      ))}
       {trailing}
     </div>
   );
@@ -394,7 +394,14 @@ export function RepositoriesView({ ws }: Readonly<{ ws: RepoWorkspace }>) {
       </SectionHeader>
       <StatusFilterBar ws={ws} />
 
-      {ws.loading ? <RepoGridSkeleton /> : <RepoSections ws={ws} hasPinned={hasPinned} />}
+      {ws.loading ? (
+        <RepoGridSkeleton />
+      ) : (
+        // Inside the branch, so the badges are asked for once the server has read the repositories.
+        <PRBadgesProvider>
+          <RepoSections ws={ws} hasPinned={hasPinned} />
+        </PRBadgesProvider>
+      )}
 
       {!ws.loading && ws.sortedAndFilteredRepos.length === 0 && <RepoEmptyState ws={ws} />}
     </div>

@@ -63,6 +63,7 @@ func captureLog(t *testing.T) *bytes.Buffer {
 // TestSyncRepo_ConflictingRestoreIsNotSynced is the fault this had: the sync
 // said that it went well, and left conflict markers and a stash nobody knew of.
 func TestSyncRepo_ConflictingRestoreIsNotSynced(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		setup func(e *sharedBranchEnv)
@@ -90,6 +91,7 @@ func TestSyncRepo_ConflictingRestoreIsNotSynced(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			e := newSharedBranchEnv(t)
 			tt.setup(e)
 
@@ -123,14 +125,16 @@ func TestSyncRepo_ConflictingRestoreIsNotSynced(t *testing.T) {
 // TestSyncRepo_EditedWhileStashed has the user write the file again after its
 // changes were put aside. Neither version may be lost.
 func TestSyncRepo_EditedWhileStashed(t *testing.T) {
+	t.Parallel()
 	const later = "edited later\n"
 	for _, step := range []string{"merge", "stash apply"} {
 		t.Run("before "+step, func(t *testing.T) {
+			t.Parallel()
 			e := newSharedBranchEnv(t)
 			e.pushToMain(fileMain, "main\n")
 			gitRun(t, e.mine, "checkout", "main")
 			e.write(fileShared, mineEdit)
-			useRunner(t, &hookRunner{Runner: execRunner{}, dir: e.mine, before: func(args []string) (bool, string, error) {
+			routeRunner(t, &hookRunner{Runner: execRunner{}, dir: e.mine, before: func(args []string) (bool, string, error) {
 				if strings.HasPrefix(strings.Join(args, " "), step) {
 					e.write(fileShared, later)
 				}
@@ -154,11 +158,12 @@ func TestSyncRepo_EditedWhileStashed(t *testing.T) {
 // TestSyncRepo_EditedWhileItIsStored has the user write the file after the stash
 // was stored and before the working tree is reset.
 func TestSyncRepo_EditedWhileItIsStored(t *testing.T) {
+	t.Parallel()
 	const later = "edited later\n"
 	e := newSharedBranchEnv(t)
 	e.advanceMain()
 	e.write(fileShared, mineEdit)
-	useRunner(t, &hookRunner{Runner: execRunner{}, dir: e.mine, before: func(args []string) (bool, string, error) {
+	routeRunner(t, &hookRunner{Runner: execRunner{}, dir: e.mine, before: func(args []string) (bool, string, error) {
 		if args[0] == gitSubcmdUpdateRef && args[1] != "-d" {
 			e.write(fileShared, later)
 		}
@@ -178,6 +183,7 @@ func TestSyncRepo_EditedWhileItIsStored(t *testing.T) {
 // one that upstream made. The files merge, but what was staged is only in the
 // stash.
 func TestSyncRepo_StagedPartConflicts(t *testing.T) {
+	t.Parallel()
 	const staged = "staged\n"
 	e := newSharedBranchEnv(t)
 	e.pushToMain(fileShared, upstreamEdit)
@@ -287,6 +293,7 @@ func TestSyncRepo_StashNotDropped(t *testing.T) {
 // TestSyncRepo_RecoversWhatAKilledSyncLeft puts the changes of a worktree aside
 // as a sync does, and then has the process that did it go away.
 func TestSyncRepo_RecoversWhatAKilledSyncLeft(t *testing.T) {
+	t.Parallel()
 	e := newSharedBranchEnv(t)
 	sibling := e.addSibling()
 	killed := &workTree{repoPath: sibling}
@@ -295,8 +302,8 @@ func TestSyncRepo_RecoversWhatAKilledSyncLeft(t *testing.T) {
 	}
 
 	// While it is alive, a sync elsewhere leaves its stash alone.
-	if res, err := SyncRepo(t.Context(), e.mine); err != nil || res.Status != SyncStatusSynced {
-		t.Errorf("SyncRepo() = %+v, %v, want it synced", res, err)
+	if res, err := SyncRepo(t.Context(), e.mine); err != nil || res.Status != SyncStatusUnchanged {
+		t.Errorf("SyncRepo() = %+v, %v, want nothing to do", res, err)
 	}
 	if entry := gitRun(t, e.mine, "for-each-ref", "--format=%(objectname)", autoStashRefs); entry != killed.stash.sha {
 		t.Errorf("auto-stash = %q, want %s still there", entry, killed.stash.sha)
@@ -314,8 +321,8 @@ func TestSyncRepo_RecoversWhatAKilledSyncLeft(t *testing.T) {
 		t.Errorf("stash = %q, want it to name the branch", list)
 	}
 
-	if res, err := SyncRepo(t.Context(), e.mine); err != nil || res.Status != SyncStatusSynced {
-		t.Errorf("next SyncRepo() = %+v, %v, want it synced", res, err)
+	if res, err := SyncRepo(t.Context(), e.mine); err != nil || res.Status != SyncStatusUnchanged {
+		t.Errorf("next SyncRepo() = %+v, %v, want nothing to do", res, err)
 	}
 	gitRun(t, sibling, "stash", "pop")
 	assertFile(t, sibling, fileShared, siblingEdit)
@@ -332,6 +339,7 @@ func TestSyncRepo_StoppedAtEachCommand(t *testing.T) {
 		"default branch": func(e *sharedBranchEnv) { gitRun(e.t, e.mine, "checkout", "main") },
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			for n, finished := 1, false; !finished; n++ {
 				e := newSharedBranchEnv(t)
 				e.advanceMain()
@@ -339,11 +347,11 @@ func TestSyncRepo_StoppedAtEachCommand(t *testing.T) {
 				e.write(fileShared, mineEdit)
 				e.addWIP()
 				r := &stoppedRunner{Runner: execRunner{}, count: n}
-				useRunner(t, r)
+				unroute := routeRunner(t, r)
 
 				res, err := SyncRepo(t.Context(), e.mine)
 
-				SetRunner(nil)
+				unroute()
 				finished = r.count > 0
 				assertFile(t, e.mine, fileWIP, contentWIP)
 				if err == nil && res.Status == SyncStatusUnrestored {

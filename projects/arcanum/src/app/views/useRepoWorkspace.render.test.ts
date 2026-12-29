@@ -14,7 +14,6 @@ const apiMock = vi.hoisted(() => ({
   openTerminal: vi.fn(),
   syncRepo: vi.fn(),
   switchToSSH: vi.fn(),
-  postSync: vi.fn(),
   updateConfig: vi.fn(),
   scan: vi.fn(),
 }));
@@ -118,7 +117,6 @@ beforeEach(() => {
   apiMock.getRefreshStatus.mockResolvedValue(null);
   apiMock.listRunes.mockResolvedValue({ runes: [] });
   apiMock.listAspects.mockResolvedValue({ aspects: [] });
-  apiMock.postSync.mockResolvedValue(undefined);
   apiMock.updateConfig.mockResolvedValue(undefined);
   apiMock.scan.mockResolvedValue({ found: 0, added: 0, removed: 0 });
   docsContextMock.useDocsContext.mockReturnValue({ docsStatus: null, startDocs: vi.fn(), stopDocs: vi.fn() });
@@ -223,15 +221,17 @@ describe('useRepoWorkspace render actions', () => {
   });
 
   it.each([
-    ['synced', 'toast.success', 'Synced repo-one: rebased and pushed', ['r1']],
-    ['cleaned', 'toast.success', 'repo-one: already up to date', ['r1']],
-    ['skipped', 'toast.info', 'repo-one: no upstream', []],
-    ['failed', 'toast.error', 'repo-one: merge conflict', []],
-    ['unrestored', 'toast.error', 'repo-one: in a stash', []],
-  ] as const)('reports a %s sync result', async (status, toastKind, message, postSyncIds) => {
+    ['synced', 'toast.success', 'Synced repo-one: rebased and pushed'],
+    ['unchanged', 'toast.success', 'repo-one: up to date'],
+    ['cleaned', 'toast.success', 'repo-one: merged branch removed'],
+    ['skipped', 'toast.info', 'repo-one: no upstream'],
+    ['failed', 'toast.error', 'repo-one: merge conflict'],
+    ['unrestored', 'toast.error', 'repo-one: in a stash'],
+  ] as const)('reports a %s sync result', async (status, toastKind, message) => {
     const detailByStatus = {
       synced: 'rebased and pushed',
-      cleaned: 'already up to date',
+      unchanged: 'up to date',
+      cleaned: 'merged branch removed',
       skipped: 'no upstream',
       failed: 'merge conflict',
       unrestored: 'in a stash',
@@ -244,7 +244,6 @@ describe('useRepoWorkspace render actions', () => {
 
     expect(apiMock.syncRepo).toHaveBeenCalledWith('r1');
     expect(rendered.result.current.repositories[0].lastCommit).toBe('def456');
-    expect(apiMock.postSync).toHaveBeenCalledWith(postSyncIds);
     if (toastKind === 'toast.info') {
       expect(toastMock.info).toHaveBeenCalledWith(message);
     } else if (toastKind === 'toast.error') {
@@ -406,6 +405,18 @@ describe('useRepoWorkspace render actions', () => {
     expect(apiMock.syncRepo).toHaveBeenCalledTimes(1);
     expect(apiMock.syncRepo).toHaveBeenCalledWith('r2');
     expect(toastMock.success).toHaveBeenCalledWith('Sync complete: 1 synced, 1 skipped', { id: 'toast-id' });
+  });
+
+  it('counts what each repository came to on dashboard Sync All', async () => {
+    const statuses = ['synced', 'cleaned', 'unchanged', 'unchanged', 'skipped'];
+    apiMock.syncRepo.mockImplementation((id: string) =>
+      Promise.resolve({ result: { status: statuses[Number(id)], detail: 'ok' }, repo: undefined }));
+    const rendered = await renderWorkspace(statuses.map((_, i) => repo({ id: String(i), name: `repo-${i}`, path: `/x/${i}` })));
+
+    await act(async () => { await rendered.result.current.handleGlobalAction('syncAll'); });
+
+    expect(toastMock.success).toHaveBeenCalledWith('Sync complete: 1 synced, 1 cleaned, 2 unchanged, 1 skipped', { id: 'toast-id' });
+    expect(rendered.result.current.syncErrors.size).toBe(0);
   });
 
   it.each([

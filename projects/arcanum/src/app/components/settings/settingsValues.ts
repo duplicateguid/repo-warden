@@ -6,6 +6,19 @@ export type SettingsConfigSnapshot = {
   port: number;
 };
 
+/**
+ * The saved settings the repository list is drawn from: `GET /api/repos` reads
+ * `repos`, and the list takes its pins, frozen repositories and pull request
+ * badge fields from the config read that goes with it. Add a key here when the
+ * server or the list starts to read it.
+ */
+const REPO_LIST_SETTINGS = ['repos', 'pinned_repos', 'auto_sync_excluded_repos', 'pr_display'] as const satisfies ReadonlyArray<keyof AppConfig>;
+
+/** Whether saving `partial` changes what the repository list shows. */
+export function changesRepoList(partial: Partial<AppConfig>): boolean {
+  return REPO_LIST_SETTINGS.some((key) => partial[key] !== undefined);
+}
+
 /** Returns `singular` when `count` is exactly 1, otherwise the plural form
  * (defaults to `singular + "s"`). Used for user-visible result messages. */
 export function pluralize(count: number, singular: string, plural = `${singular}s`): string {

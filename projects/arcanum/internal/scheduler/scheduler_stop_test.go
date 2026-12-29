@@ -108,7 +108,7 @@ func TestEndingTheSchedulerStopsASync(t *testing.T) {
 			repo, started := newHungRepo(t)
 			log := &lockedLog{}
 			s := New(nil, log)
-			s.SetAfterSync(func(context.Context, []string, []string) { t.Error("the after-sync step ran") })
+			s.SetAfterSync(func(context.Context, Synced) { t.Error("the after-sync step ran") })
 			bus := notification.NewEventBus()
 			unsubscribe := bus.Subscribe(notification.SubscribeFilter{}, func(e notification.Event) {
 				t.Errorf("published %s: %s", e.Notification.Type, e.Notification.Title)
@@ -214,7 +214,7 @@ func TestClosedLocksEndARun(t *testing.T) {
 	log := &lockedLog{}
 	s := New(nil, log)
 	s.SetLocks(locks)
-	s.SetAfterSync(func(context.Context, []string, []string) { t.Error("the after-sync step ran") })
+	s.SetAfterSync(func(context.Context, Synced) { t.Error("the after-sync step ran") })
 	asked := 0
 	s.repos = func() []string {
 		asked++

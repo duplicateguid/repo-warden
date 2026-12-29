@@ -156,10 +156,16 @@ func TestStreamSecurityFixStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	w := httptest.NewRecorder()
-	srv.streamSecurityFixStatus(ctx, w, w, id)
+	// The job never ends, so the stream is ended once it has sent what is
+	// checked below.
+	srv.streamSecurityFixStatus(ctx, w, flushFunc(func() {
+		if strings.Contains(w.Body.String(), "event: step") {
+			cancel()
+		}
+	}), id)
 
 	body := w.Body.String()
 	for _, want := range []string{"event: output", "line one", "event: step"} {
@@ -168,6 +174,11 @@ func TestStreamSecurityFixStatus(t *testing.T) {
 		}
 	}
 }
+
+// flushFunc is an http.Flusher that calls itself on each flush.
+type flushFunc func()
+
+func (f flushFunc) Flush() { f() }
 
 func TestStreamSecurityFixStatusCompletesWhenJobMissing(t *testing.T) {
 	srv := NewWithDeps(&config.Config{}, &mockGit{}, &mockScanner{}, func(*config.Config) error { return nil }, WithSecurityDir(t.TempDir()), WithPluginDirs(t.TempDir(), t.TempDir()))

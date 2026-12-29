@@ -30,7 +30,7 @@ Pinned repositories appear first, in their own section.
 
 | Control | What it does |
 |---------|--------------|
-| **Sync All** | Fetches, rebases and pushes every repository that is not frozen. A summary counts what was synced, cleaned, skipped and failed |
+| **Sync All** | Fetches, rebases and pushes every repository that is not frozen, eight at a time. A summary counts what was synced, cleaned, unchanged, skipped and failed |
 | Scan for repositories | Looks in every [scan root](../settings/#repositories) for new and removed repositories |
 | Fleet (lightning icon) | Runs a cantrip across all repositories. Output appears in a **Fleet Operations** pane beside the cards. Shown only while you have a cantrip with the scope "all repositories" |
 
@@ -52,7 +52,7 @@ A card shows the name (the path is in the tooltip), the branch and the last pull
 | Security | The result of the last [security scan](../repository-detail/#security). Selecting it opens the Security tab |
 | Sync failed | The last sync failed. The tooltip says why |
 
-A GitHub repository with an open pull request also shows its number, review and CI state, size, age and target branch.
+A GitHub repository with an open pull request also shows its number, review and CI state, size, age and target branch. These are cached for up to [`pr_cache_ttl_minutes`](../../configuration/pull-requests/#pr_cache_ttl_minutes), so a pull request just opened or closed may take that long to show. To fetch them again now, use **Refresh** on [Pull Requests](../pull-requests/).
 
 The git state of a repository is one of: Clean, Uncommitted, Ahead of Remote, Behind Remote, Diverged or Conflict.
 
@@ -74,6 +74,8 @@ Pins and frozen repositories are saved in the configuration, so they apply in ev
 ### Syncing
 
 Sync sets uncommitted changes aside when the branch has to move, and restores them afterwards. If they conflict with the update, the card and a notification name the stash that keeps them. On the default branch it fast-forwards. On a task branch it rebases onto the remote branch and the default branch, then pushes with a lease. A branch that was deleted on the remote is cleaned up and the default branch checked out. If a step conflicts, the branch is put back. Some files can still be lost: see the [known problems](../../cli-reference/sync/#known-problems) of [`arc sync`](../../cli-reference/sync/).
+
+A sync that changed something, scheduled or not, is followed by a [security scan](../repository-detail/#security) of that repository. One that found nothing to do is not.
 
 One change runs on a repository at a time. Syncing a card while the scheduled sync, or another request, is at work on it reports `already syncing` and does nothing; pulling and amending it fail with the same message.
 

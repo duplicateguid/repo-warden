@@ -30,7 +30,8 @@ func TestSyncAllReposLeavesABusyRepository(t *testing.T) {
 	events := make(chan notification.Notification, 10)
 	unsubscribe := bus.Subscribe(notification.SubscribeFilter{}, func(e notification.Event) { events <- e.Notification })
 
-	summary := s.syncAllRepos(t.Context(), []string{busy, free}, nil)
+	synced := s.syncAllRepos(t.Context(), []string{busy, free}, nil)
+	summary := refresh.SummarizeSyncs(synced)
 	s.emitRefreshEvents(bus, summary)
 	unsubscribe()
 
@@ -40,8 +41,8 @@ func TestSyncAllReposLeavesABusyRepository(t *testing.T) {
 	if got := summary.Repos[0].Branches[0]; got.Status != refresh.StatusSkipped || got.Detail != repolock.ErrBusy.Error() {
 		t.Errorf("result of the busy repository = %+v", got)
 	}
-	if synced, failed := splitSynced(summary, nil); !slices.Equal(synced, []string{free}) || len(failed) != 0 {
-		t.Errorf("splitSynced() = %v, %v, want the busy one in neither", synced, failed)
+	if got := splitSynced(synced); !slices.Equal(got.OK, []string{free}) || len(got.Failed) != 0 {
+		t.Errorf("splitSynced() = %+v, want the busy one nowhere", got)
 	}
 	// Skipped for being busy is not divergence.
 	if complete := <-events; complete.Type != notification.EventRefreshComplete || len(events) != 0 {
@@ -90,7 +91,7 @@ func TestSyncAllReposOfWorktreesOfOneRepository(t *testing.T) {
 	t.Cleanup(func() { git.SetRunner(nil) })
 	paths := newWorktrees(t, 3)
 
-	summary := New(nil, io.Discard).syncAllRepos(t.Context(), paths, nil)
+	summary := refresh.SummarizeSyncs(New(nil, io.Discard).syncAllRepos(t.Context(), paths, nil))
 
 	if summary.TotalUpdated != len(paths) || summary.TotalErrors != 0 {
 		t.Errorf("summary = %+v, want every worktree synced", summary)

@@ -14,7 +14,7 @@ tags = ["contributing", "build", "golem"]
 
 The build first vets the Go code for macOS (see [Fast Checks](#fast-checks)), then has these stages:
 
-1. **`gol build pnpm arcanum --local`** — installs the locked frontend dependencies, type-checks, compiles React to `internal/server/dist/`, and runs the vitest suite with coverage
+1. **`gol build pnpm arcanum --local`** — installs the locked frontend dependencies, type-checks, compiles React to `internal/server/dist/`, writes a brotli and a gzip copy of each script and stylesheet of a kilobyte or more beside it, and runs the vitest suite with coverage
 2. **`gol build go arcanum --local`** — tests the backend and compiles a single binary with `//go:embed all:dist`
 3. **`task install-arcanum`** — copies binary to `~/bin/arc`, generates bash completion
 
@@ -45,6 +45,27 @@ The Go tests run with a temporary home directory, which is removed afterwards, b
 Like every task in this repository, they first run `gol repo-version`, and Golem may update itself when it starts.
 
 The fast checks do not replace `task build-arcanum`, which also builds the bundle and the binary: run it before you open a pull request.
+
+## Measuring Performance
+
+These measurements are for comparing a change with what was there before. Take both
+sides on the same machine, note its load (`uptime`), and run one measurement at a time.
+
+| What | Command |
+|------|---------|
+| Time and allocations of one status read and one worktree listing | `go test ./internal/git/ -run '^$' -bench 'GetRepoInfo|ListWorktrees' -benchmem -count=5` (in `projects/arcanum`) |
+| `git` and `gh` processes per request | `go test ./internal/server/ -run TestProcessCounts -v` (in `projects/arcanum`) |
+| Start-up asset sizes, asset response headers and endpoint times | `task build-arcanum`, then `scripts/perf-baseline.sh <scratch-dir>` |
+| Go test time per package, all packages at once | `GOFLAGS=-count=1 task check-go PKG=./...` |
+| Go test time per package, one at a time | `GOFLAGS='-count=1 -p=1' task check-go PKG=./...` |
+| vitest time (its `Duration` line) | `task check-ui FILES=src` |
+
+`scripts/perf-baseline.sh` serves the [demo data](https://github.com/duplicateguid/repo-warden/blob/main/docs/scripts/demo-data.sh) in its sandbox on a free port, so it needs
+what that script needs (Linux, `bwrap`, `git`, `/usr/bin/python3`) and leaves your
+running service alone. `gh` is a stub there, so the times include no request to GitHub.
+
+`TestProcessCounts` is part of the ordinary tests: it fails when one of these requests
+starts more processes than the limit written beside it.
 
 ## Task Commands
 

@@ -92,7 +92,7 @@ func syncSucceeded(result *git.SyncResult) bool {
 
 func printSyncResult(result *git.SyncResult) {
 	switch result.Status {
-	case git.SyncStatusSynced:
+	case git.SyncStatusSynced, git.SyncStatusUnchanged:
 		fmt.Println(ui.Success.Render("✓ " + result.Detail))
 	case git.SyncStatusCleaned:
 		fmt.Println(ui.CyanText.Render("♻ " + result.Detail))
@@ -198,9 +198,10 @@ func syncAllRepos(ctx context.Context, repos []string, dryRun bool) (ok, notOK [
 
 // syncSummary renders how many repositories ended with each status.
 func syncSummary(counts map[string]int) string {
-	summary := fmt.Sprintf("%s synced, %s cleaned, %s skipped, %s failed",
+	summary := fmt.Sprintf("%s synced, %s cleaned, %s unchanged, %s skipped, %s failed",
 		ui.Success.Render(strconv.Itoa(counts[git.SyncStatusSynced])),
 		ui.CyanText.Render(strconv.Itoa(counts[git.SyncStatusCleaned])),
+		ui.Dim.Render(strconv.Itoa(counts[git.SyncStatusUnchanged])),
 		ui.Dim.Render(strconv.Itoa(counts[git.SyncStatusSkipped])),
 		ui.Error.Render(strconv.Itoa(counts[git.SyncStatusFailed])))
 	if unrestored := counts[git.SyncStatusUnrestored]; unrestored > 0 {

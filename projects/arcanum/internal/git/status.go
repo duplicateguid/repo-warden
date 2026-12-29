@@ -57,29 +57,6 @@ type RepoInfo struct {
 	Error string `json:"error,omitempty"`
 }
 
-func countUncommitted(statusOutput string) int {
-	if statusOutput == "" {
-		return 0
-	}
-	// Count porcelain lines without allocating a slice via strings.Split. The
-	// output has no trailing newline, so line count is newline count + 1.
-	return strings.Count(statusOutput, "\n") + 1
-}
-
-func detectConflicts(statusOutput string) bool {
-	if statusOutput == "" {
-		return false
-	}
-	for _, line := range strings.Split(statusOutput, "\n") {
-		if len(line) >= 2 && (line[0] == 'U' || line[1] == 'U' ||
-			(line[0] == 'A' && line[1] == 'A') ||
-			(line[0] == 'D' && line[1] == 'D')) {
-			return true
-		}
-	}
-	return false
-}
-
 func determineStatus(uncommitted int, ahead, behind int) RepoStatus {
 	switch {
 	case uncommitted > 0:
@@ -108,32 +85,20 @@ func GetRepoInfo(ctx context.Context, repoPath string) (*RepoInfo, error) {
 	}
 
 	ctx, r := startReading(ctx)
-	branch, err := parseBranch(ctx, repoPath)
+	tree, err := readStatus(ctx, repoPath)
 	if err != nil {
 		return nil, err
 	}
-	info.Branch = branch
-
-	statusOut, err := run(ctx, repoPath, "status", "--porcelain")
-	if err != nil {
-		return nil, fmt.Errorf("getting status: %w", err)
+	if tree.head == "" {
+		return nil, fmt.Errorf("getting branch: %w", errNoCommits)
 	}
-
-	info.UncommittedChanges = countUncommitted(statusOut)
-
-	if detectConflicts(statusOut) {
-		info.Status = StatusConflict
-	} else {
-		info.Ahead, info.Behind = parseAheadBehind(ctx, repoPath)
-		info.Status = determineStatus(info.UncommittedChanges, info.Ahead, info.Behind)
+	info.Branch = tree.branchName()
+	info.UncommittedChanges = tree.changes
+	info.Status = tree.status()
+	if !tree.conflict {
+		info.Ahead, info.Behind = tree.ahead, tree.behind
 	}
-
-	if commitTime, err := run(ctx, repoPath, "log", "-1", "--format=%cr"); err == nil {
-		info.LastCommit = commitTime
-	}
-	if headSHA, err := run(ctx, repoPath, gitSubcmdRevParse, "--short", "HEAD"); err == nil {
-		info.HeadCommit = headSHA
-	}
+	info.HeadCommit, info.LastCommit = headCommit(ctx, repoPath)
 
 	info.LastPull = getLastPullTime(repoPath)
 
@@ -141,7 +106,7 @@ func GetRepoInfo(ctx context.Context, repoPath string) (*RepoInfo, error) {
 	// protocol from it, instead of running `git remote get-url origin` for each.
 	if remoteURL, err := GetRemoteURL(ctx, repoPath); err == nil {
 		info.RemoteURL = remoteURL
-		info.IsGitHub = strings.Contains(strings.ToLower(remoteURL), "github.com")
+		info.IsGitHub = IsGitHubURL(remoteURL)
 		info.RemoteProtocol = DetectProtocol(remoteURL)
 	} else {
 		info.RemoteProtocol = ProtocolUnknown
@@ -176,11 +141,19 @@ func attachWorktreeSummary(ctx context.Context, info *RepoInfo, repoPath string)
 	if len(worktrees) <= 1 {
 		return
 	}
-	defaultBranch, _ := GetDefaultBranch(ctx, repoPath)
-	for i := range worktrees {
-		enrichWorktreeStatus(ctx, &worktrees[i], defaultBranch)
-	}
+	enrichWorktrees(ctx, repoPath, worktrees)
 	info.Worktrees = worktrees
+}
+
+// headCommit returns the short id of the commit at HEAD and how long ago it was
+// made, both "" when git cannot tell.
+func headCommit(ctx context.Context, repoPath string) (id, age string) {
+	out, err := answer(ctx, repoPath, "log", "-1", "--format=%h%x00%cr")
+	if err != nil {
+		return "", ""
+	}
+	id, age, _ = strings.Cut(strings.TrimSpace(out), "\x00")
+	return id, age
 }
 
 func getLastPullTime(repoPath string) string {

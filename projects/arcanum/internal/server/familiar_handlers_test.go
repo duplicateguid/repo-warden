@@ -607,6 +607,7 @@ func TestSessionNotifications(t *testing.T) {
 }
 
 func TestFamiliarWatcherEndToEnd(t *testing.T) {
+	t.Parallel()
 	source := &fakeSource{}
 	source.set(famSession("one", famTree, familiar.StatusBusy))
 	g := newFamGit()

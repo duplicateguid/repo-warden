@@ -51,7 +51,34 @@ jobs:
         artifacts/projects/arcanum/arc-darwin-amd64
         artifacts/projects/arcanum/SHA256SUMS
 
-  # Last, so that every job above has a time. It also runs after a failure.
+  # The only place where a macOS binary is started. It comes after the release and
+  # no job needs it, so neither a failure nor a missing runner holds a release
+  # back: a failure turns the run red, with the release already out.
+  smoke-macos:
+    needs: ci
+    if: ${{ github.ref == 'refs/heads/main' }} # the macOS binaries are built there only
+    runs-on: macos-latest # arm64
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # Uploaded by golem's build job, from artifacts/projects/.
+      - name: Download the binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: build-projects
+          path: artifacts/projects
+
+      - name: Run the arm64 binary
+        run: |
+          chmod +x artifacts/projects/arcanum/arc-darwin-arm64 # artifacts do not keep file modes
+          ./scripts/smoke-arc.sh artifacts/projects/arcanum/arc-darwin-arm64 darwin
+
+  # After the build and the release, so that their jobs have a time. It does not
+  # wait for smoke-macos, and also runs after a failure.
   stats:
     needs: ci
     if: ${{ !cancelled() }}

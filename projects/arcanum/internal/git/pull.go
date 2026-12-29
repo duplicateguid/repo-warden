@@ -111,9 +111,7 @@ func (p *pull) rebase(ctx context.Context, args []string, behind bool) error {
 		}
 		return ForRetry(err)
 	}
-	// With pull.twohead=ours a rebase drops every commit as "already upstream",
-	// and `-c pull.twohead` does not override it there.
-	command := []string{"-c", configNoDirectoryRenames, "-c", configNoRecurse, gitSubcmdRebase, flagNoAutoStash, "--strategy=ort"}
+	command := []string{"-c", configNoDirectoryRenames, "-c", configNoRecurse, gitSubcmdRebase, flagNoAutoStash, flagStrategyORT}
 	out, err := run(ctx, p.repoPath, append(command, args...)...)
 	if err == nil {
 		return nil

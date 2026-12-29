@@ -13,11 +13,16 @@ const (
 	detailRebaseHidden      = "the commits of the branch have to be rebased, which could overwrite files marked assume-unchanged. Unmark them with `git update-index --no-assume-unchanged <file>`, then sync again"
 )
 
+// flagStrategyORT is for every rebase. With pull.twohead=ours one that names no
+// strategy drops each commit as "already upstream", and `-c pull.twohead` does
+// not override it there.
+const flagStrategyORT = "--strategy=ort"
+
 // Rebase runs git rebase onto the given branch (e.g. "origin/main"), following
 // no directory rename. It fails when there are uncommitted changes. See
 // readyToRebase for what it would overwrite.
 func Rebase(ctx context.Context, repoPath, onto string) error {
-	out, err := run(ctx, repoPath, "-c", configNoDirectoryRenames, "-c", configNoRecurse, gitSubcmdRebase, flagNoAutoStash, onto)
+	out, err := run(ctx, repoPath, "-c", configNoDirectoryRenames, "-c", configNoRecurse, gitSubcmdRebase, flagNoAutoStash, flagStrategyORT, onto)
 	if err != nil {
 		return fmt.Errorf("rebase onto %s: %w: %s", onto, err, out)
 	}

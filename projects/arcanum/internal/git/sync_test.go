@@ -160,7 +160,7 @@ func TestSyncRepo(t *testing.T) {
 					rp + " rev-parse origin/feature":                                              {output: "def456"},
 					rp + " merge-base --is-ancestor origin/feature HEAD":                          {output: ""},
 					rp + " rev-list --merges --parents origin/main..HEAD":                         {output: ""},
-					rp + " rebase --no-autostash origin/main":                                     {output: ""},
+					rp + " rebase --no-autostash --strategy=ort origin/main":                                     {output: ""},
 					rp + " push origin --force-with-lease=feature:def456 HEAD:refs/heads/feature": {output: ""},
 				}
 			},
@@ -233,7 +233,7 @@ func TestSyncRepo(t *testing.T) {
 					rp + " rev-parse origin/feature":                       {output: "def456"},
 					rp + " merge-base --is-ancestor origin/feature HEAD":   {output: ""},
 					rp + " rev-list --merges --parents origin/main..HEAD":  {output: ""},
-					rp + " rebase --no-autostash origin/main":              {output: "CONFLICT", err: fmt.Errorf("conflict")},
+					rp + " rebase --no-autostash --strategy=ort origin/main":              {output: "CONFLICT", err: fmt.Errorf("conflict")},
 					rp + " rebase --abort":                                 {output: ""},
 				}
 			},
@@ -256,7 +256,7 @@ func TestSyncRepo(t *testing.T) {
 					rp + " rev-parse origin/feature":                                              {output: "def456"},
 					rp + " merge-base --is-ancestor origin/feature HEAD":                          {output: ""},
 					rp + " rev-list --merges --parents origin/main..HEAD":                         {output: ""},
-					rp + " rebase --no-autostash origin/main":                                     {output: ""},
+					rp + " rebase --no-autostash --strategy=ort origin/main":                                     {output: ""},
 					rp + " push origin --force-with-lease=feature:def456 HEAD:refs/heads/feature": {output: "rejected", err: fmt.Errorf("push failed")},
 					rp + " reset --keep --no-recurse-submodules abc123":                           {output: ""},
 				}

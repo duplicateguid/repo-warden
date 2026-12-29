@@ -80,7 +80,7 @@ Where no test is named, nothing stops you breaking the rule: check it yourself.
 | `plugins/` and `codex.yaml` match `internal/codex/registry/`; change both | `TestPluginsMirrorRegistry`, `TestRootIndexMatchesEmbeddedIndex` |
 | Notification rules written in both Go and TypeScript agree | `TestEligibilityRulesMatchTheSharedFixture` and `src/app/lib/notification-types.symmetry.test.ts`, on one shared fixture, for delivery eligibility only. Category mapping, labels and default preferences have no cross-language test: change both sides by hand |
 | REST calls go through `src/app/api/`. The one exception is `src/app/lib/command-stream.ts`, which streams `/api/command/run` through `fetchWithAuth`; do not add another | No test yet (#124) |
-| Source files stay under 500 lines, test files under 800. Split a larger file before editing it, in a commit that only moves code | No test yet (#124); several files are still over |
+| Source files stay under 500 lines, test files under 800. Split a larger file before editing it, in a commit that only moves code | No test yet (#124) |
 
 ## Writing code
 

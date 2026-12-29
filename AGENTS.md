@@ -62,6 +62,7 @@ Frontend, in the same directory:
 | `src/app/skins/` | Skin registry, slots, shared primitives, and the `ledger/` and `tarot/` presenters |
 | `src/app/lib/`, `src/app/hooks/`, `src/app/context/` | Helpers, themes and control classes; shared hooks; React contexts |
 | `src/styles/` | Global CSS, and one stylesheet or more per skin |
+| `src/testing/`, `src/tooling/` | Code that only tests import; code that only the Vite and Vitest configs import |
 | `packages/ui/`, `packages/utils/` | `@loom/ui` (Radix components) and `@loom/utils` (`cn()`) |
 
 ## Invariants

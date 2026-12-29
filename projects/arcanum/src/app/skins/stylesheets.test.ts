@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 
-import { readAppStyles } from '../lib/appStylesFixture';
-import { stripComments } from '../lib/jsxScan';
+import { readAppStyles } from '../../testing/appStylesFixture';
+import { stripComments } from '../../testing/jsxScan';
 import { SKINS, type SkinId } from './registry';
 import { importedSkinSheets, readSkinStyles, skinOfSheet, skinSheetFiles } from './skinStylesFixture';
 

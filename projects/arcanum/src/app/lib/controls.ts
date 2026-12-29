@@ -73,7 +73,7 @@ export function toolbarIconButton(on = false): string {
  *    more than a full ratio point across those backdrops. That makes the contrast
  *    unknowable, and unknowable contrast cannot be asserted. Mixing against
  *    `--arc-bg-surface` makes the fill deterministic per theme.
- *    `lib/contrast.ts#mixOklab` mirrors this exact `color-mix`, so the guard
+ *    `testing/contrast.ts#mixOklab` mirrors this exact `color-mix`, so the guard
  *    computes the colour the browser actually paints.
  *
  * 2. **The label is ink from the text ramp, never an accent.** Accents are tuned

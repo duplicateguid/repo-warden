@@ -21,6 +21,12 @@ import { branchWebUrl } from '../lib/branchWebUrl';
 
 const XTerminal = lazy(() => import('./XTerminal'));
 
+/** True from the first render in which `value` is true. */
+function useOnceTrue(value: boolean): boolean {
+  const [seen, setSeen] = useState(value);
+  if (value && !seen) setSeen(true);
+  return seen || value;
+}
 
 interface RepoDetailContentProps {
   repo: Repository;
@@ -242,7 +248,8 @@ export function setLastActiveTab(tab: string): void {
 
 const FALLBACK_TAB = 'overview';
 const GOLEM_TAB = 'golem';
-const TAB_IDS: ReadonlySet<string> = new Set([FALLBACK_TAB, 'terminal', GOLEM_TAB, 'security', ACHIEVEMENTS_TAB]);
+const TERMINAL_TAB = 'terminal';
+const TAB_IDS: ReadonlySet<string> = new Set([FALLBACK_TAB, TERMINAL_TAB, GOLEM_TAB, 'security', ACHIEVEMENTS_TAB]);
 
 /** Only golem has achievements, and only while their aspect is on. */
 function hasAchievementsTab(repo: Pick<Repository, 'hasGolem'>, achievementsEnabled: boolean): boolean {
@@ -271,9 +278,10 @@ export function resolveDefaultTab(repo: Pick<Repository, 'hasGolem'>, achievemen
 
 export function RepoDetailContent({ repo, activeTab, onTabChange, initialCommand, commandKey, onCommandSent, achievementsEnabled = false, familiars, busy, onRepoAction }: Readonly<RepoDetailContentProps>) {
   const showAchievementsTab = hasAchievementsTab(repo, achievementsEnabled);
+  const terminalOpened = useOnceTrue(activeTab === TERMINAL_TAB);
   const navItems: SecondaryNavItem[] = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard, accent: 'var(--arc-accent-cyan)' },
-    { id: 'terminal', label: 'Terminal', icon: TerminalIcon, accent: 'var(--arc-accent-blue)' },
+    { id: TERMINAL_TAB, label: 'Terminal', icon: TerminalIcon, accent: 'var(--arc-accent-blue)' },
     ...(repo.hasGolem ? [{ id: 'golem', label: 'Golem', icon: Rocket, accent: 'var(--arc-accent-cyan)' }] : []),
     { id: 'security', label: 'Security', icon: ShieldCheck, accent: 'var(--arc-accent-red)' },
     ...(showAchievementsTab ? [{ id: ACHIEVEMENTS_TAB, label: ACHIEVEMENTS_TITLE, icon: Award, accent: 'var(--arc-accent-gold)' }] : []),
@@ -291,10 +299,12 @@ export function RepoDetailContent({ repo, activeTab, onTabChange, initialCommand
         <TabsContent value="overview" className="flex-1 overflow-y-auto mt-0">
           <OverviewTab repo={repo} achievementsEnabled={achievementsEnabled} familiars={familiars} busy={busy} onRepoAction={onRepoAction} />
         </TabsContent>
-        <TabsContent value="terminal" className="flex-1 flex flex-col min-h-0 mt-0" forceMount style={{ display: activeTab === 'terminal' ? undefined : 'none' }}>
-          <Suspense fallback={<div className="flex-1 flex items-center justify-center" style={{ color: 'var(--arc-text-secondary)' }}>Loading terminal...</div>}>
-            <XTerminal repoPath={repo.path} visible={activeTab === 'terminal'} initialCommand={initialCommand} commandKey={commandKey} onCommandSent={onCommandSent} />
-          </Suspense>
+        <TabsContent value={TERMINAL_TAB} className="flex-1 flex flex-col min-h-0 mt-0" forceMount style={{ display: activeTab === TERMINAL_TAB ? undefined : 'none' }}>
+          {terminalOpened && (
+            <Suspense fallback={<div className="flex-1 flex items-center justify-center" style={{ color: 'var(--arc-text-secondary)' }}>Loading terminal...</div>}>
+              <XTerminal repoPath={repo.path} visible={activeTab === TERMINAL_TAB} initialCommand={initialCommand} commandKey={commandKey} onCommandSent={onCommandSent} />
+            </Suspense>
+          )}
         </TabsContent>
         {repo.hasGolem && (
           <TabsContent value="golem" className="flex-1 flex flex-col min-h-0 mt-0" forceMount style={{ display: activeTab === 'golem' ? undefined : 'none' }}>

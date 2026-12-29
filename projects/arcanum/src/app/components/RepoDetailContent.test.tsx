@@ -283,6 +283,20 @@ describe('RepoDetailContent tabs and persisted default tab', () => {
     expect(screen.getByTestId('security-tab')).toBeInTheDocument();
   });
 
+  it('loads the terminal only once its tab is first shown, then keeps it', async () => {
+    const user = userEvent.setup();
+    renderRepoDetail(makeRepo(), 'overview');
+
+    await screen.findByRole('tab', { name: 'Terminal' });
+    expect(screen.queryByTestId('x-terminal')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: 'Terminal' }));
+    expect(await screen.findByTestId('x-terminal')).toHaveTextContent('visible');
+
+    await user.click(screen.getByRole('tab', { name: 'Overview' }));
+    expect(screen.getByTestId('x-terminal')).toHaveTextContent('hidden');
+  });
+
   it('omits the Golem tab when the repo does not have that plugin', async () => {
     renderRepoDetail(makeRepo(), 'overview');
 

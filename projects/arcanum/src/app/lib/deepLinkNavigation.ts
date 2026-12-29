@@ -1,17 +1,10 @@
 /**
  * Routing a notification click from outside the router.
  *
- * The notification provider is mounted *above* `BrowserRouter` (see main.tsx),
- * so the code that raises a toast or an OS notification cannot call
- * `useNavigate`. That is why only the notification panel — which renders deep
- * inside the routed tree — could ever follow an `actionUrl`, and why the two
- * louder delivery surfaces were dead ends: a mention could interrupt you and
- * then refuse to take you anywhere.
- *
- * Rather than move the provider (which would put the notification socket under
- * the router's lifecycle for no reason), the intent travels as a request and a
- * subscriber inside the router performs it. The provider says *where to go*; the
- * routed tree owns *going*.
+ * The notification provider is mounted *above* `BrowserRouter` (see main.tsx), so
+ * the code that raises a toast or an OS notification cannot call `useNavigate`. The
+ * intent travels as a request instead, and a subscriber inside the router performs
+ * it. Moving the provider would tie the notification socket to the router.
  */
 
 type DeepLinkListener = (url: string) => void;
@@ -19,23 +12,16 @@ type DeepLinkListener = (url: string) => void;
 const listeners = new Set<DeepLinkListener>();
 
 /**
- * The app-relative path a notification names, or `undefined` when it names none
- * that may be followed.
+ * The app-relative path a notification names, or `undefined` when it names none that
+ * may be followed.
  *
- * The rule is narrow on purpose, because this is the single gate in front of
- * three delivery surfaces and the failure is not a harmless no-op: react-router
- * hands an unroutable path to `history.pushState`, which throws for a
- * cross-origin result, and its catch falls through to `location.assign` — a real
- * external navigation.
- *
- * So a followable link is a path, and a path is `/` followed by something that
- * is not another separator. That covers the obvious `https://host/…`, the
- * protocol-relative `//host/path` that passes a naive "starts with /" test, and
- * `/\host` — which the WHATWG parser resolves exactly like `//host` because it
- * treats a backslash as a separator for special schemes. Control characters are
- * refused outright rather than trimmed, since the parser strips embedded tabs
- * and newlines before resolving, so `/<TAB>/host` is another spelling of the
- * same thing.
+ * This is the only gate in front of three delivery surfaces. A path that leaves the
+ * origin makes react-router fall back to `location.assign`, a real external
+ * navigation, so only `/` followed by something that is not another separator is
+ * accepted. That refuses `https://host/…`, `//host/path` and `/\host`, which
+ * browsers resolve like `//host`. Control characters are refused rather than
+ * trimmed: the URL parser strips tabs and newlines, so `/<TAB>/host` is another
+ * spelling of the same.
  */
 export function notificationDeepLink(actionUrl: string | undefined): string | undefined {
   const url = actionUrl?.trim() ?? '';

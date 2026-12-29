@@ -1,16 +1,12 @@
 /**
- * A very small JSX reader, used only by the contrast guards.
+ * A very small JSX reader, used only by the contrast guards. They ask two things of
+ * component source that a flat regex cannot answer: is this accent inside the
+ * element that paints the hover background, and does this element render words or
+ * just an icon?
  *
- * Nothing in the app imports this: it exists because two guards need to ask structural
- * questions about component source that a flat regex cannot answer — "is this accent
- * inside the element that paints the hover background, or merely near it in the file?"
- * and "does this element render words, or just an icon?". A line-window heuristic gets
- * both wrong in both directions; it reported a `<p>` that was a *sibling* of a hovered
- * row as being inside it, and it cannot see that a button's only child is an icon.
- *
- * It is deliberately not a parser. It handles the shapes this codebase actually writes
- * and errs toward reporting a problem: anything it cannot positively classify as a
- * graphic counts as text, so an unfamiliar shape fails a guard rather than slipping past.
+ * It is not a parser. It handles the shapes this codebase writes, and takes anything
+ * it cannot identify as a graphic for text, so that an unfamiliar shape fails a
+ * guard rather than slipping past.
  */
 
 import { readdirSync, statSync } from 'node:fs';
@@ -126,16 +122,11 @@ export function jsxElementAt(src: string, at: number): { tag: string; inner: str
 }
 
 /**
- * Does this element render *words*, as opposed to a glyph?
+ * Does this element render *words*, as opposed to a glyph? WCAG asks 3:1 of an icon
+ * (1.4.11) and 4.5:1 of a label (1.4.3).
  *
- * WCAG treats the two differently — an icon is a non-text graphic owing 3:1 (1.4.11),
- * a label owes 4.5:1 (1.4.3) — so a guard that picks one floor for both is wrong in one
- * direction or the other. An icon-only permalink button demonstrates the distinction:
- * it may declare `hover:text-[var(--arc-accent-cyan)]` on a hovered element because its
- * only content is an icon.
- *
- * Classification defaults to "words" on anything it cannot positively identify as a
- * glyph, so an unrecognised shape fails the guard rather than slipping past it.
+ * Anything that cannot be identified as a glyph counts as words, so an unrecognised
+ * shape fails the guard rather than slipping past it.
  */
 /**
  * Tags imported from `lucide-react`, i.e. the ones that really are bare glyphs.
@@ -157,15 +148,11 @@ export function glyphTags(src: string): Set<string> {
 }
 
 /**
- * Replace every self-closing element with `glyph`.
+ * Replace every self-closing element with `glyph`. `openingTagEnd` skips strings and
+ * braces, so a `>` in an attribute does not end the element.
  *
- * Scanned rather than matched. The regex this replaces had to re-implement string and
- * brace skipping inside an alternation to avoid tripping on `>` in an attribute, which
- * made it both expensive to backtrack and hard to check by eye. `openingTagEnd` already
- * does that skipping correctly and is exercised by every other caller.
- *
- * Collapsed to a marker rather than deleted, so the expression analysis below can still
- * see that *something* renders there.
+ * A marker is left rather than nothing, so the expression analysis below still sees
+ * that *something* renders there.
  */
 function collapseSelfClosing(src: string, glyph: string): string {
   let out = '';
@@ -186,12 +173,8 @@ function collapseSelfClosing(src: string, glyph: string): string {
 }
 
 /**
- * Replace each top-level `{…}` group with `fn(body)`.
- *
- * Depth-matched rather than pattern-matched. The regex this replaces used a nested
- * quantifier — the classic catastrophic-backtracking shape — and even then only
- * understood one level of nesting, so a deeper expression silently fell through to the
- * markup stripper and could be read as words on the strength of an attribute name.
+ * Replace each top-level `{…}` group with `fn(body)`. Braces are matched by depth: a
+ * pattern would miss a deeper expression, which could then be read as words.
  */
 function replaceBraceGroups(src: string, fn: (body: string) => string): string {
   let out = '';
@@ -239,17 +222,10 @@ export function rendersWords(inner: string): boolean {
 /**
  * Drop `<…>` spans, keeping the text between them.
  *
- * Deliberately a scan rather than `replace(/<[^>]*>/g, '')`. That regex is the
- * textbook incomplete-multi-character-sanitization shape — one pass over nested
- * or malformed angle brackets can reassemble a tag — and both CodeQL and Sonar
- * flag it on sight. Nothing here is a sanitizer (the result is only ever asked
- * whether it contains a letter, and never reaches a DOM), but a scanner that
- * three contrast guards depend on should not be spelled like a security control
- * that doesn't work.
- *
- * Behaviourally identical to that regex, including the case that matters: an
- * unterminated `<` is *kept as text*, so an unparseable element is assumed to
- * render words rather than assumed not to. This guard fails closed.
+ * It is a scan because CodeQL and Sonar report `replace(/<[^>]*>/g, '')`, although
+ * nothing here is a sanitizer: the result never reaches a DOM. It returns what that
+ * regex does (jsxScan.stripTags.test.ts). An unterminated `<` is kept as text, so
+ * that an element which cannot be parsed counts as words.
  */
 export function stripTags(src: string): string {
   let out = '';

@@ -4,22 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { rendersWords, stripTags } from './jsxScan';
 
 /**
- * `stripTags` replaced `src.replaceAll(/<[^>]*>/g, '')`, which CodeQL reports as
- * incomplete multi-character sanitization (high) and SonarQube as a ReDoS
- * hotspot. Neither is exploitable — this is test-support code reading the
- * repository's own sources, and the result is only ever asked whether it
- * contains a letter — but three contrast guards depend on the function, so the
- * replacement has to be provably the same function, not a plausible rewrite.
- *
- * The obvious way to prove that is to keep the old regex here as a live oracle.
- * That reintroduces the exact flagged pattern in a second file, and rewriting it
- * as `new RegExp('<[^>]*>')` to slip past the scanner would be evasion, not a
- * fix. So the oracle was run once, offline, and its answers are frozen below:
- * the expectations still come from the regex, but the regex itself is gone.
- *
- * Freezing is also the stronger test. A live oracle re-derives the expected
- * answer on every run, so a change in the environment moves the target along
- * with the subject. These values cannot move.
+ * `stripTags` does what `src.replaceAll(/<[^>]*>/g, '')` does, and three contrast
+ * guards depend on it. CodeQL and SonarQube report that regex, so it is not kept
+ * here to compare against: its answers were recorded once and are frozen below. Do
+ * not edit an expectation to make a change pass.
  */
 
 /** `[input, what the replaced regex produced]`, generated once from the oracle. */

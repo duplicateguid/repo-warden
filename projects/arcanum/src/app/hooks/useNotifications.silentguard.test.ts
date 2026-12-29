@@ -4,17 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useNotifications } from './useNotifications';
 
 /**
- * The guard that makes the `n.Silent`-before-`!p.Enabled` ordering safe.
- *
- * After the reorder, a transport signal is reported as `push: true` even with
- * the master toggle off — it bypasses the preference model entirely, because it
- * is transport and was never audible. That is only safe if NO consumer reads
- * `push: true` as "show the user something". If one did, the reorder would
- * trade broken live refresh for a visible-noise bug.
- *
- * The reasoning says it is safe (`store.go` skips Silent from persistence, and
- * `visibleNotificationFromMessage` returns null for Silent so it never reaches
- * the panel, the toast or the unread count). This asserts it instead.
+ * A transport signal is sent with `push: true` even when the master toggle is off,
+ * because it bypasses the preferences. That is only safe while no consumer reads
+ * `push: true` as "show the user something", which this asserts:
+ * `visibleNotificationFromMessage` returns null for a silent event, so it reaches
+ * neither the panel, the toast nor the unread count.
  */
 
 const apiMock = vi.hoisted(() => ({

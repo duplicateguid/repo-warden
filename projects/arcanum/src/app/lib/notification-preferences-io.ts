@@ -7,11 +7,10 @@ import { type NotificationPreferences } from './notification-types';
 /**
  * One ordering domain for every notification-preferences request in the app.
  *
- * Ordering is module-scoped rather than per mount for two reasons. The two
- * editor can unmount with a PUT still in flight. And the notification provider
- * issues its own read at mount, outside any editor's lifetime. Every request
- * carries or returns a full snapshot, so any request left outside this domain
- * can resolve late and silently overwrite newer settings.
+ * It is module-scoped rather than per mount, because an editor can unmount with a PUT
+ * still in flight, and because the notification provider issues its own read at mount.
+ * Every request carries or returns a full snapshot, so a request left outside this
+ * domain can resolve late and silently overwrite newer settings.
  */
 
 /** Monotonic id of the newest write issued; older responses are discarded. */

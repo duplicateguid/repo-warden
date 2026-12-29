@@ -294,18 +294,15 @@ function assertTypeable(command: string): void {
 }
 
 /**
- * Expand the template variables a terminal run understands. The values are
- * already shell-quoted, so a cantrip must write them outside its own quotes:
+ * Expand the template variables a terminal run understands. The values are already
+ * shell-quoted, so a cantrip must write them outside its own quotes:
  * `echo "== "{repo.name}" =="`, never `echo "== {repo.name} =="`.
  *
- * Throws, so that nothing is typed, when a placeholder is inside quotes, a
- * substituted value holds a control character, or a line is too long for the
- * terminal. The result is typed into the user's own shell, where a control
- * character is a key press.
- *
- * All variables are replaced in one pass, so a path that contains the text of
- * a variable is not expanded again. The branch is read by the shell when the
- * command runs, because it may have changed since the dashboard last scanned.
+ * Throws, so that nothing is typed, when a placeholder is inside quotes, a value
+ * holds a control character (a key press in the user's shell), or a line is too
+ * long for the terminal. All variables are replaced in one pass, so that a value is
+ * not expanded again. The shell reads the branch when the command runs, because it
+ * may have changed since the last scan.
  */
 export function expandForTerminal(run: string, repoPath: string): string {
   const problem = placeholderProblem(run);

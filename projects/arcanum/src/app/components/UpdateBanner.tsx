@@ -86,14 +86,11 @@ export function UpdateBanner({ isStale, serverVersion, buildVersion }: Readonly<
   return (
     <>
       {/*
-       * The banner stays mounted so it can slide in, which means the collapsed
-       * state is still in the DOM — and its Refresh button used to be the first
-       * thing Tab reached, parked off-screen at y ≈ -26. `inert` takes the whole
-       * subtree out of the tab order and the accessibility tree while collapsed;
-       * `role="status"` announces the message once it actually arrives.
-       * `aria-hidden` rides along because inert is newer than the screen
-       * readers this has to work with.
-       */}
+        The banner stays mounted so that it can slide in. While it is collapsed,
+        `inert` keeps its Refresh button out of the tab order and the accessibility
+        tree, `aria-hidden` does so for screen readers that do not know `inert`, and
+        `role="status"` announces the message once it arrives.
+      */}
       <div
         role="status"
         aria-live="polite"

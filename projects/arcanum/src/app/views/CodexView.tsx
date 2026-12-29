@@ -14,13 +14,12 @@ interface CodexViewProps {
 }
 
 /**
- * The Codex content (Runes / Aspects / Cantrips inner tab strip), extracted so it
- * can be rendered both standalone and nested inside the Settings destination's
- * Codex section. The `onPluginsChanged` refresh fires on unmount, mirroring the
- * old dialog-close behaviour.
+ * The Codex content (Runes / Aspects / Cantrips inner tab strip), rendered both
+ * standalone and inside the Settings destination's Codex section.
+ * `onPluginsChanged` fires on unmount.
  */
 export function CodexPanel({ onCantripsChanged, onPluginsChanged }: Readonly<CodexViewProps>) {
-  // Refresh plugin gating on unmount (mirrors the old dialog-close behavior).
+  // Refresh plugin gating on unmount.
   const pluginsChangedRef = useRef(onPluginsChanged);
   useEffect(() => { pluginsChangedRef.current = onPluginsChanged; }, [onPluginsChanged]);
   useEffect(() => () => { pluginsChangedRef.current?.(); }, []);

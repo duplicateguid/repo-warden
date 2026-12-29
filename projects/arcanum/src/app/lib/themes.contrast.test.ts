@@ -14,14 +14,9 @@ import {
 } from '../../testing/contrast';
 
 /**
- * Contrast regression guard.
- *
- * PRODUCT.md sets a hard accessibility floor — body text ≥4.5:1 against its
- * actual surface, large text and non-text indicators ≥3:1 — across seven themes
- * plus a light mode. A single hex nudged in `themes.ts` used to be enough to
- * drop a whole surface below that floor without anything failing; compact row
- * labels shipped at 2.35:1 for exactly that reason.
- * These tables turn the floor into a build-time assertion.
+ * Contrast regression guard: turns the accessibility floor of PRODUCT.md into
+ * assertions for every theme. Body text owes ≥4.5:1 against its actual surface,
+ * large text and non-text indicators ≥3:1. ADR 025 has the reasons for the floors.
  */
 
 /** WCAG AA small-text floor. Everything the user reads must clear this. */
@@ -36,31 +31,19 @@ const LARGE_TEXT_FLOOR = 3;
 const MIN_TIER_GAP = 0.04;
 /**
  * Minimum OKLab lightness step between a surface and its hover state. Lower than
- * MIN_TIER_GAP on purpose: it pins the subtlest hover step the palettes already
- * shipped (Nord, since removed, 0.037) rather than inventing a stricter number the design would
- * have to be redrawn to meet. Its job is to stop `bgHover` being flattened into
- * `bgSurface` to dodge a contrast failure.
+ * MIN_TIER_GAP on purpose, to fit the subtlest palettes. It stops `bgHover` from
+ * being flattened into `bgSurface` to dodge a contrast failure.
  */
 const MIN_HOVER_STEP = 0.03;
 
 /**
- * Every surface that text can land on — including `bgHover`.
- *
- * `bgHover` belongs here even though it is a *state* surface, and leaving it out
- * was a real bug. The tempting assumption is that a hovered row swaps its ink to
- * `textPrimary`, so the dimmer tiers never meet the hover surface. That is only
- * true of the ink the hover rule actually names. A row like
+ * Every surface that text can land on, `bgHover` included. A hovered row brightens
+ * its own ink, but a child that declares a dimmer tier keeps it:
  *
  *   <button class="hover:bg-[bgHover] hover:text-[textPrimary]">
  *     <span class="text-[textMuted]">STATUS</span>
  *
- * declares muted explicitly on the child, and an explicit declaration always beats
- * an inherited one — so the label stays muted while the background lightens
- * underneath it. The floor held at rest and broke on interaction, which is worse
- * than a uniform failure because it is invisible in a static screenshot.
- *
- * Asserting every tier against every surface is the only version of this test that
- * cannot be defeated by a component's cascade.
+ * So every tier is asserted against every surface.
  */
 const CONTENT_SURFACES = ['bgDeep', 'bgAlt', 'bgSurface', 'bgHover'] as const satisfies readonly (keyof ArcanumTheme)[];
 
@@ -111,9 +94,8 @@ describe('theme text ramp clears the WCAG AA small-text floor', () => {
   it.each(themes.map((t) => ({ theme: t.id, fg: t.textMuted, bg: t.bgHover })))(
     '$theme: textMuted stays readable on bgHover (row labels)',
     ({ fg, bg }) => {
-      // Regression guard for compact row metadata: labels declare textMuted on
-      // the span itself, so they keep it while the row's hover background
-      // lightens. Hovering must not make metadata harder to read than at rest.
+      // Compact row labels declare textMuted on the span itself, so they keep it while
+      // the row's hover background lightens.
       expect(contrastRatio(fg, bg)).toBeGreaterThanOrEqual(SMALL_TEXT_FLOOR);
     },
   );
@@ -129,49 +111,14 @@ describe('theme accents clear the WCAG AA non-text floor', () => {
 });
 
 /**
- * Accents used as foreground *text* carry the 4.5:1 body-text floor, not just 3:1.
+ * Accents used as foreground *text* owe 4.5:1. Keep this matrix apart from the 3:1
+ * one above, which covers accents as dots, borders and glyphs on all four surfaces:
+ * no accent reaches 4.5:1 on `bgHover` in every theme, and 3:1 is too little for a label.
  *
- * This is a *separate* matrix from the 3:1 one above, and the two floors are meant
- * to coexist — do not "simplify" them into one. They guard different uses of the
- * same tokens:
- *   - The 3:1 matrix above covers accents as dots, borders and glyphs, on all four
- *     surfaces INCLUDING bgHover.
- *   - This 4.5 matrix covers accents as *text*, on the three surfaces text is laid
- *     on: bgDeep, bgAlt, bgSurface.
- *
- * Accent text appears in button labels, error copy, status labels, and rendered
- * prose. WCAG AA small text needs 4.5:1, so the non-text floor is not enough.
- *
- * Why the two floors cannot collapse into one:
- *   - A single 3:1 floor would let link and label text ship as low as ~3.5:1 — the
- *     exact class of bug this file exists to stop.
- *   - A single 4.5 floor applied to bgHover as well would fail 28 accent×surface
- *     pairings that only ever render as non-text on that hover surface; clearing
- *     them would mean desaturating the accents until each palette lost its identity.
- * bgHover is therefore excluded from THIS floor by design, not by oversight: accent
- * *text* sits on the static content surfaces, while the row-hover state is a
- * non-text highlight already held to 3:1 by the matrix above.
- *
- * The set of accents-used-as-text is DERIVED from source, never hand-listed. A
- * hand-maintained array drifts silently the moment someone writes
- * `text-[var(--arc-accent-teal)]`, and nothing in this repo typechecks in CI
- * (`build` is `vite build`, which strips types with esbuild; there is no `tsc` step
- * in Taskfile.yml or any workflow), so a `satisfies` clause would buy nothing at
- * merge time — a stale guard would look green while being wrong. Instead the set is
- * built at runtime by scanning the component sources for the two ways an accent
- * becomes foreground text:
- *   - `text-[var(--arc-accent-NAME)]`   — the Tailwind arbitrary text-colour utility
- *   - `color: 'var(--arc-accent-NAME)'` — an inline style colour
- * `backgroundColor`, `border-*` and `bg-*` are deliberately NOT matched: those are
- * non-text uses already covered by the 3:1 matrix above.
- *
- * As of this change the scan finds blue, cyan, purple, green, gold, red and orange.
- * teal and bright have zero text usages anywhere in the app and correctly stay at the
- * 3:1 floor. Orange is the trap: its only text use — the "Prune stale" worktree button
- * in RepoDetailContent.tsx (11px label). `themes.ts` is app-wide, so the token's
- * blast radius is app-wide too; this walk covers all of
- * src/app + packages, and the derived set is asserted non-empty and a superset of the
- * lifted accents so a regex that silently matches nothing can't pass by asserting zero.
+ * Which accents are text is derived from the sources, never listed. The scan finds
+ * `text-[var(--arc-accent-NAME)]` and `color: 'var(--arc-accent-NAME)'` in src/app
+ * and packages; `backgroundColor`, `border-*` and `bg-*` are non-text uses. Themes
+ * are app-wide, so one use anywhere raises the floor of that accent.
  */
 const TEXT_ACCENT_SOURCE_ROOTS = ['src/app', 'packages/ui/src', 'packages/utils/src'];
 
@@ -211,21 +158,10 @@ const ALL_TEXT_ACCENT_FILES = textAccentSources().flatMap((r) => r.files);
 const TEXT_ACCENT_TOKENS = deriveTextAccentTokensFrom(ALL_TEXT_ACCENT_FILES);
 
 /**
- * Accents still used as text somewhere in the app.
- *
- * `accentOrange` was removed from this list because its last text usage was *fixed* —
- * the "Prune stale" button in `RepoDetailContent.tsx` painted orange on its own
- * `/15` hover tint and failed 9 of 24 theme/surface pairs, worst 3.63:1 — not because
- * coverage was relaxed. Keeping it here would have meant the cheapest way to make this
- * file green was to leave that button broken, and a guard that punishes fixing a defect
- * eventually gets obeyed.
- *
- * That is the third time a guard in this file has been right about measurement and wrong
- * about scope, so this list is deliberately no longer the only thing standing between
- * the derivation and a silent narrowing: the two tests below check the *mechanism* —
- * that every root still yields files and that the scan reaches repository components.
- * A frozen token list cannot tell "the scan broke" apart from "a usage was
- * legitimately removed"; those tests can.
+ * Accents still used as text somewhere in the app. Remove one whose last text use
+ * was fixed; do not keep a defect to satisfy this list. That the scan itself works
+ * is what the tests below check: every root yields files, and the repository
+ * components are reached.
  */
 const EXPECTED_TEXT_ACCENTS = [
   'accentBlue', 'accentCyan', 'accentPurple', 'accentGreen', 'accentGold', 'accentRed',
@@ -234,20 +170,9 @@ const EXPECTED_TEXT_ACCENTS = [
 /**
  * Surfaces accent-coloured *text* is laid on.
  *
- * `bgHover` used to be excluded here by hand, with a comment admitting the exclusion
- * was "unverified against every real hover call site". It was wrong: four word-bearing
- * sites did declare accent text inside a hovered container,
- * measured 3.47–4.12:1, and the exclusion was the only reason the guard stayed green.
- *
- * A blanket inclusion is not the fix either, and the measurement says why: *no* accent
- * clears 4.5:1 on `bgHover` in all seven themes — not one of the nine, best case gold at
- * 4.44 — so asserting all four surfaces for every text accent would demand a palette
- * change that has nowhere to go (the accents are already pinned at the floor). The
- * honest rule is therefore conditional, and the condition is derived from source rather
- * than declared here: a token owes 4.5:1 on `bgHover` exactly when some element actually
- * paints words in it inside a hovered container. Today nothing does, so the derived set
- * is empty and this asserts what it always did — but if a site reappears, the token
- * gains the surface and the case fires with the real number instead of being excluded.
+ * `bgHover` is conditional, since no accent clears 4.5:1 there in every theme. A
+ * token owes it exactly when some element paints words in it inside a hovered
+ * container, which is derived from the sources. No element does so today.
  */
 const STATIC_TEXT_SURFACES = ['bgDeep', 'bgAlt', 'bgSurface'] as const satisfies readonly (keyof ArcanumTheme)[];
 
@@ -317,9 +242,8 @@ describe('theme accents used as text clear the WCAG AA small-text floor', () => 
   });
 
   it.each(TEXT_ACCENT_SOURCE_ROOTS)('scans a non-empty file set under %s', (root) => {
-    // The original bug this guards was a scan whose scope silently excluded the one
-    // file that mattered. A root that resolves to zero files — moved directory, changed
-    // extension filter — makes every assertion below pass by covering nothing.
+    // A root that resolves to no files (a moved directory, a changed extension filter)
+    // makes every assertion below pass by covering nothing.
     const entry = textAccentSources().find((r) => r.root === root);
     expect(entry?.files.length ?? 0).toBeGreaterThan(0);
   });
@@ -405,10 +329,8 @@ describe('theme text ramp keeps its tiers distinct', () => {
 });
 
 /**
- * Now that the text ramp is asserted against `bgHover`, the cheap way to make a
- * future failure go green is to slide `bgHover` toward `bgSurface` until the
- * contrast problem disappears. That trades a legibility bug for an affordance
- * bug: a hover state nobody can see. Pin the affordance so both stay honest.
+ * The cheap way to fix a contrast failure on `bgHover` is to slide it toward
+ * `bgSurface`, which leaves a hover state nobody can see. This pins the step.
  */
 describe('hover surface stays a visible affordance', () => {
   it.each(themes.map((t) => ({ theme: t.id, surface: t.bgSurface, hover: t.bgHover })))(
@@ -457,21 +379,13 @@ describe('focus ring survives every theme', () => {
 });
 
 /**
- * Signal accents must keep their hue.
+ * Signal accents must keep their hue: a red that drifts toward orange weakens the
+ * error signal it exists to carry.
  *
- * Six accents were lightened to clear the 3:1 non-text floor on `bgHover`. They were
- * scaled in linear light, which moves lightness (and, near the gamut edge, chroma)
- * without moving hue — but nothing structurally prevented that, and a red that
- * drifts toward orange weakens the error signal it exists to carry.
- *
- * The baseline below is each palette's *original upstream* colour, kept as a hex
- * rather than a bare angle so it stays legible and traceable. The assertion allows
- * luminance work and forbids hue work: bump these only when the palette's identity
- * genuinely changes, never to make a contrast failure go away.
- *
- * `rose-pine`'s "green" slot is a pine teal at ~228°, not a green. That is the
- * palette's identity, which is precisely why this test pins per-theme baselines
- * instead of asserting a universal "green must be green" band.
+ * The baseline is each palette's *original upstream* colour. Lightness may change,
+ * hue may not: change a baseline only when the palette's identity does, never to
+ * make a contrast failure go away. Baselines are per theme because the "green" of
+ * `rose-pine` is a pine teal at ~228°.
  */
 const SIGNAL_HUE_BASELINE: Record<string, { accentRed: string; accentGreen: string }> = {
   'tokyo-night': { accentRed: '#f7768e', accentGreen: '#9ece6a' },
@@ -487,22 +401,12 @@ const SIGNAL_HUE_BASELINE: Record<string, { accentRed: string; accentGreen: stri
 const MAX_SIGNAL_HUE_DRIFT = 5;
 
 /**
- * Minimum OKLCh chroma for a colour that carries meaning.
+ * Minimum OKLCh chroma for a colour that carries meaning. A red washed out toward
+ * grey keeps its hue angle, so the hue guard alone passes it, and washing out is
+ * the cheapest way to clear a contrast floor.
  *
- * Hue drift is only half the way to kill a signal accent, and the less likely half.
- * Desaturating a red toward grey collapses chroma from ~0.16 to ~0.02 while leaving
- * the hue angle where it was — scaling the OKLab a/b axes by a common factor leaves
- * `atan2(b, a)` mathematically unchanged — so a hue-only guard stays green on a
- * colour nobody would call red, in *every* theme rather than merely some of them.
- * That matters because desaturation is not a hypothetical edit: it is what happens
- * when an accent is pushed for luminance against a pinned channel, and it is the
- * cheapest way to make a future contrast failure go away.
- *
- * 0.05 sits below every shipped signal accent (the floor was the since-removed nord's green at
- * 0.075) and well above where a washed-out one lands (0.006-0.029).
- *
- * This absolute floor fits the signal tier only; see {@link MIN_CHROMA_RETENTION}
- * for why the brand accents need a relative guard instead.
+ * 0.05 is below every signal accent in use and well above a washed-out one. It fits
+ * the signal tier only; see {@link MIN_CHROMA_RETENTION} for the brand accents.
  */
 const MIN_SIGNAL_CHROMA = 0.05;
 
@@ -535,23 +439,12 @@ describe('signal accents keep their meaning', () => {
 });
 
 /**
- * Brand accents keep their hue too.
+ * Brand accents keep their hue too: sliding a colour toward a lighter neighbour is a
+ * cheap way to pass a contrast floor, and a contrast assertion does not see it.
  *
- * `SIGNAL_HUE_BASELINE` pins red and green because they carry *meaning* — a red that
- * drifts toward orange weakens the error signal — and that is the right priority. But
- * this change moved four more accents that render as text (blue, cyan, purple, gold)
- * plus orange, and those carry brand identity. The hole this closes is the same one a
- * ratio-only guard leaves open: the cheapest way to pass a future contrast failure is
- * to slide a colour toward a lighter neighbouring hue, and a contrast assertion will
- * happily wave that through. Every text accent that was (or could be) lifted therefore
- * needs a hue anchor, not just the two signal ones. The since-removed dracula's purple moved 3.05° to
- * reach the text floor here — inside tolerance, but only because it is measured.
- *
- * Baselines are each palette's pre-lift hex — same convention as SIGNAL_HUE_BASELINE:
- * legible, traceable, bumped only on a genuine identity change, never to dodge a
- * contrast failure. red/green are intentionally absent — they are already pinned, more
- * strictly, by the signal table above; duplicating them here would let the two drift
- * apart. The drift bound is shared (`MAX_SIGNAL_HUE_DRIFT`, 5°).
+ * Baselines are each palette's original hex, under the same rule as
+ * SIGNAL_HUE_BASELINE, and share its drift bound (`MAX_SIGNAL_HUE_DRIFT`). Red and
+ * green are absent because the signal table already pins them.
  */
 const BRAND_HUE_BASELINE: Record<
   string,
@@ -573,35 +466,19 @@ const BRAND_HUE_TOKENS = [
 /**
  * Minimum fraction of its original chroma an accent may retain.
  *
- * {@link MIN_SIGNAL_CHROMA} is an *absolute* floor, and it only fits the signal tier:
- * red and green have to be colourful in their own right to read as pass/fail. The brand
- * tier cannot take an absolute floor at all, because two shipped accents are legitimately
- * below it — the since-removed `gruvbox-dark` blue at 0.043 and `arcanum` cyan at 0.047 are palette identity,
- * not defects. Picking a lower constant to accommodate them would set it at ~0.04, which is
- * inside the band a desaturation attack lands in (0.006-0.029), so it would guard nothing.
+ * {@link MIN_SIGNAL_CHROMA} is absolute and cannot serve the brand tier: some of
+ * those accents are pale by design, `arcanum` cyan at 0.047 for one. Measured
+ * against its own baseline, a pale accent passes and one washed toward grey fails.
  *
- * Measuring each token against *its own* frozen baseline sidesteps the choice. A low-chroma
- * palette colour is compared to the low-chroma value it shipped as, so it passes at 100%
- * retention, while any token washed toward grey fails regardless of where it started.
- *
- * 0.5 comes from the measured distribution, not from taste:
- *   - worst *legitimate* retention is 57.8% (the since-removed `dracula` accentRed, whose lift is pinned at
- *     R=255 so the luminance gain has to come out of chroma — disclosed when it landed)
- *   - the strongest desaturation attack, scaling the OKLab a/b axes so hue is mathematically
- *     invariant, tops out at 16.7% retention across all token-instances measured at the time (56, across the eight themes then shipped)
- * so the floor sits 3.3x above the attack and just under the worst honest value. That last
- * margin is deliberately tight: losing more than half of an accent's colourfulness should
- * require a human to look at it and re-freeze the baseline on purpose.
+ * 0.5 is just under the most that an honest lift has cost (57.8% retained) and three
+ * times what a washed-out colour keeps. Losing more should make somebody look.
  */
 const MIN_CHROMA_RETENTION = 0.5;
 
 /**
- * The single registry both accent guards read from.
- *
- * Keeping the token list and its baseline table together, and having the hue and chroma
- * guards iterate this rather than their own arrays, means a token cannot be hue-pinned
- * without also being chroma-pinned. That relationship is now structural — there is no
- * assertion to skip, because there is no way to express the gap.
+ * The single registry both accent guards read from. It keeps the token list and its
+ * baseline table together, so that a token cannot be hue-pinned without also being
+ * chroma-pinned.
  */
 const ACCENT_GUARD_TIERS = [
   { tier: 'signal', tokens: SIGNAL_TOKENS, baselines: SIGNAL_HUE_BASELINE },
@@ -629,20 +506,11 @@ const accentGuardCases = ACCENT_GUARD_TIERS.flatMap(({ tier, tokens, baselines }
 });
 
 /**
- * Every accent token this file pins a hue baseline for, read out of the file's own source.
+ * Every accent token this file pins a hue baseline for, read out of its own source.
  *
- * The registry above makes the within-tier gap unrepresentable, but it cannot stop someone
- * declaring a *third* tier with its own baseline table and its own hue `describe`, bypassing
- * the registry entirely — which is the realistic shape of this mistake, and one that an
- * assertion counting the registry against itself would never see.
- *
- * So the expected set is derived from the source rather than authored: any `*_HUE_BASELINE`
- * Record anywhere in this file contributes its token keys, and all of them must be covered
- * by the chroma guard. Adding a hue-guarded tier without a chroma counterpart fails here.
- *
- * Known limit, stated rather than papered over: this finds tokens via `*_HUE_BASELINE`
- * declarations. A hue guard written against inline literals instead of a baseline table
- * would not be seen. That naming convention is the contract.
+ * It catches a tier declared outside the registry above: the keys of any
+ * `*_HUE_BASELINE` Record in this file must all be covered by the chroma guard. A
+ * hue guard that does not use a table of that name is not seen.
  */
 const THIS_TEST_PATH = 'src/app/lib/themes.contrast.test.ts';
 

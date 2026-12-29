@@ -73,17 +73,12 @@ describe('resolveColor', () => {
   });
 
   /**
-   * The endpoints pin the *direction* of the blend. Reversing the weighting is
-   * still a convex combination, so nothing leaves the channel interval and the
-   * betweenness sweep below stays green; at 0% a reversed blend returns the
-   * source instead of the backdrop, which is what this sees.
+   * The endpoints pin the *direction* of the blend. A reversed one stays between the
+   * two colours, so the betweenness sweep below passes it; at 0% it returns the source
+   * instead of the backdrop, which this sees.
    *
-   * Note it also catches the 0-255 rounding bug, contrary to the intuition that
-   * an endpoint is unblended and so has nothing to round: the composite runs on
-   * 0-1 *fractions*, so rounding collapses even an endpoint channel to 0 or 1.
-   * That mistake was made writing this variant, and it reads as a *higher*
-   * contrast ratio against an accent — it clears the floor and leaves the suite
-   * green, which is why a floor cannot be the only check on the maths.
+   * It also catches rounding on a 0-255 scale: the composite works on 0-1 fractions, so
+   * rounding makes every channel 0 or 1.
    */
   it('anchors the alpha endpoints to the backdrop and the source', () => {
     const theme = THEMES.synthwave;
@@ -98,47 +93,12 @@ describe('resolveColor', () => {
   });
 
   /**
-   * Endpoints and betweenness below are a pair, but not because each catches a
-   * mutation the other misses — measured, that is false, and a reader checking
-   * it would rightly delete one. The full ledger:
+   * Betweenness catches nothing today that the endpoints and the closeness sweep do
+   * not. Keep it: it holds at every alpha and contains no constant, while the closeness
+   * sweep is tuned to a 12% wash and has to be rewritten when the wash changes.
    *
-   * - reversed weighting (`s*(1-a) + d*a`): endpoints red, closeness red,
-   *   betweenness **green** — a reversal is still a convex combination, so every
-   *   channel stays inside the interval and a 12% wash silently becomes an 88%
-   *   one.
-   * - 0-255 rounding: endpoints, betweenness and closeness all red.
-   *
-   * So betweenness catches nothing uniquely today, and on a per-mutation ledger
-   * it is deletable. Keep it anyway, for a property none of the others have:
-   * **it is tuned to nothing.** The closeness sweep is calibrated to a 12% wash
-   * and legitimately goes red at 40%, so the day the wash is retuned it must be
-   * re-derived — and the pressure at that moment is to loosen it until it
-   * passes. Betweenness holds at every alpha and contains no constant to soften,
-   * so it is what remains load-bearing after the tuned test has been rewritten.
-   *
-   * That is a claim about the pair's future rather than its present, which is
-   * the right kind here: the failure guarded against is a later reader, and later
-   * is exactly when the tuned test is most negotiable.
-   *
-   * And no type can take over this job, which is worth recording because it is
-   * the obvious suggestion. Branding the channel was built and measured, and the
-   * recipe is here so this stays reproducible rather than remaining a claim —
-   * replace the `Rgb` element type in `contrast.ts` with:
-   *
-   *     declare const FRACTION: unique symbol;
-   *     type Fraction = number & { readonly [FRACTION]: 'srgb-0-1' };
-   *     type Rgb = readonly [Fraction, Fraction, Fraction];
-   *
-   * `tsc --noEmit` then reports 10 errors across 3 files, and **every one is on
-   * correct code** — all of the form `number is not assignable to Fraction`,
-   * including `stateContrast.ts:146`, which is `compositeOver` itself. That is
-   * the whole result: `s*a + d*(1-a)` returns a plain `number` exactly as
-   * `Math.round(...)` does, so the brand rejects the bug and the fix identically.
-   * The cast becomes reflexive and discriminates nothing; a smart constructor
-   * only moves the same non-decision inside a call. The unit is a property of the
-   * *values*, not of the type, and this is the primitive where that invariant has
-   * to be established by hand rather than inherited from a safer caller-facing
-   * shape. An assertion about the output is the only instrument that reaches it.
+   * A branded channel type cannot replace these: arithmetic on it returns a plain
+   * `number`, so the type rejects correct and wrong code alike.
    */
   it.each([0, 12, 40, 88, 100])('keeps every channel between backdrop and source at %i%%', (percent) => {
     for (const theme of Object.values(THEMES)) {
@@ -205,9 +165,8 @@ describe('fillSpec', () => {
   });
 
   /**
-   * The whole point is that the pin cannot disagree with the component, so an
-   * unreadable class must stop the suite. Returning a default would restore the
-   * exact failure this replaces: a plausible number measured off the wrong model.
+   * A class that cannot be read must stop the suite. A default would give a plausible
+   * number measured off the wrong model.
    */
   it.each([
     ['no background at all', 'text-[var(--arc-text-primary)] outline-dashed'],

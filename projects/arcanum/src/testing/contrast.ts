@@ -1,17 +1,10 @@
 /**
- * Colour maths for the theme contrast guard.
- *
- * Arcanum ships seven themes plus a light mode and PRODUCT.md sets a hard
- * accessibility floor: body text ≥4.5:1 against its actual surface, large/bold
- * text and non-text indicators ≥3:1. Eyeballing that across 7 themes × 4 text
- * roles × 4 surfaces is not a thing a human does reliably, so the ratios are
- * computed here and asserted in `themes.contrast.test.ts`. Raising a token by
- * hand can no longer silently drop a pair below the floor.
+ * Colour maths for the contrast guards (`themes.contrast.test.ts` and others).
  *
  * Two colour spaces are needed:
  *   - sRGB relative luminance (WCAG 2.x) for the contrast ratio itself.
  *   - OKLab for perceptually even mixing, mirroring the `color-mix(in oklab, …)`
- *     that `styles/theme.css` uses for derived tokens.
+ *     that `styles/theme.css` and `lib/controls.ts` use.
  */
 
 /** A colour as sRGB channel fractions in the 0–1 range. */
@@ -133,22 +126,12 @@ export function oklchChroma(hex: string): number {
 }
 
 /**
- * OKLCh hue angle of a hex colour, in degrees on [0, 360), or `NaN` when the
- * colour is achromatic.
+ * OKLCh hue angle of a hex colour, in degrees on [0, 360), or `NaN` when the colour
+ * is achromatic.
  *
- * This is the axis that carries *meaning*: red reads as danger, green as success.
- * Lightness and chroma can be traded away to clear a contrast floor, but hue cannot
- * be, so it is the thing worth pinning in a test.
- *
- * A grey has no hue at all — `atan2` on two values that are essentially zero
- * returns noise — so this returns `NaN`, deliberately, rather than a sentinel
- * angle. An earlier version returned 0 here, which was a latent hole: 0 is a
- * *real* angle, and two signal accents shipped at the time sat within 5° of it
- * (the since-removed `catppuccin-mocha` red at 2.8°, `rose-pine` red at 4.2°). Any caller comparing
- * a fully-desaturated colour against those baselines would have measured a tiny
- * distance and passed. `NaN` propagates through {@link hueDistance} and fails
- * every subsequent comparison, so the achromatic case now fails closed no matter
- * where the baseline happens to sit.
+ * A grey has no hue: `atan2` on two values near zero returns noise. `NaN` goes
+ * through {@link hueDistance} and fails every comparison. Do not return 0 instead,
+ * which is a real angle and close to some reds, so a washed-out red would pass.
  */
 export function oklchHue(hex: string): number {
   const [, aAxis, bAxis] = toOklab(hex);

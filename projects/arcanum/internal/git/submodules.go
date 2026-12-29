@@ -14,7 +14,8 @@ const (
 	submoduleStatus    = "status"
 	submoduleUpdate    = "update"
 	// flagNoFetch has a submodule update use only what is already here.
-	flagNoFetch = "--no-fetch"
+	flagNoFetch    = "--no-fetch"
+	gitModulesFile = ".gitmodules"
 	// flagNoRecurse keeps submodule.recurse from extending a command to the
 	// submodules. There git overwrites uncommitted edits, not only in a hard
 	// reset but in a plain checkout too.

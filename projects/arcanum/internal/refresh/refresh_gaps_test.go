@@ -12,16 +12,16 @@ func TestRefreshRepoEarlyErrors(t *testing.T) {
 		key  string
 		want string
 	}{
-		{name: "current branch", key: "rev-parse --abbrev-ref HEAD", want: "getting current branch"},
-		{name: "list branches", key: "for-each-ref --format=%(refname:short)|%(upstream:short)|%(upstream:track) refs/heads/", want: "listing branches"},
+		{name: "current branch", key: "branch --show-current", want: "getting current branch"},
+		{name: "list branches", key: "for-each-ref --format=%(refname:lstrip=2)|%(upstream:short)|%(upstream:track) refs/heads/", want: "listing branches"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			r := newMockRunner()
 			repo := t.TempDir()
 			r.set(repo, "fetch --all --prune", "")
-			r.set(repo, "rev-parse --abbrev-ref HEAD", "main")
-			r.set(repo, "for-each-ref --format=%(refname:short)|%(upstream:short)|%(upstream:track) refs/heads/", "main|origin/main|\n")
+			r.set(repo, "branch --show-current", "main")
+			r.set(repo, "for-each-ref --format=%(refname:lstrip=2)|%(upstream:short)|%(upstream:track) refs/heads/", "main|origin/main|\n")
 			r.setErr(repo, tt.key, "", fmt.Errorf("boom"))
 
 			got := RefreshRepo(t.Context(), repo, r)
@@ -35,7 +35,7 @@ func TestRefreshRepoEarlyErrors(t *testing.T) {
 func TestListBranchesSkipsBlankLines(t *testing.T) {
 	r := newMockRunner()
 	repo := t.TempDir()
-	r.set(repo, "for-each-ref --format=%(refname:short)|%(upstream:short)|%(upstream:track) refs/heads/", "\nmain|origin/main|[ahead 1]\n\n")
+	r.set(repo, "for-each-ref --format=%(refname:lstrip=2)|%(upstream:short)|%(upstream:track) refs/heads/", "\nmain|origin/main|[ahead 1]\n\n")
 
 	got, err := listBranches(t.Context(), repo, r)
 	if err != nil {

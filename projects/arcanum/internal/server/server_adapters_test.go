@@ -29,7 +29,7 @@ const adapterStatusCall = "status --porcelain=v2 --branch"
 
 func adapterRunnerOutput(repoPath, key string) string {
 	switch key {
-	case "rev-parse --abbrev-ref HEAD":
+	case "rev-parse --abbrev-ref HEAD", "branch --show-current":
 		return "main"
 	case adapterStatusCall:
 		return "# branch.oid abcdef1234567890\n# branch.head main\n"
@@ -67,7 +67,7 @@ func TestDefaultGitServiceMethodsDelegateToGitPackage(t *testing.T) {
 	}{
 		{name: "get repo info", act: func(s defaultGitService) error { _, err := s.GetRepoInfo(t.Context(), repoPath); return err }, wantCall: adapterStatusCall},
 		{name: "fetch", act: func(s defaultGitService) error { return s.Fetch(t.Context(), repoPath) }, wantCall: "fetch --all"},
-		{name: "pull", act: func(s defaultGitService) error { return s.Pull(t.Context(), repoPath) }, wantCall: "pull --ff-only --no-recurse-submodules . refs/remotes/origin/main"},
+		{name: "pull", act: func(s defaultGitService) error { return s.Pull(t.Context(), repoPath) }, wantCall: "-c merge.directoryRenames=false -c submodule.recurse=false -c pull.twohead=ort -c branch.main.mergeOptions= merge --ff-only --no-autostash --no-squash --no-overwrite-ignore refs/remotes/origin/main"},
 		{name: "amend without push", act: func(s defaultGitService) error { return s.AmendAndPush(t.Context(), repoPath, "updated", false) }, wantCall: "commit --amend --message updated"},
 		{name: "last commit", act: func(s defaultGitService) error { _, err := s.GetLastCommitMessage(t.Context(), repoPath); return err }, wantCall: "log -1 --format=%s"},
 		{name: "sync repo", act: func(s defaultGitService) error { _, err := s.SyncRepo(t.Context(), repoPath); return err }, wantCall: "-c merge.directoryRenames=false -c submodule.recurse=false -c pull.twohead=ort -c branch.main.mergeOptions= merge --ff-only --no-autostash --no-squash --no-overwrite-ignore @{upstream}"},

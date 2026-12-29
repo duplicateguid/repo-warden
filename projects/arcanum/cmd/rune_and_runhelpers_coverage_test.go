@@ -178,9 +178,9 @@ func TestRefreshCommandAndReposCoverage(t *testing.T) {
 	writeTestConfig(t, &config.Config{Repos: []config.RepoEntry{{Path: repo}}})
 	runner := newGitStubRunner()
 	runner.set(repo, "", nil, "fetch", "--all", "--prune")
-	runner.set(repo, "main", nil, "rev-parse", "--abbrev-ref", "HEAD")
+	runner.set(repo, "main", nil, "branch", "--show-current")
 	runner.set(repo, "main|origin/main|[behind 1]\nfeature||\ndiverged|origin/diverged|[ahead 1, behind 2]", nil,
-		"for-each-ref", "--format=%(refname:short)|%(upstream:short)|%(upstream:track)", "refs/heads/")
+		"for-each-ref", "--format=%(refname:lstrip=2)|%(upstream:short)|%(upstream:track)", "refs/heads/")
 	runner.set(repo, "", nil, "merge", "--ff-only", "--no-overwrite-ignore", "@{upstream}")
 	installGitStub(t, runner)
 

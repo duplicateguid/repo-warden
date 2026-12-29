@@ -291,11 +291,11 @@ func TestRebase(t *testing.T) {
 	}{
 		{
 			name: "success",
-			mock: map[string]resp{testRepo + " rebase --no-autostash origin/main": {output: ""}},
+			mock: map[string]resp{testRepo + " rebase --no-autostash --strategy=ort origin/main": {output: ""}},
 		},
 		{
 			name:    "failure",
-			mock:    map[string]resp{testRepo + " rebase --no-autostash origin/main": {output: "CONFLICT", err: fmt.Errorf("conflict")}},
+			mock:    map[string]resp{testRepo + " rebase --no-autostash --strategy=ort origin/main": {output: "CONFLICT", err: fmt.Errorf("conflict")}},
 			wantErr: true,
 		},
 	}

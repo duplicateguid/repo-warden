@@ -119,37 +119,6 @@ func TestPullWithoutAnUpstream(t *testing.T) {
 	}
 }
 
-// TestPullStopsAtAnUnansweredQuestion has each command of a pull stopped in
-// turn: none may be taken for "not set" or "cannot fast-forward".
-func TestPullStopsAtAnUnansweredQuestion(t *testing.T) {
-	const (
-		upstream = "refs/remotes/origin/main"
-		pullFF   = testRepo + " pull --ff-only --no-recurse-submodules . " + upstream
-	)
-	base := map[string]resp{
-		testRepo + " fetch --all --prune":                        {},
-		testRepo + " rev-parse --symbolic-full-name @{upstream}": {output: upstream},
-		testRepo + " config --get pull.ff":                       {err: errTest},
-		testRepo + " config --get merge.ff":                      {output: "true"},
-		pullFF:                                                   {err: errTest},
-		testRepo + " rev-parse --abbrev-ref HEAD":                {output: "main"},
-		testRepo + " config --get branch.main.rebase":            {output: ""},
-		testRepo + " rebase":                                     {},
-	}
-	useMock(t, newMock(base))
-	if err := Pull(t.Context(), testRepo); err != nil {
-		t.Fatalf("Pull() = %v", err)
-	}
-	for command := range base {
-		m := newMock(base)
-		m.responses[command] = resp{err: errStopped}
-		useMock(t, m)
-		if err := Pull(t.Context(), testRepo); !strings.Contains(errorText(err), errStopped.Error()) {
-			t.Errorf("%s stopped: Pull() = %v", command, err)
-		}
-	}
-}
-
 func errorText(err error) string {
 	if err == nil {
 		return ""

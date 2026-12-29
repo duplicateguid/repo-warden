@@ -105,7 +105,11 @@ func seedPullSuccess(r *gitStubRunner, repoPath string) {
 	const upstream = "refs/remotes/origin/main"
 	r.set(repoPath, "", nil, "fetch", "--all", "--prune")
 	r.set(repoPath, upstream, nil, "rev-parse", "--symbolic-full-name", "@{upstream}")
-	r.set(repoPath, "", nil, "pull", "--ff-only", "--no-recurse-submodules", ".", upstream)
+	r.set(repoPath, "0\t1", nil, "rev-list", "--left-right", "--count", "HEAD...@{upstream}")
+	r.set(repoPath, "main", nil, "branch", "--show-current")
+	r.set(repoPath, "", nil, "diff", "--raw", "-z", "--no-renames", "--ignore-submodules=none", "HEAD", upstream, "--")
+	r.set(repoPath, "", nil, "status", "--porcelain=v2", "-z", "--untracked-files=no", "--ignore-submodules=dirty", "--no-renames")
+	r.set(repoPath, "", nil, "merge", "--ff-only", "--no-autostash", "--no-squash", "--no-overwrite-ignore", upstream)
 }
 
 func seedSyncSuccess(r *gitStubRunner, repoPath string) {

@@ -32,10 +32,9 @@ const (
 //
 // A submodule that was at another commit than the repository records, or not
 // checked out, before the update is left as it is: that is the user's doing. So
-// is one whose commit the user has staged, which a sync takes out of the index
-// until it is done. One that the update adds is not cloned, which a pull does not do either.
-// Uncommitted edits in a submodule stay, and stop its update when they are in
-// the way.
+// is one whose commit the user has staged. One that the update adds is not
+// cloned, which a pull does not do either. Uncommitted edits in a submodule stay,
+// and stop its update when they are in the way.
 type Submodules struct {
 	runner   Runner
 	repoPath string
@@ -80,7 +79,7 @@ func ReadSubmodules(ctx context.Context, r Runner, repoPath string) *Submodules 
 // with the index.
 func (s *Submodules) stagedAmong(ctx context.Context, states []submoduleState) ([]string, error) {
 	out, err := s.runner.Run(context.WithValue(ctx, answerOnlyKey{}, true), s.repoPath,
-		"diff", "--cached", "--name-only", flagNul, "--no-renames", "--ignore-submodules=none")
+		"diff", "--cached", "--name-only", flagNul, flagNoRenames, flagShowSubmodules)
 	if err != nil {
 		return nil, fmt.Errorf(gitOutputErrorFormat, err, out)
 	}
@@ -137,7 +136,7 @@ func (s *Submodules) checkOutFetched(ctx context.Context) error {
 		switch {
 		case state.mark != submoduleMoved:
 		case slices.Contains(s.staged, state.top):
-			// It is at the staged commit again once the index is restored.
+			// The user staged one commit and then checked out another.
 		case slices.Contains(s.kept, state.top):
 			s.behind = append(s.behind, state.path)
 		default:

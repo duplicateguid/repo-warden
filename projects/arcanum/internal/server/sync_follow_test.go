@@ -52,8 +52,8 @@ func TestSyncScansOnlyWhatItChanged(t *testing.T) {
 		{name: "skipped", result: git.SyncResult{Status: git.SyncStatusSkipped}},
 		{name: "failed", result: git.SyncResult{Status: git.SyncStatusFailed}},
 		{name: "failed after it moved the branch", result: git.SyncResult{Status: git.SyncStatusFailed, Changed: true}, wantScan: true, wantDetect: true},
-		{name: "left changes in a stash", result: git.SyncResult{Status: git.SyncStatusUnrestored, Changed: true}, wantScan: true, wantDetect: true},
-		{name: "not synced for an old stash", result: git.SyncResult{Status: git.SyncStatusUnrestored}},
+		{name: "blocked", result: git.SyncResult{Status: git.SyncStatusBlocked}},
+		{name: "blocked after it moved the branch", result: git.SyncResult{Status: git.SyncStatusBlocked, Changed: true}, wantScan: true, wantDetect: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

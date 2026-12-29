@@ -11,6 +11,11 @@ import (
 // when this clone updates it by pushing.
 const pushReflogSubject = "update by push"
 
+const (
+	gitSubcmdMergeBase = "merge-base"
+	flagIsAncestor     = "--is-ancestor"
+)
+
 // remotePushedByThisClone reports whether this clone itself pushed exactly
 // remoteSHA to origin/<branch>: the newest reflog entry of the remote-tracking
 // ref must carry that SHA with the push subject. Such a remote tip means the
@@ -31,7 +36,7 @@ func remotePushedByThisClone(ctx context.Context, repoPath, branch, remoteSHA st
 // origin/<branch>. A non-zero exit from merge-base --is-ancestor means HEAD is
 // behind or diverged from the remote branch.
 func containsRemoteCommits(ctx context.Context, repoPath, branch string) bool {
-	_, err := run(ctx, repoPath, "merge-base", "--is-ancestor", remoteOriginPrefix+branch, "HEAD")
+	_, err := run(ctx, repoPath, gitSubcmdMergeBase, flagIsAncestor, remoteOriginPrefix+branch, "HEAD")
 	return err == nil
 }
 
@@ -53,7 +58,7 @@ func commitCount(ctx context.Context, repoPath, revRange string) (int, error) {
 // earlier version of it (an amend the push heuristic missed), and carrying on
 // would silently discard the local rewrite.
 func localCommitsSurvived(ctx context.Context, repoPath, branch, remoteSHA, savedHead string) bool {
-	base, err := run(ctx, repoPath, "merge-base", remoteOriginPrefix+branch, savedHead)
+	base, err := run(ctx, repoPath, gitSubcmdMergeBase, remoteOriginPrefix+branch, savedHead)
 	if err != nil {
 		return false
 	}

@@ -39,14 +39,15 @@ var (
 
 // networkSubcommands talk to a remote.
 var networkSubcommands = map[string]bool{
-	"clone": true, "fetch": true, "ls-remote": true, gitSubcmdPull: true, "push": true,
+	"clone": true, gitSubcmdFetch: true, "ls-remote": true, gitSubcmdPull: true, "push": true,
 }
 
 // readSubcommands change nothing, whatever their arguments. A subcommand that
 // can do both, such as remote or worktree, is in readActions with the action
 // that only reads.
 var readSubcommands = map[string]bool{
-	gitSubcmdCatFile: true, "diff": true, gitSubcmdForEachRef: true, "log": true, gitSubcmdLsFiles: true, "merge-base": true,
+	gitSubcmdCatFile: true,
+	"diff":           true, gitSubcmdForEachRef: true, "log": true, gitSubcmdLsFiles: true, gitSubcmdMergeBase: true,
 	"merge-tree": true, "rev-list": true, gitSubcmdRevParse: true, "status": true,
 }
 
@@ -67,16 +68,13 @@ func kindOf(args []string) commandKind {
 		return localWrite
 	}
 	switch name := args[0]; {
-	case name == gitSubcmdPull && slices.Contains(args, thisRepository):
+	case (name == gitSubcmdPull || name == gitSubcmdFetch) && slices.Contains(args, thisRepository):
 		return localWrite
 	case name == gitSubcmdSubmodule && slices.Contains(args, submoduleUpdate) && !slices.Contains(args, flagNoFetch):
 		return networkCall
 	case networkSubcommands[name]:
 		return networkCall
 	case readSubcommands[name]:
-		return localRead
-	case name == gitSubcmdHashObject && !slices.Contains(args, "-w"):
-		// With -w it would store the object.
 		return localRead
 	case name == "symbolic-ref" && len(args) == 2:
 		// With a second name it would set the ref.

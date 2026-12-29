@@ -115,9 +115,6 @@ const (
 	// EventRefreshBlocked is emitted at once by every sync that the server runs,
 	// when a repository becomes blocked. See Blocked.
 	EventRefreshBlocked EventType = "refresh.blocked"
-	// EventRefreshUnrestored is emitted at once by every sync that the server
-	// runs, scheduled or not. See Unrestored.
-	EventRefreshUnrestored EventType = "refresh.unrestored"
 
 	// EventPRRefreshComplete is emitted after a background refresh of the
 	// cross-repo PR cache finishes. It is broadcast as a silent signal so the

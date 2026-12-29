@@ -17,7 +17,7 @@ params:
 
 ## Context and Problem Statement
 
-Each bulk run made a lock of its own and the requests of the dashboard took none, so a sync could overlap another on the same checkout, one stashing or rebasing under the other. Worktrees of one repository share its refs: syncing several at once, as **Sync All** does with one request for each, made git fail their fetches because another had written the ref. What should keep these apart?
+Each bulk run made a lock of its own and the requests of the dashboard took none, so a sync could overlap another on the same checkout, one rebasing under the other. Worktrees of one repository share its refs: syncing several at once, as **Sync All** does with one request for each, made git fail their fetches because another had written the ref. What should keep these apart?
 
 ## Considered Options
 
@@ -43,7 +43,7 @@ Chosen option: **refuse per checkout, wait per repository**, in `internal/repolo
 
 - A request for one worktree can take as long as the syncs of its siblings that go first.
 - The lock is in memory. An `arc` command run beside the daemon is not held off by it.
-- Code that changes a repository has to take the lock itself; nothing enforces it. Commands run from the dashboard, cantrips and worktree removal and prune do not. A removal during a sync of that worktree can see it as clean while its changes are stashed.
+- Code that changes a repository has to take the lock itself; nothing enforces it. Commands run from the dashboard, cantrips and worktree removal and prune do not.
 
 ## Links
 

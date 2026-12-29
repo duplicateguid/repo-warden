@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -20,28 +21,82 @@ const (
 // pathBatch keeps the arguments of one command below the system's limit.
 const pathBatch = 100
 
-// untrackedAt returns the first untracked file that is at one of the paths, or
-// in the place of a directory above one, and "" when there is none. The options
-// are those of `git ls-files`, to pick among the untracked files.
-func untrackedAt(ctx context.Context, repoPath string, paths []string, options ...string) (string, error) {
-	var occupied []string
-	for _, path := range paths {
-		if at := occupant(repoPath, path); at != "" {
-			occupied = append(occupied, literalPath+at)
+// untrackedAt returns the untracked files, ignored or not, that are at one of the
+// paths or in the place of a directory above one. For a file in an untracked
+// repository inside this one it returns the directory of that repository, since
+// git lists nothing below it.
+func untrackedAt(ctx context.Context, repoPath string, paths []string) ([]string, error) {
+	var occupied, nested, untracked []string
+	for _, name := range paths {
+		if at := occupant(repoPath, name); at != "" {
+			occupied = append(occupied, at)
+			nested = append(nested, repositoriesAbove(repoPath, at)...)
 		}
 	}
-	args := append([]string{gitSubcmdLsFiles, "--others", flagNul}, options...)
-	args = append(args, endOfOptions)
-	for batch := range slices.Chunk(occupied, pathBatch) {
-		out, err := answer(ctx, repoPath, append(slices.Clone(args), batch...)...)
+	for batch := range slices.Chunk(sortedOnce(occupied), pathBatch) {
+		found, err := untrackedFiles(ctx, repoPath, batch...)
 		if err != nil {
-			return "", fmt.Errorf("looking for untracked files: %w: %s", err, out)
+			return nil, err
 		}
-		if found := nulSeparated(out); len(found) > 0 {
-			return found[0], nil
+		for _, name := range found {
+			untracked = append(untracked, strings.TrimSuffix(name, "/"))
 		}
 	}
-	return "", nil
+	// One at a time: git does not list a repository when it is also asked for a
+	// path below it.
+	for _, dir := range sortedOnce(nested) {
+		found, err := untrackedFiles(ctx, repoPath, dir)
+		if err != nil {
+			return nil, err
+		}
+		// Where git tracks files in the directory, it lists the others instead.
+		if slices.Contains(found, dir+"/") {
+			untracked = append(untracked, dir)
+		}
+	}
+	return sortedOnce(untracked), nil
+}
+
+// sortedOnce sorts names in place and returns each of them once.
+func sortedOnce(names []string) []string {
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
+// untrackedFiles lists the untracked files, ignored or not, that are at or below
+// the names. A repository is listed as its directory, with a slash at the end.
+func untrackedFiles(ctx context.Context, repoPath string, names ...string) ([]string, error) {
+	args := []string{gitSubcmdLsFiles, "--others", flagNul, endOfOptions}
+	for _, name := range names {
+		args = append(args, literalPath+name)
+	}
+	out, err := answer(ctx, repoPath, args...)
+	if err != nil {
+		return nil, fmt.Errorf("looking for untracked files: %w: %s", err, out)
+	}
+	return nulSeparated(out), nil
+}
+
+// repositoriesAbove returns the directories above name, below the top of the
+// repository, that are a repository themselves.
+func repositoriesAbove(repoPath, name string) []string {
+	var dirs []string
+	for _, dir := range directoriesAbove(name) {
+		if _, err := os.Lstat(filepath.Join(repoPath, dir, ".git")); err == nil {
+			dirs = append(dirs, dir)
+		}
+	}
+	return dirs
+}
+
+// directoriesAbove returns the directories that name is in, below the top of the
+// repository.
+func directoriesAbove(name string) []string {
+	var dirs []string
+	for dir := path.Dir(name); dir != "."; dir = path.Dir(dir) {
+		dirs = append(dirs, dir)
+	}
+	return dirs
 }
 
 // nulSeparated splits what git printed with -z into its entries.

@@ -51,7 +51,7 @@ Frozen repositories. The scheduled sync and **Sync all** skip them and report th
 
 How often the daemon syncs every tracked repository; `0` turns it off. It is on by default.
 
-Each run does what [`arc sync --all`](../../cli-reference/sync/) does, which is more than a fetch: it stashes [uncommitted changes](../../cli-reference/sync/#uncommitted-changes) when the branch has to move, fast-forwards the default branch, rebases a checked-out task branch onto it and pushes with `--force-with-lease`, and removes a checked-out branch whose remote was deleted after merging. To keep a repository out of it, freeze it.
+Each run does what [`arc sync --all`](../../cli-reference/sync/) does, which is more than a fetch: it fast-forwards the default branch, rebases a checked-out task branch onto it and pushes with `--force-with-lease`, and removes a checked-out branch whose remote was deleted after merging. [Uncommitted changes](../../cli-reference/sync/#uncommitted-changes) are never touched: a repository that cannot be synced with them in place is reported as blocked, and every later run tries again. To keep a repository out of it, freeze it.
 
 A checkout that you are already syncing, pulling or amending from the dashboard is left out of the run and counted as skipped. Likewise, the dashboard skips or refuses a repository that the run is busy with. Worktrees of one repository are synced one after another.
 

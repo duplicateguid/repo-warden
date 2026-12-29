@@ -19,9 +19,6 @@ type adapterRecordingRunner struct {
 func (r *adapterRecordingRunner) Run(_ context.Context, repoPath string, args ...string) (string, error) {
 	key := strings.Join(args, " ")
 	r.calls = append(r.calls, key)
-	if strings.HasPrefix(key, "stash create") {
-		return "", nil
-	}
 	if err := r.errs[key]; err != nil {
 		return "", err
 	}
@@ -50,7 +47,7 @@ func adapterRunnerOutput(repoPath, key string) string {
 		return ".git"
 	case "symbolic-ref refs/remotes/origin/HEAD", "rev-parse --symbolic-full-name @{upstream}":
 		return "refs/remotes/origin/main"
-	case "fetch --all", "fetch --all --prune", "merge --ff-only --no-overwrite-ignore @{upstream}", "add -A", "commit --amend --message updated":
+	case "fetch --all", "fetch --all --prune", "add -A", "commit --amend --message updated":
 		return ""
 	default:
 		return ""
@@ -73,7 +70,7 @@ func TestDefaultGitServiceMethodsDelegateToGitPackage(t *testing.T) {
 		{name: "pull", act: func(s defaultGitService) error { return s.Pull(t.Context(), repoPath) }, wantCall: "pull --ff-only --no-recurse-submodules . refs/remotes/origin/main"},
 		{name: "amend without push", act: func(s defaultGitService) error { return s.AmendAndPush(t.Context(), repoPath, "updated", false) }, wantCall: "commit --amend --message updated"},
 		{name: "last commit", act: func(s defaultGitService) error { _, err := s.GetLastCommitMessage(t.Context(), repoPath); return err }, wantCall: "log -1 --format=%s"},
-		{name: "sync repo", act: func(s defaultGitService) error { _, err := s.SyncRepo(t.Context(), repoPath); return err }, wantCall: "merge --ff-only --no-overwrite-ignore @{upstream}"},
+		{name: "sync repo", act: func(s defaultGitService) error { _, err := s.SyncRepo(t.Context(), repoPath); return err }, wantCall: "-c merge.directoryRenames=false -c submodule.recurse=false -c pull.twohead=ort -c branch.main.mergeOptions= merge --ff-only --no-autostash --no-squash --no-overwrite-ignore @{upstream}"},
 		{name: "list worktrees", act: func(s defaultGitService) error { _, err := s.ListWorktrees(t.Context(), repoPath); return err }, wantCall: "worktree list --porcelain"},
 		{name: "remove worktree", act: func(s defaultGitService) error {
 			return s.RemoveWorktree(t.Context(), repoPath, filepath.Join(repoPath, "wt"), true)

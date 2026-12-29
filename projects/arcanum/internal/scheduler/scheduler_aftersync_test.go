@@ -36,15 +36,15 @@ func TestSplitSynced(t *testing.T) {
 		of("/skipped", git.SyncStatusSkipped, false),
 		of("/conflict", git.SyncStatusFailed, false),
 		of("/moved, then failed", git.SyncStatusFailed, true),
-		of("/in a stash", git.SyncStatusUnrestored, true),
+		of("/blocked", git.SyncStatusBlocked, true),
 		{Path: "/broken", Err: errors.New("no remote")},
 		{Path: "/frozen", Result: &git.SyncResult{Status: git.SyncStatusSkipped}, Excluded: true},
 		{Path: "/busy", Result: &git.SyncResult{Status: git.SyncStatusSkipped, Busy: true}},
 	})
 	want := Synced{
 		OK:      []string{"/updated", "/current", "/skipped"},
-		Failed:  []string{"/conflict", "/moved, then failed", "/in a stash", "/broken"},
-		Changed: []string{"/updated", "/moved, then failed", "/in a stash"},
+		Failed:  []string{"/conflict", "/moved, then failed", "/blocked", "/broken"},
+		Changed: []string{"/updated", "/moved, then failed", "/blocked"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("splitSynced() = %+v, want %+v", got, want)

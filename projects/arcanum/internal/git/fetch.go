@@ -39,7 +39,7 @@ func FetchAll(ctx context.Context, r Runner, repoPath string, needed ...string) 
 }
 
 func runFetch(ctx context.Context, r Runner, repoPath string, args ...string) error {
-	out, err := r.Run(ctx, repoPath, append([]string{"fetch"}, args...)...)
+	out, err := r.Run(ctx, repoPath, append([]string{gitSubcmdFetch}, args...)...)
 	if err != nil {
 		return fmt.Errorf("fetch --prune: %w: %s", err, out)
 	}

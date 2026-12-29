@@ -51,7 +51,7 @@ arc pull --all
 - On a branch that was deleted on the remote after its pull request merged, it switches to the default branch, deletes the local branch and fast-forwards.
 - On any other branch with a remote counterpart, it takes in your collaborators' commits, rebases onto the default branch and **pushes** with `--force-with-lease`.
 
-Uncommitted changes are stashed when the branch has to move, and restored. If they conflict with the update, the result names the stash that keeps them. Repositories in the middle of a rebase or merge, and branches with no upstream, are skipped. Preview first with `--dry-run`:
+Uncommitted changes stay where they are. If the branch cannot be updated with them in place, the repository is reported as blocked, with the files: commit, stash or discard them and sync again. Repositories in the middle of a rebase or merge, and branches with no upstream, are skipped. Preview first with `--dry-run`:
 
 ```bash
 arc sync --all --dry-run

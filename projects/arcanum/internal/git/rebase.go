@@ -1,0 +1,196 @@
+package git
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+)
+
+const (
+	detailRebaseUncommitted = "the commits of the branch have to be rebased, which uncommitted changes prevent. Commit, stash or discard them, then sync again"
+	detailRebaseInTheWay    = "files that git does not track are where a rebase would overwrite them: the update or a commit of the branch writes there. Move them away, then sync again"
+	detailRebaseHidden      = "the commits of the branch have to be rebased, which could overwrite files marked assume-unchanged. Unmark them with `git update-index --no-assume-unchanged <file>`, then sync again"
+)
+
+// Rebase runs git rebase onto the given branch (e.g. "origin/main"), following
+// no directory rename. It fails when there are uncommitted changes. See
+// readyToRebase for what it would overwrite.
+func Rebase(ctx context.Context, repoPath, onto string) error {
+	out, err := run(ctx, repoPath, "-c", configNoDirectoryRenames, "-c", configNoRecurse, gitSubcmdRebase, flagNoAutoStash, onto)
+	if err != nil {
+		return fmt.Errorf("rebase onto %s: %w: %s", onto, err, out)
+	}
+	return nil
+}
+
+// AbortRebase aborts an in-progress rebase.
+func AbortRebase(ctx context.Context, repoPath string) error {
+	out, err := run(ctx, repoPath, gitSubcmdRebase, flagAbort)
+	if err != nil {
+		return fmt.Errorf("rebase abort: %w: %s", err, out)
+	}
+	return nil
+}
+
+// hasCommitsToReplay reports whether the branch has commits that onto lacks. A
+// branch without any is fast-forwarded: git can stop a rebase half-way even then,
+// for instance when an attribute that it brings makes a file look modified that
+// it has just written, and the abort resets the working tree.
+func hasCommitsToReplay(ctx context.Context, repoPath, onto string) (bool, error) {
+	out, err := answer(ctx, repoPath, gitRevList, "--max-count=1", onto+".."+gitRefHead, endOfOptions)
+	if err != nil {
+		return false, fmt.Errorf("listing the commits that are not in %s: %w: %s", onto, err, out)
+	}
+	return strings.TrimSpace(out) != "", nil
+}
+
+// readyToRebase returns a *BlockedError when a rebase of the branch onto the
+// commit, or the abort of one, could take away something that is not committed.
+// The rebase has to follow at once.
+func readyToRebase(ctx context.Context, repoPath, branch, onto string) error {
+	hidden, err := AssumedUnchanged(ctx, repoPath)
+	if err != nil {
+		return err
+	}
+	if len(hidden) > 0 {
+		return blocked(SyncBlockHidden, branch, detailRebaseHidden, hidden)
+	}
+	if err := inTheWayOfRebase(ctx, repoPath, branch, onto, gitRefHead); err != nil {
+		return err
+	}
+	uncommitted, err := UncommittedFiles(ctx, repoPath)
+	if err != nil {
+		return err
+	}
+	if len(uncommitted) > 0 {
+		return blocked(SyncBlockUncommitted, branch, detailRebaseUncommitted, uncommitted)
+	}
+	return nil
+}
+
+// inTheWayOfRebase returns a *BlockedError when a rebase onto the commit, with
+// the commits of tip replayed, would write over something that git does not
+// track, ignored or not, or over a submodule with content. A rebase overwrites an
+// ignored file, and has no option to refuse. Whether a file is ignored now says
+// nothing: the new base can bring other rules.
+func inTheWayOfRebase(ctx context.Context, repoPath, branch, onto, tip string) error {
+	update, err := writesTo(ctx, repoPath, onto)
+	if err != nil {
+		return err
+	}
+	replayed, err := writesOfCommits(ctx, repoPath, onto, tip)
+	if err != nil {
+		return err
+	}
+	submodules, err := submodulesReplaced(ctx, repoPath, append(update, replayed...))
+	if err != nil {
+		return err
+	}
+	if len(submodules) > 0 {
+		return blocked(SyncBlockInTheWay, branch, detailSubmodule, submodules)
+	}
+	put := added(update)
+	for _, w := range replayed {
+		// A commit that only deletes a path writes nothing there.
+		if w.to != modeNone {
+			put = append(put, w)
+		}
+	}
+	untracked, err := untrackedAtWrites(ctx, repoPath, put)
+	if err != nil {
+		return err
+	}
+	if len(untracked) > 0 {
+		return blocked(SyncBlockInTheWay, branch, detailRebaseInTheWay, untracked)
+	}
+	return nil
+}
+
+// conflictError says that a rebase was aborted.
+type conflictError struct {
+	err error
+	// restore is why the branch is not back at the commit that it was to go to.
+	restore error
+}
+
+func (e *conflictError) Error() string { return withRestore(e.err.Error(), e.restore) }
+
+// withRestore adds to detail why the branch was not put back, unless it was.
+func withRestore(detail string, restoreErr error) string {
+	if restoreErr == nil {
+		return detail
+	}
+	return detail + fmt.Sprintf(restoreHeadFailedFmt, restoreErr)
+}
+
+// rebaseOrGoBack rebases the branch onto a commit, right after readyToRebase. When
+// git cannot, it aborts the rebase, returns the branch to back and gives a
+// *conflictError. An abort that fails is left to the user: a hard reset in its
+// place would take what they have edited meanwhile.
+func rebaseOrGoBack(ctx context.Context, repoPath, branch, onto, back string) error {
+	err := Rebase(ctx, repoPath, onto)
+	if err == nil {
+		return nil
+	}
+	ctx = context.WithoutCancel(ctx)
+	started := mayBeRebasing(ctx, repoPath)
+	if !started {
+		if reason := whyNotRebased(ctx, repoPath, branch, onto, err); reason != nil {
+			return reason
+		}
+	}
+	abortErr := AbortRebase(ctx, repoPath)
+	switch {
+	case mayBeRebasing(ctx, repoPath):
+		return &notMovedError{
+			status: SyncStatusFailed,
+			detail: fmt.Sprintf("a rebase onto %s stopped and could not be aborted, so it is still in progress. Finish it with `git rebase --continue`, or abort it with `git rebase --abort`: %v", onto, errors.Join(abortErr, err)),
+		}
+	case started && (abortErr != nil || !isCheckedOut(ctx, repoPath, branch)):
+		// Git reports success when it could not go back to the branch.
+		return &notMovedError{
+			status: SyncStatusFailed,
+			detail: fmt.Sprintf("a rebase onto %s stopped, and aborting it failed part-way, which can leave no branch checked out. The branch is where it was before that rebase: go back to it with `git checkout %s`, then sync again: %v", onto, branch, errors.Join(abortErr, err)),
+		}
+	}
+	return &conflictError{err: err, restore: restoreHead(ctx, repoPath, back)}
+}
+
+// whyNotRebased explains by the files why a rebase that failed with rebaseErr did
+// not start. It returns nil when they are not the reason.
+func whyNotRebased(ctx context.Context, repoPath, branch, onto string, rebaseErr error) error {
+	writes, err := writesTo(ctx, repoPath, onto)
+	if err != nil {
+		return errors.Join(rebaseErr, err)
+	}
+	// readyToRebase found no local files, so there were none before.
+	u := &fileUpdate{repoPath: repoPath, branch: branch, ref: onto, writes: writes}
+	after, err := u.localFiles(ctx)
+	if err != nil {
+		return errors.Join(rebaseErr, err)
+	}
+	if partial := u.leftBehind(ctx, after, rebaseErr.Error()); partial != nil {
+		return partial
+	}
+	// A change made after the check.
+	err = readyToRebase(ctx, repoPath, branch, onto)
+	if err == nil {
+		err = u.overHidden(ctx)
+	}
+	if err == nil {
+		return nil
+	}
+	return joinUnlessBlocked(rebaseErr, err)
+}
+
+func isCheckedOut(ctx context.Context, repoPath, branch string) bool {
+	current, err := GetCurrentBranch(ctx, repoPath)
+	return err == nil && current == branch
+}
+
+// mayBeRebasing is IsRebaseInProgress, but yes when that cannot be told.
+func mayBeRebasing(ctx context.Context, repoPath string) bool {
+	dir, err := gitDir(ctx, repoPath)
+	return err != nil || holdsRebase(dir)
+}

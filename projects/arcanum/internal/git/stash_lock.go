@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"time"
 )
 
@@ -37,25 +36,4 @@ func holdStashes(ctx context.Context, repoPath string) (release func(), err erro
 			return nil, errStashBusy
 		}
 	}
-}
-
-// claimStashes reports whether no auto-stash of this repository is in use, and
-// keeps it so until release is called.
-func claimStashes(ctx context.Context, repoPath string) (release func(), claimed bool) {
-	dir, err := gitCommonDir(ctx, repoPath)
-	if err != nil {
-		return nil, false
-	}
-	release, busy := tryLockDir(dir, true)
-	return release, !busy
-}
-
-// gitCommonDir returns the git directory that the worktrees of a repository
-// share.
-func gitCommonDir(ctx context.Context, repoPath string) (string, error) {
-	dir, err := run(ctx, repoPath, gitSubcmdRevParse, "--git-common-dir")
-	if err != nil || filepath.IsAbs(dir) {
-		return dir, err
-	}
-	return filepath.Join(repoPath, dir), nil
 }

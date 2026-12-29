@@ -61,6 +61,8 @@ A change needs no restart, and does not cut off a run under way. The next run is
 
 A change made in the dashboard is noticed at once. An edit of the [file](../file-and-schema/#when-changes-apply) is noticed when the daemon next reads or saves the config for the dashboard, which a visible dashboard does every half minute, or at the end of a scheduled sync. With `0` there is no scheduled sync, so turning it on in the file takes effect once the dashboard is opened.
 
+A repository in which a run changed something is then [scanned for vulnerabilities](../../dashboard/repository-detail/#security), one repository at a time, and a golem repository is built before that. Repositories without changes are not.
+
 To have each run also remove finished worktrees, see [`worktree_auto_prune`](../worktrees-and-familiars/#worktree_auto_prune).
 
 ## Terminal and command output

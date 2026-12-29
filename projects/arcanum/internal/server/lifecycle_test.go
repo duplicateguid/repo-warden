@@ -406,7 +406,7 @@ func TestNothingStartsAfterClose(t *testing.T) {
 	if srv.startBG(func(context.Context) { t.Error("ran") }) {
 		t.Error("startBG() = true")
 	}
-	srv.detectEcosystemsAsync([]string{t.TempDir()}, nil)
+	srv.followSyncs([]string{t.TempDir()}, nil)
 	srv.triggerPRRefresh()
 	if srv.prRefreshing {
 		t.Error("a refresh that did not start blocks the next")
@@ -422,7 +422,7 @@ func TestNothingStartsAfterClose(t *testing.T) {
 func TestDetectionOfAStoppedServer(t *testing.T) {
 	srv, log := newDrainServer(t, newSlowSync())
 	srv.stop()
-	srv.detectEcosystemsAsync([]string{t.TempDir()}, nil)
+	srv.followSyncs([]string{t.TempDir()}, nil)
 	srv.Close()
 	if strings.Contains(log.String(), "complete") {
 		t.Errorf("log = %q, want the detection to stop", log)

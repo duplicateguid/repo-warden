@@ -64,7 +64,9 @@ Syncs according to the current branch:
 { "result": { "status": "synced", "detail": "rebased onto origin/main" }, "repo": { "id": "home-user-Git-my-project" } }
 ```
 
-`status` is `synced`, `cleaned`, `skipped`, `failed` or `unrestored`. The last means that [uncommitted changes](../../cli-reference/sync/#uncommitted-changes) are in a stash instead of the working tree: `detail` says what became of the sync, and names the stash. `repo` is a full repository object. See also [Sync and Scan](../sync-and-scan/).
+`status` is `synced`, `unchanged`, `cleaned`, `skipped`, `failed` or `unrestored`. `synced` means that the branch was updated or pushed, and `unchanged` that nothing was updated or pushed. A default branch with commits that are not on the remote is `unchanged` too, since a sync does not push it. `unrestored` means that [uncommitted changes](../../cli-reference/sync/#uncommitted-changes) are in a stash instead of the working tree: `detail` says what became of the sync, and names the stash. `repo` is a full repository object.
+
+A sync that changed something is followed by a [security scan](../sync-and-scan/#what-follows-a-sync). See also [Sync and Scan](../sync-and-scan/).
 
 ## Refresh Branches
 

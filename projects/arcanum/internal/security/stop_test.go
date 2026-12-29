@@ -62,7 +62,7 @@ func TestScanAsyncAfterStop(t *testing.T) {
 func TestStopFreesARequestForAFullQueue(t *testing.T) {
 	scanner := &Scanner{
 		store: tempSecurityStore(t), running: map[string]*scanJob{}, log: func(string, ...any) {},
-		queue: make(chan scanRequest), work: background.NewGroup(),
+		queue: make(chan *scanRequest), work: background.NewGroup(),
 	}
 	asked := make(chan struct{})
 	go func() {

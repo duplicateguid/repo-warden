@@ -258,7 +258,7 @@ func TestSyncRepo_UntrackedInTheWay(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			e := newSharedBranchEnv(t)
-			writeTestFile(t, e.mine, ".gitignore", "*.log\n")
+			writeTestFile(t, e.mine, gitIgnoreFile, "*.log\n")
 			mkdir(e, dir)
 			writeTestFile(t, e.mine, inDir, "tracked\n")
 			gitRun(t, e.mine, "add", ".")
@@ -292,7 +292,7 @@ func TestSyncRepo_UntrackedFileThatTheUpdateAdds(t *testing.T) {
 		wantStatus string
 	}{
 		{name: "default branch", setup: func(e *sharedBranchEnv) { gitRun(e.t, e.mine, "checkout", "main") }, wantStatus: SyncStatusSkipped},
-		{name: "task branch", setup: func(*sharedBranchEnv) {}, wantStatus: SyncStatusFailed},
+		{name: "task branch", setup: func(*sharedBranchEnv) {}, wantStatus: SyncStatusSkipped},
 		{name: "merged branch", setup: (*sharedBranchEnv).deleteSharedBranchOnRemote, wantStatus: SyncStatusCleaned},
 	}
 	for _, tt := range tests {

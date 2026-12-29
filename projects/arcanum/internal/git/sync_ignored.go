@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 )
 
 // flagKeepIgnored has a merge or a checkout fail where it would write over an
@@ -23,50 +26,85 @@ func unsafeToRebase(ctx context.Context, repoPath, onto string) (*SyncResult, er
 	if edited != "" {
 		return &SyncResult{Status: SyncStatusSkipped, Detail: fmt.Sprintf(hiddenEditFmt+"; unmark it to sync", edited)}, nil
 	}
-	if res, err := ignoredInTheWay(ctx, repoPath, onto); res != nil || err != nil {
+	if res, err := additionInTheWay(ctx, repoPath, onto); res != nil || err != nil {
 		return res, err
 	}
 	return replayInTheWay(ctx, repoPath, onto)
 }
 
 // replayInTheWay returns a result that skips the sync when a file that is not
-// tracked is at a path that a commit of the branch writes. A rebase onto the
+// tracked is at a path that a commit of the branch touches. A rebase onto the
 // commit replays those one by one, so it writes paths that neither HEAD nor the
-// commit has. Every untracked file counts, not only an ignored one: the new base
-// can bring the rule that ignores it.
+// commit has.
 func replayInTheWay(ctx context.Context, repoPath, onto string) (*SyncResult, error) {
-	out, err := answer(ctx, repoPath, "log", "--format=", "--no-show-signature", "--name-only", flagNul, "--no-renames", flagIgnoreSubmodules, onto+".."+gitRefHead, endOfOptions)
+	out, err := answer(ctx, repoPath, "log", "--format=", "--no-show-signature", flagRaw, flagNul, "--no-renames", flagShowSubmodules, onto+".."+gitRefHead, endOfOptions)
 	if err != nil {
 		return nil, fmt.Errorf("listing the commits that are not in %s: %w: %s", onto, err, out)
 	}
-	paths := nulSeparated(out)
-	slices.Sort(paths)
-	found, err := untrackedAt(ctx, repoPath, slices.Compact(paths))
+	found, err := untrackedAtWrites(ctx, repoPath, out)
 	if err != nil || found == "" {
 		return nil, err
 	}
 	return &SyncResult{
 		Status: SyncStatusSkipped,
-		Detail: fmt.Sprintf("%s is not tracked here, and a commit of the branch writes it; move it away to sync", found),
+		Detail: fmt.Sprintf("%s is not tracked here, and a commit of the branch touches it; move it away to sync", found),
 	}, nil
 }
 
-// ignoredInTheWay returns a result that skips the sync when an ignored file is
-// where a rebase onto the commit would write a file that the commit adds. A
-// rebase has no option to refuse, and overwrites it.
-func ignoredInTheWay(ctx context.Context, repoPath, onto string) (*SyncResult, error) {
-	out, err := answer(ctx, repoPath, "diff", "--name-only", flagNul, "--diff-filter=A", "--no-renames", flagIgnoreSubmodules, gitRefHead, onto, endOfOptions)
+// additionInTheWay returns a result that skips the sync when a file that is not
+// tracked is where a rebase onto the commit would write a file that the commit
+// adds. A rebase overwrites an ignored one, and has no option to refuse. Whether
+// it is ignored now says nothing: the stash puts the committed rules back.
+func additionInTheWay(ctx context.Context, repoPath, onto string) (*SyncResult, error) {
+	out, err := answer(ctx, repoPath, "diff", flagRaw, flagNul, "--diff-filter=A", "--no-renames", flagShowSubmodules, gitRefHead, onto, endOfOptions)
 	if err != nil {
 		return nil, fmt.Errorf("comparing with %s: %w: %s", onto, err, out)
 	}
-	ignored, err := untrackedAt(ctx, repoPath, nulSeparated(out), "--ignored", "--exclude-standard")
-	if err != nil || ignored == "" {
+	found, err := untrackedAtWrites(ctx, repoPath, out)
+	if err != nil || found == "" {
 		return nil, err
 	}
 	return &SyncResult{
 		Status: SyncStatusSkipped,
-		Detail: fmt.Sprintf("%s is ignored here, and %s adds a file in its place; move it away to sync", ignored, onto),
+		Detail: fmt.Sprintf("%s is not tracked here, and %s adds a file in its place; move it away to sync", found, onto),
 	}, nil
+}
+
+const (
+	flagRaw = "--raw"
+	// flagShowSubmodules has a diff list submodules, whatever the user's settings.
+	flagShowSubmodules = "--ignore-submodules=none"
+	modeSubmodule      = "160000"
+	modeNone           = "000000"
+)
+
+// untrackedAtWrites is untrackedAt for the paths in raw, which is what a diff
+// printed with --raw -z. Git keeps a directory where it adds a submodule, so one
+// there is not in the way; a file or a link there is deleted.
+func untrackedAtWrites(ctx context.Context, repoPath, raw string) (string, error) {
+	var paths []string
+	for pair := range slices.Chunk(nulSeparated(raw), 2) {
+		modes := strings.Fields(strings.TrimPrefix(pair[0], ":"))
+		if len(pair) != 2 || len(modes) != 5 {
+			return "", fmt.Errorf("listing what a rebase writes: unexpected output: %s", raw)
+		}
+		if !isSubmodule(modes[0], modes[1]) || !isDirectory(filepath.Join(repoPath, pair[1])) {
+			paths = append(paths, pair[1])
+		}
+	}
+	slices.Sort(paths)
+	return untrackedAt(ctx, repoPath, slices.Compact(paths))
+}
+
+// isSubmodule reports whether a change from one mode to another adds, moves or
+// removes a submodule, and writes no file.
+func isSubmodule(from, to string) bool {
+	return to == modeSubmodule || to == modeNone && from == modeSubmodule
+}
+
+func isDirectory(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.IsDir()
 }
 
 // backAt returns HEAD to savedHead for a sync that stops with result or err,

@@ -47,12 +47,19 @@ func (e *sharedBranchEnv) untrack(dir, name string) {
 // to keep its content, and must leave the branch where it is.
 func (e *sharedBranchEnv) assertSkippedFor(name, content string) {
 	e.t.Helper()
+	e.assertSkippedNaming(name, name, content)
+}
+
+// assertSkippedNaming is assertSkippedFor for a result that names something other
+// than the file, such as the directory it is in.
+func (e *sharedBranchEnv) assertSkippedNaming(named, name, content string) {
+	e.t.Helper()
 	head := e.head()
 
 	res, err := SyncRepo(e.t.Context(), e.mine)
 
-	if err != nil || res.Status != SyncStatusSkipped || !strings.Contains(res.Detail, name) {
-		e.t.Errorf("SyncRepo() = %+v, %v, want it skipped, naming %s", res, err, name)
+	if err != nil || res.Status != SyncStatusSkipped || !strings.Contains(res.Detail, named) {
+		e.t.Errorf("SyncRepo() = %+v, %v, want it skipped, naming %s", res, err, named)
 	}
 	if got := e.head(); got != head {
 		e.t.Errorf("HEAD = %s, want %s", got, head)
@@ -148,7 +155,7 @@ func TestSyncRepo_IgnoredFileThatTheCommitsWrite(t *testing.T) {
 			name: "ignored only by the new base",
 			setup: func(e *sharedBranchEnv) {
 				e.addThenUntrack(e.mine, fileEnv)
-				e.pushToMain(".gitignore", fileEnv+"\n")
+				e.pushToMain(gitIgnoreFile, fileEnv+"\n")
 			},
 		},
 	}
@@ -331,12 +338,12 @@ func TestUnsafeToRebaseErrors(t *testing.T) {
 		{name: "hidden files", command: "ls-files -v -z", wantErr: "listing the files"},
 		{
 			name:    "added files",
-			command: "diff --name-only -z --diff-filter=A --no-renames --ignore-submodules=all HEAD " + onto + " --",
+			command: "diff --raw -z --diff-filter=A --no-renames --ignore-submodules=none HEAD " + onto + " --",
 			wantErr: "comparing with " + onto,
 		},
 		{
 			name:    "written files",
-			command: "log --format= --no-show-signature --name-only -z --no-renames --ignore-submodules=all " + onto + "..HEAD --",
+			command: "log --format= --no-show-signature --raw -z --no-renames --ignore-submodules=none " + onto + "..HEAD --",
 			wantErr: "listing the commits that are not in " + onto,
 		},
 	}
@@ -350,6 +357,17 @@ func TestUnsafeToRebaseErrors(t *testing.T) {
 				t.Errorf("unsafeToRebase() = %+v, %v, want an error with %q", res, err, tt.wantErr)
 			}
 		})
+	}
+}
+
+// TestUntrackedAtWritesRejectsOtherOutput checks that output which is not that of
+// a raw diff does not read as nothing being in the way.
+func TestUntrackedAtWritesRejectsOtherOutput(t *testing.T) {
+	t.Parallel()
+	for _, raw := range []string{"name\x00", ":000000 100644 0 1 A\x00", "one\x00two\x00"} {
+		if found, err := untrackedAtWrites(t.Context(), t.TempDir(), raw); err == nil {
+			t.Errorf("untrackedAtWrites(%q) = %q, want an error", raw, found)
+		}
 	}
 }
 

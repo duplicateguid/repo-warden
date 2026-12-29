@@ -90,8 +90,10 @@ While a sync runs, its stash is under `refs/arcanum/autostash/`, not in `git sta
 A rebase writes over ignored files without asking, and aborting one puts every tracked file back to what is committed. So before each of its rebases a sync is skipped, naming the file, when:
 
 - a file marked assume-unchanged has edits, even if it is your only change;
-- an ignored file is where the new base adds a file;
-- a file that git does not track, ignored or not, is at a path that one of the commits to be replayed writes. This also holds when a later commit of the branch removes the file again, for example after committing a `.env` by mistake and then `git rm --cached`.
+- a file that git does not track, ignored or not, is where the new base adds a file or a submodule;
+- a file that git does not track, ignored or not, is at a path that one of the commits to be replayed touches. This also holds when a later commit of the branch removes the file again, for example after committing a `.env` by mistake and then `git rm --cached`.
+
+If the file is in a git repository of its own inside this one, the result names the directory of that repository.
 
 Move the file away, or unmark it, and sync again. A file that you move back while those commits are still on the branch stops the next rebase again.
 

@@ -105,11 +105,14 @@ func TestRunDaemonForeground_BareHostOverHTTP(t *testing.T) {
 	tests := []struct {
 		name       string
 		entry, wsl bool
-		want       int
+		// unsupported is a platform without a bare URL.
+		unsupported bool
+		want        int
 	}{
-		{"hosts entry present", true, false, http.StatusOK},
-		{"no hosts entry", false, false, http.StatusMisdirectedRequest},
-		{"WSL", true, true, http.StatusMisdirectedRequest},
+		{name: "hosts entry present", entry: true, want: http.StatusOK},
+		{name: "no hosts entry", want: http.StatusMisdirectedRequest},
+		{name: "WSL", entry: true, wsl: true, want: http.StatusMisdirectedRequest},
+		{name: "unsupported platform", unsupported: true, want: http.StatusMisdirectedRequest},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -118,7 +121,9 @@ func TestRunDaemonForeground_BareHostOverHTTP(t *testing.T) {
 			t.Setenv("INVOCATION_ID", "test")
 			saved := hostCheckFn
 			t.Cleanup(func() { hostCheckFn = saved })
-			hostCheckFn = func(bool) hostsetup.Result { return hostsetup.Result{HostsEntryPresent: tc.entry} }
+			hostCheckFn = func(bool) hostsetup.Result {
+				return hostsetup.Result{HostsEntryPresent: tc.entry, Unsupported: tc.unsupported}
+			}
 
 			off := false
 			port := freePort(t)

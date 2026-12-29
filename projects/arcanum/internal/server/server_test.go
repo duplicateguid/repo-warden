@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"udit.ca/arcanum/internal/config"
+	"udit.ca/arcanum/internal/platform"
 )
 
 func TestNew(t *testing.T) {
@@ -13,6 +14,9 @@ func TestNew(t *testing.T) {
 	srv := New(cfg, nil, "test")
 	if srv.Handler() == nil {
 		t.Fatal("handler should not be nil")
+	}
+	if want := platform.Current(); srv.capabilities != want {
+		t.Errorf("capabilities = %+v, want %+v", srv.capabilities, want)
 	}
 	// Also test with a custom log writer.
 	srv2 := New(cfg, io.Discard, "test")

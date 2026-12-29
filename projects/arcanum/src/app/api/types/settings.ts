@@ -105,3 +105,24 @@ export interface AppearanceConfig {
   label_state?: boolean;
   background_glyphs?: string;
 }
+
+/** Which platform-dependent features work where the server runs (`internal/platform`). */
+export interface PlatformCapabilities {
+  /** Operating system as Go spells it: `linux` or `darwin`. */
+  os: string;
+  /** The server can run as a service that `arc daemon` controls. */
+  service_management: boolean;
+  /** The server can replace its own binary and restart into it. */
+  in_app_update: boolean;
+  /** The dashboard can be served without a port in its URL. */
+  bare_url: boolean;
+  /** Orphaned zellij processes can be found and stopped. */
+  zellij_reaper: boolean;
+}
+
+/** The running server (GET /version). */
+export interface VersionInfo {
+  version: string;
+  /** Absent from a server older than 1.10.0: treat every feature as supported. */
+  capabilities?: PlatformCapabilities;
+}

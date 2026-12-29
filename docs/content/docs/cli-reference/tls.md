@@ -10,7 +10,7 @@ tags = ["cli", "tls", "security"]
 
 ## `arc tls`
 
-Manages the certificates the dashboard uses for HTTPS, kept in `~/.config/arcanum/tls`. [`arc daemon install`](../daemon/) normally sets these up for you.
+Manages the certificates the dashboard uses for HTTPS, kept in `~/.config/arcanum/tls`. On Linux, [`arc daemon install`](../daemon/) normally sets these up for you. macOS has no service to install, so run `arc tls trust` yourself.
 
 {{< cli "tls-status" >}}
 
@@ -21,6 +21,8 @@ Shows the certificate directory and file paths. It creates the certificates if t
 ## `arc tls trust`
 
 Installs the CA certificate into the system and browser trust stores, so Firefox and Chromium-based browsers accept the dashboard. It uses `mkcert`, installing it and `libnss3-tools` with `apt-get` if missing, and may ask for your `sudo` password.
+
+On macOS it installs nothing for you: run `brew install mkcert` first, and `brew install nss` as well if you use Firefox. The certificate goes into the system keychain. If it cannot be installed there, `arc tls trust` and `arc tls regenerate` exit with an error, and `regenerate` keeps the existing certificates when `mkcert` is missing. Restart `arc daemon foreground` afterwards if it is running: it loads the certificate only when it starts.
 
 ## `arc tls regenerate`
 

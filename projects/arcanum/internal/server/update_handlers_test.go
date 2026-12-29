@@ -6,10 +6,12 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"udit.ca/arcanum/internal/config"
+	"udit.ca/arcanum/internal/platform"
 	"udit.ca/arcanum/internal/updater"
 )
 
@@ -150,7 +152,7 @@ func TestHandleForceUpdate(t *testing.T) {
 				return tc.newTag, tc.updateErr
 			}
 
-			srv := NewWithDeps(&config.Config{}, &mockGit{}, &mockScanner{}, func(*config.Config) error { return nil }, WithVersion(tc.currentVersion))
+			srv := NewWithDeps(&config.Config{}, &mockGit{}, &mockScanner{}, func(*config.Config) error { return nil }, WithVersion(tc.currentVersion), WithCapabilities(platform.For(platform.Linux)))
 			ts := httptest.NewServer(srv.Handler())
 			defer ts.Close()
 
@@ -210,7 +212,7 @@ func TestHandleForceUpdateRunsUpdateAppliedHook(t *testing.T) {
 			forceUpdate = func(context.Context, string) (string, error) { return tc.tag, tc.updateErr }
 
 			applied := make(chan string, 1)
-			srv := NewWithDeps(&config.Config{}, &mockGit{}, &mockScanner{}, func(*config.Config) error { return nil }, WithVersion(testServerVersion))
+			srv := NewWithDeps(&config.Config{}, &mockGit{}, &mockScanner{}, func(*config.Config) error { return nil }, WithVersion(testServerVersion), WithCapabilities(platform.For(platform.Linux)))
 			srv.SetUpdateApplied(func(tag string) { applied <- tag })
 			ts := httptest.NewServer(srv.Handler())
 			defer ts.Close()
@@ -241,27 +243,80 @@ func TestHandleForceUpdateRunsUpdateAppliedHook(t *testing.T) {
 	}
 }
 
+func TestHandleForceUpdateRefusedWhereUnsupported(t *testing.T) {
+	originalForceUpdate := forceUpdate
+	t.Cleanup(func() { forceUpdate = originalForceUpdate })
+	forceUpdate = func(context.Context, string) (string, error) {
+		t.Error("the updater ran on a platform without in-app updates")
+		return "", nil
+	}
+
+	srv := NewWithDeps(&config.Config{}, &mockGit{}, &mockScanner{}, func(*config.Config) error { return nil },
+		WithVersion(testServerVersion), WithCapabilities(platform.For(platform.Darwin)))
+	srv.SetUpdateApplied(func(string) { t.Error("the restart hook ran without an update") })
+	t.Cleanup(srv.Close)
+
+	rec := httptest.NewRecorder()
+	srv.handleForceUpdate(rec, httptest.NewRequest(http.MethodPost, "/api/update", nil))
+
+	if rec.Code != http.StatusConflict {
+		t.Errorf("status = %d, want %d", rec.Code, http.StatusConflict)
+	}
+	if !strings.Contains(rec.Body.String(), "`arc update`") {
+		t.Errorf("body = %q, want it to name the command to run", rec.Body.String())
+	}
+}
+
 func TestHandleVersion(t *testing.T) {
-	cfg := &config.Config{}
-	srv := NewWithDeps(cfg, &mockGit{}, &mockScanner{}, func(*config.Config) error { return nil }, WithVersion("1.2.3"))
-	ts := httptest.NewServer(srv.Handler())
-	defer ts.Close()
-
-	resp, err := http.Get(ts.URL + "/api/version")
-	if err != nil {
-		t.Fatal(err)
+	const version = "1.2.3"
+	testCases := []struct {
+		name string
+		opts []TestOption
+		want platform.Capabilities
+	}{
+		{name: "running platform by default", want: platform.Current()},
+		{
+			name: "linux",
+			opts: []TestOption{WithCapabilities(platform.For(platform.Linux))},
+			want: platform.For(platform.Linux),
+		},
+		{
+			name: "darwin",
+			opts: []TestOption{WithCapabilities(platform.For(platform.Darwin))},
+			want: platform.For(platform.Darwin),
+		},
 	}
-	defer resp.Body.Close()
 
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("expected 200, got %d", resp.StatusCode)
-	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := append([]TestOption{WithVersion(version)}, tc.opts...)
+			srv := NewWithDeps(&config.Config{}, &mockGit{}, &mockScanner{}, func(*config.Config) error { return nil }, opts...)
+			ts := httptest.NewServer(srv.Handler())
+			defer ts.Close()
 
-	var body map[string]string
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		t.Fatalf("failed to decode response: %v", err)
-	}
-	if body["version"] != "1.2.3" {
-		t.Fatalf("expected version 1.2.3, got %s", body["version"])
+			resp, err := http.Get(ts.URL + "/api/version")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = resp.Body.Close() }()
+
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("expected 200, got %d", resp.StatusCode)
+			}
+
+			var body struct {
+				Version      string                `json:"version"`
+				Capabilities platform.Capabilities `json:"capabilities"`
+			}
+			if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+				t.Fatalf("failed to decode response: %v", err)
+			}
+			if body.Version != version {
+				t.Errorf("version = %q, want %q", body.Version, version)
+			}
+			if body.Capabilities != tc.want {
+				t.Errorf("capabilities = %+v, want %+v", body.Capabilities, tc.want)
+			}
+		})
 	}
 }

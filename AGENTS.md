@@ -1,7 +1,7 @@
 # Agent guide
 
 Arcanum is one Go binary, `arc`: a CLI, and a server with an embedded React dashboard, for watching and managing every git repository cloned on this machine.
-It runs as a systemd user service at `https://arcanum/`, keeps its state in files, and has no database.
+On Linux it runs as a systemd user service at `https://arcanum/`. It keeps its state in files, and has no database.
 Users scan it at a glance, so legibility and density come before decoration. [PRODUCT.md](PRODUCT.md) has the design principles.
 
 This file is the one source of instructions for agents; `CLAUDE.md` and `.github/copilot-instructions.md` only point here.
@@ -19,12 +19,12 @@ Run these from the repository root, after `task setup` has provisioned the toolc
 
 - `PKG` and `FILES` are relative to `projects/arcanum`; quote several values together.
 - **Never run `task dev` unless the user tells you to.** It stops, reinstalls and restarts the service the user is working with. `task install-arcanum`, `task host-setup` and `task clean-dev-certs` (which uses `sudo` to edit the system trust store) also change the machine: the same rule applies.
-- Go tests run with a temporary home directory however you start them, so they leave the real `~/.config/arcanum` alone. `internal/testenv` does this, and replaces `gh`, `copilot`, `claude`, `codex` and `xdg-open` with stand-ins that fail.
+- Go tests run with a temporary home directory however you start them, so they leave the real `~/.config/arcanum` alone. `internal/testenv` does this, and replaces `gh`, `copilot`, `claude`, `codex`, `xdg-open` and `open` with stand-ins that fail.
 - Cite only these tasks in a pull request's testing section. More: [Build and Test](docs/content/docs/contributing/build-and-test.md), [Troubleshooting](docs/content/docs/contributing/troubleshooting.md).
 
 ## Map
 
-Outside the application: `plugins/` (published copies of the bundled plugins), `codex.yaml` (their index), `docs/` (the Hugo site), `scripts/` (what the tasks call).
+Outside the application: `plugins/` (published copies of the bundled plugins), `codex.yaml` (their index), `docs/` (the Hugo site), `scripts/` (what the tasks and CI call).
 
 In `projects/arcanum`, Go:
 
@@ -45,6 +45,7 @@ In `projects/arcanum`, Go:
 | `internal/security/` | Vulnerability scans and fixes |
 | `internal/terminal/`, `internal/session/`, `internal/shellenv/` | Browser terminal; saved command output; the shell and environment commands run in |
 | `internal/daemon/`, `internal/health/`, `internal/hostsetup/`, `internal/updater/` | systemd service; health probe; host setup report; self-update |
+| `internal/platform/` | What `arc` can do on each operating system, taken from `GOOS` |
 | `internal/cluster/`, `internal/golemstats/`, `internal/docserver/` | Helm chart lookup; golem run history; a repository's docs server |
 | `internal/repolabel/`, `internal/usage/`, `internal/ui/` | Card labels; local usage records; terminal styling |
 | `internal/atomicfile/`, `internal/safepath/`, `internal/parallel/` | Crash-safe writes; paths from untrusted names; bounded concurrency |

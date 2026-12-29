@@ -17,7 +17,7 @@ A CLI tool (`arc`) and web dashboard for managing all your cloned git repositori
 - **Worktrees** — Linked git worktrees are grouped under their parent repo, with a count badge, per-worktree status, and remove/prune from the detail pane
 - **Settings UI** — Configure terminal emulator, refresh interval, scan roots, appearance, and animation layers from the dashboard, with search across all settings
 - **Background Animation** — Arcane Network canvas animation with toggleable layers
-- **Daemon** — Run as a systemd service for always-on access
+- **Daemon** — On Linux, run as a systemd service for always-on access
 
 ## Quick Start
 
@@ -40,10 +40,12 @@ arc pull --all
 # Refresh all branches (fetch + fast-forward)
 arc refresh
 
-# Launch web dashboard (sets up trusted HTTPS, runs in background)
+# Launch web dashboard (Linux: sets up trusted HTTPS, runs in background)
 arc daemon install
-# Open https://arcanum
+# Open https://arcanum, once the local name is set up
 ```
+
+The tasks above are for Linux. macOS has no service: use `arc tls trust` and `arc daemon foreground`; see [Platform support](../../docs/content/docs/getting-started/platform-support.md).
 
 ## Architecture
 
@@ -109,7 +111,7 @@ src/                      # React + Tailwind frontend
 | `arc tls` | Manage TLS certificates |
 | `arc update [--version X]` | Update arc to a release |
 | `arc daemon foreground [-p PORT]` | Run web dashboard in foreground (default: port 8420) |
-| `arc daemon <sub>` | Manage systemd service (install, remove, start, stop, restart, logs) |
+| `arc daemon <sub>` | Linux only: manage the systemd service (install, remove, start, stop, restart, refresh-env, logs) |
 
 ### REST API
 
@@ -126,9 +128,9 @@ src/                      # React + Tailwind frontend
 | `/api/config` | PUT | Update config (partial) |
 | `/api/refresh-status` | GET | Auto-refresh scheduler status |
 | `/api/refresh` | POST | Smart-sync all repos now |
-| `/api/version` | GET | Get the running binary version |
+| `/api/version` | GET | Get the running binary version and the platform's capabilities |
 | `/api/version/changelog` | GET | Get release notes for a tag (defaults to current version) |
-| `/api/update` | POST | Force an update check and download the latest release |
+| `/api/update` | POST | Force an update check and download the latest release; 409 where the server cannot update itself (macOS) |
 
 ### Development
 

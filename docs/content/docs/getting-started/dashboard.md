@@ -12,7 +12,9 @@ tags = ["getting-started", "dashboard", "daemon", "tls"]
 
 ## Start the daemon
 
-Run this once:
+On **macOS** there is no service: `arc daemon install` does not exist. [Trust the certificate](#https), then use `arc daemon foreground`, described below.
+
+On Linux, run this once:
 
 ```bash
 arc daemon install
@@ -35,7 +37,7 @@ If the service is running, this stops it and starts it again when you exit. Use 
 
 ## Open it
 
-By default the dashboard listens on your machine only, at <https://127.0.0.1:8420>. Once you have set up the [local name](#use-the-local-name), it is also at <https://arcanum>.
+By default the dashboard listens on your machine only, at <https://127.0.0.1:8420>. On Linux, once you have set up the [local name](#use-the-local-name), it is also at <https://arcanum>.
 
 See the [Dashboard guide](../../dashboard/) for what each view does. A new installation uses the Tarot skin with the Arcanum colour theme; change either under **Settings → Appearance**.
 
@@ -46,17 +48,34 @@ See the [Dashboard guide](../../dashboard/) for what each view does. A new insta
 To repair or inspect the certificate:
 
 ```bash
-arc tls status       # show where the certificates are
-arc tls trust        # install the certificate authority again
-arc tls regenerate   # create new certificates and trust them
-arc tls export-ca    # print the CA certificate path, to import by hand
+arc tls status
+arc tls trust
+arc tls regenerate
+arc tls export-ca
 ```
 
+- `arc tls status`: show where the certificates are
+- `arc tls trust`: install the certificate authority again
+- `arc tls regenerate`: create new certificates and trust them
+- `arc tls export-ca`: print the CA certificate path, to import by hand
+
 Restart the service after changing certificates: `arc daemon restart`.
+
+On **macOS** there is no service, and nothing is installed for you. Install mkcert (and, if you use Firefox, `nss` with `brew install nss`), add the certificate authority to the system keychain, then start the server:
+
+```bash
+brew install mkcert
+arc tls trust
+arc daemon foreground
+```
+
+If `arc daemon foreground` is already running when you change certificates, stop it and start it again.
 
 Under **WSL**, HTTPS is off by default and the dashboard is served at `http://127.0.0.1:8420`. To turn it on, set `tls.enabled: true` in the [configuration file](../../configuration/server-and-tls/).
 
 ## Use the local name
+
+The local name without a port is available on Linux only. On other platforms Arcanum says so when it starts and serves on its port.
 
 Serving `https://arcanum`, with no port, needs two changes that require root, once per machine:
 

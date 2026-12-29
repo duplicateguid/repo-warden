@@ -314,7 +314,7 @@ Arcanum reads the session registry that Claude Code keeps in `~/.claude/sessions
 The session registry is **not a documented Claude Code interface**. A Claude Code release can change or remove it, and Familiars then shows less than is really running.
 {{< /notice >}}
 
-A file counts only while its process is running. On Linux the process start time must match the recorded one too, so that a reused process id is not taken for a session.
+A file counts only while its process is running. On Linux the process start time must match the recorded one too, so that a reused process id is not taken for a session. On macOS only the process id is checked.
 
 | Situation | What happens |
 |-----------|--------------|

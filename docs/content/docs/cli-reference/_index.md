@@ -56,7 +56,7 @@ A [sync](sync/) then puts back the changes it had set aside. A second Ctrl-C end
 | [`arc codex`](codex/) | Browse the plugin registry. |
 | [`arc tls`](tls/) | Manage the dashboard's HTTPS certificates. |
 | [`arc update`](update/) | Update Arcanum to the latest release. |
-| [`arc daemon`](daemon/) | Run the dashboard server and manage its systemd service. |
+| [`arc daemon`](daemon/) | Run the dashboard server and, on Linux, manage its systemd service. |
 | [`arc completion`](completion/) | Generate shell completion scripts. |
 
 Installed [runes](../plugins/runes/) add further commands of their own.

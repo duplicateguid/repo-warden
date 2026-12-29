@@ -15,8 +15,10 @@ Picks the right update for the branch each repository is on. Unlike [`arc pull`]
 {{< cli "sync-all" >}}
 
 ```bash
-arc sync atlas-api       # one repository
+arc sync atlas-api
 ```
+
+- `arc sync atlas-api`: one repository
 
 | Argument / Flag | Description |
 |-----------------|-------------|

@@ -59,7 +59,7 @@ The development origin is off unless the `ARCANUM_DEV_ORIGIN` environment variab
 
 The generated certificate is for `localhost`, `127.0.0.1`, `::1` and `arcanum` (and, without mkcert, the machine's hostname). Its authority is valid for 10 years. The server certificate is renewed when it is within 30 days of expiry.
 
-Without [mkcert](https://github.com/FiloSottile/mkcert), only the system trust store gets the authority, so browsers may still warn; `arc tls trust` tries again. Under WSL with HTTPS on, the authority is also added to the Windows trust store.
+Without [mkcert](https://github.com/FiloSottile/mkcert), only the system trust store gets the authority, so browsers may still warn; `arc tls trust` tries again. On macOS no trust store gets it until you run `brew install mkcert` and then `arc tls trust`. Under WSL with HTTPS on, the authority is also added to the Windows trust store.
 
 With HTTPS off, the auth token and everything you type in the terminal travel unencrypted.
 
@@ -77,7 +77,7 @@ The dashboard's buttons run only `arc`, `git`, `gol`, `kubectl` and `helm` comma
 |------|---------|
 | boolean | `true` |
 
-When on, the daemon checks for a newer release shortly after it starts and then every 24 hours, and replaces its own binary. Set it to `false`, or use the toggle in **Settings → Updates**, to stop that; [`arc update`](../../cli-reference/update/) still updates by hand. Releases ship a Linux/amd64 binary only, so on other platforms the installed binary is left in place.
+When on, the daemon on Linux checks for a newer release shortly after it starts and then every 24 hours, and replaces its own binary. Set it to `false`, or use the toggle in **Settings → Updates**, to stop that; [`arc update`](../../cli-reference/update/) still updates by hand. On macOS the setting has no effect: the daemon never updates itself. See [Platform support](../../getting-started/platform-support/).
 
 When an update is applied while the dashboard is open, it shows a notification and a refresh banner, then **What's New** after the reload.
 
@@ -86,7 +86,7 @@ When an update is applied while the dashboard is open, it shows a notification a
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `cluster_poll_interval` | integer (seconds) | `300` | How often the dashboard refreshes cluster health; `0` turns it off. In **Settings → General** while the cluster aspect is enabled |
-| `zellij_reap_interval_minutes` | integer | `5` | How often abandoned Zellij sessions are removed; `0` or negative turns this off |
+| `zellij_reap_interval_minutes` | integer | `5` | How often abandoned Zellij sessions are removed; `0` or negative turns this off. On macOS only exited sessions are removed |
 | `zellij_reap_min_age_minutes` | integer | `2` | How old an abandoned session must be before it is removed; `0` means the default |
 
 A sweep of Zellij sessions is stopped after a minute, and each command in it after 10 seconds. Several sessions that do not answer can therefore keep a sweep from reaching the others.

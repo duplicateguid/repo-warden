@@ -17,8 +17,10 @@ Runs `git fetch --all --prune` and then brings the current branch up to its upst
 Here `web-client` is on a branch that was deleted on the remote; [`arc sync`](../sync/) handles that case.
 
 ```bash
-arc pull atlas-api   # one repository
+arc pull atlas-api
 ```
+
+- `arc pull atlas-api`: one repository
 
 | Argument / Flag | Description |
 |-----------------|-------------|

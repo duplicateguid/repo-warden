@@ -42,7 +42,7 @@ var overrideEnv = []string{
 
 // blockedCommands are replaced by stand-ins that fail at once. A test that
 // needs one to answer puts its own stand-in ahead of these.
-var blockedCommands = []string{"gh", "copilot", "claude", "codex", "xdg-open"}
+var blockedCommands = []string{"gh", "copilot", "claude", "codex", "xdg-open", "open"}
 
 // Run isolates the process, runs the package's tests and exits.
 func Run(m *testing.M) {

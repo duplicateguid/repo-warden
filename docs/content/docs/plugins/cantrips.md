@@ -21,11 +21,16 @@ A **Cantrip** is a shell command you can run on one repository or on all of them
 In the dashboard press `Ctrl+K` (`Cmd+K` on macOS), pick a cantrip and press `Enter`. From a terminal:
 
 ```bash
-arc cantrip list                        # every cantrip, core and user
-arc cantrip info <name>                 # what it runs
-arc cantrip run fleet-dirty             # a fleet cantrip, on every tracked repo
-arc cantrip run gc --repo ~/Git/my-repo # a single-repo cantrip needs --repo
+arc cantrip list
+arc cantrip info <name>
+arc cantrip run fleet-dirty
+arc cantrip run gc --repo ~/Git/my-repo
 ```
+
+- `arc cantrip list`: every cantrip, core and user
+- `arc cantrip info <name>`: what it runs
+- `arc cantrip run fleet-dirty`: a fleet cantrip, on every tracked repo
+- `arc cantrip run gc --repo ~/Git/my-repo`: a single-repo cantrip needs `--repo`
 
 `--repo` takes a tracked repository's name or path, or another directory. `run` asks before running a cantrip marked `confirm`; `--yes` (`-y`) skips the question.
 

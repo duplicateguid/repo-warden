@@ -6,7 +6,6 @@ import (
 	"io"
 	"net"
 	"os"
-	"os/exec"
 
 	"github.com/spf13/cobra"
 	"udit.ca/arcanum/internal/auth"
@@ -14,6 +13,7 @@ import (
 	"udit.ca/arcanum/internal/daemon"
 	"udit.ca/arcanum/internal/health"
 	"udit.ca/arcanum/internal/hostsetup"
+	"udit.ca/arcanum/internal/platform"
 	arctls "udit.ca/arcanum/internal/tls"
 	"udit.ca/arcanum/internal/ui"
 )
@@ -22,12 +22,12 @@ import (
 // both by the systemd service (`ExecStart … daemon foreground`) and for manual
 // testing. When run interactively while the daemon is active, it stops the
 // daemon, serves in the foreground, and restores the daemon on exit.
-func daemonForegroundCmd() *cobra.Command {
+func daemonForegroundCmd(caps platform.Capabilities) *cobra.Command {
 	var port int
 
 	cmd := &cobra.Command{
 		Use:   "foreground",
-		Short: "Run the web dashboard in the foreground (manual testing / systemd)",
+		Short: foregroundShort(caps),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runDaemonForeground(commandContext(cmd), port)
 		},
@@ -35,6 +35,15 @@ func daemonForegroundCmd() *cobra.Command {
 
 	cmd.Flags().IntVarP(&port, "port", "p", 0, "Port to serve on (default: from config, or 8420)")
 	return cmd
+}
+
+// foregroundShort mentions systemd only where a service runs this command.
+func foregroundShort(caps platform.Capabilities) string {
+	const short = "Run the web dashboard in the foreground"
+	if caps.ServiceManagement {
+		return short + " (manual testing / systemd)"
+	}
+	return short
 }
 
 type foregroundTLSConfig struct {
@@ -86,7 +95,7 @@ func runDaemonForeground(ctx context.Context, port int) error {
 	dashboardURL := foregroundDashboardURL(foregroundScheme(tlsConfig.enabled), addr, port, urlHost)
 	printForegroundStartup(logWriter, dashboardURL, authToken)
 	warnIfNetworkExposed(logWriter, addr, tlsConfig.enabled)
-	openDashboard(dashboardURL, runningAsService)
+	openDashboard(platform.Current().OS, dashboardURL, runningAsService)
 
 	err = serveForeground(ctx, foregroundServeConfig{
 		cfg:              cfg,
@@ -184,9 +193,16 @@ func bareNameServed(cfg *config.Config, tlsEnabled bool) bool {
 // setupForegroundHostname reports whether a bare arcanum URL will work and,
 // when it will not, prints the one-time root commands that would fix it. It
 // never runs sudo: the daemon is an unprivileged user service and may well be
-// running on a host where this user is not a sudoer at all.
+// running on a host where this user is not a sudoer at all. A platform without
+// a bare URL has no such commands and gets one line saying so.
 func setupForegroundHostname(tlsEnabled bool, logWriter io.Writer) hostsetup.Result {
 	result := hostCheckFn(tlsEnabled)
+	if result.Unsupported {
+		_, _ = fmt.Fprintf(logWriter, twoColumnRowFormat,
+			ui.Dim.Render(hostnameLabel),
+			ui.Warning.Render(bareURLUnsupportedMessage))
+		return result
+	}
 	if result.Ready() {
 		return result
 	}
@@ -239,11 +255,13 @@ func warnIfNetworkExposed(logWriter io.Writer, addr string, tlsEnabled bool) {
 			"WARNING: listening on %s, not loopback — anyone who can reach this port can read the auth token and open a terminal as you.%s Set listen_address to 127.0.0.1 instead.", addr, cleartext)))
 }
 
-func openDashboard(dashboardURL string, runningAsService bool) {
+// openDashboard opens the dashboard in the browser, unless the server runs as
+// a service, where nobody is there to see it.
+func openDashboard(goos, dashboardURL string, runningAsService bool) {
 	if runningAsService {
 		return
 	}
-	_ = exec.Command("xdg-open", dashboardURL).Start()
+	openURL(goos, dashboardURL)
 }
 
 // bindPrivilegedListener attempts the optional :80/:443 bind that makes a bare

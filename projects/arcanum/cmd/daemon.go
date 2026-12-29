@@ -11,27 +11,56 @@ import (
 	"udit.ca/arcanum/internal/daemon"
 	"udit.ca/arcanum/internal/health"
 	"udit.ca/arcanum/internal/hostsetup"
+	"udit.ca/arcanum/internal/platform"
 	arctls "udit.ca/arcanum/internal/tls"
 	"udit.ca/arcanum/internal/ui"
 )
 
-func daemonCmd() *cobra.Command {
+// Help text of `arc daemon`, which depends on whether the platform has the
+// service commands.
+const (
+	daemonServiceShort = "Manage the arcanum background service"
+	daemonServiceLong  = "Install, remove, start, stop, restart the arcanum systemd service, or view its logs."
+	daemonOnlyShort    = "Run the arcanum server"
+	daemonOnlyLong     = "Run the arcanum server in the foreground. " +
+		"The service commands are not available on this platform."
+)
+
+// daemonCmd builds `arc daemon`. The service commands drive systemd, so they
+// are registered only on a platform with service management.
+func daemonCmd(caps platform.Capabilities) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "daemon",
-		Short: "Manage the arcanum background service",
-		Long:  "Install, remove, start, stop, restart the arcanum systemd service, or view its logs.",
+		Short: daemonOnlyShort,
+		Long:  daemonOnlyLong,
+	}
+	cmd.AddCommand(daemonForegroundCmd(caps))
+
+	if caps.ServiceManagement {
+		cmd.Short, cmd.Long = daemonServiceShort, daemonServiceLong
+		cmd.AddCommand(daemonServiceCmds()...)
+		return cmd
 	}
 
-	cmd.AddCommand(daemonInstallCmd())
-	cmd.AddCommand(daemonForegroundCmd())
-	cmd.AddCommand(daemonRemoveCmd())
-	cmd.AddCommand(daemonStartCmd())
-	cmd.AddCommand(daemonStopCmd())
-	cmd.AddCommand(daemonRestartCmd())
-	cmd.AddCommand(daemonRefreshEnvCmd())
-	cmd.AddCommand(daemonLogsCmd())
+	// A command that cannot run prints its help and succeeds whatever follows
+	// it, so a script that calls a missing service command would carry on.
+	cmd.Args = cobra.NoArgs
+	cmd.RunE = func(c *cobra.Command, _ []string) error { return c.Help() }
 
 	return cmd
+}
+
+// daemonServiceCmds are the commands that control the background service.
+func daemonServiceCmds() []*cobra.Command {
+	return []*cobra.Command{
+		daemonInstallCmd(),
+		daemonRemoveCmd(),
+		daemonStartCmd(),
+		daemonStopCmd(),
+		daemonRestartCmd(),
+		daemonRefreshEnvCmd(),
+		daemonLogsCmd(),
+	}
 }
 
 func daemonInstallCmd() *cobra.Command {
@@ -69,7 +98,7 @@ Re-run this command to refresh the captured environment.`,
 			// Open the dashboard in the default browser.
 			dashboardURL := daemonDashboardURL()
 			fmt.Printf(twoColumnRowFormat, ui.Dim.Render("Dashboard →"), ui.CyanText.Bold(true).Render(dashboardURL))
-			_ = exec.Command("xdg-open", dashboardURL).Start()
+			openURL(platform.Current().OS, dashboardURL)
 
 			return nil
 		},
@@ -190,6 +219,11 @@ func daemonLogsCmd() *cobra.Command {
 // state (/etc/hosts and the kernel's privileged-port threshold).
 var hostCheckFn = hostsetup.Check
 
+// bareURLUnsupportedMessage is printed where the platform has no bare URL.
+const bareURLUnsupportedMessage = "the bare URL is not available on this platform"
+
+const hostnameLabel = "Hostname:"
+
 const (
 	// bareURLProbeBudget is how long the probe keeps retrying. systemd has
 	// only just started the unit, so the first attempt can land before the
@@ -214,7 +248,7 @@ var probeArcanumFn = probeArcanum
 func daemonDashboardURL() string {
 	cfg, err := config.Load()
 	if err != nil {
-		return "https://arcanum"
+		return unloadedDashboardURL()
 	}
 
 	scheme := daemonScheme(cfg)
@@ -227,6 +261,14 @@ func daemonDashboardURL() string {
 		return fallback
 	}
 	return bare
+}
+
+// unloadedDashboardURL is the URL to advertise when the config cannot be read.
+func unloadedDashboardURL() string {
+	if hostCheckFn(true).Unsupported {
+		return fmt.Sprintf("https://localhost:%d", config.DefaultServerPort)
+	}
+	return "https://arcanum"
 }
 
 // daemonDashboardHost maps the configured listen address onto a host usable in
@@ -322,8 +364,13 @@ func reportHostSetup() {
 		return
 	}
 	result := hostCheckFn(cfg.TLS.ResolveEnabled(arctls.IsWSL()))
+	if result.Unsupported {
+		fmt.Printf(twoColumnRowFormat, ui.Dim.Render(hostnameLabel),
+			ui.Warning.Render(bareURLUnsupportedMessage))
+		return
+	}
 	if result.Ready() {
-		fmt.Printf(twoColumnRowFormat, ui.Dim.Render("Hostname:"),
+		fmt.Printf(twoColumnRowFormat, ui.Dim.Render(hostnameLabel),
 			ui.Success.Render("arcanum resolves and :"+strconv.Itoa(result.PrivilegedPort)+" is bindable"))
 		return
 	}

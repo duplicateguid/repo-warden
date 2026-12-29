@@ -20,6 +20,7 @@ import (
 	"udit.ca/arcanum/internal/docserver"
 	"udit.ca/arcanum/internal/familiar"
 	"udit.ca/arcanum/internal/notification"
+	"udit.ca/arcanum/internal/platform"
 	"udit.ca/arcanum/internal/plugin"
 	"udit.ca/arcanum/internal/repolock"
 	"udit.ca/arcanum/internal/scheduler"
@@ -45,6 +46,7 @@ type Server struct {
 	httpClient       *http.Client
 	logWriter        io.Writer
 	version          string
+	capabilities     platform.Capabilities // what this operating system supports
 	scheduler        *scheduler.Scheduler
 	runeManager      *plugin.Manager
 	aspectManager    *plugin.AspectManager
@@ -136,6 +138,8 @@ type serverDeps struct {
 	logWriter io.Writer
 	version   string
 
+	capabilities platform.Capabilities
+
 	runesDir         string
 	aspectsDir       string
 	usageDir         string // empty keeps usage in memory
@@ -161,6 +165,7 @@ func newServer(d serverDeps) *Server {
 		httpClient:    http.DefaultClient,
 		logWriter:     d.logWriter,
 		version:       d.version,
+		capabilities:  d.capabilities,
 		runeManager:   plugin.NewManager(d.runesDir),
 		aspectManager: plugin.NewAspectManager(d.aspectsDir),
 		sessions:      d.sessions,
@@ -220,6 +225,7 @@ func New(cfg *config.Config, logWriter io.Writer, version string, opts ...Server
 		cfgSource:        newConfigSource(config.Reload, config.ModTime),
 		logWriter:        logWriter,
 		version:          version,
+		capabilities:     platform.Current(),
 		runesDir:         runesDir,
 		aspectsDir:       aspectsDir,
 		usageDir:         config.ConfigDir(),
@@ -244,7 +250,8 @@ func New(cfg *config.Config, logWriter io.Writer, version string, opts ...Server
 // NewWithDeps creates a server with injected dependencies (used in tests).
 func NewWithDeps(cfg *config.Config, gitSvc GitService, scanSvc Scanner, saver ConfigSaver, opts ...TestOption) *Server {
 	to := testOptions{
-		version: "dev",
+		version:      "dev",
+		capabilities: platform.Current(),
 	}
 	for _, o := range opts {
 		o(&to)
@@ -270,6 +277,7 @@ func NewWithDeps(cfg *config.Config, gitSvc GitService, scanSvc Scanner, saver C
 		save:             saver,
 		logWriter:        os.Stderr,
 		version:          to.version,
+		capabilities:     to.capabilities,
 		runesDir:         to.runeDir,
 		aspectsDir:       to.aspectDir,
 		notificationsDir: to.runeDir, // reuse temp dir in tests

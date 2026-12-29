@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 #
 # check.sh: the fast checks behind `task check-go`, `task check-ui` and
-# `task check`. They build no bundle and no binary, and leave ~/bin, the service
-# and its files alone. They write only:
+# `task check`, and the macOS check of `task build-arcanum`. They build no
+# bundle and no binary, and leave ~/bin, the service and its files alone. They
+# write only:
 #   - the tools' own caches and state (Go, pnpm, mise and its shims);
 #   - the frontend's node_modules;
 #   - a temporary directory, which also serves as the home, XDG and temporary
@@ -12,6 +13,7 @@
 #   scripts/check.sh go './internal/git/...'   # vet and test Go packages
 #   scripts/check.sh ui 'src/app/hooks'        # typecheck, then vitest on a path
 #   scripts/check.sh all                       # both, whole tree
+#   scripts/check.sh darwin                    # vet the Go code for macOS only
 #
 # The second argument is relative to projects/arcanum and takes several
 # whitespace-separated values. Exit code: 2 for a bad argument, otherwise that
@@ -26,6 +28,7 @@ WORK_DIR=""
 TARGETS=()
 RUN_ENV=()
 BUILD_FLAGS=()
+BUNDLE_ENTRY=""
 
 finish() {
   local status=$? result=passed
@@ -95,14 +98,34 @@ isolate_go() {
 overlay_missing_bundle() {
   if [ -f "$DIST_DIR/index.html" ]; then return; fi
   : >"$WORK_DIR/placeholder"
-  printf '{"Replace":{"%s":"%s"}}\n' "$DIST_DIR/.gitkeep" "$WORK_DIR/placeholder" >"$WORK_DIR/overlay.json"
+  BUNDLE_ENTRY="\"$DIST_DIR/.gitkeep\":\"$WORK_DIR/placeholder\""
+  printf '{"Replace":{%s}}\n' "$BUNDLE_ENTRY" >"$WORK_DIR/overlay.json"
   BUILD_FLAGS=("-overlay=$WORK_DIR/overlay.json")
+}
+
+# Vets the code as built for macOS, which nothing else here compiles. Test files
+# are left out, since the tests never run there: go vet has no flag for that, but
+# a file that an overlay maps to nothing does not exist for it.
+vet_darwin() {
+  local entries="" file
+  if [ -n "$BUNDLE_ENTRY" ]; then entries="$BUNDLE_ENTRY,"; fi
+  while IFS= read -r file; do
+    entries+="\"$file\":\"\","
+  done < <(find "$PROJECT_DIR" -name node_modules -prune -o -name '*_test.go' -print)
+  printf '{"Replace":{%s}}\n' "${entries%,}" >"$WORK_DIR/darwin.json"
+  echo "Vetting for macOS (GOOS=darwin)"
+  # A subshell, so that the target does not reach the commands that follow.
+  (
+    RUN_ENV+=(GOOS=darwin GOARCH=arm64 CGO_ENABLED=0)
+    pinned go vet "-overlay=$WORK_DIR/darwin.json" "$@"
+  )
 }
 
 check_go() {
   isolate_go
   overlay_missing_bundle
   pinned go vet ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"} "$@"
+  vet_darwin "$@"
   pinned go test ${BUILD_FLAGS[@]+"${BUILD_FLAGS[@]}"} "$@"
   RUN_ENV=()
 }
@@ -127,11 +150,16 @@ case "$MODE" in
     require_paths "${TARGETS[@]}"
     check_ui "${TARGETS[@]}"
     ;;
+  darwin)
+    isolate_go
+    overlay_missing_bundle
+    vet_darwin ./...
+    ;;
   all)
     check_go ./...
     check_ui
     ;;
   *)
-    usage_error "usage: check.sh go|ui|all [targets]"
+    usage_error "usage: check.sh go|ui|all|darwin [targets]"
     ;;
 esac

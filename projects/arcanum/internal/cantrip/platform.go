@@ -3,6 +3,8 @@ package cantrip
 import (
 	"os/exec"
 	"runtime"
+
+	"udit.ca/arcanum/internal/platform"
 )
 
 const xclipClipboardCmd = "xclip -selection clipboard"
@@ -36,12 +38,13 @@ func commandExists(name string) bool {
 
 // OpenCommand returns the platform-appropriate command to open a URL or file.
 func OpenCommand() string {
-	switch runtime.GOOS {
-	case "darwin":
+	return OpenCommandFor(runtime.GOOS)
+}
+
+// OpenCommandFor is OpenCommand for the operating system goos, as GOOS spells it.
+func OpenCommandFor(goos string) string {
+	if goos == platform.Darwin {
 		return "open"
-	case "linux":
-		return "xdg-open"
-	default:
-		return "xdg-open"
 	}
+	return "xdg-open"
 }

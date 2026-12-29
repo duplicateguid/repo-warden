@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"udit.ca/arcanum/internal/platform"
 	"udit.ca/arcanum/internal/testenv"
 )
 
@@ -18,6 +19,10 @@ func TestMain(m *testing.M) {
 	lookMkcertFn = func(string) (string, error) {
 		return "", exec.ErrNotFound
 	}
+	// Linux is the default platform wherever the tests run; useDarwin overrides it.
+	capabilitiesFn = func() platform.Capabilities { return platform.For(platform.Linux) }
+	// Under WSL, trust installation would otherwise run the real certutil.exe.
+	isWSLFn = func() bool { return false }
 	testenv.Run(m)
 }
 

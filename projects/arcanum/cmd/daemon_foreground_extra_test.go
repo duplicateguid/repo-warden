@@ -8,10 +8,21 @@ import (
 
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/git"
+	"udit.ca/arcanum/internal/platform"
 	"udit.ca/arcanum/internal/scheduler"
 )
 
 func boolPtr(b bool) *bool { return &b }
+
+// autoUpdateRow is the line of the startup log about automatic updates.
+func autoUpdateRow(log string) string {
+	for line := range strings.Lines(log) {
+		if strings.Contains(line, "Auto-update") {
+			return line
+		}
+	}
+	return ""
+}
 
 func TestSetupForegroundTLSDisabled(t *testing.T) {
 	t.Parallel()
@@ -65,18 +76,6 @@ func TestRestoreDaemonAfterForegroundNotRunning(t *testing.T) {
 	if log.String() != "" {
 		t.Fatalf("expected no log output when daemon was not running, got %q", log.String())
 	}
-}
-
-func TestOpenDashboardAsServiceNoop(t *testing.T) {
-	t.Parallel()
-
-	// Running as a service must not attempt to spawn a browser.
-	defer func() {
-		if r := recover(); r != nil {
-			t.Fatalf("openDashboard panicked: %v", r)
-		}
-	}()
-	openDashboard("https://arcanum", true)
 }
 
 func TestNewForegroundServer(t *testing.T) {
@@ -139,7 +138,9 @@ func TestStartForegroundBackgroundWorkAllDisabled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	updateDone := startForegroundBackgroundWork(ctx, cfg, sched, &lifecycle{srv: srv, logWriter: &log})
+	updateDone := startForegroundBackgroundWork(ctx, cfg, sched, &lifecycle{
+		srv: srv, logWriter: &log, capabilities: platform.For(platform.Linux),
+	})
 
 	// With auto-update disabled, the returned channel is already closed.
 	select {
@@ -153,5 +154,8 @@ func TestStartForegroundBackgroundWorkAllDisabled(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Fatalf("expected background-work log to contain %q, got %q", want, out)
 		}
+	}
+	if row := autoUpdateRow(out); !strings.Contains(row, "disabled") {
+		t.Fatalf("expected auto-update to be disabled by the config, got %q", row)
 	}
 }

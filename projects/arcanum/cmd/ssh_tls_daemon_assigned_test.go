@@ -9,6 +9,7 @@ import (
 
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/hostsetup"
+	"udit.ca/arcanum/internal/platform"
 	arctls "udit.ca/arcanum/internal/tls"
 )
 
@@ -107,7 +108,7 @@ func TestPrintBootstrapResultAssigned(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			out := captureStdout(t, func() {
-				printBootstrapResult(tc.res)
+				printBootstrapResult(platform.For(platform.Linux), tc.res)
 			})
 			if tc.want == "" {
 				if out != "" {

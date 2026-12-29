@@ -83,7 +83,7 @@ func integrateRemoteBranch(ctx context.Context, tree *workTree, branch, remoteSH
 		res.DivergedBranch = branch
 		return res, false, nil
 	}
-	if res, err := ignoredInTheWay(ctx, repoPath, remoteOriginPrefix+branch); res != nil || err != nil {
+	if res, err := unsafeToRebase(ctx, repoPath, remoteOriginPrefix+branch); res != nil || err != nil {
 		return res, false, err
 	}
 	if err := tree.setAside(ctx); err != nil {
@@ -123,7 +123,7 @@ func rebaseOntoDefault(ctx context.Context, tree *workTree, branch, defaultBranc
 		// The rebase would do nothing. With merges it flattens them.
 		return nil, nil
 	}
-	if res, err := ignoredInTheWay(ctx, repoPath, remote); res != nil || err != nil {
+	if res, err := unsafeToRebase(ctx, repoPath, remote); res != nil || err != nil {
 		return backAt(ctx, repoPath, savedHead, res, err)
 	}
 	if err := tree.setAside(ctx); err != nil {

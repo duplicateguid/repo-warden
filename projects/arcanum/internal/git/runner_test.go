@@ -32,14 +32,19 @@ func (m *mockRunner) Run(_ context.Context, repoPath string, args ...string) (st
 // noChanges answers the command that stores uncommitted changes, whose message
 // is different each time, unless the responses do so by its first two words. It
 // also answers what a sync asks before it moves HEAD, and finds nothing: no file
-// marked assume-unchanged, and no file that the update adds.
+// marked assume-unchanged, and no file that the update adds or that a commit of
+// the branch writes. A key leaves out that a command follows no directory rename.
 func noChanges(args []string) (key []string, isCreate bool) {
+	if len(args) > 2 && args[1] == configNoDirectoryRenames {
+		args = args[2:]
+	}
 	if len(args) == 3 && args[0] == gitSubcmdStash && args[1] == "create" {
 		return args[:2], true
 	}
 	listsHidden := len(args) == 3 && args[0] == gitSubcmdLsFiles && args[1] == "-v"
 	listsAdded := len(args) > 3 && args[0] == "diff" && args[3] == "--diff-filter=A"
-	return args, listsHidden || listsAdded
+	listsWritten := len(args) > 1 && args[0] == "log" && args[1] == "--format="
+	return args, listsHidden || listsAdded || listsWritten
 }
 
 type resp struct {

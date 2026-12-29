@@ -18,24 +18,34 @@ const (
 	modeGitlink = "160000"
 )
 
-// nothingHidden fails when a file that git was told to take as unchanged
-// (`git update-index --assume-unchanged`) has other content than the index.
-// Git leaves such an edit out of a stash, and a reset overwrites it.
+// hiddenEditFmt says why a file that hiddenEdit returns stops a sync.
+const hiddenEditFmt = "%s is marked assume-unchanged and has changes, which a stash leaves out and a reset overwrites"
+
+// nothingHidden fails when there is a hiddenEdit.
 func nothingHidden(ctx context.Context, repoPath string) error {
+	edited, err := hiddenEdit(ctx, repoPath)
+	if err != nil || edited == "" {
+		return err
+	}
+	return fmt.Errorf(hiddenEditFmt, edited)
+}
+
+// hiddenEdit returns a file that git was told to take as unchanged
+// (`git update-index --assume-unchanged`) and that has other content than the
+// index, or "". Git leaves such an edit out of a stash, and a reset, also the one
+// of a rebase that is aborted, overwrites it.
+func hiddenEdit(ctx context.Context, repoPath string) (string, error) {
 	hidden, err := assumedUnchanged(ctx, repoPath)
 	if err != nil {
-		return err
+		return "", err
 	}
 	for batch := range slices.Chunk(hidden, pathBatch) {
 		edited, err := firstEdited(ctx, repoPath, batch)
-		if err != nil {
-			return err
-		}
-		if edited != "" {
-			return fmt.Errorf("%s is marked assume-unchanged and has changes, which a stash leaves out", edited)
+		if err != nil || edited != "" {
+			return edited, err
 		}
 	}
-	return nil
+	return "", nil
 }
 
 // assumedUnchanged lists the files with the assume-unchanged mark, which

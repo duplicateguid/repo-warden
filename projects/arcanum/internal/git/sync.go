@@ -69,9 +69,15 @@ func GetDefaultBranch(ctx context.Context, repoPath string) (string, error) {
 	return strings.TrimPrefix(ref, prefix), nil
 }
 
-// Rebase runs git rebase onto the given branch (e.g. "origin/main").
+// configNoDirectoryRenames keeps a new file of a replayed commit in the
+// directory where it was committed, although upstream renamed that one. Git would
+// otherwise write it to a path that unsafeToRebase did not look at.
+const configNoDirectoryRenames = "merge.directoryRenames=false"
+
+// Rebase runs git rebase onto the given branch (e.g. "origin/main"), following
+// no directory rename.
 func Rebase(ctx context.Context, repoPath, onto string) error {
-	out, err := run(ctx, repoPath, "rebase", onto)
+	out, err := run(ctx, repoPath, "-c", configNoDirectoryRenames, gitSubcmdRebase, onto)
 	if err != nil {
 		return fmt.Errorf("rebase onto %s: %w: %s", onto, err, out)
 	}
@@ -219,9 +225,10 @@ func hasUpstreamConfigured(ctx context.Context, repoPath, branch string) bool {
 //  6. if submodule.recurse is on, check out the submodule commits
 //
 // A failed rebase or push restores the original state. A repo is skipped when a
-// rebase, merge, cherry-pick or revert is in progress, or when an ignored file is
-// in the place of one that the update adds. Uncommitted changes that cannot all
-// be restored give SyncStatusUnrestored, whatever else happened.
+// rebase, merge, cherry-pick or revert is in progress, when an ignored file is in
+// the place of one that the update adds, or when a rebase could take away what is
+// not committed (unsafeToRebase). Uncommitted changes that cannot all be
+// restored give SyncStatusUnrestored, whatever else happened.
 //
 // Ending ctx stops a fetch or push, lets a local change finish, and still does
 // what the sync owes the repository (abort, reset, stash). Unless the sync was

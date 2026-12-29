@@ -123,5 +123,6 @@ export interface PlatformCapabilities {
 /** The running server (GET /version). */
 export interface VersionInfo {
   version: string;
-  capabilities: PlatformCapabilities;
+  /** Absent from a server older than 1.10.0: treat every feature as supported. */
+  capabilities?: PlatformCapabilities;
 }

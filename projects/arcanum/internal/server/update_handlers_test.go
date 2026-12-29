@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -151,7 +152,7 @@ func TestHandleForceUpdate(t *testing.T) {
 				return tc.newTag, tc.updateErr
 			}
 
-			srv := NewWithDeps(&config.Config{}, &mockGit{}, &mockScanner{}, func(*config.Config) error { return nil }, WithVersion(tc.currentVersion))
+			srv := NewWithDeps(&config.Config{}, &mockGit{}, &mockScanner{}, func(*config.Config) error { return nil }, WithVersion(tc.currentVersion), WithCapabilities(platform.For(platform.Linux)))
 			ts := httptest.NewServer(srv.Handler())
 			defer ts.Close()
 
@@ -211,7 +212,7 @@ func TestHandleForceUpdateRunsUpdateAppliedHook(t *testing.T) {
 			forceUpdate = func(context.Context, string) (string, error) { return tc.tag, tc.updateErr }
 
 			applied := make(chan string, 1)
-			srv := NewWithDeps(&config.Config{}, &mockGit{}, &mockScanner{}, func(*config.Config) error { return nil }, WithVersion(testServerVersion))
+			srv := NewWithDeps(&config.Config{}, &mockGit{}, &mockScanner{}, func(*config.Config) error { return nil }, WithVersion(testServerVersion), WithCapabilities(platform.For(platform.Linux)))
 			srv.SetUpdateApplied(func(tag string) { applied <- tag })
 			ts := httptest.NewServer(srv.Handler())
 			defer ts.Close()
@@ -239,6 +240,30 @@ func TestHandleForceUpdateRunsUpdateAppliedHook(t *testing.T) {
 				t.Fatal("hook did not run after an applied update")
 			}
 		})
+	}
+}
+
+func TestHandleForceUpdateRefusedWhereUnsupported(t *testing.T) {
+	originalForceUpdate := forceUpdate
+	t.Cleanup(func() { forceUpdate = originalForceUpdate })
+	forceUpdate = func(context.Context, string) (string, error) {
+		t.Error("the updater ran on a platform without in-app updates")
+		return "", nil
+	}
+
+	srv := NewWithDeps(&config.Config{}, &mockGit{}, &mockScanner{}, func(*config.Config) error { return nil },
+		WithVersion(testServerVersion), WithCapabilities(platform.For(platform.Darwin)))
+	srv.SetUpdateApplied(func(string) { t.Error("the restart hook ran without an update") })
+	t.Cleanup(srv.Close)
+
+	rec := httptest.NewRecorder()
+	srv.handleForceUpdate(rec, httptest.NewRequest(http.MethodPost, "/api/update", nil))
+
+	if rec.Code != http.StatusConflict {
+		t.Errorf("status = %d, want %d", rec.Code, http.StatusConflict)
+	}
+	if !strings.Contains(rec.Body.String(), "`arc update`") {
+		t.Errorf("body = %q, want it to name the command to run", rec.Body.String())
 	}
 }
 

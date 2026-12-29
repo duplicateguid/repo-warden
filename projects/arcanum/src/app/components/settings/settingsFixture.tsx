@@ -91,6 +91,22 @@ export const allLayers: AnimationLayers = {
   soulSplit: true,
 };
 
+export const linuxCapabilities = {
+  os: 'linux',
+  service_management: true,
+  in_app_update: true,
+  bare_url: true,
+  zellij_reaper: true,
+};
+
+export const darwinCapabilities = {
+  os: 'darwin',
+  service_management: false,
+  in_app_update: false,
+  bare_url: false,
+  zellij_reaper: false,
+};
+
 export function setupMocks(config: typeof baseConfig = baseConfig) {
   vi.clearAllMocks();
   localStorage.clear();
@@ -100,7 +116,7 @@ export function setupMocks(config: typeof baseConfig = baseConfig) {
   );
   apiMock.getCopilotModels.mockResolvedValue(copilotModelsResponse);
   apiMock.forceUpdate.mockResolvedValue({ status: 'noop', version: '0.0.0' });
-  apiMock.getVersion.mockResolvedValue({ version: '0.0.0' });
+  apiMock.getVersion.mockResolvedValue({ version: '0.0.0', capabilities: linuxCapabilities });
   apiMock.scan.mockResolvedValue({ found: 0, added: 0 });
   notificationMock.getNotificationPreferences.mockResolvedValue(defaultNotificationPreferences());
   notificationMock.updateNotificationPreferences.mockImplementation((prefs) => Promise.resolve(prefs));

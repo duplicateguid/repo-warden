@@ -8,10 +8,21 @@ import (
 
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/git"
+	"udit.ca/arcanum/internal/platform"
 	"udit.ca/arcanum/internal/scheduler"
 )
 
 func boolPtr(b bool) *bool { return &b }
+
+// autoUpdateRow is the line of the startup log about automatic updates.
+func autoUpdateRow(log string) string {
+	for line := range strings.Lines(log) {
+		if strings.Contains(line, "Auto-update") {
+			return line
+		}
+	}
+	return ""
+}
 
 func TestSetupForegroundTLSDisabled(t *testing.T) {
 	t.Parallel()
@@ -139,7 +150,9 @@ func TestStartForegroundBackgroundWorkAllDisabled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	updateDone := startForegroundBackgroundWork(ctx, cfg, sched, &lifecycle{srv: srv, logWriter: &log})
+	updateDone := startForegroundBackgroundWork(ctx, cfg, sched, &lifecycle{
+		srv: srv, logWriter: &log, capabilities: platform.For(platform.Linux),
+	})
 
 	// With auto-update disabled, the returned channel is already closed.
 	select {
@@ -153,5 +166,8 @@ func TestStartForegroundBackgroundWorkAllDisabled(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Fatalf("expected background-work log to contain %q, got %q", want, out)
 		}
+	}
+	if row := autoUpdateRow(out); !strings.Contains(row, "disabled") {
+		t.Fatalf("expected auto-update to be disabled by the config, got %q", row)
 	}
 }

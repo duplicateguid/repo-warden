@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { renderSettings, setupMocks, switchNearText } from './settingsFixture';
+import { darwinCapabilities, linuxCapabilities, renderSettings, setupMocks, switchNearText } from './settingsFixture';
 import { apiMock, autoReloadMock } from './settingsMocks';
 
 describe('SettingsContent — extended settings coverage', () => {
@@ -31,6 +31,44 @@ describe('SettingsContent — extended settings coverage', () => {
     expect(autoReloadMock.setAutoReloadEnabled).toHaveBeenCalledWith(false);
     expect(apiMock.updateConfig).toHaveBeenCalledWith({ auto_update: false });
   }, 15000);
+
+  it.each([
+    { platform: 'macOS', capabilities: darwinCapabilities },
+    { platform: 'this platform', capabilities: { ...darwinCapabilities, os: 'freebsd' } },
+  ])('disables in-app updates and names the command on $platform', async ({ platform, capabilities }) => {
+    apiMock.getVersion.mockResolvedValue({ version: '1.10.0', capabilities });
+    const user = userEvent.setup();
+    renderSettings();
+    await user.click(await screen.findByText('Updates'));
+
+    const reason = await screen.findByText(new RegExp(`cannot update itself on ${platform}`));
+    expect(reason).toHaveTextContent('arc update');
+    const button = screen.getByRole('button', { name: /Check for Updates/ });
+    const autoUpdate = switchNearText('Auto-update');
+    for (const control of [button, autoUpdate]) {
+      expect(control).toBeDisabled();
+      expect(control).toHaveAttribute('aria-describedby', reason.id);
+    }
+    expect(autoUpdate).not.toBeChecked();
+    expect(screen.getByText('Never')).toBeInTheDocument();
+    expect(switchNearText('Auto-reload after update')).toBeEnabled();
+  });
+
+  it.each([
+    { server: 'a Linux server', response: { version: '1.10.0', capabilities: linuxCapabilities } },
+    { server: 'a server without capabilities', response: { version: '1.9.10' } },
+  ])('keeps in-app updates for $server', async ({ response }) => {
+    apiMock.getVersion.mockResolvedValue(response);
+    const user = userEvent.setup();
+    renderSettings();
+    await user.click(await screen.findByText('Updates'));
+
+    expect(screen.getByRole('button', { name: /Check for Updates/ })).toBeEnabled();
+    expect(switchNearText('Auto-update')).toBeEnabled();
+    expect(switchNearText('Auto-update')).toBeChecked();
+    expect(screen.queryByText(/cannot update itself/)).not.toBeInTheDocument();
+    expect(screen.getByText('Every 24 hours')).toBeInTheDocument();
+  });
 
   // Both cases assert the same property: every deferred reload timer this
   // component schedules is cleared before the component goes away.
@@ -122,15 +160,16 @@ describe('SettingsContent — extended settings coverage', () => {
       configurable: true,
       value: { ...originalLocation, reload: reloadSpy },
     });
-    for (const version of versions) {
-      if (version instanceof Error) apiMock.getVersion.mockRejectedValueOnce(version);
-      else apiMock.getVersion.mockResolvedValueOnce({ version });
-    }
-
     try {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       renderSettings();
       await user.click(await screen.findByText('Updates'));
+      // Queued after the capabilities read on mount, so these answer the reload checks.
+      apiMock.getVersion.mockClear();
+      for (const version of versions) {
+        if (version instanceof Error) apiMock.getVersion.mockRejectedValueOnce(version);
+        else apiMock.getVersion.mockResolvedValueOnce({ version, capabilities: linuxCapabilities });
+      }
       apiMock.forceUpdate.mockResolvedValueOnce({ status: 'updated', version: '9.9.9' });
       await user.click(screen.getByRole('button', { name: /Check for Updates/ }));
       expect(await screen.findByText('Updated to 9.9.9. Reloading...')).toBeInTheDocument();

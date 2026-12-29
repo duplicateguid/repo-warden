@@ -209,10 +209,8 @@ func TestHandleCommandRun_MultilineOutput(t *testing.T) {
 
 	tmpDir := t.TempDir()
 
-	// Create a deterministic set of untracked files so `git status --porcelain`
-	// emits exactly one line per file regardless of git version or config. The
-	// default `git status` human output varies (advice hints, branch naming),
-	// which previously made this assertion flaky.
+	// Untracked files give `git status --porcelain` exactly one line each,
+	// whatever the git version or config.
 	const wantFiles = 3
 	for i := 0; i < wantFiles; i++ {
 		name := filepath.Join(tmpDir, "file"+strconv.Itoa(i)+".txt")

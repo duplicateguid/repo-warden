@@ -205,19 +205,10 @@ func SearchAssignedPRs(ctx context.Context, ghPath string, env []string) ([]Sear
 	return merged, nil
 }
 
-// allSearchesFailed reports that no role's search produced anything, carrying
-// every underlying failure rather than a rendering of them.
-//
-// It is a type rather than a fmt.Errorf over strings.Join because the join was
-// destroying exactly the information the chokepoint takes trouble to preserve.
-// runGH wraps ctx.Err() so a caller can tell a deadline from a refusal — that is
-// the whole reason it wraps rather than reporting "signal: killed" — and
-// flattening the three role errors into one string threw the wrapping away one
-// frame later. The daemon's PR pane then rendered a timed-out search as a
-// GitHub failure, sending a reader to check their token over a slow network.
-//
-// Unwrap returning a slice is what makes errors.Is walk all three causes, so a
-// deadline on any one of them is visible to the caller.
+// allSearchesFailed reports that no role's search produced anything. It keeps the
+// errors rather than joining their texts, and Unwrap returns all of them, so that
+// errors.Is still tells a deadline from a refusal by GitHub.
+// TestAllSearchesFailedKeepsBothTheWordsAndTheSentinels guards it.
 type allSearchesFailed struct {
 	causes []error
 }

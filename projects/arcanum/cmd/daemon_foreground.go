@@ -265,24 +265,14 @@ func openDashboard(goos, dashboardURL string, runningAsService bool) {
 }
 
 // bindPrivilegedListener attempts the optional :80/:443 bind that makes a bare
-// http(s)://arcanum URL work, when the kernel allows this unprivileged user to
-// bind it. It runs before the dashboard URL is chosen so that a failed bind —
-// typically the low port already being served by something else — downgrades
-// the advertised URL to the configured high port instead of pointing the user
-// at a dead or foreign service.
+// http(s)://arcanum URL work. Call it before the dashboard URL is chosen: when
+// the bind fails, the listener is nil and the Result says that the bare URL is
+// unavailable, so the configured port is advertised instead.
 //
-// Failures are non-fatal: the returned listener is nil, and the returned Result
-// reports the bare URL as unavailable.
-//
-// When the configured port already *is* the privileged port there is nothing
-// to pre-bind: the main server binds it, and binding it here too would take the
-// address out from under it. The Result is returned unchanged so the bare URL
-// is still advertised — it is served, just by the primary listener.
-//
-// A listen address that does not cover loopback disables the bare URL outright,
-// whether or not the low port could be bound. The hosts entry resolves arcanum
-// to 127.0.0.1, so a daemon listening only on a specific LAN address is simply
-// not there, and advertising the bare URL would send the user to a closed port.
+// When the configured port is the privileged one, the main server binds it, so
+// nothing is bound here and the Result is returned unchanged. A listen address
+// that does not cover loopback disables the bare URL, since the hosts entry
+// resolves arcanum to 127.0.0.1.
 func bindPrivilegedListener(
 	addr string,
 	port int,
@@ -337,9 +327,8 @@ func restoreDaemonAfterForeground(logWriter io.Writer, wasRunning bool) {
 }
 
 // setupLogWriter opens the daemon log and returns a writer that tees to both
-// stdout and the file. The file writer rotates in-process, since the daemon
-// now logs under the user's XDG state directory where logrotate does not
-// reach. Falls back to stdout-only if the file cannot be opened.
+// stdout and the file, which rotates in-process (see daemon.RotatingWriter). Falls
+// back to stdout-only if the file cannot be opened.
 func setupLogWriter() (io.Closer, io.Writer) {
 	path := daemon.LogPath()
 	w, err := daemon.NewRotatingWriter(path)

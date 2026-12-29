@@ -2,21 +2,10 @@ package notification
 
 import "testing"
 
-// TestSilentSignalsSurviveEveryPreferenceOff is the contention test for live
-// refresh with notifications switched off.
-//
-// It stacks the switches that could plausibly suppress the signal — master
-// toggle and category disabled — and requires delivery anyway.
-//
-// Switching notifications off must not break live refresh: a transport signal was never audible, so it cannot be muted. Under
-// ADR 011 the hub consults no preferences at all, so the master toggle cannot
-// reach it — a stronger guarantee than the explicit bypass the channel model
-// used. But it is a guarantee by ABSENCE, which holds only until somebody
-// decides the socket should be preference-gated. This test is what makes that
-// decision go red instead of shipping.
-//
-// Verified by mutation: adding a ShouldDeliver check to Hub.SubscribeToBus
-// fails every subtest below.
+// TestSilentSignalsSurviveEveryPreferenceOff checks that live refresh goes on
+// with notifications switched off: a silent signal is transport, so no preference
+// may stop it (ADR 011). It turns off both the master toggle and the category.
+// It fails when the hub asks ShouldDeliver whether to broadcast.
 func TestSilentSignalsSurviveEveryPreferenceOff(t *testing.T) {
 	everythingOff := func() Preferences {
 		p := DefaultPreferences()
@@ -45,10 +34,9 @@ func TestSilentSignalsSurviveEveryPreferenceOff(t *testing.T) {
 			store := NewStore(t.TempDir())
 
 			bus := NewEventBus()
-			// The LIVE path: server.go wires SubscribeToBusWithPreferences, so a
-			// test using the bare SubscribeToBus wrapper would exercise the
-			// prefs==nil branch that nothing in production reaches — green while
-			// the real path broke. A first draft of this test did exactly that.
+			// The live path is SubscribeToBusWithPreferences, which server.go wires
+			// up. SubscribeToBus has no preferences, so a test through it would
+			// prove nothing.
 			unsubHub := hub.SubscribeToBusWithPreferences(bus, func() Preferences { return prefs })
 			unsubStore := store.SubscribeToBus(bus)
 			bus.Publish(Event{Notification: n})

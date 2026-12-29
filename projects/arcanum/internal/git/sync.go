@@ -206,42 +206,26 @@ func hasUpstreamConfigured(ctx context.Context, repoPath, branch string) bool {
 	return err == nil
 }
 
-// SyncRepo performs a smart sync pipeline:
+// SyncRepo fetches a repository and brings its checked-out branch up to date:
 //
 //  1. fetch --all --prune, and by name what that skips but the sync needs
+//  2. if HEAD has to move, put uncommitted changes to tracked files aside
+//  3. default branch: fast-forward
+//  4. task branch whose remote ref is gone (merged): check out the default
+//     branch, delete the task branch, fast-forward
+//  5. other task branch: rebase onto origin/<branch> if that has new commits,
+//     then onto origin/<default>; push if HEAD is not origin/<branch>, with
+//     --force-with-lease pinned to the fetched SHA
+//  6. if submodule.recurse is on, check out the submodule commits
 //
-//  2. If HEAD has to move for what follows, and only then, put uncommitted
-//     changes to tracked files aside; they are restored at the end
+// A failed rebase or push restores the original state. A repo is skipped when a
+// rebase, merge, cherry-pick or revert is in progress, or when an ignored file is
+// in the place of one that the update adds. Uncommitted changes that cannot all
+// be restored give SyncStatusUnrestored, whatever else happened.
 //
-//  3. If on the default branch → merge --ff-only (refresh behavior)
-//
-//  4. If on a task branch whose remote-tracking ref is gone (merged PR)
-//     → checkout the default branch, delete the stale local branch, merge --ff-only
-//
-//  5. If on a task branch with an active remote:
-//     a. if the local branch is behind or diverged from origin/<branch> because a
-//     collaborator pushed to a shared branch, rebase onto origin/<branch> first;
-//     on conflict the sync is skipped and nothing is pushed
-//     b. rebase onto origin/<default>
-//     c. if HEAD equals the fetched origin/<branch>, nothing is pushed
-//     d. otherwise push with --force-with-lease pinned to the fetched
-//     origin/<branch> SHA, so a push by someone else after the fetch is never
-//     overwritten
-//
-//  6. If submodule.recurse is on, check out the submodule commits of the result
-//
-// On any rebase or push failure, the repo is restored to its original state.
-// Skips repos with a rebase, merge, cherry-pick or revert in progress, and those
-// where an ignored file is in the place of one that the update adds. When the uncommitted
-// changes cannot all be restored, the result is SyncStatusUnrestored, whatever
-// else happened.
-//
-// Ending ctx stops the sync: a fetch or push under way is stopped, a local
-// change to the repository finishes first, and what the sync still owes the
-// repository (the abort, the reset, the stash) is done all the same. Unless the
-// sync was already done, the error is then that of ctx. Ctrl-C at a terminal
-// reaches git as well, and stops a rebase at once; it is aborted like one that
-// failed.
+// Ending ctx stops a fetch or push, lets a local change finish, and still does
+// what the sync owes the repository (abort, reset, stash). Unless the sync was
+// already done, the error is then that of ctx. See ADR 019 and ADR 020.
 func SyncRepo(ctx context.Context, repoPath string) (*SyncResult, error) {
 	before := headOrNone(ctx, repoPath)
 	result, err := syncAndGiveBack(ctx, repoPath)

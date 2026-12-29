@@ -61,10 +61,8 @@ func TestShouldDeliver(t *testing.T) {
 			want:  false,
 		},
 		{
-			// The regression guard for the headline bug: before the rewrite the
-			// UI wrote a bare category name into MutedTypes, which every filter
-			// compared against a fully-qualified event type, so disabling a
-			// category suppressed precisely nothing.
+			// Guards against category names ending up in MutedTypes, which holds full
+			// event types, so that disabling a category would suppress nothing.
 			name: "disabled category suppresses its events",
 			prefs: base(func(p *Preferences) {
 				cp := p.Categories[CategorySecurity]
@@ -101,8 +99,7 @@ func TestShouldDeliver(t *testing.T) {
 			want:  true,
 		},
 		{
-			// Per-category floors are the point of the redesign: a strict
-			// security floor must not silence routine refresh notices.
+			// A strict security floor must not silence routine refresh notices.
 			name: "floors are independent per category",
 			prefs: base(func(p *Preferences) {
 				p.Categories[CategorySecurity] = CategoryPreference{Enabled: true, MinSeverity: SeverityError}
@@ -256,8 +253,8 @@ func TestNormalizeMigratesLegacyShape(t *testing.T) {
 			},
 		},
 		{
-			// The old UI wrote bare category names here. Migration reads them
-			// for what the user plainly meant rather than discarding them.
+			// Configs before 0.57 hold bare category names here. Migration reads
+			// them for what the user meant rather than discarding them.
 			name:  "bare category name in mutedTypes becomes a disabled category",
 			input: Preferences{Enabled: true, MutedTypes: []string{"security"}},
 			verify: func(t *testing.T, p Preferences) {
@@ -422,11 +419,8 @@ func TestCloneKeepsNilMapsNil(t *testing.T) {
 	}
 }
 
-// TestMigrateSuccessFloorsPreservesDelivery is the load-bearing test for the
-// two-axis change: for every pre-0.58 floor, the set of severities delivered
-// after migration must be byte-identical to the set delivered before. The old
-// ladder is a strict subset of the new model, so a user's notifications must
-// not change at all -- only the vocabulary does.
+// TestMigrateSuccessFloorsPreservesDelivery checks that for every pre-0.58 floor
+// the severities delivered after migration are those delivered before it.
 func TestMigrateSuccessFloorsPreservesDelivery(t *testing.T) {
 	// oldDelivers replicates the pre-0.58 rule: rank on info<success<warning<error.
 	oldRank := map[Severity]int{SeverityInfo: 0, SeveritySuccess: 1, SeverityWarning: 2, SeverityError: 3}
@@ -469,8 +463,8 @@ func TestMigrateSuccessFloorsIsNotReapplied(t *testing.T) {
 	}
 	p.Normalize()
 
-	// The user now deliberately opts out of success confirmations while keeping
-	// full chatter -- impossible under the old single-ladder model.
+	// The user now opts out of success confirmations while keeping the info
+	// floor, which the old single ladder could not express.
 	cp := p.Categories[CategoryCommand]
 	cp.IncludeSuccess = false
 	p.Categories[CategoryCommand] = cp
@@ -548,11 +542,9 @@ func TestSuccessAxisIsIndependentOfFloor(t *testing.T) {
 	}
 }
 
-// The real upgrade path: a shipped 0.56 config carried a single global
-// minSeverity, which migrateLegacy promotes into every category. When that
-// global floor was "success", migrateSuccessFloors has to catch it after the
-// promotion -- otherwise normalizeCategories rejects the now-invalid floor and
-// silently resets a deliberate "outcomes only" setting to full chatter.
+// A 0.56 config has one global minSeverity, which migrateLegacy copies into
+// every category. A "success" one must be converted after that and before
+// normalizeCategories, which would reset it to info.
 func TestLegacyGlobalSuccessFloorMigrates(t *testing.T) {
 	legacy := SeveritySuccess
 	p := Preferences{

@@ -55,10 +55,9 @@ func TestIsBundledAspect(t *testing.T) {
 	}
 }
 
-// TestEnsureCoreAspects_OptionalAspectsShipDisabled pins the default for
-// optional bundled aspects: seeded, but off until the user enables them — and
-// an install that never recorded a choice (clusters used to be locked on, so
-// its manifest had no enabled key) picks up the new default on upgrade.
+// TestEnsureCoreAspects_OptionalAspectsShipDisabled pins the default for optional
+// bundled aspects: seeded, but off until the user enables them. An install whose
+// manifest has no enabled key gets that default too.
 func TestEnsureCoreAspects_OptionalAspectsShipDisabled(t *testing.T) {
 	dir := t.TempDir()
 	legacy := filepath.Join(dir, "clusters")

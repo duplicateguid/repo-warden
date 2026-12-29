@@ -53,18 +53,13 @@ const (
 	exitCodeStopped = -1
 )
 
-// isCommandAllowed reports whether cmd may be executed by the command runner.
+// isCommandAllowed reports whether cmd may be executed by the command runner: it
+// must begin with one of the listed prefixes and contain no NUL, newline, ; | &
+// backtick, or opener $( <( >(.
 //
-// This is not a security boundary. It keeps the endpoint to the tools the
-// dashboard's buttons use, and catches mistakes such as a chained second
-// command: the command must begin with one of the listed prefixes and must not
-// contain NUL, newlines, ; | & backticks, or the openers $( <( and >(.
-//
-// It does not contain a hostile caller. Arguments are not inspected, and an
-// allowed tool can run arbitrary programs itself (git -c alias.x='!cmd' x).
-// Anyone who can reach this endpoint can also open the terminal, which is a
-// full shell as the same user. What protects both is the auth token and the
-// Host and Origin checks.
+// This is not a security boundary, only a check against mistakes: arguments are
+// not inspected, and an allowed tool can run any program. The auth token and the
+// Host and Origin checks protect this endpoint, as they do the terminal (ADR 007).
 func isCommandAllowed(cmd string) bool {
 	if strings.ContainsAny(cmd, "\x00\n\r") {
 		return false
@@ -207,18 +202,15 @@ func setupCommandSSE(w http.ResponseWriter) (http.Flusher, bool) {
 }
 
 // buildCommandRunCmd constructs the command for the request. The shell and all
-// that it started end with ctx. They are asked to stop first, so that git
-// removes its lock files.
+// that it started end with ctx. They are asked to stop first, so that git removes
+// its lock files.
 //
-// On POSIX hosts this uses a login shell so the user's full environment
-// (.profile, .bashrc) is sourced — the daemon's env is minimal and lacks vars
-// golem needs (REGISTRY_USERNAME, DOCKER_HOST, KUBECONFIG, etc.). Windows
-// deliberately skips the login shell, because a POSIX-oriented .bash_profile
-// would rebuild PATH and discard the inherited Windows PATH that carries those
-// same tools; the expanded PATH below supplies them instead.
+// POSIX hosts get a login shell, since the daemon's environment lacks what the
+// user's profile sets (REGISTRY_USERNAME, DOCKER_HOST, KUBECONFIG). Windows does
+// not: see package shellenv.
 //
 // body.Command is a shell command line by design, so it is not escaped; see
-// isCommandAllowed for what the prefix check does and does not provide.
+// isCommandAllowed.
 func buildCommandRunCmd(ctx context.Context, body commandRunRequest) *boundedexec.Cmd {
 	cmd := boundedexec.Command(ctx, shellenv.Path(), shellenv.Args(body.Command)...).TerminateFirst().KillGroup()
 	cmd.Dir = body.Repo

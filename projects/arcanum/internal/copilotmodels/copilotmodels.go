@@ -1,17 +1,10 @@
-// Package copilotmodels discovers the AI models the local Copilot CLI can
-// actually use and resolves a configured model against that list.
+// Package copilotmodels discovers the AI models the local Copilot CLI can use and
+// resolves a configured model against that list.
 //
-// The CLI has no "list models" command, and `copilot help config` is not a
-// usable substitute: it documents every identifier the CLI recognises,
-// including many the signed-in account has no access to. Instead we speak the
-// Agent Client Protocol (`copilot --acp`) and read the availableModels the
-// agent reports for the current session, which is the same list its own model
-// picker offers.
-//
-// Because model identifiers come and go, Resolve implements a graceful
-// auto-fix: a configured model that is no longer offered is upgraded to the
-// newest surviving model in the same family (claude-opus-4.6 -> claude-opus-5),
-// falling back to Default when nothing comparable remains.
+// The list comes from the Agent Client Protocol (`copilot --acp`), because the
+// CLI has no command for it and `copilot help config` also names models that the
+// signed-in account cannot use. Resolve replaces a configured model that is no
+// longer offered by the newest one of its family, or by Default.
 //
 // Entry points: NewLister, Lister.List and Resolve.
 package copilotmodels

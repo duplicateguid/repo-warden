@@ -22,20 +22,11 @@ const (
 
 // wsEnvelope is the top-level JSON wrapper sent over the WebSocket.
 //
-// Push and Inbox carry the server's two independent decisions about a
-// notification. They are separate because they answer different questions and
-// deliberately disagree: Inbox ignores channel subscription, so an unsubscribed
-// channel is Inbox=true, Push=false — quietened, but never erased from the
-// history.
-//
-// Both are sent because the server is the only party that knows the true
-// preference state. A client re-deriving either from its own copy will
-// disagree whenever that copy is stale — after a change in another tab, or
-// when the preferences request failed and it is reasoning from defaults.
-//
-// They are omitted on envelopes where the questions do not apply (for example
-// "connected"), and an absent flag means "no server opinion" so older clients
-// keep working.
+// Push and Inbox are the server's two decisions about a notification, and may
+// differ. A no from either flag is final for the client, whose own copy of the
+// preferences can be stale. After a yes the client still applies that copy (ADR
+// 011). They are omitted where they do not apply (for example "connected"), and
+// absent means "no server opinion".
 type wsEnvelope struct {
 	Type string      `json:"type"`
 	Data interface{} `json:"data"`
@@ -44,13 +35,10 @@ type wsEnvelope struct {
 	// check stands alone.
 	Push *bool `json:"push,omitempty"`
 	// Inbox is the server's decision on whether this belongs in the bell/inbox.
-	// It is a separate field from Push because the two are SUPPOSED to disagree:
-	// a silent transport signal is `push: true, inbox: false`, which reaches the
-	// client so a pane can live-refresh, and is never history.
-	//
-	// Honoured rather than recomputed because only the server knows the true
-	// preference state; a client reasoning from a stale or never-loaded copy
-	// disagrees with the query path it is supposed to be a live view of.
+	// It differs from Push for a silent transport signal, which is `push: true,
+	// inbox: false`: it reaches the client so a pane can refresh, and is never
+	// history. A no keeps it out of the client's store; after a yes the client's
+	// own preferences still filter the list it shows.
 	Inbox *bool `json:"inbox,omitempty"`
 }
 
@@ -225,26 +213,14 @@ func (h *Hub) SubscribeToBus(bus *EventBus) func() {
 // next event without re-subscribing the hub.
 type PreferenceProvider func() Preferences
 
-// SubscribeToBusWithPreferences wires the Hub to an EventBus, consulting prefs
-// to decide whether each event may be surfaced as a toast or browser
-// notification.
+// SubscribeToBusWithPreferences wires the Hub to an EventBus. Every event is
+// broadcast, whatever the preferences say: the socket is the client's only live
+// inbox feed, and opening the panel does not refetch.
 //
-// Preferences do NOT decide whether the event is broadcast. This socket is the
-// client's only live inbox feed — the bell, the unread count and the panel are
-// updated from it, and opening the panel does not refetch — so filtering here
-// would make an unsubscribed channel's notifications invisible until a reload.
-// That is exactly the audit-trail loss the push-only unsubscribe contract
-// exists to prevent, and ShouldShowInInbox ignoring subscription state on the
-// query path cannot save a client that only runs that query once on mount.
-//
-// So every persisted event goes out, carrying BOTH decisions: ShouldPush gates
-// the browser/toast path, and ShouldShowInInbox says whether it belongs in the
-// bell. The client renders those answers rather than re-deriving them, because
-// only the server knows the true preference state — a client reasoning from a
-// copy that is stale, or that was never successfully loaded, will disagree with
-// the query path it is supposed to be a live view of.
-//
-// A nil provider attaches no flags at all.
+// prefs only fills in the two flags of the envelope, ShouldPush for toasts and
+// popups and ShouldShowInInbox for the bell. The client may not override a no, and
+// applies its own preferences on top of a yes (ADR 011). A nil provider attaches no
+// flags.
 func (h *Hub) SubscribeToBusWithPreferences(bus *EventBus, prefs PreferenceProvider) func() {
 	return bus.Subscribe(SubscribeFilter{}, func(e Event) {
 		if prefs == nil {

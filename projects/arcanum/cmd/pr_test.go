@@ -591,20 +591,10 @@ func fakeGH(t *testing.T, stdout, stderr string, exitCode int) string {
 	return path
 }
 
-// The CLI's own bound on `gh pr view`.
-//
-// These two production call sites passed context.Background(), so the only thing
-// between `arc pr` and a `gh` wedged on a black-holed connection was the user's
-// patience. internal/github sets a WaitDelay on every invocation, but that timer
-// starts when the context is done *or* when Wait observes the child exited — it
-// covers a `gh` that finishes and orphans its pipes, and covers nothing about a
-// `gh` that never finishes at all. Only a caller deadline produces the
-// cancellation that starts it.
-//
-// The stubs below are the two shapes that matter, and they are different bugs:
-// one process that blocks forever in the foreground, and one that exits cleanly
-// while a background child keeps the inherited stdout open. A context-only fix
-// handles the first and hangs on the second, which is why both are here.
+// The CLI's own bound on `gh pr view`. The stubs below are the two shapes that
+// matter: a process that blocks for ever, which only the deadline ends, and one
+// that exits while a background child keeps stdout open, which only WaitDelay
+// ends.
 
 // wedgedGH writes a `gh` stub matching one of those two shapes. It goes through
 // os.WriteFile like the package's other stub helper rather than importing

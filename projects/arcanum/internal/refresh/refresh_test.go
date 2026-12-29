@@ -281,10 +281,9 @@ func (r *trackingRunner) Run(_ context.Context, _ string, args ...string) (strin
 	return "", nil
 }
 
-// TestRefreshAll_SerializesAliasedRepos is the regression test for the review
-// finding that two config entries aliasing the same repository could fetch and
-// rebase concurrently. A real directory and a symlink to it are one checkout,
-// so RefreshAll must never run them at once.
+// TestRefreshAll_SerializesAliasedRepos checks that two config entries for the
+// same repository, a directory and a symlink to it, are never refreshed at once:
+// they are one checkout.
 func TestRefreshAll_SerializesAliasedRepos(t *testing.T) {
 	tmp := t.TempDir()
 	real := filepath.Join(tmp, "real")

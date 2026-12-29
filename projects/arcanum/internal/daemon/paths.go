@@ -63,8 +63,7 @@ func homeDir() (string, error) {
 	return home, nil
 }
 
-// EnsureLogDir creates the daemon log directory. Unlike the old system-scope
-// layout under /var/log, this needs no privileges.
+// EnsureLogDir creates the daemon log directory, which needs no privileges.
 func EnsureLogDir(home string) error {
 	return mkdirAllFn(LogDir(home), 0o755)
 }

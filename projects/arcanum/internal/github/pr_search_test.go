@@ -9,16 +9,8 @@ import (
 	"testing"
 )
 
-// writeFakeGH writes a gh stub for this file's tests.
-//
-// It goes through writeGHStub rather than calling os.WriteFile itself, which it
-// used to. Two things came for free with the shared writer and were silently
-// absent here: the Windows skip — these are POSIX shell scripts, and on Windows
-// they fail with an exec error that reads as a bug in the code under test — and
-// the ETXTBSY warm-up, without which a stub written while another goroutine is
-// forking is intermittently unrunnable. Both are argued at length in
-// ghstub_test.go; the point is that a second way to write a stub is a second
-// place for those to be missing.
+// writeFakeGH writes a gh stub for this file's tests. It goes through writeGHStub
+// for its Windows skip and its ETXTBSY warm-up (see ghstub_test.go).
 func writeFakeGH(t *testing.T, script string) string {
 	t.Helper()
 	return writeGHStub(t, script)
@@ -402,15 +394,9 @@ exit 0
 	}
 }
 
-// TestAllSearchesFailedKeepsBothTheWordsAndTheSentinels pins the two things the
-// previous strings.Join over err.Error() could not do at once.
-//
-// The rendering matters because it is what a member reads in the PR pane. The
-// sentinels matter because runGH takes deliberate trouble to wrap ctx.Err() —
-// so a caller can tell a deadline from a GitHub refusal, which are different
-// problems with different remedies — and flattening three errors into one string
-// threw that away one frame after it was established. A timed-out search then
-// rendered as a GitHub failure, sending a reader to check a token that was fine.
+// TestAllSearchesFailedKeepsBothTheWordsAndTheSentinels pins both halves of the
+// error: its text, which the PR pane shows, and the wrapped causes, by which a
+// caller tells a timed-out search from a refusal by GitHub.
 func TestAllSearchesFailedKeepsBothTheWordsAndTheSentinels(t *testing.T) {
 	t.Parallel()
 

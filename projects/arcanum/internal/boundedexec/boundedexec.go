@@ -1,53 +1,22 @@
-// Package boundedexec starts subprocesses that cannot hang their caller. Code
-// that waits for another program builds the command here rather than with
-// os/exec, and execguard fails a file that does otherwise.
+// Package boundedexec starts subprocesses that cannot hang their caller. Use it
+// instead of os/exec for a program that is waited for; execguard fails a file
+// that does not. ADR 019 has the reasons.
 //
 //	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 //	defer cancel()
-//	cmd := boundedexec.Command(ctx, "helm", "list")
-//	cmd.Dir = dir
-//	out, err := cmd.Output()
+//	out, err := boundedexec.Command(ctx, "helm", "list").Output()
 //
-// # The deadline is the caller's
+// Give the context a deadline: Command sets none, only a WaitDelay, which closes
+// the output that a grandchild still holds open.
 //
-// Command applies no deadline of its own, because only the caller knows whether
-// ten seconds or ten minutes is right. A context without one bounds nothing:
-// give it a deadline, or have a reason why cancellation alone is enough.
+// By default the process is killed when its context ends. TerminateFirst asks it
+// to stop first. KillGroup stops all that it started as well, and returns only
+// once that has ended or been killed.
 //
-// # Why a context alone is not enough
-//
-// A context kills only the process that was started. Output is read until every
-// copy of the pipe is closed, and a grandchild that inherited it (a credential
-// helper, a pager, a background job of a shell) keeps it open, so the call does
-// not return although its context has ended. Command therefore always sets
-// WaitDelay, which closes the pipes DefaultWaitDelay after the process exits or
-// the context ends, whichever is first.
-//
-// # Ending the command
-//
-// By default the process is killed outright when its context ends. Two options,
-// set before the command starts, change that:
-//
-//   - TerminateFirst asks it to stop (SIGTERM) and kills it only if it has not
-//     after WaitDelay. For a program that cleans up, as git removes its lock
-//     files.
-//   - KillGroup makes that apply to everything the command started as well, and
-//     returns only once all of it has ended. For a shell or any other program
-//     whose children do the work.
-//
-// # Errors
-//
-// Run, Output, CombinedOutput and Wait return
-//
-//   - the context's error when it ended the command, not "signal: killed", so
-//     that Interrupted and errors.Is work;
-//   - nil when the command succeeded and only a grandchild held the pipe
-//     (exec.ErrWaitDelay): the work is done and its output is complete;
-//   - otherwise what os/exec returned, such as an *exec.ExitError.
-//
-// None of them adds the command's name or output: the caller knows what it was
-// doing. Output that was read is returned with an error too. StoppedAfter adds
-// how long the command had.
+// Run, Output, CombinedOutput and Wait return the context's error when it ended
+// the command, nil when only a grandchild held the output (exec.ErrWaitDelay),
+// and otherwise what os/exec returned. Output that was read is returned with an
+// error too.
 package boundedexec
 
 import (

@@ -24,7 +24,7 @@ export function useRepoListView({
 }: RepoListInputs) {
   const needsAttention = useCallback((repo: Repository) => {
     return repo.status === 'conflict' || repo.status === 'diverged' || repo.status === 'unreadable' ||
-           repo.status === 'missing' || syncErrors.has(repo.id);
+           repo.status === 'missing' || !!repo.syncBlocked || syncErrors.has(repo.id);
   }, [syncErrors]);
 
   const sortedAndFilteredRepos = useMemo(() => {

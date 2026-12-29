@@ -18,6 +18,8 @@ The page has a rail of tabs. The **Golem** tab is shown for repositories built w
 
 The tab shows the branch (linked to the web when the remote is known), status, version, last commit, last pull, path with a copy button, and the ahead, behind and uncommitted counts. **Pull** and **Sync** are quick actions that do the same as on the [card](../repositories/#card-actions), and are unavailable while an action is running on the repository.
 
+A repository that [cannot be synced](../repositories/#a-repository-that-cannot-be-synced) shows why at the top, with the full explanation and up to 10 of the files.
+
 For a golem repository it also shows statistics of the golem runs saved on this machine, for 7 days, 30 days (the default) or all time.
 
 ### Card label

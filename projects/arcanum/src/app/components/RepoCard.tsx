@@ -1,10 +1,13 @@
 import { GitBranch, GitCommit, Clock } from 'lucide-react';
-import { memo } from 'react';
+import { memo, useId } from 'react';
 import { PRBadge } from './PRBadge';
 import { CantripMenu } from './CantripMenu';
 import { CardDocsControls } from './DocsControls';
 import { defaultStatus, statusConfig } from './repoStatus';
 import {
+  BlockedBand,
+  BlockedDescription,
+  BlockedNotes,
   CHIP_BASE,
   CHIP_ICON,
   FreezeButton,
@@ -18,6 +21,7 @@ import {
 } from './repoCardParts';
 import type { RepoCardProps } from './repoCardTypes';
 import { useRepoCardDnd } from './useRepoCardDnd';
+import { syncBlockText } from '../lib/syncBlock';
 
 export type { RepoCardProps, RepoStatus, Repository, WorktreeInfo } from './repoCardTypes';
 
@@ -40,6 +44,15 @@ function frozenClasses(isFrozen: boolean, isPinned: boolean): string {
   return isPinned ? `${FROZEN_RAIL} ${FROZEN_HATCH}` : `${FROZEN_BORDER} ${FROZEN_HATCH}`;
 }
 
+const CARD_BASE = 'group relative rounded-md border cursor-pointer bg-[var(--arc-bg-surface)] p-[var(--arc-density-card-pad)] transition-[background-color,border-color,box-shadow] duration-[var(--arc-duration-base)] ease-[var(--arc-ease-out)]';
+/** A red frame, also while hovered, pinned or frozen. No hover tint: the red headline is not readable on it in every theme. */
+const BLOCKED_FRAME = 'border-[var(--arc-accent-red)] ring-1 ring-[var(--arc-accent-red)]';
+
+function blockedClassName(isOver: boolean, isFrozen: boolean): string {
+  const frame = isOver ? 'border-[var(--arc-accent-red)] ring-2 ring-[var(--arc-accent-cyan)]' : BLOCKED_FRAME;
+  return `${CARD_BASE} ${frame} ${isFrozen ? FROZEN_HATCH : ''}`;
+}
+
 function cardClassName(statusBorder: string, isPinned: boolean, isOver: boolean, isFrozen = false): string {
   const overRing = isOver
     ? 'ring-2 ring-[var(--arc-accent-cyan)] shadow-2xl shadow-[var(--arc-accent-cyan)]/40'
@@ -47,12 +60,14 @@ function cardClassName(statusBorder: string, isPinned: boolean, isOver: boolean,
   // Flat surface, not a gradient: the card is a data container read at a glance,
   // and a two-stop fill behind small type only makes the contrast vary down the
   // card. Depth comes from the border and the hover tint instead.
-  return `group relative rounded-md border cursor-pointer ${cardBorderColor(statusBorder, isPinned)} bg-[var(--arc-bg-surface)] p-[var(--arc-density-card-pad)] transition-[background-color,border-color,box-shadow] duration-[var(--arc-duration-base)] ease-[var(--arc-ease-out)] ${overRing} ${cardRing(isPinned)} ${frozenClasses(isFrozen, isPinned)}`;
+  return `${CARD_BASE} ${cardBorderColor(statusBorder, isPinned)} ${overRing} ${cardRing(isPinned)} ${frozenClasses(isFrozen, isPinned)}`;
 }
 
 function RepoCardComponent({ repo, index, onAction, moveRepo, onDrop, isLoading, isPinned, isFrozen, isDndEnabled, syncError, prDisplayFields, onPRLoaded }: Readonly<Omit<RepoCardProps, 'ordinal'>>) {
   const statusInfo = statusConfig[repo.status] || defaultStatus;
   const StatusIcon = statusInfo.icon;
+  const blocked = syncBlockText(repo);
+  const blockedId = useId();
   const { ref, drag, isDragging, isOver } = useRepoCardDnd({ repo, index, moveRepo, onDrop, isDndEnabled });
 
   return (
@@ -60,7 +75,8 @@ function RepoCardComponent({ repo, index, onAction, moveRepo, onDrop, isLoading,
       ref={ref}
       style={{ opacity: isDragging ? 0.5 : 1 }}
       data-repo-card={repo.id}
-      className={cardClassName(statusInfo.borderColor, !!isPinned, isOver, !!isFrozen)}
+      data-blocked={blocked ? true : undefined}
+      className={blocked ? blockedClassName(isOver, !!isFrozen) : cardClassName(statusInfo.borderColor, !!isPinned, isOver, !!isFrozen)}
     >
       {isFrozen && (
         <span className="absolute -top-2 left-3 z-10 rounded-sm bg-[var(--arc-accent-cyan)] px-1.5 text-[10px] font-semibold leading-4 tracking-wide text-[var(--arc-bg-deep)]">❄ FROZEN</span>
@@ -68,9 +84,11 @@ function RepoCardComponent({ repo, index, onAction, moveRepo, onDrop, isLoading,
       <button
         type="button"
         aria-label={`Open ${repo.name} details`}
+        aria-describedby={blocked && blockedId}
         onClick={() => onAction(repo.id, 'detail')}
         className="absolute inset-0 rounded-md"
       />
+      <BlockedDescription id={blockedId} repo={repo} />
       {/* Row 1: drag handle / pin + name + kebab menu */}
       <div className="flex items-center gap-1.5 mb-0.5">
         <RepoCardHandle isDndEnabled={isDndEnabled} isPinned={isPinned} dragRef={drag} onPin={() => onAction(repo.id, 'pin')} />
@@ -81,6 +99,14 @@ function RepoCardComponent({ repo, index, onAction, moveRepo, onDrop, isLoading,
           <CantripMenu repoId={repo.id} repoName={repo.name} />
         </div>
       </div>
+
+      {blocked && (
+        <div className="mb-[var(--arc-density-card-gap)] mt-1 flex flex-col gap-1">
+          <BlockedBand />
+          <p className="pl-[22px] text-xs font-semibold text-[var(--arc-accent-red)]">{blocked.headline}</p>
+          <BlockedNotes repo={repo} className="items-start pl-[22px]" />
+        </div>
+      )}
 
       {/* Row 2: status icon + branch */}
       <div className="flex items-center gap-2 mb-[var(--arc-density-card-gap)]">

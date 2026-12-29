@@ -1,6 +1,6 @@
 /*
- * The Tarot skin's card finish: hover glow, pinned, frozen and sick cards, the
- * arch and the sigil. After tarot.css, whose paper rules it overrides.
+ * The Tarot skin's card finish: hover glow, pinned, frozen, sick and blocked
+ * cards, the arch and the sigil. After tarot.css, whose paper rules it overrides.
  */
 
 [data-skin='tarot'] .arc-paper-card:hover,
@@ -147,6 +147,21 @@
   border-radius: 50%;
   background: radial-gradient(circle, #120303 0%, #3a0a06 40%, rgb(194 52 26 / 0.8) 58%, transparent 72%);
   transform: translate(-50%, -50%);
+}
+
+/*
+ * Cannot be synced: a red frame, also while hovered or pinned. The red is
+ * brighter than the other inks, so that it does not read as the paper's black.
+ * A blocked card never carries data-frozen or data-sick.
+ */
+[data-skin='tarot'] .arc-paper-card[data-blocked] {
+  --arc-accent-red: oklch(from var(--arc-raw-accent-red) 0.4 min(c, 0.16) h);
+  border: 3px solid var(--arc-accent-red);
+}
+
+[data-skin='tarot'] .arc-paper-card[data-blocked]:hover,
+[data-skin='tarot'] .arc-paper-card[data-blocked]:has(:focus-visible) {
+  border-color: var(--arc-accent-red);
 }
 
 [data-skin='tarot'] .arc-ice-sheet {

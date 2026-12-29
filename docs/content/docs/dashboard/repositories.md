@@ -20,7 +20,7 @@ Repositories is the home view. It shows one card for each tracked repository, wi
 | **Filter by status** | Shows All, Needs Attention, Pending PRs, Clean or Uncommitted, each with a count. A gold dot marks an active filter |
 | **Sort** | Needs Attention (the default), Name A to Z or Z to A, Status Severity, Uncommitted Changes, Behind Remote, or Manual. The choice is remembered by the browser |
 
-**Needs Attention** means a repository that has a conflict, has diverged, is missing from disk, cannot be read or failed to sync. A card marked **cannot be read** says nothing else about its repository; point at the mark, or open the card, for the reason.
+**Needs Attention** means a repository that has a conflict, has diverged, is missing from disk, cannot be read, [cannot be synced](#a-repository-that-cannot-be-synced) or failed to sync. Those that cannot be synced come first. A card marked **cannot be read** says nothing else about its repository; point at the mark, or open the card, for the reason.
 
 With **Manual** sorting, a drag handle takes the place of the pin button. The order you drag the cards into is saved to the [configuration](../../configuration/).
 
@@ -30,7 +30,7 @@ Pinned repositories appear first, in their own section.
 
 | Control | What it does |
 |---------|--------------|
-| **Sync All** | Fetches, rebases and pushes every repository that is not frozen, eight at a time. A summary counts what was synced, cleaned, unchanged, skipped and failed |
+| **Sync All** | Fetches, rebases and pushes every repository that is not frozen, eight at a time. A summary counts what was synced, cleaned, unchanged, skipped, blocked and failed. Blocked repositories and failures are then listed apart |
 | Scan for repositories | Looks in every [scan root](../settings/#repositories) for new and removed repositories |
 | Fleet (lightning icon) | Runs a cantrip across all repositories. Output appears in a **Fleet Operations** pane beside the cards. Shown only while you have a cantrip with the scope "all repositories" |
 
@@ -51,6 +51,20 @@ A card shows the name (the path is in the tooltip), the branch and the last pull
 | `Δ` | Uncommitted changes |
 | Security | The result of the last [security scan](../repository-detail/#security). Selecting it opens the Security tab |
 | Sync failed | The last sync failed. The tooltip says why |
+
+### A repository that cannot be synced
+
+When files in the working tree stop a sync, the card gets a red frame and a **Can't sync** band. It names the first files, how many more there are, what to do, and since when, with the branch if you have changed to another one since. A Tarot card also shows a lock in place of the sigil, and the reason in place of the label.
+
+| The card says | What to do |
+|---------------|------------|
+| Uncommitted changes | Commit or discard them |
+| Files in the way | Untracked or ignored files are where the update writes. Move or delete them |
+| Files hidden from git | The files are marked assume-unchanged. Run `git update-index --no-assume-unchanged <file>` |
+| Files half-updated | An update stopped part-way. The [repository page](../repository-detail/#overview) says how to go back |
+| The changes are gone | Nothing is in the way any more |
+
+Then select **Sync**. The mark stays, also after a reload or a restart, until a sync of the repository succeeds, by hand or on the schedule.
 
 A GitHub repository with an open pull request also shows its number, review and CI state, size, age and target branch. These are cached for up to [`pr_cache_ttl_minutes`](../../configuration/pull-requests/#pr_cache_ttl_minutes), so a pull request just opened or closed may take that long to show. To fetch them again now, use **Refresh** on [Pull Requests](../pull-requests/).
 
@@ -94,7 +108,7 @@ The dashboard has two card styles, chosen in [Settings](../settings/#appearance)
 - **Tarot** (the default) draws tall cards with a sigil made from the repository's name and a title for its state, such as "The Still" (clean), "The Unwritten" (uncommitted), "The Herald" (ahead), "The Wanderer" (behind), "The Crossroads" (diverged), "The Tower" (conflict) or "The Silent" (cannot be read). A frozen card reads "The Sleeper", one being synced "The Wheel", and one with high or critical vulnerabilities "The Ailing" or "The Afflicted". A summary card at the end of the grid counts repositories and pins and shows the next refresh.
 - **Ledger** draws wide cards with the same facts and actions. Some actions appear when you hover over a card.
 
-On Tarot cards the title under the name is the first of these that is set and turned on:
+On Tarot cards the title under the name, unless the repository cannot be synced, is the first of these that is set and turned on:
 
 1. A label you typed on the [repository page](../repository-detail/#card-label), up to 40 characters.
 2. A label suggested by the AI CLI.

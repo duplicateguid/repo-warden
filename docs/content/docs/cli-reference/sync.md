@@ -90,14 +90,14 @@ While a sync runs, its stash is under `refs/arcanum/autostash/`, not in `git sta
 
 A rebase writes over ignored files without asking, and aborting one puts every tracked file back to what is committed. So before each of its rebases a sync is skipped, naming the file, when:
 
-- a file marked assume-unchanged has edits, even if it is your only change;
+- a file marked assume-unchanged has edits, even if it is your only change, and the rebase has commits of your branch to replay;
 - a file that git does not track, ignored or not, is where the new base adds a file or a submodule;
 - a file that git does not track, ignored or not, is at a path that one of the commits to be replayed writes. A commit that only deletes the path does not count. This also holds when a later commit of the branch removes the file again, for example after committing a `.env` by mistake and then `git rm --cached`;
 - the new base, or one of those commits, puts a file, a symbolic link or a plain directory where you have a checked-out submodule, or above it. The result says `<path> is a submodule here`, whether or not the submodule has changes.
 
 If the file is in a git repository of its own inside this one, the result names the directory of that repository.
 
-Move the file away, or unmark it, and sync again. A file that you move back while those commits are still on the branch stops the next rebase again.
+A rebase with no commits to replay only moves the branch forward, so it is run with such an edit: nothing can conflict. Git refuses it by itself if the update changes that file, and your edit stays. The result then says `diverged from origin/<branch>` if it was the rebase onto the remote branch, although your branch is only behind, or `rebase conflicts` with the file git names. A sync that also has other changes to stash is still skipped, as described [above](#uncommitted-changes).\n\nMove the file away, or unmark it, and sync again. A file that you move back while those commits are still on the branch stops the next rebase again.
 
 Neither the rebase nor the restore of your changes follows a directory rename, whatever `merge.directoryRenames` says. A new file of yours in a directory that was renamed upstream stays in the old directory, where you put it: move it yourself.
 

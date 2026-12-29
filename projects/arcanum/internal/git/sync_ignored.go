@@ -19,7 +19,7 @@ const flagKeepIgnored = "--no-overwrite-ignore"
 // commit could take away something that is not committed. It is asked before each
 // rebase of a sync, before that rebase moves anything.
 func unsafeToRebase(ctx context.Context, repoPath, onto string) (*SyncResult, error) {
-	edited, err := hiddenEdit(ctx, repoPath)
+	edited, err := hiddenEditAtRisk(ctx, repoPath, onto)
 	if err != nil {
 		return nil, err
 	}
@@ -30,6 +30,24 @@ func unsafeToRebase(ctx context.Context, repoPath, onto string) (*SyncResult, er
 		return res, err
 	}
 	return replayInTheWay(ctx, repoPath, onto)
+}
+
+// hiddenEditAtRisk is hiddenEdit for a rebase onto the commit. With no commit of
+// the branch to replay it returns "": nothing can conflict and be reset, and git
+// refuses by itself to change the file.
+func hiddenEditAtRisk(ctx context.Context, repoPath, onto string) (string, error) {
+	edited, err := hiddenEdit(ctx, repoPath)
+	if err != nil || edited == "" {
+		return "", err
+	}
+	out, err := answer(ctx, repoPath, gitRevList, "--max-count=1", onto+".."+gitRefHead, endOfOptions)
+	if err != nil {
+		return "", fmt.Errorf("listing the commits that are not in %s: %w: %s", onto, err, out)
+	}
+	if strings.TrimSpace(out) == "" {
+		return "", nil
+	}
+	return edited, nil
 }
 
 // replayInTheWay returns a result that skips the sync when a commit of the

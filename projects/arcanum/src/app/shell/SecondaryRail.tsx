@@ -22,16 +22,13 @@ const TRIGGER_CLASS =
   'relative flex items-center justify-center lg:justify-start gap-2.5 w-full flex-none h-auto rounded-lg border-l-2 border-transparent data-[state=active]:border-[var(--rail-accent)] data-[state=active]:bg-[var(--arc-bg-alt)]/60 data-[state=active]:text-[var(--rail-accent)] text-[var(--arc-text-muted)] hover:bg-[var(--arc-bg-alt)]/40 hover:text-[var(--arc-text-secondary)] px-3 py-2 transition-colors';
 
 /**
- * Flush, full-height vertical secondary navigation rail for a destination's
- * sub-sections (the second rail in the two-rail shell layout). Render it inside
- * a Radix `<Tabs orientation="vertical">` laid out as `flex flex-row`, with a
- * matching `<TabsContent>` per item to its right; the roving-tabindex,
- * arrow-key, and `aria-selected` behaviour all come from Radix.
+ * Flush, full-height vertical navigation rail for a destination's sub-sections.
+ * Render it inside a Radix `<Tabs orientation="vertical">` laid out as
+ * `flex flex-row`, with a matching `<TabsContent>` per item to its right; Radix
+ * gives the roving tabindex, the arrow keys and `aria-selected`.
  *
- * The active item shows a left accent bar plus a highlight pill, coloured by the
- * per-item `accent` token (defaults to the cyan accent). Labels collapse to
- * icon-only below the `lg` breakpoint so two rails don't crowd the content on
- * small screens; the label text stays in the DOM for assistive tech.
+ * Labels collapse to icon-only below the `lg` breakpoint, but their text stays in
+ * the DOM for assistive tech.
  */
 export function SecondaryRail({ items, 'aria-label': ariaLabel }: Readonly<SecondaryRailProps>) {
   return (

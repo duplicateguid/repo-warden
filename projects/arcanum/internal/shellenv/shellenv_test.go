@@ -284,8 +284,8 @@ func TestArgsDoesNotAliasExtra(t *testing.T) {
 	}
 }
 
-// ScriptArgs must never request a login shell, on any platform: plugin hooks
-// historically ran under a plain "sh -c" and must keep those semantics.
+// ScriptArgs must never request a login shell, on any platform: plugin hooks run
+// under a plain "sh -c".
 func TestScriptArgs(t *testing.T) {
 	got := ScriptArgs("echo hi", "sh", "value")
 	want := []string{"-c", "echo hi", "sh", "value"}

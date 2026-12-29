@@ -9,22 +9,10 @@ import (
 	"time"
 )
 
-// Digester collapses a burst of notifications into one summary per category.
-//
-// The problem it solves is structural rather than cosmetic: a refresh sweep
-// across forty repositories emits one notification per repository, so any
-// severity floor low enough to be useful is also low enough to bury the user.
-// Digest mode inverts that — arrivals are buffered for a rolling window and
-// delivered as a single roll-up per category, which is what makes an "info"
-// floor a sane default.
-//
-// It lives on the server rather than in the browser deliberately. A fifteen
-// minute window cannot survive on the client: a reload would discard the
-// buffer, and two open tabs would each keep their own.
-//
-// The individual notifications are still published, persisted and shown in the
-// panel. Only the interrupting surfaces — toasts and desktop popups — are
-// replaced by the roll-up, so the archive stays complete.
+// Digester collapses a burst of notifications into one summary per category: it
+// holds arrivals for a window and then delivers one roll-up. Only toasts and
+// desktop popups are replaced by it; each notification is still published, stored
+// and shown in the panel. ADR 011 says why it runs on the server.
 type Digester struct {
 	bus   *EventBus
 	prefs func() Preferences

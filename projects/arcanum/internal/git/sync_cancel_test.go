@@ -182,8 +182,8 @@ func (e *sharedBranchEnv) useHangingRemote() (started string) {
 	return started
 }
 
-// TestSyncRepo_CancelStopsAHungFetch is the fault this package had: a fetch
-// that never returned held the scheduler until the daemon was restarted.
+// TestSyncRepo_CancelStopsAHungFetch checks that a fetch which never returns
+// does not hold the scheduler.
 func TestSyncRepo_CancelStopsAHungFetch(t *testing.T) {
 	for name, terminal := range map[string]bool{"service": false, "terminal": true} {
 		t.Run(name, func(t *testing.T) {

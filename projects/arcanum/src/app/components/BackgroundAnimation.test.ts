@@ -51,13 +51,9 @@ describe('BackgroundAnimation render loop', () => {
     expect(ctx.clearRect).toHaveBeenCalled();
     expect(ctx.beginPath).toHaveBeenCalled();
     expect(globalThis.requestAnimationFrame).toHaveBeenCalled();
-    // Drives 700 synchronous frames through a jsdom canvas mock: ~1.5s on a
-    // developer machine, but this is the single slowest test in the suite and
-    // it degrades with worker contention, not with anything it asserts. A
-    // loaded CI runner has been observed at 17s, which overran the previous
-    // 15s deadline and failed the build on timing alone. The budget is
-    // therefore set well clear of the worst observed run rather than just
-    // above it; a real regression here fails on the assertions, not the clock.
+    // Drives 700 frames through a jsdom canvas mock: ~1.5s on a developer machine, but
+    // 17s has been seen on a loaded CI runner. The budget is well above that, so that
+    // a failure here comes from an assertion and not from the clock.
   }, 60000);
 
   it('stops scheduling frames while the tab is hidden and resumes when shown', () => {

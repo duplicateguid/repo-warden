@@ -481,9 +481,8 @@ func TestShiftArchivesRollbackRestoresEveryArchive(t *testing.T) {
 	}
 }
 
-// TestArchiveLogPromotionFailureKeepsBackups is the regression guard for a
-// failed promotion silently eating retention: the shift must be undone so a
-// repeatedly failing rotation cannot discard the history one sweep at a time.
+// TestArchiveLogPromotionFailureKeepsBackups checks that a failed promotion undoes
+// the shift, so that a rotation which keeps failing does not discard the history.
 func TestArchiveLogPromotionFailureKeepsBackups(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "arcanum.log")
 	if err := os.WriteFile(path, []byte("live"), 0o644); err != nil {
@@ -505,10 +504,9 @@ func TestArchiveLogPromotionFailureKeepsBackups(t *testing.T) {
 	}
 }
 
-// TestShiftArchivesMidShiftFailureRollsBack is the regression guard for a
-// rename error being swallowed: if a slot cannot be shifted, a later rename
-// would overwrite the archive still sitting there, so the shift must abort and
-// restore every slot instead of committing a half-applied rotation.
+// TestShiftArchivesMidShiftFailureRollsBack checks that a rename error aborts the
+// shift and restores every slot. A later rename would otherwise overwrite the
+// archive that is still in its place.
 func TestShiftArchivesMidShiftFailureRollsBack(t *testing.T) {
 	tests := []struct {
 		name string

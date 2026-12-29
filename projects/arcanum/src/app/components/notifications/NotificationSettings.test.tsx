@@ -85,9 +85,8 @@ describe('NotificationSettings', () => {
     expect(sync).toHaveBeenCalled();
   });
 
-  // B3 was "success is rankable but unpickable, so it is silently dropped".
-  // It is now reachable as its own switch rather than as a floor, because
-  // success is a valence and the floor is a magnitude.
+  // Success has a switch of its own and is not a floor: it says how something went,
+  // not how serious it is (ADR 011).
   it('exposes success as an independent per-category switch (B3)', async () => {
     const user = userEvent.setup();
     await renderLoaded();
@@ -107,8 +106,7 @@ describe('NotificationSettings', () => {
     });
   });
 
-  // The other half of B3: success must not creep back onto the floor picker,
-  // where its presence would once again assert that success outranks info.
+  // Success must not be on the floor picker, where it would seem to outrank info.
   it('does not offer success as a severity floor', async () => {
     await renderLoaded();
 

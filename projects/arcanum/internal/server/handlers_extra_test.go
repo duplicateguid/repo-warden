@@ -109,8 +109,8 @@ func TestHandlePostSync(t *testing.T) {
 	}
 }
 
-// TestBuildCommandRunCmdNoSSHPass pins that gol cluster commands no longer
-// receive a keyring password: gol's cluster plugin never uses SSH.
+// TestBuildCommandRunCmdNoSSHPass pins that gol cluster commands receive no keyring
+// password: gol's cluster plugin never uses SSH.
 func TestBuildCommandRunCmdNoSSHPass(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("test requires sh, skipping on Windows")

@@ -21,6 +21,13 @@ tags = ["contributing"]
 
 Source files stay under 500 lines and test files under 800, so split a longer one along a responsibility, in a commit that only moves code. `TestSourceFilesStayUnderTheirLimit` in `internal/sizeguard` checks Go, TypeScript, CSS, shell and Python in `projects/arcanum`, `docs`, `scripts` and `plugins`. Files with a `Code generated` line near the top and `testdata` are exempt; any other exception needs an entry with its reason in the test's `allowed` map, and an entry that is no longer needed fails.
 
+## Comments
+
+- **A comment states what the code cannot**: a constraint, or a reason that is not obvious, in a few lines. Name the test that guards it, if there is one.
+- **History goes in the commit message**, or in a [decision record](../../adrs/) when it explains a choice that still holds. Do not write how a fault was found, what the code did before, or which attempts failed.
+- Keep measured numbers out unless the reader needs them to change the code; the test that measures them stays right when they move.
+- A package comment says what the package is for and names its entry points.
+
 ## Frontend
 
 - **React 19** with TypeScript

@@ -12,18 +12,9 @@ import (
 
 // The bound on every gh subprocess this package starts.
 //
-// These tests exist because the naive version of this fix does not work, and
-// fails silently. `exec.CommandContext` kills the direct child when the context
-// ends, but `CombinedOutput` does not return until the output pipes close — and
-// a grandchild that inherited them holds them open. gh reliably has
-// grandchildren (a credential helper, a pager), so a deadline without
-// `WaitDelay` produces a timeout that never fires, in code that reads as
-// though it is protected.
-//
-// Each stub below therefore spawns a **background child that outlives it** and
-// keeps stdout open. That is the shape that defeats a context-only bound. Remove
-// the WaitDelay from boundedexec.Command and these tests hang rather than fail,
-// which is the point: a test that passes with and without the fix tests nothing.
+// Each stub below starts a background child that outlives it and keeps stdout
+// open, as gh's credential helper and pager can. A deadline alone does not end
+// such a call: without the WaitDelay in boundedexec.Command these tests hang.
 
 // hangingGHStub writes a gh stub that exits immediately but leaves a background
 // child holding the inherited stdout pipe open for far longer than any test
@@ -64,32 +55,12 @@ func assertReturnsQuickly(t *testing.T, budget time.Duration, call func() error)
 	}
 }
 
-// TestGHCallsHonourTheDeadline proves the bound actually fires: for the entry
-// points below, a context that expires produces a call that comes back.
+// TestGHCallsHonourTheDeadline shows that the bound works: each entry point
+// below comes back when its context expires. Its list is not complete; that no
+// file goes around the bound is what TestNoFileReachesForExecDirectly checks.
 //
-// # What this covers, and what covers the rest
-//
-// It is deliberately *not* the exhaustiveness guard, and its comment used to
-// claim to be — twice. The first version covered five entry points and said it
-// covered them all, omitting precisely the three that were still unbounded, so
-// the gap in the table and the bug in the package concealed each other. The
-// second version added rows and upgraded the claim, and was still missing nine
-// exported functions.
-//
-// The lesson is not "be more careful with the list". A list that has to be kept
-// complete by hand will not stay complete, and a comment asserting that it is
-// complete is the specific failure this whole change set exists to correct. So
-// exhaustiveness moved to TestNoFileReachesForExecDirectly, which parses the
-// package and rejects any file constructing a subprocess outside the chokepoint
-// — a claim checked against the source rather than against somebody's memory.
-//
-// What stays here is the thing an AST walk cannot do: demonstrate that the bound
-// *works*. Each case names the stub it needs, because the two failures are
-// different and only one is intuitive. A `gh` that never exits is caught by the
-// deadline; a `gh` that exits cleanly and leaves a grandchild on the pipe is
-// caught only by WaitDelay, and is the one a context-only fix silently misses.
-// Remove the WaitDelay from boundedexec.Command and every case below hangs for
-// its full budget rather than failing.
+// The stubs fail in different ways: a gh that never exits is ended by the
+// deadline, one that leaves a child on the pipe only by WaitDelay.
 func TestGHCallsHonourTheDeadline(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -327,27 +298,13 @@ func TestGHCommandAlwaysSetsTheBound(t *testing.T) {
 	}
 }
 
-// TestGetPRForBranchSurvivesALingeringHelper is the arm the deadline table
-// cannot reach.
+// TestGetPRForBranchSurvivesALingeringHelper covers the one call that does not go
+// through runGH: parsePROutput needs the non-zero exit and stderr of "no pull
+// requests found".
 //
-// GetPRForBranch is the one call in this package that deliberately does not go
-// through runGH — "no pull requests found" arrives as a *non-zero exit*
-// whose explanation is on stderr, and parsePROutput needs both halves to tell
-// that apart from a real failure. That exemption silently took the clean-exit
-// normalisation with it, so a **successful** gh whose credential helper was
-// still holding the pipe handed parsePROutput valid JSON *and* exec.ErrWaitDelay
-// — and a PR that had been found perfectly well was rendered as `error:`.
-//
-// The deadline table cannot catch this. Its cases wedge the process, so they
-// return through the ctx.Err() branch before the error classification is ever
-// reached; and TestWaitDelayAfterACleanExitIsNotAFailure exercises the shared
-// helper through runGH, which is precisely the path GetPRForBranch does not
-// take. Both now get the rule from boundedexec, and this pins it for this path.
-//
-// So the stub here is the exact failing shape and nothing else: valid PR JSON,
-// exit 0, and a background child left holding the inherited stdout. The context
-// is never done, so ErrWaitDelay is the only thing that could turn this into an
-// error.
+// The stub prints valid PR JSON, exits 0 and leaves a child holding stdout. The
+// context never ends, so exec.ErrWaitDelay is all that could turn the result into
+// an error.
 func TestGetPRForBranchSurvivesALingeringHelper(t *testing.T) {
 	t.Parallel()
 	const body = `{"number":42,"title":"A real PR","state":"OPEN","reviewDecision":"","statusCheckRollup":[]}`
@@ -367,14 +324,9 @@ func TestGetPRForBranchSurvivesALingeringHelper(t *testing.T) {
 	}
 }
 
-// TestGetPRForBranchStillReadsTheNoPRExit is the counterpart that stops the fix
-// above from being applied too widely.
-//
-// Folding ErrWaitDelay away must not fold away the non-zero exit that means "no
-// PR for this branch" — that exit is load-bearing, and swallowing it would turn
-// every branch without a PR into a parse failure. Both stubs leave a child on
-// the pipe, so each exercises the normalisation and the exit classification
-// together rather than one at a time.
+// TestGetPRForBranchStillReadsTheNoPRExit is the counterpart: ignoring
+// ErrWaitDelay must not also ignore the non-zero exit that means "no PR for this
+// branch". Both stubs leave a child on the pipe, so each covers the two together.
 func TestGetPRForBranchStillReadsTheNoPRExit(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

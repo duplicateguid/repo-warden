@@ -159,15 +159,11 @@ func TestServeFrontendServesDeepLinks(t *testing.T) {
 		{name: "repository root", path: "/repos/example"},
 		{name: "repository tab", path: "/repos/example/security"},
 		{name: "settings", path: "/settings"},
-		// The decoded path escapes the embedded
-		// tree, so it must fall through to index.html rather than read a file.
+		// The decoded path escapes the embedded tree, so it must fall through to
+		// index.html rather than read a file.
 		//
-		// The target is the JS asset, deliberately, not index.html. Traversing to
-		// index.html proves nothing — a successful escape and a correct SPA
-		// fallback both return that same file, so the assertions below would pass
-		// either way and the case could never fail. Escaping to app.js instead
-		// returns JavaScript, which fails both the body and the content-type
-		// assertion, so the case can only pass because the escape was refused.
+		// The target is the JS asset on purpose. A traversal to index.html would
+		// prove nothing, since an escape and the SPA fallback return the same file.
 		{name: "a traversal attempt", path: "/repos/example/..%2F..%2Fassets%2Fapp.js"},
 	}
 	for _, tc := range tests {
@@ -187,11 +183,8 @@ func TestServeFrontendServesDeepLinks(t *testing.T) {
 		})
 	}
 
-	// Proves the traversal case above is not vacuous. The escape target has to
-	// be a file that, if the lookup DID escape, would fail the assertions in the
-	// loop — otherwise the case passes whether or not the escape was refused,
-	// which is what it did when it traversed to index.html. Serving the asset
-	// directly shows it exists and answers with JavaScript, not the SPA index.
+	// Proves that the traversal case above can fail: its target exists and answers
+	// with JavaScript, not the SPA index.
 	t.Run("the traversal target is a real, different file", func(t *testing.T) {
 		req := newLocalRequest(http.MethodGet, "/assets/app.js", nil)
 		w := httptest.NewRecorder()

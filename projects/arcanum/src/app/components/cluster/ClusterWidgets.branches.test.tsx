@@ -260,10 +260,8 @@ describe('ClusterWidgets branch coverage', () => {
     expect(screen.getByText('101%')).toBeInTheDocument();
   });
 
-  // `usage` was accepted from every caller and never rendered: the raw figure
-  // ("1200m of 4") existed only in the props. The bar itself is decorative --
-  // label and percentage are already text -- so the figure is what has to reach
-  // assistive tech, and a bar with no accessible role must not swallow it.
+  // The bar is decorative, and the visible label and percentage do not contain the raw
+  // figure ("1200m of 4"), so that has to reach assistive tech as text.
   it('exposes the raw resource usage that the bar cannot convey', () => {
     const { container } = render(<NodeResourceBar node={makeNode({ cpuUsage: '1200m', memUsage: '3Gi' })} />);
 

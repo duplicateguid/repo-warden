@@ -21,19 +21,11 @@ const (
 	SeverityError   Severity = "error"
 )
 
-// SeverityRank returns a notification's position on the min-severity ladder.
-// Lower values are less severe. Used exclusively for min-severity filtering.
-//
-// The ladder is a magnitude: info < warning < error. SeveritySuccess is
-// deliberately NOT on it and returns -1, because success is a valence, not a
-// magnitude -- "a fix PR was created" is not more severe than "a refresh
-// finished", it is a different kind of statement. An earlier version ranked
-// success between info and warning, which made the settings UI claim exactly
-// that, and made "show me chatter and problems but not success confirmations"
-// impossible to express. Success is now filtered by CategoryPreference's
-// IncludeSuccess flag instead.
-//
-// Unknown severities also return -1, so they fail every floor and are dropped.
+// SeverityRank returns a severity's place on the ladder of the minimum-severity
+// filter: info < warning < error. SeveritySuccess is not on it and returns -1: it
+// says how something went, not how serious it is, so CategoryPreference's
+// IncludeSuccess filters it (ADR 011). An unknown severity also returns -1, which
+// fails every floor.
 func SeverityRank(s Severity) int {
 	switch s {
 	case SeverityInfo:
@@ -51,14 +43,9 @@ func SeverityRank(s Severity) int {
 	}
 }
 
-// SeverityPriority returns how much a severity deserves to lead a summary.
-// Higher wins. Unlike SeverityRank this covers all four severities, because
-// prominence IS a total order even though severity-as-a-floor is not: a digest
-// window holding successes and infos should headline as a success.
-//
-// This is the ordering the old SeverityRank encoded. It was always correct for
-// prominence and only ever wrong as a filter floor, so it keeps that job here
-// under a name that says what it means.
+// SeverityPriority returns how much a severity deserves to lead a summary. Higher
+// wins. Unlike SeverityRank it covers all four: a digest window that holds
+// successes and infos is headlined as a success.
 func SeverityPriority(s Severity) int {
 	switch s {
 	case SeverityInfo:

@@ -371,10 +371,9 @@ func TestHandleListNotifications_RespectsCategoryFloor(t *testing.T) {
 	}
 }
 
-// TestHandleListNotifications_DisabledCategoryIsSuppressed is the regression
-// guard for the bug this redesign exists to fix: the old UI wrote a bare
-// category name into MutedTypes, which every filter compared against a
-// fully-qualified event type, so muting a category suppressed nothing at all.
+// TestHandleListNotifications_DisabledCategoryIsSuppressed checks through the
+// endpoint that a disabled category is suppressed. MutedTypes holds full event
+// types, so the category's name there would mute nothing.
 func TestHandleListNotifications_DisabledCategoryIsSuppressed(t *testing.T) {
 	cfg, srv := newNotifTestServer(t)
 	ts := newHTTPTestServer(t, srv)
@@ -698,9 +697,9 @@ func TestHandleTestNotification_ReportsSuppression(t *testing.T) {
 	}
 }
 
-// TestServerCloseStopsNotificationPersistence covers the writer that used to
-// outlive Close: the store's bus subscription kept saving into the config
-// directory, which in tests is a TempDir about to be removed.
+// TestServerCloseStopsNotificationPersistence checks that the store's bus
+// subscription ends with Close and no longer writes to the config directory, which
+// in tests is a TempDir about to be removed.
 func TestServerCloseStopsNotificationPersistence(t *testing.T) {
 	_, srv := newNotifTestServer(t)
 	publish := func(title string) {

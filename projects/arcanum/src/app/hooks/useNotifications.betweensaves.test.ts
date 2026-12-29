@@ -4,25 +4,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useNotifications } from './useNotifications';
 
 /**
- * Between-saves push suppression.
+ * Push suppression between saves.
  *
  * When a user mutes something, envelopes already in flight still carry the
- * server's PRE-toggle decision — `push: true` for a notification the user has
- * just silenced. The client's local preference check is what vetoes those, and
- * the composition is deliberately conservative: the server's decision AND the
- * local one, so whichever side is newer can suppress.
+ * server's earlier decision. A toast therefore needs both the server's flag and
+ * the local preference check, so whichever side is newer can suppress it:
  *
- *   server newer (muted in another tab)  -> the server's flag vetoes
+ *   server newer (muted in another tab)        -> the server's flag vetoes
  *   client newer (just toggled, save in flight) -> the local check vetoes
- *
- * Only both-yes delivers. Dropping either conjunct keeps one direction and
- * silently loses the other.
- *
- * This behaviour was never broken, but it had no test of its own — it was
- * implied by `shouldShowToast` calling `shouldDeliver`, and an audit of the
- * ADR 011 reconciliation reported it as lost because the mirror it used to be
- * spelled with had gone. It was not lost; it was merely unpinned, and an
- * unpinned behaviour is one refactor from being lost for real. Hence this.
  */
 
 const apiMock = vi.hoisted(() => ({
@@ -151,15 +140,9 @@ describe('a stale push decision is vetoed by newer local preferences', () => {
   });
 
   /**
-   * The inbox counterpart, asserting a DIFFERENT property on purpose.
-   *
-   * Push is `server AND local`. Inbox is server-wins outright — not a second
-   * opinion — because the server knows about mutes made in another tab and a
-   * client re-deciding from a stale copy would silently empty the bell.
-   *
-   * Symmetrising these two tests would re-import into the suite the very
-   * asymmetry bug the production code avoids, and it would pass, because both
-   * directions agree whenever the two copies happen to match.
+   * A server no wins over permissive local preferences, because the server knows
+   * about mutes made in another tab (ADR 011). (A local mute also hides it: see the
+   * case above.)
    */
   it('lets a present inbox:false win over permissive local preferences', async () => {
     // Local preferences would happily list this; the server says no, because it

@@ -105,11 +105,9 @@ export function collapsesWithPreviousToast(
 }
 
 /**
- * Decide whether a notification raises a desktop popup. Desktop is now a
- * per-category opt-in (fixes B7); `desktopWhenHidden` still gates it to the
- * background, and digest interaction mirrors the toast path: a digested event's
- * desktop popup is suppressed when the digest includes desktop, and a digest
- * summary only pops when the digest includes desktop.
+ * Decide whether a notification raises a desktop popup. Desktop is a per-category
+ * opt-in, and `desktopWhenHidden` limits it to a hidden tab. While the digest
+ * includes desktop, a digested event raises none and the digest summary does.
  */
 export function shouldShowBrowserNotification(
   prefs: EffectivePreferences,

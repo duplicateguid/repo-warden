@@ -55,10 +55,8 @@ export interface CategoryPreference {
    */
   minSeverity: Severity;
   /**
-   * `includeSuccess` governs success notifications, which sit on a separate axis
-   * from severity. Success is a valence rather than a magnitude, so folding it
-   * into the ladder forced the UI to claim success was "more severe than info",
-   * and made "chatter and problems, but no success confirmations" unsayable.
+   * `includeSuccess` governs success notifications, which are not on the severity
+   * ladder: see SeverityRank.
    */
   includeSuccess: boolean;
   desktop: boolean;
@@ -97,18 +95,14 @@ export interface DigestPreference {
  */
 export interface NotificationPreferences {
   /**
-   * `schemaVersion` records which migrations have already been applied. It is
-   * absent (0) in every config written by 0.56 or earlier.
+   * `schemaVersion` records which migrations have been applied, 0 being every
+   * config written by 0.56 or earlier. It cannot be derived: an old config with
+   * an info floor looks the same as a new one with success turned off, and the
+   * two need opposite outcomes.
    *
-   * Presence-based detection is not sufficient for the success-axis migration:
-   * a pre-0.58 config whose floor is "info" is byte-identical to a 0.58 config
-   * where the user deliberately turned success off, yet the two need opposite
-   * outcomes. Only an explicit marker can tell them apart.
-   *
-   * A client must send it back intact on every save. The PUT handler decodes
-   * into a zero-value Preferences, so a body without it arrives as 0 and runs
-   * the migration again, which turns IncludeSuccess back on for every category
-   * with an info floor.
+   * A client must send it back intact on every save. A body without it arrives
+   * as 0 and runs the migration again, which turns IncludeSuccess back on for
+   * every category with an info floor.
    */
   schemaVersion: number;
   enabled: boolean;
@@ -148,20 +142,11 @@ export interface TestNotificationResult {
 /**
  * `NotificationSocketMessage` is the top-level JSON wrapper sent over the WebSocket.
  *
- * Push and Inbox carry the server's two independent decisions about a
- * notification. They are separate because they answer different questions and
- * deliberately disagree: Inbox ignores channel subscription, so an unsubscribed
- * channel is Inbox=true, Push=false — quietened, but never erased from the
- * history.
- *
- * Both are sent because the server is the only party that knows the true
- * preference state. A client re-deriving either from its own copy will
- * disagree whenever that copy is stale — after a change in another tab, or
- * when the preferences request failed and it is reasoning from defaults.
- *
- * They are omitted on envelopes where the questions do not apply (for example
- * "connected"), and an absent flag means "no server opinion" so older clients
- * keep working.
+ * Push and Inbox are the server's two decisions about a notification, and may
+ * differ. A no from either flag is final for the client, whose own copy of the
+ * preferences can be stale. After a yes the client still applies that copy (ADR
+ * 011). They are omitted where they do not apply (for example "connected"), and
+ * absent means "no server opinion".
  */
 export interface NotificationSocketMessage {
   type: string;
@@ -174,13 +159,10 @@ export interface NotificationSocketMessage {
   push?: boolean;
   /**
    * `inbox` is the server's decision on whether this belongs in the bell/inbox.
-   * It is a separate field from `push` because the two are SUPPOSED to disagree:
-   * a silent transport signal is `push: true, inbox: false`, which reaches the
-   * client so a pane can live-refresh, and is never history.
-   *
-   * Honoured rather than recomputed because only the server knows the true
-   * preference state; a client reasoning from a stale or never-loaded copy
-   * disagrees with the query path it is supposed to be a live view of.
+   * It differs from `push` for a silent transport signal, which is `push: true,
+   * inbox: false`: it reaches the client so a pane can refresh, and is never
+   * history. A no keeps it out of the client's store; after a yes the client's
+   * own preferences still filter the list it shows.
    */
   inbox?: boolean;
 }

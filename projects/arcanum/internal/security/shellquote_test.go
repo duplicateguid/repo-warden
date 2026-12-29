@@ -37,8 +37,8 @@ func TestShellQuote(t *testing.T) {
 	}
 }
 
-// The regression this guards: the worktree path reached git mangled, so every
-// security fix on Windows failed against a path that never existed.
+// Guards against a worktree path that reaches git mangled, which on Windows
+// fails every security fix.
 func TestWorktreeCommandsKeepWindowsPathsIntact(t *testing.T) {
 	const worktree = `C:\Users\jane\repo-security-fix`
 	const branch = "security/fix-cves-1737000000"

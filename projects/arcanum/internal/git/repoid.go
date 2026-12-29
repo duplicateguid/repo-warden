@@ -16,20 +16,14 @@ const idEscapeByte = '~'
 
 const idHexDigits = "0123456789ABCDEF"
 
-// idByteAllowed reports whether c may appear literally in a repository ID.
+// idByteAllowed reports whether c may appear literally in a repository ID: the
+// characters that encodeURIComponent never escapes, less the escape marker and
+// ".", which collapses to a dash below.
 //
-// Repository IDs travel through a URL path segment, and the frontend puts them
-// there with encodeURIComponent. That escapes characters such as "@", "&",
-// "+", ";", "=", "$" and "," which are themselves legal in a path segment, so
-// the escape is non-canonical, Go keeps it in URL.RawPath, and chi routes on
-// the escaped form — the handler would then compare "foo%40bar" against the
-// stored "foo@bar" and return 404 from every per-repository endpoint.
-//
-// The allowed set is therefore exactly the characters encodeURIComponent never
-// escapes, minus the escape marker itself and "." (which collapses to a dash
-// below). Keeping it that wide matters: IDs are durable storage keys, so every
-// character dropped from this set orphans existing state for paths containing
-// it. In particular "_" is common in repository paths and must stay literal.
+// An escaped character would keep the ID escaped in URL.RawPath, on which chi
+// routes, so that no per-repository endpoint finds the repository. Do not narrow
+// the set either: IDs are storage keys, and a character dropped from it orphans
+// the state of every path that has it, "_" above all.
 func idByteAllowed(c byte) bool {
 	switch {
 	case c >= 'a' && c <= 'z':
@@ -46,31 +40,20 @@ func idByteAllowed(c byte) bool {
 // maxIDLen caps a repository ID so it stays a comfortable URL path segment.
 const maxIDLen = 64
 
-// idHashLen is the number of hex characters of the full-ID digest appended to
-// a truncated ID.
-//
-// 32 hex characters is 128 bits. A shorter disambiguator is not enough: the
-// digest is the *only* thing separating two paths whose surviving tails are
-// identical, and such paths are cheap to construct rather than accidental
-// (any two distinct prefixes followed by the same long tail qualify). At 32
-// bits a birthday collision needs only ~2^16 repositories' worth of search,
-// and an earlier 8-character form did collide in practice: "/prefix33273/"
-// and "/prefix58725/", each followed by 70 "a" bytes, both produced
-// "aaa...aaa-609a1509". A collision is not cosmetic here — findRepoByID
-// routes both paths to whichever repository is configured first, and they
-// share one set of session, scan and fix state.
+// idHashLen is the number of hex characters of the full-ID digest appended to a
+// truncated ID. It is 128 bits because the digest is all that separates two paths
+// with the same tail, and findRepoByID routes a collision to the wrong
+// repository. A pair that collides at 32 bits is easy to find: see
+// TestPathToIDTruncationResistsBirthdaySearch.
 const idHashLen = 32
 
-// truncateEscapedID caps id at maxIDLen without ever splitting a "~XX" escape,
-// and disambiguates the result with a digest of the untruncated ID.
+// truncateEscapedID caps id at maxIDLen without splitting a "~XX" escape, and
+// adds a digest of the untruncated ID, which keeps paths with the same tail
+// apart.
 //
-// starts holds the byte offset of every encoded token, so the cut can be moved
-// forward to a token boundary. Cutting mid-escape would both corrupt the
-// encoding and lose injectivity: "/x@" + 62*"a" and "/40" + 62*"a" encode to
-// tails that differ only in the dropped "~", so a naive tail slice gives them
-// the same ID and findRepoByID would route both to whichever repo is
-// configured first. The digest suffix keeps distinct paths distinct even when
-// their surviving tails are identical.
+// starts holds the byte offset of every encoded token, so that the cut can move
+// forward to a token boundary. A cut inside an escape would give different paths
+// the same tail.
 func truncateEscapedID(id string, starts []int) string {
 	if len(id) <= maxIDLen {
 		return id

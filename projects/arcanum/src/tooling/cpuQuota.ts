@@ -1,25 +1,14 @@
 /**
  * Container-aware CPU detection for sizing the vitest worker pool.
  *
- * Node's `os.cpus()` reports the cores of the *host kernel*, not the CPU quota
- * the current cgroup is actually allowed to burn. Inside a Kubernetes pod — which
- * is how containerised CI runners execute — that means a pod
- * limited to a few CPUs still sees every core on the node, so vitest sizes its
- * pool from the wrong number and spawns far more workers than can ever run.
+ * `os.cpus()` reports the cores of the host, not the CPU quota of the cgroup. In a
+ * Kubernetes pod vitest would start far more workers than can run at once, and
+ * correct tests would then exceed their time limits.
  *
- * The consequence is not lost throughput (the machine is the bottleneck either
- * way) but inflated *wall time per test*: every worker time-slices, so a test
- * needing 350ms of CPU can take many seconds of wall clock and trip a
- * wall-clock timeout while being entirely correct. Capping the pool at the real
- * quota removes that inflation without weakening a single assertion.
- *
- * Detection is deliberately fail-open: when no quota is readable, or the quota
- * is at least the host core count, these helpers return `null` and the caller
- * leaves vitest's own defaults untouched. For environments that detection
- * cannot see — a pod (or the golem build container it spawns) with a CPU
- * *request* but no hard *limit* — {@link parseWorkerOverride} provides a
- * deterministic `VITEST_MAX_WORKERS` escape hatch that {@link resolveWorkerCap}
- * applies ahead of automatic detection.
+ * When no quota is readable, or it covers every core, these helpers return `null`
+ * and vitest's defaults stay. A pod with a CPU *request* but no *limit* has no
+ * readable quota: `VITEST_MAX_WORKERS` ({@link parseWorkerOverride}) is for that,
+ * and {@link resolveWorkerCap} applies it first.
  */
 import { readFileSync } from 'node:fs';
 
@@ -90,17 +79,10 @@ export function resolveMaxWorkers(
 
 /**
  * Parses an explicit worker-count override such as the `VITEST_MAX_WORKERS`
- * environment variable.
- *
- * This is the deterministic escape hatch for the environment cgroup detection
- * cannot see: an ARC pod (or the golem build container it spawns) that carries
- * a CPU *request* but no hard *limit* exposes no readable quota, so automatic
- * detection fail-opens and vitest sizes its pool from the whole node. An
- * operator can set this variable to size the pool directly.
+ * environment variable, for where no quota can be read (see the top of this file).
  *
  * Absent, blank, non-numeric, or sub-1 values yield `null` so the caller falls
- * through to automatic detection; a valid value is floored to a whole worker
- * count.
+ * through to automatic detection; a valid value is floored to a whole worker count.
  */
 export function parseWorkerOverride(
   raw: string | null | undefined,
@@ -134,16 +116,9 @@ export function resolveWorkerCap(
 /**
  * Describes the resolved worker pool for the CI log.
  *
- * The cap used to announce itself only when it *applied*, which made its most
- * dangerous outcome — not applying at all — completely silent. That is how a
- * `VITEST_MAX_WORKERS` that never reached the build container went unnoticed
- * while every suite ran oversubscribed against the whole node: the absence of a
- * log line looks identical to a healthy developer laptop.
- *
- * So the uncapped case is now stated out loud, and names which of the two
- * inputs was missing, because "no override and no quota" inside a container is
- * a misconfiguration while the same reading on a laptop is correct and
- * expected.
+ * The uncapped case is stated too, with the input that was missing: on a laptop it
+ * is right, but in a container it means that `VITEST_MAX_WORKERS` did not arrive,
+ * and nothing else would show it.
  */
 export function describeWorkerPool(
   cap: number | null,

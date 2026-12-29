@@ -7,11 +7,9 @@ import (
 	"udit.ca/arcanum/internal/config"
 )
 
-// configSource tracks config.yaml on disk so the daemon can pick up edits made
-// by another process. The `arc` CLI (`arc scan`, `arc cantrip add`, …) writes
-// the file directly; without this the daemon keeps serving its startup copy
-// and its next save silently discards the CLI's change, which is why a scan
-// from the terminal used to need `arc daemon restart` to show up.
+// configSource tracks config.yaml on disk so that the daemon picks up edits made by
+// another process. The `arc` CLI (`arc scan`, `arc cantrip add`, …) writes the file
+// directly; without this the daemon's next save would discard that change.
 type configSource struct {
 	load    func() (*config.Config, error)
 	modTime func() time.Time

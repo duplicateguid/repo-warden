@@ -7,14 +7,9 @@ import (
 	"testing"
 )
 
-// The Go half of a rule implemented twice: here, and again in the browser as
-// shouldPush / shouldShowInInbox. Both halves read the SAME fixture, so they
-// cannot drift without one of them failing.
-//
-// They had drifted before, which is why this exists — the silent-event
-// exclusion lived on the server and was missing from the client mirror. That
-// history is worth stating because this harness looks like ceremony until you
-// know it caught something.
+// The Go half of a rule implemented twice: here, and in the browser as
+// shouldDeliver. Both read the same fixture, so they cannot drift without one of
+// them failing.
 
 type eligibilityCase struct {
 	Name         string       `json:"name"`
@@ -58,15 +53,9 @@ func TestEligibilityRulesMatchTheSharedFixture(t *testing.T) {
 	}
 }
 
-// TestSharedFixtureStaysLoadBearing guards the fixture itself against decaying
-// into something that passes while asserting nothing.
-//
-// Two ways that happens, and both have precedent in this codebase. A fixture
-// trimmed to cases where push and inbox agree still passes while proving
-// nothing about the split that is the whole point of having two fields. And a
-// fixture of nothing but negatives passes trivially if the call path is wired
-// wrong and produces false for everything — so the positives are the liveness
-// check, not decoration.
+// TestSharedFixtureStaysLoadBearing keeps the fixture from decaying into one that
+// passes while asserting nothing: it needs a case where push and inbox differ,
+// and positives, without which a call path that always says no would pass.
 func TestSharedFixtureStaysLoadBearing(t *testing.T) {
 	var pushOnly, agreePositive int
 	for _, tc := range loadEligibilityCases(t) {

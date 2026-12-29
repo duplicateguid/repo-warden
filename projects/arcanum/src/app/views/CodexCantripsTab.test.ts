@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 
-import { cantripFilterLabel } from './CodexView';
+import { cantripFilterLabel } from './CodexCantripsTab';
 
 describe('cantripFilterLabel', () => {
   const counts = { total: 9, core: 4, user: 5 };

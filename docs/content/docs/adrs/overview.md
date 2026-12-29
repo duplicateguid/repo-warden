@@ -74,5 +74,6 @@ The dashboard is React and TypeScript, styled with Tailwind CSS and built with V
 | [021](../../adrs/021-one-lock-per-repository/) | One lock per repository |
 | [022](../../adrs/022-drain-before-stopping/) | Drain before stopping |
 | [023](../../adrs/023-platform-support/) | Linux first, macOS with stated gaps, Windows through WSL |
+| [024](../../adrs/024-api-types-generated-from-go/) | API types generated from Go |
 
 The [full list](../../adrs/) has the rest.

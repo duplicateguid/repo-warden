@@ -11,10 +11,14 @@ import (
 )
 
 const (
-	SyncStatusSynced  = "synced"
-	SyncStatusSkipped = "skipped"
-	SyncStatusFailed  = "failed"
-	SyncStatusCleaned = "cleaned"
+	// SyncStatusSynced means that the branch was updated, pushed or both.
+	SyncStatusSynced = "synced"
+	// SyncStatusUnchanged means that nothing was updated or pushed. The default
+	// branch can still have commits of its own: a sync does not push those.
+	SyncStatusUnchanged = "unchanged"
+	SyncStatusSkipped   = "skipped"
+	SyncStatusFailed    = "failed"
+	SyncStatusCleaned   = "cleaned"
 	// SyncStatusUnrestored means that uncommitted changes which a sync put aside
 	// did not all go back into the working tree. The detail names the stash that
 	// has them, and what else became of the sync.
@@ -28,6 +32,11 @@ type SyncResult struct {
 	// Busy says that no sync ran, because the repository was being changed
 	// already. SyncRepo leaves it false: it is for its callers to set.
 	Busy bool `json:"busy,omitempty"`
+	// Changed says that the checked-out commit is another one than before the
+	// sync, that a merged branch was removed or that commits were pushed. It does
+	// not follow from Status: a sync that failed, or left uncommitted changes in a
+	// stash, can have moved the branch, and the next one then finds nothing to do.
+	Changed bool `json:"-"`
 	// DivergedBranch is the branch that a sync left alone because it and the
 	// branch that it was to be updated from both have commits of their own. It is
 	// empty for every other result.
@@ -232,6 +241,29 @@ func hasUpstreamConfigured(ctx context.Context, repoPath, branch string) bool {
 // reaches git as well, and stops a rebase at once; it is aborted like one that
 // failed.
 func SyncRepo(ctx context.Context, repoPath string) (*SyncResult, error) {
+	before := headOrNone(ctx, repoPath)
+	result, err := syncAndGiveBack(ctx, repoPath)
+	if err != nil {
+		return nil, err
+	}
+	// What a sync says it did is not all that can have moved the branch, so the
+	// commits are compared too.
+	result.Changed = result.Status == SyncStatusSynced || result.Status == SyncStatusCleaned ||
+		headOrNone(context.WithoutCancel(ctx), repoPath) != before
+	return result, nil
+}
+
+// headOrNone returns the checked-out commit, or "" when it cannot be read.
+func headOrNone(ctx context.Context, repoPath string) string {
+	head, err := getCurrentHead(ctx, repoPath)
+	if err != nil {
+		return ""
+	}
+	return head
+}
+
+// syncAndGiveBack is SyncRepo without the comparison of the commits.
+func syncAndGiveBack(ctx context.Context, repoPath string) (*SyncResult, error) {
 	if left, err := recoverStashes(ctx, repoPath); left != nil || err != nil {
 		return left, err
 	}
@@ -245,9 +277,13 @@ func SyncRepo(ctx context.Context, repoPath string) (*SyncResult, error) {
 	return tree.giveBack(ctx, result, err)
 }
 
-// syncDone reports whether a sync did what it is for.
+// syncDone reports whether a sync did what it is for, or found that there was
+// nothing to do.
 func syncDone(result *SyncResult, err error) bool {
-	return err == nil && (result.Status == SyncStatusSynced || result.Status == SyncStatusCleaned)
+	if err != nil {
+		return false
+	}
+	return result.Status == SyncStatusSynced || result.Status == SyncStatusUnchanged || result.Status == SyncStatusCleaned
 }
 
 func syncRepo(ctx context.Context, tree *workTree) (*SyncResult, error) {

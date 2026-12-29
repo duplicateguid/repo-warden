@@ -24,8 +24,8 @@ func TestSyncDefaultBranch(t *testing.T) {
 		wantErr    error
 	}{
 		{name: "behind", mock: map[string]resp{distance: {output: "0\t2"}, merge: {}}, wantStatus: SyncStatusSynced, wantDetail: "fast-forwarded main"},
-		{name: "current", mock: map[string]resp{distance: {output: "0\t0"}}, wantStatus: SyncStatusSynced, wantDetail: detailUpToDate},
-		{name: "ahead", mock: map[string]resp{distance: {output: "3\t0"}}, wantStatus: SyncStatusSynced, wantDetail: detailUpToDate},
+		{name: "current", mock: map[string]resp{distance: {output: "0\t0"}}, wantStatus: SyncStatusUnchanged, wantDetail: detailUpToDate},
+		{name: "ahead", mock: map[string]resp{distance: {output: "3\t0"}}, wantStatus: SyncStatusUnchanged, wantDetail: detailUpToDate},
 		{name: "diverged", mock: map[string]resp{distance: {output: "1\t2"}}, wantStatus: SyncStatusSkipped, wantDetail: "commits that are not on its upstream"},
 		{name: "no upstream", mock: map[string]resp{distance: {output: "no upstream configured", err: errTest}}, wantStatus: SyncStatusSkipped, wantDetail: "no upstream configured"},
 		{name: "unreadable counts", mock: map[string]resp{distance: {output: "none"}}, wantStatus: SyncStatusSkipped, wantDetail: "fast-forward failed: none"},

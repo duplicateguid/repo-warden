@@ -295,8 +295,8 @@ func TestSyncRepo_RecoversWhatAKilledSyncLeft(t *testing.T) {
 	}
 
 	// While it is alive, a sync elsewhere leaves its stash alone.
-	if res, err := SyncRepo(t.Context(), e.mine); err != nil || res.Status != SyncStatusSynced {
-		t.Errorf("SyncRepo() = %+v, %v, want it synced", res, err)
+	if res, err := SyncRepo(t.Context(), e.mine); err != nil || res.Status != SyncStatusUnchanged {
+		t.Errorf("SyncRepo() = %+v, %v, want nothing to do", res, err)
 	}
 	if entry := gitRun(t, e.mine, "for-each-ref", "--format=%(objectname)", autoStashRefs); entry != killed.stash.sha {
 		t.Errorf("auto-stash = %q, want %s still there", entry, killed.stash.sha)
@@ -314,8 +314,8 @@ func TestSyncRepo_RecoversWhatAKilledSyncLeft(t *testing.T) {
 		t.Errorf("stash = %q, want it to name the branch", list)
 	}
 
-	if res, err := SyncRepo(t.Context(), e.mine); err != nil || res.Status != SyncStatusSynced {
-		t.Errorf("next SyncRepo() = %+v, %v, want it synced", res, err)
+	if res, err := SyncRepo(t.Context(), e.mine); err != nil || res.Status != SyncStatusUnchanged {
+		t.Errorf("next SyncRepo() = %+v, %v, want nothing to do", res, err)
 	}
 	gitRun(t, sibling, "stash", "pop")
 	assertFile(t, sibling, fileShared, siblingEdit)

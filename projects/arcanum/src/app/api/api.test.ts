@@ -70,7 +70,6 @@ function requestCases(): ApiCallCase[] {
     { name: 'triggerSecurityFix with opts', call: () => api.triggerSecurityFix(repoId, ['CVE-1'], { resume: true, restart: false }), expectedPath: `/repos/${encodedRepoId}/security/fix`, expectedMethod: 'POST', expectedBody: { cves: ['CVE-1'], resume: true, restart: false } },
     { name: 'triggerSecurityFix without opts', call: () => api.triggerSecurityFix(repoId, ['CVE-2']), expectedPath: `/repos/${encodedRepoId}/security/fix`, expectedMethod: 'POST', expectedBody: { cves: ['CVE-2'], resume: undefined, restart: undefined } },
     { name: 'cancelSecurityFix', call: () => api.cancelSecurityFix(repoId), expectedPath: `/repos/${encodedRepoId}/security/fix/cancel`, expectedMethod: 'POST' },
-    { name: 'postSync', call: () => api.postSync(['repo-1', 'repo-2']), expectedPath: '/post-sync', expectedMethod: 'POST', expectedBody: { updatedRepoIds: ['repo-1', 'repo-2'] } },
     { name: 'clearSecurityFixState', call: () => api.clearSecurityFixState(repoId), expectedPath: `/repos/${encodedRepoId}/security/fix-state`, expectedMethod: 'DELETE' },
     { name: 'listAssignedPRs refresh', call: () => api.listAssignedPRs(true), expectedPath: '/prs?refresh=true' },
     { name: 'listAssignedPRs cached', call: () => api.listAssignedPRs(false), expectedPath: '/prs' },

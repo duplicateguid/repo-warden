@@ -194,9 +194,16 @@ func bareNameServed(cfg *config.Config, tlsEnabled bool) bool {
 // setupForegroundHostname reports whether a bare arcanum URL will work and,
 // when it will not, prints the one-time root commands that would fix it. It
 // never runs sudo: the daemon is an unprivileged user service and may well be
-// running on a host where this user is not a sudoer at all.
+// running on a host where this user is not a sudoer at all. A platform without
+// a bare URL has no such commands and gets one line saying so.
 func setupForegroundHostname(tlsEnabled bool, logWriter io.Writer) hostsetup.Result {
 	result := hostCheckFn(tlsEnabled)
+	if result.Unsupported {
+		_, _ = fmt.Fprintf(logWriter, twoColumnRowFormat,
+			ui.Dim.Render(hostnameLabel),
+			ui.Warning.Render(bareURLUnsupportedMessage))
+		return result
+	}
 	if result.Ready() {
 		return result
 	}

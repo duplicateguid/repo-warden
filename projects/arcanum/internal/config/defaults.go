@@ -67,9 +67,12 @@ func DefaultPRDisplay() PRDisplayFields {
 	}
 }
 
+// DefaultServerPort is the port the server uses when the config names none.
+const DefaultServerPort = 8420
+
 func defaultConfig() *Config {
 	return &Config{
-		ServerPort:                8420,
+		ServerPort:                DefaultServerPort,
 		ListenAddress:             "127.0.0.1",
 		RefreshInterval:           DefaultRefreshInterval,
 		MaxSessionSizeMB:          DefaultMaxSessionSizeMB,

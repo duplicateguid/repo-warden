@@ -63,7 +63,7 @@ func parse(data []byte) (*Config, error) {
 	}
 
 	if cfg.ServerPort == 0 {
-		cfg.ServerPort = 8420
+		cfg.ServerPort = DefaultServerPort
 	}
 
 	if cfg.ZellijReapMinAgeMinutes == 0 {

@@ -48,18 +48,23 @@ See the [Dashboard guide](../../dashboard/) for what each view does. A new insta
 To repair or inspect the certificate:
 
 ```bash
-arc tls status       # show where the certificates are
-arc tls trust        # install the certificate authority again
-arc tls regenerate   # create new certificates and trust them
-arc tls export-ca    # print the CA certificate path, to import by hand
+arc tls status
+arc tls trust
+arc tls regenerate
+arc tls export-ca
 ```
+
+- `arc tls status`: show where the certificates are
+- `arc tls trust`: install the certificate authority again
+- `arc tls regenerate`: create new certificates and trust them
+- `arc tls export-ca`: print the CA certificate path, to import by hand
 
 Restart the service after changing certificates: `arc daemon restart`.
 
-On **macOS** there is no service, and nothing is installed for you. Install mkcert, add the certificate authority to the system keychain, then start the server:
+On **macOS** there is no service, and nothing is installed for you. Install mkcert (and, if you use Firefox, `nss` with `brew install nss`), add the certificate authority to the system keychain, then start the server:
 
 ```bash
-brew install mkcert   # also `brew install nss` if you use Firefox
+brew install mkcert
 arc tls trust
 arc daemon foreground
 ```

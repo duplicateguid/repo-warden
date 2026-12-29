@@ -63,7 +63,7 @@ Theme and appearance choices are kept by the browser and also saved to the confi
 
 ## Updates
 
-**Auto-update** (`auto_update`, on by default) checks every 24 hours. You can also choose whether the page reloads after an update, and use **Check for Updates** to check now.
+**Auto-update** (`auto_update`, on by default) checks every 24 hours. You can also choose whether the page reloads after an update, and use **Check for Updates** to check now. On macOS, **Auto-update** and **Check for Updates** are disabled: run [`arc update`](../../cli-reference/update/), then restart `arc daemon foreground`.
 
 ## Notifications
 

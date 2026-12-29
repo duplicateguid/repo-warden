@@ -12,7 +12,9 @@ tags = ["getting-started", "dashboard", "daemon", "tls"]
 
 ## Start the daemon
 
-Run this once:
+On **macOS** there is no service: `arc daemon install` does not exist. [Trust the certificate](#https), then use `arc daemon foreground`, described below.
+
+On Linux, run this once:
 
 ```bash
 arc daemon install
@@ -35,7 +37,7 @@ If the service is running, this stops it and starts it again when you exit. Use 
 
 ## Open it
 
-By default the dashboard listens on your machine only, at <https://127.0.0.1:8420>. Once you have set up the [local name](#use-the-local-name), it is also at <https://arcanum>.
+By default the dashboard listens on your machine only, at <https://127.0.0.1:8420>. On Linux, once you have set up the [local name](#use-the-local-name), it is also at <https://arcanum>.
 
 See the [Dashboard guide](../../dashboard/) for what each view does. A new installation uses the Tarot skin with the Arcanum colour theme; change either under **Settings → Appearance**.
 

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { achievementsHref, DEFAULT_GOLEM_DAYS, parseDays } from './achievements';
 

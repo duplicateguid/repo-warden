@@ -100,12 +100,20 @@ func (s *Server) requestWorktrees(paths ...string) {
 	if len(paths) == 0 {
 		return
 	}
-	f := s.familiars
+	s.familiars.markDirty(paths)
+	s.familiars.wakeLister()
+}
+
+func (f *familiarService) markDirty(paths []string) {
 	f.dirtyMu.Lock()
+	defer f.dirtyMu.Unlock()
 	for _, path := range paths {
 		f.dirty[path] = true
 	}
-	f.dirtyMu.Unlock()
+}
+
+// wakeLister has the background goroutine look at what was requested.
+func (f *familiarService) wakeLister() {
 	select {
 	case f.kick <- struct{}{}:
 	default:
@@ -137,6 +145,7 @@ func (s *Server) listRequestedWorktrees(ctx context.Context) {
 			return
 		case <-s.familiars.kick:
 		}
+		s.markReposOf(ctx, s.takeMoved())
 		parallel.Map(s.takeRequested(), func(_ int, repoPath string) struct{} {
 			if ctx.Err() == nil {
 				s.loadAndLog(ctx, repoPath)

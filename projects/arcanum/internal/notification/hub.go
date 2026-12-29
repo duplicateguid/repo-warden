@@ -37,10 +37,21 @@ const (
 // "connected"), and an absent flag means "no server opinion" so older clients
 // keep working.
 type wsEnvelope struct {
-	Type  string      `json:"type"`
-	Data  interface{} `json:"data"`
-	Push  *bool       `json:"push,omitempty"`
-	Inbox *bool       `json:"inbox,omitempty"`
+	Type string      `json:"type"`
+	Data interface{} `json:"data"`
+	// Push is the server's decision on whether this may reach the live surfaces
+	// at all. Absent means the server expressed no opinion and the client's own
+	// check stands alone.
+	Push *bool `json:"push,omitempty"`
+	// Inbox is the server's decision on whether this belongs in the bell/inbox.
+	// It is a separate field from Push because the two are SUPPOSED to disagree:
+	// a silent transport signal is `push: true, inbox: false`, which reaches the
+	// client so a pane can live-refresh, and is never history.
+	//
+	// Honoured rather than recomputed because only the server knows the true
+	// preference state; a client reasoning from a stale or never-loaded copy
+	// disagrees with the query path it is supposed to be a live view of.
+	Inbox *bool `json:"inbox,omitempty"`
 }
 
 // Client represents a single WebSocket connection managed by the Hub.

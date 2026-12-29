@@ -56,7 +56,8 @@ Reflection cannot see comments or constants, and only `internal/server` itself c
 | `WorktreeDetail`, `PRBadges` | Other names for a generated type or a record of one |
 | `UsageEvent` | A union of two shapes; Go decodes both into one struct |
 | `InstalledPlugin`, `InstalledPluginType`, `FixStatusHandlers`, `FixProgress`, the cluster cache | Used in the dashboard only, not sent as such |
-| Bodies of one or two fields, written in the functions of `src/app/api/` (`{ worktrees }`, `{ status }`, `{ pr }`) and the request bodies there | The parts that are more than a basic type are generated; the Go side is a map or a struct inside the handler |
+| Response bodies of one or two fields written in the functions of `src/app/api/`, such as `{ worktrees }`, `{ status }` and `{ pr }` | Go sends them as a map, which the generator does not read. The parts that are more than a basic type are generated |
+| Request bodies written in the functions of `src/app/api/` | The client writes each where it sends it, with only the fields it sends. Go decodes them into structs, most declared inside a handler; the package-level ones, such as `bulkPRActionRequest`, are not listed in `typeFiles` |
 | The state of a security fix, and the events of the fix and command streams | The code that reads them takes a few optional fields of several messages |
 | Default models and the agent CLIs offered in `components/settings/settingsValues.ts` | Settings of the form, not API types; still copies of `internal/config` and `internal/agentcli` |
 | The rules in `lib/notification-types.ts` | Logic, not data. A shared fixture tests the delivery rule on both sides |

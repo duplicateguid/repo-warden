@@ -1,5 +1,11 @@
 import { request } from './request';
-import type { BulkPRResult, BulkPRTarget, PRBadges, PRInfo, SearchPRInfo } from './types/pullRequests';
+import type {
+  BulkPRActionResponse,
+  BulkPRTarget,
+  PRBadgesResponse,
+  PRInfo,
+  PRListResponse,
+} from './types/pullRequests';
 
 export const pullRequestsApi = {
   getRepoPR(id: string, branch?: string): Promise<{ pr: PRInfo | null }> {
@@ -7,17 +13,17 @@ export const pullRequestsApi = {
     return request<{ pr: PRInfo | null }>(`/repos/${encodeURIComponent(id)}/pr${q}`);
   },
 
-  listPRBadges(): Promise<{ badges: PRBadges }> {
-    return request<{ badges: PRBadges }>('/prs/badges');
+  listPRBadges(): Promise<PRBadgesResponse> {
+    return request<PRBadgesResponse>('/prs/badges');
   },
 
-  listAssignedPRs(refresh?: boolean): Promise<{ prs: SearchPRInfo[]; trackedRepos: string[] }> {
+  listAssignedPRs(refresh?: boolean): Promise<PRListResponse> {
     const query = refresh ? '?refresh=true' : '';
-    return request<{ prs: SearchPRInfo[]; trackedRepos: string[] }>(`/prs${query}`);
+    return request<PRListResponse>(`/prs${query}`);
   },
 
-  bulkPRAction(action: 'auto-approve' | 'auto-complete', prs: BulkPRTarget[]): Promise<{ results: BulkPRResult[] }> {
-    return request<{ results: BulkPRResult[] }>('/prs/bulk-action', {
+  bulkPRAction(action: 'auto-approve' | 'auto-complete', prs: BulkPRTarget[]): Promise<BulkPRActionResponse> {
+    return request<BulkPRActionResponse>('/prs/bulk-action', {
       method: 'POST',
       body: JSON.stringify({ action, prs }),
     });

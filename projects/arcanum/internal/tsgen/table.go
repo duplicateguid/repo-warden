@@ -78,6 +78,7 @@ var typeFiles = []outputFile{
 		{"notification.Preferences", "NotificationPreferences"},
 		{"server.notificationListResponse", "NotificationListResponse"},
 		{"server.testNotificationResponse", "TestNotificationResult"},
+		{"notification.wsEnvelope", "NotificationSocketMessage"},
 	}},
 	{name: "plugins", types: []entry{
 		{"config.Cantrip", "Cantrip"},
@@ -90,10 +91,13 @@ var typeFiles = []outputFile{
 	{name: "pullRequests", types: []entry{
 		{"github.PRInfo", "PRInfo"},
 		{"server.prBadge", "PRBadgeEntry"},
+		{"server.prBadgesResponse", "PRBadgesResponse"},
 		{"github.SearchRole", "SearchRole"},
 		{"server.prItem", "SearchPRInfo"},
+		{"server.prListResponse", "PRListResponse"},
 		{"github.BulkPRTarget", "BulkPRTarget"},
 		{"server.bulkResult", "BulkPRResult"},
+		{"server.bulkPRActionResponse", "BulkPRActionResponse"},
 	}},
 	{name: "repos", types: []entry{
 		{"git.RepoStatus", "RepoStatus"},

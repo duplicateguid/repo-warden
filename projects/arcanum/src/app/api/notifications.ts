@@ -3,15 +3,12 @@ import type {
   NotificationListResponse,
   NotificationPreferences,
 } from '../lib/notification-types';
-import type { TestNotificationResult } from './generated/notifications';
+import type { NotificationSocketMessage, TestNotificationResult } from './generated/notifications';
 import { authHeaders, fetchWithAuth } from '../lib/authToken';
 
-const NOTIFICATION_MESSAGE_EVENT = 'arcanum:notification-message';
+export type { NotificationSocketMessage } from './generated/notifications';
 
-export interface NotificationSocketMessage {
-  type: string;
-  data: unknown;
-}
+const NOTIFICATION_MESSAGE_EVENT = 'arcanum:notification-message';
 
 const API_BASE = '/api';
 

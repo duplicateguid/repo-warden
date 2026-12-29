@@ -26,6 +26,15 @@ export interface PRBadgeEntry {
   pr: PRInfo | null;
 }
 
+/** `PRBadgesResponse` is the response shape for GET /api/prs/badges. */
+export interface PRBadgesResponse {
+  /**
+   * `badges` is keyed by repository ID. A repository that is absent has no
+   * cached answer: ask for it by itself.
+   */
+  badges: Record<string, PRBadgeEntry>;
+}
+
 /** `SearchRole` defines the relationship between the user and the PR. */
 export type SearchRole = 'reviewer' | 'assignee' | 'author';
 
@@ -50,6 +59,12 @@ export interface SearchPRInfo {
   isTracked: boolean;
 }
 
+/** `PRListResponse` is the response shape for GET /api/prs. */
+export interface PRListResponse {
+  prs: SearchPRInfo[];
+  trackedRepos: string[];
+}
+
 /** `BulkPRTarget` identifies a single PR for bulk operations. */
 export interface BulkPRTarget {
   number: number;
@@ -62,4 +77,9 @@ export interface BulkPRResult {
   number: number;
   ok: boolean;
   error?: string;
+}
+
+/** `BulkPRActionResponse` reports per-PR success/failure. */
+export interface BulkPRActionResponse {
+  results: BulkPRResult[];
 }

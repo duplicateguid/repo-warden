@@ -104,7 +104,7 @@ type Preferences struct {
 	// MutedTypes suppresses individual event types regardless of category. It
 	// holds fully-qualified event types ("security.scan.failed"), never bare
 	// category names.
-	MutedTypes        []string         `json:"mutedTypes" yaml:"muted_types"`
+	MutedTypes        []string         `json:"mutedTypes" yaml:"muted_types" ts:"readonly string[]"`
 	Digest            DigestPreference `json:"digest" yaml:"digest"`
 	DesktopWhenHidden bool             `json:"desktopWhenHidden" yaml:"desktop_when_hidden"`
 	// CollapseRepeats folds adjacent repeats of the same event on the same repo.

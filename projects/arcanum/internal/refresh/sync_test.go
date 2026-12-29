@@ -12,6 +12,7 @@ import (
 	"udit.ca/arcanum/internal/git"
 	"udit.ca/arcanum/internal/notification"
 	"udit.ca/arcanum/internal/repolock"
+	"udit.ca/arcanum/internal/syncstate"
 )
 
 const syncedPath = "/repos/repo"
@@ -108,7 +109,7 @@ func TestSyncHeld(t *testing.T) {
 			var notified []notification.Notification
 			unsubscribe := bus.Subscribe(notification.SubscribeFilter{}, func(e notification.Event) { notified = append(notified, e.Notification) })
 
-			result, err := SyncHeld(t.Context(), locks, bus, repo, func() (*git.SyncResult, error) {
+			result, err := SyncHeld(t.Context(), locks, bus, syncstate.NewStoreWithDir(t.TempDir()), repo, func() (*git.SyncResult, error) {
 				if _, err := locks.Acquire(t.Context(), repo); !errors.Is(err, repolock.ErrBusy) {
 					t.Errorf("Acquire() during the sync = %v, want it held", err)
 				}
@@ -141,7 +142,7 @@ func TestSyncHeldOfABusyRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer release()
-	_, err = SyncHeld(t.Context(), locks, nil, repo, func() (*git.SyncResult, error) {
+	_, err = SyncHeld(t.Context(), locks, nil, syncstate.NewStoreWithDir(t.TempDir()), repo, func() (*git.SyncResult, error) {
 		t.Error("synced a repository that someone else holds")
 		return nil, nil
 	})

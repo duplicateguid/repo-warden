@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 
 	"udit.ca/arcanum/internal/config"
@@ -28,8 +29,11 @@ func (s *Server) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var dropped []string
 	saveErr := s.updateConfig(func() {
+		before := s.cfg.RepoPaths()
 		s.applyNonZeroConfigFields(&newCfg)
+		dropped = missingFrom(s.cfg.RepoPaths(), before)
 
 		// PRDisplay and RefreshInterval use zero-value types (bool/int), so we
 		// check if the key was actually present in the JSON payload to avoid
@@ -44,7 +48,19 @@ func (s *Server) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.syncStates.Forget(dropped...)
 	s.readConfig(func() { writeJSON(w, http.StatusOK, s.cfg) })
+}
+
+// missingFrom returns those of wanted that have does not hold.
+func missingFrom(have, wanted []string) []string {
+	var missing []string
+	for _, path := range wanted {
+		if !slices.Contains(have, path) {
+			missing = append(missing, path)
+		}
+	}
+	return missing
 }
 
 // applyNonZeroConfigFields copies the non-empty/non-zero fields of newCfg over

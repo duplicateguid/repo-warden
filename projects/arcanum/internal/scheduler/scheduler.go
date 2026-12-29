@@ -14,6 +14,7 @@ import (
 	"udit.ca/arcanum/internal/notification"
 	"udit.ca/arcanum/internal/refresh"
 	"udit.ca/arcanum/internal/repolock"
+	"udit.ca/arcanum/internal/syncstate"
 )
 
 const logTimeLayout = "2006/01/02 15:04:05"
@@ -33,6 +34,7 @@ type Scheduler struct {
 	ended         <-chan struct{}
 	eventBus      *notification.EventBus
 	locks         *repolock.Locks
+	syncStates    *syncstate.Store
 }
 
 // Synced says what one run of the schedule did, by the paths of the repositories.
@@ -41,7 +43,8 @@ type Synced struct {
 	// OK are the repositories whose sync went well, had nothing to do or was
 	// skipped.
 	OK []string
-	// Failed are those whose sync failed, or left uncommitted changes in a stash.
+	// Failed are those whose sync failed, was blocked, or left uncommitted
+	// changes in a stash.
 	Failed []string
 	// Changed are those, of either kind, in which the sync changed something.
 	Changed []string
@@ -66,10 +69,11 @@ func New(runner git.Runner, logWriter io.Writer) *Scheduler {
 		logWriter = io.Discard
 	}
 	return &Scheduler{
-		runner:    runner,
-		logWriter: logWriter,
-		locks:     repolock.New(),
-		ended:     noLoop,
+		runner:     runner,
+		logWriter:  logWriter,
+		locks:      repolock.New(),
+		syncStates: syncstate.NewStore(),
+		ended:      noLoop,
 	}
 }
 
@@ -199,6 +203,14 @@ func (s *Scheduler) SetLocks(locks *repolock.Locks) {
 	s.locks = locks
 }
 
+// SetSyncStates sets where the scheduled syncs keep which repositories are
+// blocked, which is shared with whatever else reads it in this process.
+func (s *Scheduler) SetSyncStates(states *syncstate.Store) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.syncStates = states
+}
+
 // SetEventBus sets the event bus for publishing refresh notifications.
 func (s *Scheduler) SetEventBus(bus *notification.EventBus) {
 	s.mu.Lock()
@@ -307,10 +319,10 @@ func splitSynced(repos []refresh.SyncedRepo) Synced {
 // syncAllRepos runs git.SyncRepo on each repo, holding it.
 func (s *Scheduler) syncAllRepos(ctx context.Context, repos []string, excluded func(string) bool) []refresh.SyncedRepo {
 	s.mu.RLock()
-	bus, locks := s.eventBus, s.locks
+	bus, locks, states := s.eventBus, s.locks, s.syncStates
 	s.mu.RUnlock()
 	return refresh.SyncAll(repos, excluded, func(repoPath string) (*git.SyncResult, error) {
-		return refresh.SyncHeld(ctx, locks, bus, repoPath, func() (*git.SyncResult, error) {
+		return refresh.SyncHeld(ctx, locks, bus, states, repoPath, func() (*git.SyncResult, error) {
 			return git.SyncRepo(ctx, repoPath)
 		})
 	})
@@ -340,12 +352,13 @@ func (s *Scheduler) emitRefreshEvents(bus *notification.EventBus, summary *refre
 }
 
 // emitRepoEvents publishes error and diverged events for a single repo result.
-// Uncommitted changes left in a stash have had their own event already.
+// A blocked repository, and uncommitted changes left in a stash, have their own
+// events.
 func (s *Scheduler) emitRepoEvents(bus *notification.EventBus, repo *refresh.RepoResult) {
-	unrestored := slices.ContainsFunc(repo.Branches, func(branch refresh.BranchResult) bool {
-		return branch.Status == refresh.StatusUnrestored
+	toldAlready := slices.ContainsFunc(repo.Branches, func(branch refresh.BranchResult) bool {
+		return branch.Status == refresh.StatusUnrestored || branch.Status == refresh.StatusBlocked
 	})
-	if repo.Error != "" && !unrestored {
+	if repo.Error != "" && !toldAlready {
 		notification.PublishIfBus(bus, notification.New(
 			notification.EventRefreshError,
 			notification.SeverityError,

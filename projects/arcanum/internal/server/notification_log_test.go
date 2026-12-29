@@ -12,6 +12,7 @@ import (
 	"udit.ca/arcanum/internal/notification"
 	"udit.ca/arcanum/internal/security"
 	"udit.ca/arcanum/internal/session"
+	"udit.ca/arcanum/internal/syncstate"
 )
 
 func TestNotificationStoreLogsToTheServerLog(t *testing.T) {
@@ -28,6 +29,7 @@ func TestNotificationStoreLogsToTheServerLog(t *testing.T) {
 		notificationsDir: dir,
 		sessions:         session.NewStoreWithDir(t.TempDir(), 0),
 		securityStore:    security.NewStoreWithDir(t.TempDir()),
+		syncStates:       syncstate.NewStoreWithDir(t.TempDir()),
 	})
 	s.initFamiliars(noSessions{}, familiar.LineageDirs{}, nil)
 	t.Cleanup(s.Close)

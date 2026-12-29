@@ -247,6 +247,7 @@ func (s *Server) collectRepos(scanPaths []string) (scanOutcome, error) {
 // pruned, and an explicitly scanned path is remembered as a root. Roots that
 // could not be read are never pruned against: "unavailable" is not "empty".
 func (s *Server) registerScanResults(found scanOutcome, explicit string) (added, removed int, err error) {
+	var pruned []string
 	err = s.updateConfig(func() {
 		for _, repoPath := range found.repos {
 			if s.cfg.AddRepo(repoPath) {
@@ -254,13 +255,16 @@ func (s *Server) registerScanResults(found scanOutcome, explicit string) (added,
 			}
 		}
 		for _, sp := range found.scanned {
-			removed += len(s.cfg.PruneReposUnder(sp, found.repos))
+			pruned = append(pruned, s.cfg.PruneReposUnder(sp, found.repos)...)
 		}
 		if explicit != "" {
 			s.cfg.AddScanRoot(explicit)
 		}
 	})
-	return added, removed, err
+	if err == nil {
+		s.syncStates.Forget(pruned...)
+	}
+	return added, len(pruned), err
 }
 
 // isExistingDir reports whether name is an existing directory.

@@ -6,6 +6,13 @@
   ],
   "cases": [
     {
+      "name": "a default install pushes and inboxes a blocked repository",
+      "notification": {"id":"n","type":"refresh.blocked","severity":"error","title":"t","timestamp":"2026-08-27T00:00:00Z","read":false},
+      "preferences": {"schemaVersion":2,"enabled":true,"mutedTypes":[],"categories":{"refresh":{"enabled":true,"minSeverity":"info","includeSuccess":true,"desktop":false}}},
+      "wantPush": true,
+      "wantInbox": true
+    },
+    {
       "name": "a default install pushes and inboxes an ordinary event",
       "notification": {"id":"n","type":"security.scan.failed","severity":"warning","title":"t","timestamp":"2026-08-27T00:00:00Z","read":false},
       "preferences": {"schemaVersion":2,"enabled":true,"mutedTypes":[],"categories":{"security":{"enabled":true,"minSeverity":"info","includeSuccess":true,"desktop":false}}},

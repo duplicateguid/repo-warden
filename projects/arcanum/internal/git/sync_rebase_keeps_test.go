@@ -171,6 +171,57 @@ func TestSyncRepo_IgnoredFileThatTheCommitsWrite(t *testing.T) {
 	}
 }
 
+// TestSyncRepo_IgnoredFileThatTheCommitsOnlyDelete has an ignored file at a
+// path that a replayed commit only deletes, and that the new base no longer has,
+// so the rebase writes nothing there.
+func TestSyncRepo_IgnoredFileThatTheCommitsOnlyDelete(t *testing.T) {
+	t.Parallel()
+	removeUpstream := func(e *sharedBranchEnv) {
+		gitRun(e.t, e.theirs, "rm", fileEnv)
+		gitRun(e.t, e.theirs, "commit", "-m", "remove "+fileEnv)
+	}
+	tests := []struct {
+		name     string
+		upstream func(e *sharedBranchEnv)
+	}{
+		{name: "removed upstream too", upstream: removeUpstream},
+		{
+			name: "untracked by a squash merge of the branch so far",
+			upstream: func(e *sharedBranchEnv) {
+				gitRun(e.t, e.theirs, "rm", "--cached", fileEnv)
+				gitRun(e.t, e.theirs, "commit", "-m", "squash")
+				if err := os.Remove(filepath.Join(e.theirs, fileEnv)); err != nil {
+					e.t.Fatal(err)
+				}
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := newSharedBranchEnv(t)
+			writeAndCommit(t, e.mine, fileEnv, "base\n", "add "+fileEnv)
+			gitRun(t, e.mine, "push", "origin", "HEAD:main", "HEAD:"+sharedBranch)
+			e.untrack(e.mine, fileEnv)
+			writeAndCommit(t, e.mine, fileMine, "mine\n", ownChange)
+			e.pushFromMain(func() { tt.upstream(e) })
+			e.write(localExcludes, fileEnv+"\n")
+			e.write(fileEnv, envEdit)
+			head := e.head()
+
+			res, err := SyncRepo(t.Context(), e.mine)
+
+			if err != nil || res.Status != SyncStatusSynced {
+				t.Errorf("SyncRepo() = %+v, %v, want it synced", res, err)
+			}
+			if e.head() == head {
+				t.Error("the branch did not move")
+			}
+			assertFile(t, e.mine, fileEnv, envEdit)
+		})
+	}
+}
+
 // TestSyncRepo_IgnoredFileFoundAfterTheFirstRebase has the sync take in commits
 // of a collaborator that add a file and stop tracking it. Only the rebase onto
 // the default branch replays them, so the branch has moved by then.

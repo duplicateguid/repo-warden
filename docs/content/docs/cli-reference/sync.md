@@ -92,7 +92,7 @@ A rebase writes over ignored files without asking, and aborting one puts every t
 
 - a file marked assume-unchanged has edits, even if it is your only change;
 - a file that git does not track, ignored or not, is where the new base adds a file or a submodule;
-- a file that git does not track, ignored or not, is at a path that one of the commits to be replayed touches. This also holds when a later commit of the branch removes the file again, for example after committing a `.env` by mistake and then `git rm --cached`;
+- a file that git does not track, ignored or not, is at a path that one of the commits to be replayed writes. A commit that only deletes the path does not count. This also holds when a later commit of the branch removes the file again, for example after committing a `.env` by mistake and then `git rm --cached`;
 - the new base, or one of those commits, puts a file, a symbolic link or a plain directory where you have a checked-out submodule, or above it. The result says `<path> is a submodule here`, whether or not the submodule has changes.
 
 If the file is in a git repository of its own inside this one, the result names the directory of that repository.
@@ -105,7 +105,7 @@ Neither the rebase nor the restore of your changes follows a directory rename, w
 
 These can lose uncommitted work:
 
-- On the default branch, and in the clean-up of a merged branch, an update that turns a checked-out submodule into a file or a symbolic link deletes the submodule's directory, with its uncommitted work and, if the submodule has a `.git` directory of its own, its history. Commit and push what is in the submodule before you sync.
+- On the default branch, and in the clean-up of a merged branch, an update that turns a checked-out submodule, or a directory above it, into a file or a symbolic link deletes the submodule's directory, with its uncommitted work and, if the submodule has a `.git` directory of its own, its history. Commit and push what is in the submodule before you sync.
 - When a rebase conflicts, the abort can write a tracked directory that holds a file marked assume-unchanged back over an ignored file that replaced it.
 - When a rebase conflicts between a file and a directory at `x`, git writes its own `x~HEAD`, over an ignored file of that name.
 

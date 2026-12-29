@@ -32,7 +32,8 @@ func syncCmd() *cobra.Command {
 Uncommitted changes to tracked files are stashed when the branch has to move, and
 restored afterwards. If they conflict with the update, the result starts with ⚠
 and names the stash that keeps them. Untracked files stay where they are.
-Skips repos with an active rebase or merge, and task branches with no upstream.
+Skips repos with an active rebase or merge, task branches with no upstream, and
+a rebase that could lose something uncommitted.
 
 With worktree_auto_prune on, each synced repository then has its landed and
 orphaned worktrees removed, along with their git-ignored files.`,

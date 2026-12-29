@@ -45,8 +45,11 @@ func replayInTheWay(ctx context.Context, repoPath, onto string) (*SyncResult, er
 	if err != nil {
 		return nil, err
 	}
-	return skipForWrites(ctx, repoPath, writes, writes,
-		"%s is not tracked here, and a commit of the branch touches it; move it away to sync",
+	// A commit that only deletes a path writes nothing there. Where the new
+	// base has the file, additionInTheWay sees it.
+	put := slices.DeleteFunc(slices.Clone(writes), func(w write) bool { return w.to == modeNone })
+	return skipForWrites(ctx, repoPath, writes, put,
+		"%s is not tracked here, and a commit of the branch writes it; move it away to sync",
 		"%s is a submodule here, and a commit of the branch puts something else there; move it away to sync")
 }
 

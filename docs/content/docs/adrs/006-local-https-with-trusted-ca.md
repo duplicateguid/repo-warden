@@ -46,6 +46,6 @@ Chosen option: **HTTPS by default with a local CA**, because traffic that carrie
 
 - Installation may ask for `sudo` once.
 - A CA key sits in the user's config directory, and whoever can read it can issue certificates that this machine trusts.
-- Without mkcert, browsers that keep their own trust store can still warn.
+- Without mkcert, browsers that keep their own trust store can still warn on Linux. On macOS no trust store gets the CA at all, so browsers warn until mkcert is installed and `arc tls trust` has run.
 - If a certificate cannot be generated, the daemon logs the failure and serves HTTP.
 - A browser on another machine that reaches the daemon through a port forward does not trust this machine's CA, so it warns.

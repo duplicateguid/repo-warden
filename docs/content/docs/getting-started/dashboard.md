@@ -54,6 +54,16 @@ arc tls export-ca    # print the CA certificate path, to import by hand
 
 Restart the service after changing certificates: `arc daemon restart`.
 
+On **macOS** there is no service, and nothing is installed for you. Install mkcert, add the certificate authority to the system keychain, then start the server:
+
+```bash
+brew install mkcert   # also `brew install nss` if you use Firefox
+arc tls trust
+arc daemon foreground
+```
+
+If `arc daemon foreground` is already running when you change certificates, stop it and start it again.
+
 Under **WSL**, HTTPS is off by default and the dashboard is served at `http://127.0.0.1:8420`. To turn it on, set `tls.enabled: true` in the [configuration file](../../configuration/server-and-tls/).
 
 ## Use the local name

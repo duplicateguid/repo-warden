@@ -59,7 +59,7 @@ The development origin is off unless the `ARCANUM_DEV_ORIGIN` environment variab
 
 The generated certificate is for `localhost`, `127.0.0.1`, `::1` and `arcanum` (and, without mkcert, the machine's hostname). Its authority is valid for 10 years. The server certificate is renewed when it is within 30 days of expiry.
 
-Without [mkcert](https://github.com/FiloSottile/mkcert), only the system trust store gets the authority, so browsers may still warn; `arc tls trust` tries again. Under WSL with HTTPS on, the authority is also added to the Windows trust store.
+Without [mkcert](https://github.com/FiloSottile/mkcert), only the system trust store gets the authority, so browsers may still warn; `arc tls trust` tries again. On macOS no trust store gets it until you run `brew install mkcert` and then `arc tls trust`. Under WSL with HTTPS on, the authority is also added to the Windows trust store.
 
 With HTTPS off, the auth token and everything you type in the terminal travel unencrypted.
 

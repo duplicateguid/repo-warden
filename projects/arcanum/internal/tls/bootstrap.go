@@ -1,36 +1,56 @@
 package tls
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+
+	"udit.ca/arcanum/internal/platform"
 )
 
 // Dependency-injection points for testing.
 var (
 	lookPathFn = exec.LookPath
 	runAptFn   = runAptImpl
+
+	capabilitiesFn = platform.Current
 )
 
 const (
 	mkcertBinary = "mkcert"
+	nssPackage   = "libnss3-tools"
 	localhostDNS = "localhost"
+
+	// brewInstallMkcert is how a macOS user gets mkcert.
+	brewInstallMkcert = "`brew install mkcert`"
 )
+
+// errMkcertMissingDarwin says how to get mkcert on macOS, where arc installs
+// nothing itself.
+var errMkcertMissingDarwin = errors.New("mkcert is not installed; run " + brewInstallMkcert)
+
+// onDarwin reports whether TLS setup is running on macOS. There arc relies on
+// mkcert alone: it never calls apt-get or sudo.
+func onDarwin() bool {
+	return capabilitiesFn().OS == platform.Darwin
+}
 
 // BootstrapResult summarises what the TLS bootstrap did.
 type BootstrapResult struct {
 	Paths           *CertPaths
 	Trust           *TrustResult
-	MkcertInstalled bool // mkcert was installed during this run
-	UsedMkcert      bool // certs/trust were handled by mkcert (all-browser trust)
+	MkcertInstalled bool  // mkcert was installed during this run
+	UsedMkcert      bool  // certs/trust were handled by mkcert (all-browser trust)
+	MkcertErr       error // why mkcert could not be used; nil when UsedMkcert
 }
 
 // Bootstrap performs the one-time, privileged TLS setup so that every browser
 // trusts the locally-served certificate with no further commands:
 //
-//  1. Ensure mkcert (and certutil for NSS) is installed, installing it via the
-//     system package manager if missing.
+//  1. Ensure mkcert (and certutil for NSS) is installed, installing it with
+//     apt-get if missing. On macOS a missing mkcert is only reported.
 //  2. Generate the CA and server certificates under certDir.
 //  3. Install the CA into the system and browser (NSS) trust stores.
 //
@@ -40,6 +60,7 @@ func Bootstrap(certDir string) (*BootstrapResult, error) {
 	res := &BootstrapResult{}
 
 	_, installed, err := EnsureMkcert()
+	res.MkcertErr = err
 	if err == nil {
 		res.UsedMkcert = true
 		res.MkcertInstalled = installed
@@ -96,14 +117,18 @@ func commandAvailable(lookPath func(string) (string, error), name string) bool {
 // EnsureMkcert ensures the mkcert binary (and the NSS tools it needs to trust
 // certificates in Firefox/Chromium) are installed. It returns the resolved
 // mkcert path and whether an installation was performed. Installing may prompt
-// for sudo.
+// for sudo. On macOS nothing is installed: a missing mkcert is an error that
+// names the Homebrew command.
 func EnsureMkcert() (path string, installed bool, err error) {
 	if p, lookErr := lookPathFn(mkcertBinary); lookErr == nil {
 		ensureCertutil()
 		return p, false, nil
 	}
+	if onDarwin() {
+		return "", false, errMkcertMissingDarwin
+	}
 
-	if err := runAptFn(mkcertBinary, "libnss3-tools"); err != nil {
+	if err := runAptFn(mkcertBinary, nssPackage); err != nil {
 		return "", false, fmt.Errorf("installing mkcert: %w", err)
 	}
 
@@ -115,12 +140,13 @@ func EnsureMkcert() (path string, installed bool, err error) {
 }
 
 // ensureCertutil best-effort installs libnss3-tools (which provides certutil),
-// required by mkcert to install the CA into Firefox/Chromium NSS stores.
+// required by mkcert to install the CA into Firefox/Chromium NSS stores. It
+// does nothing on macOS, where mkcert itself says how to add Firefox support.
 func ensureCertutil() {
-	if commandAvailable(lookPathFn, "certutil") {
+	if onDarwin() || commandAvailable(lookPathFn, "certutil") {
 		return
 	}
-	_ = runAptFn("libnss3-tools")
+	_ = runAptFn(nssPackage)
 }
 
 // runAptImpl installs the given packages using apt-get with an interactive

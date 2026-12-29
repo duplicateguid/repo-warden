@@ -185,7 +185,7 @@ describe('RepoCard', () => {
   describe('WorktreeBadge', () => {
     const worktree = (overrides: Partial<WorktreeInfo>): WorktreeInfo => ({
       path: '/wt1', branch: 'feat', head: 'b', isMain: false, isBare: false, detached: false, locked: false,
-      prunable: false, merged: false, status: 'clean', uncommittedChanges: 0, ...overrides,
+      prunable: false, merged: false, status: 'clean', uncommittedChanges: 0, ahead: 0, behind: 0, remoteGone: false, ...overrides,
     });
     const main = worktree({ path: '/m', branch: 'main', isMain: true });
 

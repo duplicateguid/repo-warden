@@ -46,6 +46,27 @@ Like every task in this repository, they first run `gol repo-version`, and Golem
 
 The fast checks do not replace `task build-arcanum`, which also builds the bundle and the binary: run it before you open a pull request.
 
+## Measuring Performance
+
+These measurements are for comparing a change with what was there before. Take both
+sides on the same machine, note its load (`uptime`), and run one measurement at a time.
+
+| What | Command |
+|------|---------|
+| Time and allocations of one status read and one worktree listing | `go test ./internal/git/ -run '^$' -bench 'GetRepoInfo|ListWorktrees' -benchmem -count=5` (in `projects/arcanum`) |
+| `git` and `gh` processes per request | `go test ./internal/server/ -run TestProcessCounts -v` (in `projects/arcanum`) |
+| Start-up asset sizes, asset response headers and endpoint times | `task build-arcanum`, then `scripts/perf-baseline.sh <scratch-dir>` |
+| Go test time per package, all packages at once | `GOFLAGS=-count=1 task check-go PKG=./...` |
+| Go test time per package, one at a time | `GOFLAGS='-count=1 -p=1' task check-go PKG=./...` |
+| vitest time (its `Duration` line) | `task check-ui FILES=src` |
+
+`scripts/perf-baseline.sh` serves the [demo data](https://github.com/duplicateguid/repo-warden/blob/main/docs/scripts/demo-data.sh) in its sandbox on a free port, so it needs
+what that script needs (Linux, `bwrap`, `git`, `/usr/bin/python3`) and leaves your
+running service alone. `gh` is a stub there, so the times include no request to GitHub.
+
+`TestProcessCounts` is part of the ordinary tests: it fails when one of these requests
+starts more processes than the limit written beside it.
+
 ## Task Commands
 
 | Command | Description |

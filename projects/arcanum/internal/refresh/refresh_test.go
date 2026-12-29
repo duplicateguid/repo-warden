@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"udit.ca/arcanum/internal/git"
 	"udit.ca/arcanum/internal/repolock"
 )
 
@@ -50,12 +51,24 @@ func (m *mockRunner) setErr(repoPath, args, output string, err error) {
 	m.errors[key] = err
 }
 
+// fastForwardMain is the command that moves a checked-out main.
+const fastForwardMain = "-c merge.directoryRenames=false -c submodule.recurse=false -c pull.twohead=ort " +
+	"-c branch.main.mergeOptions= merge --ff-only --no-autostash --no-squash --no-overwrite-ignore @{upstream}"
+
+// useAsGit has git.FastForward, which runs through the package's runner, ask m.
+func useAsGit(t *testing.T, m *mockRunner) {
+	t.Helper()
+	git.SetRunner(m)
+	t.Cleanup(func() { git.SetRunner(nil) })
+}
+
 // ---------------------------------------------------------------------------
 // RefreshRepo tests
 // ---------------------------------------------------------------------------
 
 func TestRefreshRepo_BasicFlow(t *testing.T) {
 	r := newMockRunner()
+	useAsGit(t, r)
 	repo := "/test/repo"
 
 	r.set(repo, "fetch --all --prune", "")
@@ -63,7 +76,7 @@ func TestRefreshRepo_BasicFlow(t *testing.T) {
 	// Two branches: main (behind by 2) and feature (up to date)
 	r.set(repo, "for-each-ref --format=%(refname:short)|%(upstream:short)|%(upstream:track) refs/heads/",
 		"main|origin/main|[behind 2]\nfeature|origin/feature|\n")
-	r.set(repo, "merge --ff-only @{upstream}", "")
+	r.set(repo, fastForwardMain, "")
 
 	result := RefreshRepo(t.Context(), repo, r)
 
@@ -159,13 +172,14 @@ func TestRefreshRepo_NonCurrentBranch(t *testing.T) {
 
 func TestRefreshRepo_FastForwardError(t *testing.T) {
 	r := newMockRunner()
+	useAsGit(t, r)
 	repo := "/test/repo"
 
 	r.set(repo, "fetch --all --prune", "")
 	r.set(repo, "rev-parse --abbrev-ref HEAD", "main")
 	r.set(repo, "for-each-ref --format=%(refname:short)|%(upstream:short)|%(upstream:track) refs/heads/",
 		"main|origin/main|[behind 1]\n")
-	r.setErr(repo, "merge --ff-only @{upstream}", "merge conflict", fmt.Errorf("exit status 1"))
+	r.setErr(repo, fastForwardMain, "merge conflict", fmt.Errorf("exit status 1"))
 
 	result := RefreshRepo(t.Context(), repo, r)
 
@@ -180,13 +194,14 @@ func TestRefreshRepo_FastForwardError(t *testing.T) {
 
 func TestRefreshAll_MultipleRepos(t *testing.T) {
 	r := newMockRunner()
+	useAsGit(t, r)
 
 	for _, repo := range []string{"/repo1", "/repo2"} {
 		r.set(repo, "fetch --all --prune", "")
 		r.set(repo, "rev-parse --abbrev-ref HEAD", "main")
 		r.set(repo, "for-each-ref --format=%(refname:short)|%(upstream:short)|%(upstream:track) refs/heads/",
 			"main|origin/main|[behind 1]\n")
-		r.set(repo, "merge --ff-only @{upstream}", "")
+		r.set(repo, fastForwardMain, "")
 	}
 
 	summary := RefreshAll(t.Context(), []string{"/repo1", "/repo2"}, r, repolock.New())
@@ -204,13 +219,14 @@ func TestRefreshAll_MultipleRepos(t *testing.T) {
 
 func TestRefreshAll_MixedResults(t *testing.T) {
 	r := newMockRunner()
+	useAsGit(t, r)
 
 	// Repo1: one branch updated
 	r.set("/repo1", "fetch --all --prune", "")
 	r.set("/repo1", "rev-parse --abbrev-ref HEAD", "main")
 	r.set("/repo1", "for-each-ref --format=%(refname:short)|%(upstream:short)|%(upstream:track) refs/heads/",
 		"main|origin/main|[behind 1]\n")
-	r.set("/repo1", "merge --ff-only @{upstream}", "")
+	r.set("/repo1", fastForwardMain, "")
 
 	// Repo2: fetch fails
 	r.setErr("/repo2", "fetch --all --prune", "", fmt.Errorf("timeout"))

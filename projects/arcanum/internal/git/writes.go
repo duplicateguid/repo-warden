@@ -27,9 +27,21 @@ type write struct {
 
 // writesTo lists what moving the working tree from HEAD to a commit writes.
 func writesTo(ctx context.Context, repoPath, commit string) ([]write, error) {
-	out, err := answer(ctx, repoPath, "diff", flagRaw, flagNul, flagNoRenames, flagShowSubmodules, gitRefHead, commit, endOfOptions)
+	return diffWrites(ctx, repoPath, gitRefHead, commit)
+}
+
+// writesSinceFork lists what a commit has changed since it and HEAD parted,
+// which is what a merge of it writes.
+func writesSinceFork(ctx context.Context, repoPath, commit string) ([]write, error) {
+	return diffWrites(ctx, repoPath, gitRefHead+"..."+commit)
+}
+
+// diffWrites lists what differs between the revisions, as `git diff` takes them.
+func diffWrites(ctx context.Context, repoPath string, revisions ...string) ([]write, error) {
+	args := append([]string{"diff", flagRaw, flagNul, flagNoRenames, flagShowSubmodules}, revisions...)
+	out, err := answer(ctx, repoPath, append(args, endOfOptions)...)
 	if err != nil {
-		return nil, fmt.Errorf("comparing with %s: %w: %s", commit, err, out)
+		return nil, fmt.Errorf("comparing with %s: %w: %s", revisions[len(revisions)-1], err, out)
 	}
 	return parseWrites(out)
 }

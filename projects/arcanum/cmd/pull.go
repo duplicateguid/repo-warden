@@ -18,8 +18,9 @@ func pullAllRepos(ctx context.Context, repos []string) {
 			name = info.Name
 		}
 		fmt.Printf(inlineProgressFormat, ui.Dim.Render("⟳"), ui.Bold.Render(name))
-		if git.Pull(ctx, repoPath) != nil {
+		if err := git.Pull(ctx, repoPath); err != nil {
 			fmt.Println(ui.Error.Render("✗ FAILED"))
+			fmt.Printf(indentedTwoColumnRowFormat, ui.Error.Render("✗"), err)
 			failed++
 		} else {
 			fmt.Println(ui.Success.Render("✓ OK"))

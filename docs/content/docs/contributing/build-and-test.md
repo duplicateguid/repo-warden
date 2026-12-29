@@ -38,6 +38,8 @@ task check                             # both, on the whole tree
 
 They work in a fresh checkout once `task setup` has provisioned the toolchain. The frontend checks install the locked dependencies into `node_modules` if they are missing. If no UI bundle is built, the Go checks compile against a temporary placeholder and leave `internal/server/dist` as it is.
 
+Every fast check, `task check-ui` included, also runs the Go test that fails when the [generated API types](../conventions/#frontend) are out of date.
+
 `task check-go` and `task check` also vet the same packages with `GOOS=darwin`, test files left out, because the tests run on Linux only and would not notice code that does not compile for macOS. `task build-arcanum` does this for the whole tree, so a pull request that breaks the macOS build fails in CI even though it builds no macOS binary.
 
 The Go tests run with a temporary home directory, which is removed afterwards, because some of them write Arcanum's configuration. The test packages set one up themselves too (see [Conventions](../conventions/#tests)), so `task build-arcanum` and a plain `go test` also leave your real `~/.config/arcanum` alone. Outside the checkout, the fast checks write only the tools' own caches and state, such as the Go build cache and the pnpm store.
@@ -79,6 +81,7 @@ starts more processes than the limit written beside it.
 | `task check-go PKG=<package>` | Vet Go packages for Linux and macOS and test them, without a UI bundle |
 | `task check-ui FILES=<path>` | Typecheck the frontend and run vitest on a path |
 | `task check` | Run both checks on the whole tree, without building the bundle or the binary |
+| `task generate-types` | Generate the dashboard's API types from the Go types |
 | `task build-arcanum` | Lint, test and build through Golem's local pnpm and Go builders, then produce the binary with the embedded dist |
 | `task install-arcanum` | Install binary + generate completion |
 | `task reset-frontend` | Wipe and reinstall frontend `node_modules` (fixes post-upgrade pnpm hangs) |

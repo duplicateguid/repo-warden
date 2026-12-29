@@ -72,9 +72,9 @@ func TestRefreshRepo_BasicFlow(t *testing.T) {
 	repo := "/test/repo"
 
 	r.set(repo, "fetch --all --prune", "")
-	r.set(repo, "rev-parse --abbrev-ref HEAD", "main")
+	r.set(repo, "branch --show-current", "main")
 	// Two branches: main (behind by 2) and feature (up to date)
-	r.set(repo, "for-each-ref --format=%(refname:short)|%(upstream:short)|%(upstream:track) refs/heads/",
+	r.set(repo, "for-each-ref --format=%(refname:lstrip=2)|%(upstream:short)|%(upstream:track) refs/heads/",
 		"main|origin/main|[behind 2]\nfeature|origin/feature|\n")
 	r.set(repo, fastForwardMain, "")
 
@@ -117,8 +117,8 @@ func TestRefreshRepo_DivergedBranch(t *testing.T) {
 	repo := "/test/repo"
 
 	r.set(repo, "fetch --all --prune", "")
-	r.set(repo, "rev-parse --abbrev-ref HEAD", "main")
-	r.set(repo, "for-each-ref --format=%(refname:short)|%(upstream:short)|%(upstream:track) refs/heads/",
+	r.set(repo, "branch --show-current", "main")
+	r.set(repo, "for-each-ref --format=%(refname:lstrip=2)|%(upstream:short)|%(upstream:track) refs/heads/",
 		"main|origin/main|[ahead 1, behind 3]\n")
 
 	result := RefreshRepo(t.Context(), repo, r)
@@ -139,8 +139,8 @@ func TestRefreshRepo_NoUpstream(t *testing.T) {
 	repo := "/test/repo"
 
 	r.set(repo, "fetch --all --prune", "")
-	r.set(repo, "rev-parse --abbrev-ref HEAD", "main")
-	r.set(repo, "for-each-ref --format=%(refname:short)|%(upstream:short)|%(upstream:track) refs/heads/",
+	r.set(repo, "branch --show-current", "main")
+	r.set(repo, "for-each-ref --format=%(refname:lstrip=2)|%(upstream:short)|%(upstream:track) refs/heads/",
 		"local-only||\n")
 
 	result := RefreshRepo(t.Context(), repo, r)
@@ -158,8 +158,8 @@ func TestRefreshRepo_NonCurrentBranch(t *testing.T) {
 	repo := "/test/repo"
 
 	r.set(repo, "fetch --all --prune", "")
-	r.set(repo, "rev-parse --abbrev-ref HEAD", "main")
-	r.set(repo, "for-each-ref --format=%(refname:short)|%(upstream:short)|%(upstream:track) refs/heads/",
+	r.set(repo, "branch --show-current", "main")
+	r.set(repo, "for-each-ref --format=%(refname:lstrip=2)|%(upstream:short)|%(upstream:track) refs/heads/",
 		"develop|origin/develop|[behind 5]\n")
 	r.set(repo, "branch -f develop origin/develop", "")
 
@@ -176,8 +176,8 @@ func TestRefreshRepo_FastForwardError(t *testing.T) {
 	repo := "/test/repo"
 
 	r.set(repo, "fetch --all --prune", "")
-	r.set(repo, "rev-parse --abbrev-ref HEAD", "main")
-	r.set(repo, "for-each-ref --format=%(refname:short)|%(upstream:short)|%(upstream:track) refs/heads/",
+	r.set(repo, "branch --show-current", "main")
+	r.set(repo, "for-each-ref --format=%(refname:lstrip=2)|%(upstream:short)|%(upstream:track) refs/heads/",
 		"main|origin/main|[behind 1]\n")
 	r.setErr(repo, fastForwardMain, "merge conflict", fmt.Errorf("exit status 1"))
 
@@ -198,8 +198,8 @@ func TestRefreshAll_MultipleRepos(t *testing.T) {
 
 	for _, repo := range []string{"/repo1", "/repo2"} {
 		r.set(repo, "fetch --all --prune", "")
-		r.set(repo, "rev-parse --abbrev-ref HEAD", "main")
-		r.set(repo, "for-each-ref --format=%(refname:short)|%(upstream:short)|%(upstream:track) refs/heads/",
+		r.set(repo, "branch --show-current", "main")
+		r.set(repo, "for-each-ref --format=%(refname:lstrip=2)|%(upstream:short)|%(upstream:track) refs/heads/",
 			"main|origin/main|[behind 1]\n")
 		r.set(repo, fastForwardMain, "")
 	}
@@ -223,8 +223,8 @@ func TestRefreshAll_MixedResults(t *testing.T) {
 
 	// Repo1: one branch updated
 	r.set("/repo1", "fetch --all --prune", "")
-	r.set("/repo1", "rev-parse --abbrev-ref HEAD", "main")
-	r.set("/repo1", "for-each-ref --format=%(refname:short)|%(upstream:short)|%(upstream:track) refs/heads/",
+	r.set("/repo1", "branch --show-current", "main")
+	r.set("/repo1", "for-each-ref --format=%(refname:lstrip=2)|%(upstream:short)|%(upstream:track) refs/heads/",
 		"main|origin/main|[behind 1]\n")
 	r.set("/repo1", fastForwardMain, "")
 

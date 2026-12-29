@@ -3,18 +3,19 @@ package git
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 )
 
 const (
-	envFile   = ".env"
-	envMine   = "mine\n"
+	envFile = ".env"
+	envMine = "mine\n"
 	// upstreamContent is what the upstream puts in shared.txt.
 	upstreamContent = "theirs\n"
-	pullMerge = "pull.rebase=false"
-	pullOnto  = "pull.rebase=true"
+	pullMerge       = "pull.rebase=false"
+	pullOnto        = "pull.rebase=true"
 )
 
 func (e *sharedBranchEnv) configure(settings ...string) {
@@ -161,24 +162,100 @@ func TestPullBringsTheUpdateIn(t *testing.T) {
 	}
 }
 
-// A rebase with nothing to bring in does nothing, so files that would stop one
-// are no error.
-func TestPullWithNothingToBringInIgnoresUncommittedChanges(t *testing.T) {
+// A branch with nothing to bring in is left alone. A rebase would still drop a
+// commit that the upstream removed, and flatten a merge.
+func TestPullWithNothingToBringInLeavesTheBranch(t *testing.T) {
 	t.Parallel()
-	for _, setting := range []string{pullOnto, pullMerge} {
-		t.Run(setting, func(t *testing.T) {
+	tests := []struct {
+		name  string
+		setUp func(e *sharedBranchEnv)
+		edit  bool
+	}{
+		{name: "a commit removed from the remote", setUp: func(e *sharedBranchEnv) {
+			e.advanceMain()
+			gitRun(e.t, e.mine, "pull", "-q", "--ff-only")
+			writeAndCommit(e.t, e.mine, fileMine, envMine, "own change")
+			gitRun(e.t, e.theirs, "checkout", "-q", "main")
+			gitRun(e.t, e.theirs, "reset", "-q", "--hard", "HEAD~1")
+			gitRun(e.t, e.theirs, "push", "-q", "--force", "origin", "main")
+		}},
+		{name: "a merge commit that adds a file", setUp: func(e *sharedBranchEnv) {
+			gitRun(e.t, e.mine, "checkout", "-q", "-b", "side")
+			writeAndCommit(e.t, e.mine, fileTheirs, "side\n", "side")
+			e.toMain()
+			gitRun(e.t, e.mine, "merge", "-q", "--no-ff", "--no-commit", "side")
+			e.write(fileMine, envMine)
+			gitRun(e.t, e.mine, "add", fileMine)
+			gitRun(e.t, e.mine, "commit", "-q", "-m", "merge side")
+		}},
+		{name: "uncommitted changes", edit: true, setUp: func(e *sharedBranchEnv) {
+			writeAndCommit(e.t, e.mine, fileMine, envMine, "own change")
+		}},
+	}
+	for _, tt := range tests {
+		for _, setting := range []string{pullOnto, pullMerge} {
+			t.Run(tt.name+", "+setting, func(t *testing.T) {
+				t.Parallel()
+				e := newSharedBranchEnv(t)
+				e.toMain()
+				tt.setUp(e)
+				e.configure(setting)
+				if tt.edit {
+					e.write(fileMine, "edited\n")
+				}
+				before := e.snapshot()
+				if err := Pull(t.Context(), e.mine); err != nil {
+					t.Fatal(err)
+				}
+				if after := e.snapshot(); after != before {
+					t.Errorf("the repository changed:\n%s\nwas:\n%s", after, before)
+				}
+			})
+		}
+	}
+}
+
+// Git refuses these whatever the tree is like, so the error does not ask to
+// commit first.
+func TestPullThatGitRefusesAsksForNoCommit(t *testing.T) {
+	t.Parallel()
+	for name, config := range map[string][]string{
+		"no strategy":              nil,
+		"fast-forward only":        {"pull.ff=only", pullOnto},
+		"merges fast-forward only": {"merge.ff=only", pullMerge},
+	} {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			e := newPullEnv(t)
-			gitRun(t, e.mine, "pull", "-q", "--ff-only")
-			writeAndCommit(t, e.mine, fileMine, envMine, "own change")
-			e.configure(setting)
+			e := newPullKeepsEnv(t, true)
+			e.configure(config...)
 			e.write(fileMine, "edited\n")
 			before := e.snapshot()
-			if err := Pull(t.Context(), e.mine); err != nil {
-				t.Fatal(err)
+			err := Pull(t.Context(), e.mine)
+			if !strings.Contains(errorText(err), "diverged") || strings.Contains(errorText(err), "Commit") {
+				t.Errorf("Pull() = %v", err)
 			}
 			if e.snapshot() != before {
 				t.Error("the repository changed")
+			}
+		})
+	}
+}
+
+// A tag with the name of the branch has git call the branch heads/main, which
+// is not the name that its settings are under.
+func TestPullWithATagNamedLikeTheBranch(t *testing.T) {
+	t.Parallel()
+	for _, diverged := range []bool{false, true} {
+		t.Run(fmt.Sprintf("diverged %v", diverged), func(t *testing.T) {
+			t.Parallel()
+			e := newPullKeepsEnv(t, diverged)
+			gitRun(t, e.mine, "tag", "main")
+			e.configure("branch.main.mergeOptions=-s ours", pullMerge)
+			if err := Pull(t.Context(), e.mine); err != nil {
+				t.Fatal(err)
+			}
+			if got := e.read(fileShared); got != upstreamContent {
+				t.Errorf("%s = %q, the update is not in", fileShared, got)
 			}
 		})
 	}

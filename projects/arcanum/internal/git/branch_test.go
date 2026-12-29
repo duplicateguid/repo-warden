@@ -7,35 +7,6 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// parseBranch (uses runner)
-// ---------------------------------------------------------------------------
-
-func TestParseBranch(t *testing.T) {
-	t.Run("success", func(t *testing.T) {
-		useMock(t, newMock(map[string]resp{
-			"/repo rev-parse --abbrev-ref HEAD": {output: "main"},
-		}))
-		branch, err := parseBranch(t.Context(), "/repo")
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if branch != "main" {
-			t.Errorf("got %q, want %q", branch, "main")
-		}
-	})
-
-	t.Run("error", func(t *testing.T) {
-		useMock(t, newMock(map[string]resp{
-			"/repo rev-parse --abbrev-ref HEAD": {err: fmt.Errorf("not a git repo")},
-		}))
-		_, err := parseBranch(t.Context(), "/repo")
-		if err == nil {
-			t.Fatal("expected error, got nil")
-		}
-	})
-}
-
-// ---------------------------------------------------------------------------
 // Fetch
 // ---------------------------------------------------------------------------
 

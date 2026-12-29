@@ -52,8 +52,8 @@ func Pull(ctx context.Context, repoPath string) error {
 	return submodules.Update(ctx)
 }
 
-// integrateUpstream updates the current branch from what was fetched: by a
-// fast-forward when it has no commits of its own, and otherwise by the rebase or
+// integrateUpstream updates the current branch from what was fetched, unless it
+// lacks nothing: by a fast-forward when it has no commits of its own, and otherwise by the rebase or
 // the merge that the user has set.
 //
 // Neither runs while it could take away something that is not committed: the
@@ -67,10 +67,12 @@ func integrateUpstream(ctx context.Context, repoPath string) error {
 	if err != nil {
 		return fmt.Errorf("comparing with %s: %w: %s", upstream, err, out)
 	}
-	if ahead == 0 && behind == 0 {
+	if behind == 0 {
+		// A rebase would still drop a commit that the upstream removed, and
+		// flatten a merge.
 		return nil
 	}
-	branch, err := parseBranch(ctx, repoPath)
+	branch, err := checkedOutBranch(ctx, repoPath)
 	if err != nil {
 		return err
 	}
@@ -89,30 +91,62 @@ func integrateUpstream(ctx context.Context, repoPath string) error {
 	case err != nil:
 		return err
 	case rebase != nil:
-		return p.rebase(ctx, rebase, behind > 0)
-	case behind == 0:
-		return nil
-	default:
-		return p.merge(ctx)
+		return p.rebase(ctx, rebase)
 	}
+	if ahead > 0 {
+		if err := refusal(ctx, repoPath, branch); err != nil {
+			return err
+		}
+	}
+	return p.merge(ctx)
+}
+
+// checkedOutBranch returns the name that the settings of the checked-out branch
+// are under. `rev-parse --abbrev-ref` calls it heads/<name> when a tag has the
+// same name.
+func checkedOutBranch(ctx context.Context, repoPath string) (string, error) {
+	branch, err := run(ctx, repoPath, "branch", "--show-current")
+	if err != nil {
+		return "", fmt.Errorf("getting branch: %w", err)
+	}
+	return branch, nil
+}
+
+// refusal says why git would not merge two branches that have diverged, whatever
+// the working tree is like, and returns nil when it would.
+func refusal(ctx context.Context, repoPath, branch string) error {
+	ff, err := gitConfig(ctx, repoPath, "pull.ff", "merge.ff")
+	if err != nil {
+		return err
+	}
+	if ff == "only" {
+		return errors.New("the branch and its upstream have diverged, and pull.ff or merge.ff allows a fast-forward only. Rebase or merge the branch yourself")
+	}
+	set, err := gitConfig(ctx, repoPath, "pull.ff", "branch."+branch+".rebase", "pull.rebase")
+	if err != nil {
+		return err
+	}
+	if set == "" {
+		return errors.New("the branch and its upstream have diverged, and no pull strategy is set. Set pull.rebase to true or false, then pull again")
+	}
+	return nil
 }
 
 // pull is the integration of a fetched upstream into the checked-out branch, by
 // a rebase or a merge.
 type pull struct{ repoPath, branch, upstream string }
 
-// rebase runs the rebase in args. A conflict is left for the user to resolve,
-// since they asked for the pull. Without anything to bring in, files that stop a
-// rebase are no error.
-func (p *pull) rebase(ctx context.Context, args []string, behind bool) error {
+// rebase runs a rebase with the given options. A conflict is left for the user
+// to resolve, since they asked for the pull.
+func (p *pull) rebase(ctx context.Context, options []string) error {
 	if err := readyToRebase(ctx, p.repoPath, p.branch, p.upstream); err != nil {
-		if stopped := (*BlockedError)(nil); !behind && errors.As(err, &stopped) {
-			return nil
-		}
 		return ForRetry(err)
 	}
-	command := []string{"-c", configNoDirectoryRenames, "-c", configNoRecurse, gitSubcmdRebase, flagNoAutoStash, flagStrategyORT}
-	out, err := run(ctx, p.repoPath, append(command, args...)...)
+	command, err := rebaseCommand(ctx, p.repoPath, p.branch, p.upstream, options...)
+	if err != nil {
+		return ForRetry(err)
+	}
+	out, err := run(ctx, p.repoPath, command...)
 	if err == nil {
 		return nil
 	}
@@ -137,10 +171,15 @@ func (p *pull) abort(ctx context.Context, failed error) error {
 	switch {
 	case mayBeRebasing(ctx, p.repoPath):
 		return fmt.Errorf("the rebase was stopped and could not be aborted, so it is still in progress. Finish it with `git rebase --continue`, or abort it with `git rebase --abort`: %w", errors.Join(failed, abortErr))
-	case abortErr != nil || !isCheckedOut(ctx, p.repoPath, p.branch):
+	case abortErr != nil || !p.isCheckedOut(ctx):
 		return fmt.Errorf("the rebase was stopped, and aborting it failed part-way, which can leave no branch checked out. Go back with `git checkout %s`: %w", p.branch, errors.Join(failed, abortErr))
 	}
 	return failed
+}
+
+func (p *pull) isCheckedOut(ctx context.Context) bool {
+	current, err := checkedOutBranch(ctx, p.repoPath)
+	return err == nil && current == p.branch
 }
 
 // merge runs `git pull` on what was fetched, for git to read the rest of the

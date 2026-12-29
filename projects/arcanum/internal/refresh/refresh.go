@@ -81,7 +81,7 @@ func RefreshRepo(ctx context.Context, repoPath string, r git.Runner) *RepoResult
 		return result
 	}
 
-	currentBranch, err := r.Run(ctx, repoPath, "rev-parse", "--abbrev-ref", "HEAD")
+	currentBranch, err := r.Run(ctx, repoPath, "branch", "--show-current")
 	if err != nil {
 		result.Error = fmt.Sprintf("getting current branch: %v", err)
 		return result
@@ -175,7 +175,8 @@ func RefreshAll(ctx context.Context, repos []string, r git.Runner, locks *repolo
 }
 
 func listBranches(ctx context.Context, repoPath string, r git.Runner) ([]branchInfo, error) {
-	format := "%(refname:short)|%(upstream:short)|%(upstream:track)"
+	// Not refname:short, which is heads/<name> when a tag has the same name.
+	format := "%(refname:lstrip=2)|%(upstream:short)|%(upstream:track)"
 	output, err := r.Run(ctx, repoPath, "for-each-ref", "--format="+format, "refs/heads/")
 	if err != nil {
 		return nil, err

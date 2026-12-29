@@ -18,11 +18,62 @@ const (
 // not override it there.
 const flagStrategyORT = "--strategy=ort"
 
+// rebaseCommand returns a rebase with the given options, with what the user or
+// the repository has set that would make it lose commits turned off. onto is the
+// commit that the rebase goes to; it can bring a .gitmodules of its own.
+func rebaseCommand(ctx context.Context, repoPath, branch, onto string, options ...string) ([]string, error) {
+	command := []string{"-c", configNoDirectoryRenames, "-c", configNoRecurse}
+	ignored, err := ignoredSubmodules(ctx, repoPath, onto)
+	if err != nil {
+		return nil, err
+	}
+	// With ignore=all two commits that only move submodules look like the same
+	// patch, and the one of the branch is dropped as applied.
+	for _, name := range ignored {
+		if strings.Contains(name, "=") {
+			// -c takes what follows the first "=" for the value.
+			return nil, &notMovedError{
+				status: SyncStatusSkipped,
+				detail: fmt.Sprintf("%s: the submodule %s has an ignore setting, which cannot be turned off for a name with = in it; remove the setting to sync", branch, name),
+			}
+		}
+		command = append(command, "-c", "submodule."+name+".ignore=none")
+	}
+	command = append(command, gitSubcmdRebase, flagNoAutoStash, flagStrategyORT)
+	return append(command, options...), nil
+}
+
+// ignoredSubmodules names the submodules with an ignore setting: in the config,
+// or in the .gitmodules of the working tree or of onto.
+func ignoredSubmodules(ctx context.Context, repoPath, onto string) ([]string, error) {
+	const prefix, suffix = "submodule.", ".ignore"
+	var names []string
+	for _, source := range [][]string{nil, {"--file", gitModulesFile}, {"--blob", onto + ":" + gitModulesFile}} {
+		args := append([]string{"config"}, source...)
+		out, err := answer(ctx, repoPath, append(args, "--name-only", flagNul, "--get-regexp", `^submodule\..*\.ignore$`)...)
+		if err != nil {
+			// Git fails when it finds none, and when there is no such file.
+			if err := onlyInterrupted(err); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		for _, key := range nulSeparated(out) {
+			names = append(names, strings.TrimSuffix(strings.TrimPrefix(key, prefix), suffix))
+		}
+	}
+	return sortedOnce(names), nil
+}
+
 // Rebase runs git rebase onto the given branch (e.g. "origin/main"), following
 // no directory rename. It fails when there are uncommitted changes. See
 // readyToRebase for what it would overwrite.
 func Rebase(ctx context.Context, repoPath, onto string) error {
-	out, err := run(ctx, repoPath, "-c", configNoDirectoryRenames, "-c", configNoRecurse, gitSubcmdRebase, flagNoAutoStash, flagStrategyORT, onto)
+	command, err := rebaseCommand(ctx, repoPath, "rebase onto "+onto, onto, onto)
+	if err != nil {
+		return err
+	}
+	out, err := run(ctx, repoPath, command...)
 	if err != nil {
 		return fmt.Errorf("rebase onto %s: %w: %s", onto, err, out)
 	}
@@ -165,6 +216,9 @@ func rebaseOrGoBack(ctx context.Context, repoPath, branch, onto, back string) er
 // whyNotRebased explains by the files why a rebase that failed with rebaseErr did
 // not start. It returns nil when they are not the reason.
 func whyNotRebased(ctx context.Context, repoPath, branch, onto string, rebaseErr error) error {
+	if stopped := (*notMovedError)(nil); errors.As(rebaseErr, &stopped) {
+		return stopped
+	}
 	writes, err := writesTo(ctx, repoPath, onto)
 	if err != nil {
 		return errors.Join(rebaseErr, err)

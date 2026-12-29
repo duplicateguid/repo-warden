@@ -106,7 +106,7 @@ func seedPullSuccess(r *gitStubRunner, repoPath string) {
 	r.set(repoPath, "", nil, "fetch", "--all", "--prune")
 	r.set(repoPath, upstream, nil, "rev-parse", "--symbolic-full-name", "@{upstream}")
 	r.set(repoPath, "0\t1", nil, "rev-list", "--left-right", "--count", "HEAD...@{upstream}")
-	r.set(repoPath, "main", nil, "rev-parse", "--abbrev-ref", "HEAD")
+	r.set(repoPath, "main", nil, "branch", "--show-current")
 	r.set(repoPath, "", nil, "diff", "--raw", "-z", "--no-renames", "--ignore-submodules=none", "HEAD", upstream, "--")
 	r.set(repoPath, "", nil, "status", "--porcelain=v2", "-z", "--untracked-files=no", "--ignore-submodules=dirty", "--no-renames")
 	r.set(repoPath, "", nil, "merge", "--ff-only", "--no-autostash", "--no-squash", "--no-overwrite-ignore", upstream)

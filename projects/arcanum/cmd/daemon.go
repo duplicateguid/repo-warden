@@ -92,7 +92,7 @@ Re-run this command to refresh the captured environment.`,
 			// Open the dashboard in the default browser.
 			dashboardURL := daemonDashboardURL()
 			fmt.Printf(twoColumnRowFormat, ui.Dim.Render("Dashboard →"), ui.CyanText.Bold(true).Render(dashboardURL))
-			_ = exec.Command("xdg-open", dashboardURL).Start()
+			openURL(platform.Current().OS, dashboardURL)
 
 			return nil
 		},

@@ -6,7 +6,6 @@ import (
 	"io"
 	"net"
 	"os"
-	"os/exec"
 
 	"github.com/spf13/cobra"
 	"udit.ca/arcanum/internal/auth"
@@ -96,7 +95,7 @@ func runDaemonForeground(ctx context.Context, port int) error {
 	dashboardURL := foregroundDashboardURL(foregroundScheme(tlsConfig.enabled), addr, port, urlHost)
 	printForegroundStartup(logWriter, dashboardURL, authToken)
 	warnIfNetworkExposed(logWriter, addr, tlsConfig.enabled)
-	openDashboard(dashboardURL, runningAsService)
+	openDashboard(platform.Current().OS, dashboardURL, runningAsService)
 
 	err = serveForeground(ctx, foregroundServeConfig{
 		cfg:              cfg,
@@ -256,11 +255,13 @@ func warnIfNetworkExposed(logWriter io.Writer, addr string, tlsEnabled bool) {
 			"WARNING: listening on %s, not loopback — anyone who can reach this port can read the auth token and open a terminal as you.%s Set listen_address to 127.0.0.1 instead.", addr, cleartext)))
 }
 
-func openDashboard(dashboardURL string, runningAsService bool) {
+// openDashboard opens the dashboard in the browser, unless the server runs as
+// a service, where nobody is there to see it.
+func openDashboard(goos, dashboardURL string, runningAsService bool) {
 	if runningAsService {
 		return
 	}
-	_ = exec.Command("xdg-open", dashboardURL).Start()
+	openURL(goos, dashboardURL)
 }
 
 // bindPrivilegedListener attempts the optional :80/:443 bind that makes a bare

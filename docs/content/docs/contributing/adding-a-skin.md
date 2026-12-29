@@ -55,6 +55,8 @@ Put them in `src/app/skins/<id>/` and list them in the skin's `slots` as lazy im
 | `dock` | The navigation in the panel header |
 | `secondaryRail` | The sub-section rail |
 
+A `repoCard` presenter must not render again because another card changed. Wrap it in `memo`, and take `ordinal` out of the props before it: the ordinal changes for every card that another one passes. `src/app/views/repoGrid.renderCount.test.tsx` counts the renders of each skin's cards.
+
 Do not test which skin is active in a view. If a view needs to differ, add a primitive, a slot or a definition field.
 
 ## Adding a slot

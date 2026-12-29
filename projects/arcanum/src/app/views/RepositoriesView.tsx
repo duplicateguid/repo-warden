@@ -71,32 +71,31 @@ interface RepoGridProps {
 function RepoGrid({ ws, which, trailing }: Readonly<RepoGridProps>) {
   const repos = which === 'pinned' ? ws.pinnedRepos : ws.unpinnedRepos;
   const gridClass = useRepoGridClass();
+  // Dragging works on positions in the whole list, not in this section.
+  const listIndex = useMemo(() => new Map(ws.repositories.map((repo, i) => [repo.id, i])), [ws.repositories]);
   return (
     <div className={gridClass}>
-      {repos.map((repo, position) => {
-        const originalIndex = ws.repositories.findIndex(r => r.id === repo.id);
-        return (
-          <SkinSlot
-            key={repo.id}
-            name="repoCard"
-            // The card's code loads on first use; hold its place so the landing view never blanks.
-            fallback={<RepoCardSkeleton />}
-            ordinal={position + 1}
-            repo={repo}
-            index={originalIndex}
-            onAction={ws.handleRepoAction}
-            moveRepo={ws.moveRepo}
-            onDrop={ws.onDropRepo}
-            isLoading={ws.loadingRepos.has(repo.id)}
-            isPinned={ws.pinnedIds.has(repo.id)}
-            isFrozen={ws.frozenIds.has(repo.id)}
-            isDndEnabled={ws.sortMode === 'manual'}
-            syncError={ws.syncErrors.get(repo.id)}
-            prDisplayFields={ws.prDisplayFields}
-            onPRLoaded={ws.handlePRLoaded}
-          />
-        );
-      })}
+      {repos.map((repo, position) => (
+        <SkinSlot
+          key={repo.id}
+          name="repoCard"
+          // The card's code loads on first use; hold its place so the landing view never blanks.
+          fallback={<RepoCardSkeleton />}
+          ordinal={position + 1}
+          repo={repo}
+          index={listIndex.get(repo.id) ?? -1}
+          onAction={ws.handleRepoAction}
+          moveRepo={ws.moveRepo}
+          onDrop={ws.onDropRepo}
+          isLoading={ws.loadingRepos.has(repo.id)}
+          isPinned={ws.pinnedIds.has(repo.id)}
+          isFrozen={ws.frozenIds.has(repo.id)}
+          isDndEnabled={ws.sortMode === 'manual'}
+          syncError={ws.syncErrors.get(repo.id)}
+          prDisplayFields={ws.prDisplayFields}
+          onPRLoaded={ws.handlePRLoaded}
+        />
+      ))}
       {trailing}
     </div>
   );

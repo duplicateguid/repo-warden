@@ -30,7 +30,7 @@ Pinned repositories appear first, in their own section.
 
 | Control | What it does |
 |---------|--------------|
-| **Sync All** | Fetches, rebases and pushes every repository that is not frozen. A summary counts what was synced, cleaned, unchanged, skipped and failed |
+| **Sync All** | Fetches, rebases and pushes every repository that is not frozen, eight at a time. A summary counts what was synced, cleaned, unchanged, skipped and failed |
 | Scan for repositories | Looks in every [scan root](../settings/#repositories) for new and removed repositories |
 | Fleet (lightning icon) | Runs a cantrip across all repositories. Output appears in a **Fleet Operations** pane beside the cards. Shown only while you have a cantrip with the scope "all repositories" |
 

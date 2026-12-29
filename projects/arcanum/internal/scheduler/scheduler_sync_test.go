@@ -150,7 +150,7 @@ func TestSyncAllRepos_RunsDistinctReposConcurrently(t *testing.T) {
 	installSyncFakeRunner(t, r)
 
 	s := New(nil, nil)
-	summary := s.syncAllRepos(t.Context(), repos, nil)
+	summary := refresh.SummarizeSyncs(s.syncAllRepos(t.Context(), repos, nil))
 
 	if summary.TotalRepos != len(repos) {
 		t.Fatalf("want %d repos, got %d", len(repos), summary.TotalRepos)
@@ -187,7 +187,7 @@ func TestSyncAllRepos_SerializesAliasedRepos(t *testing.T) {
 	installSyncFakeRunner(t, r)
 
 	s := New(nil, nil)
-	summary := s.syncAllRepos(t.Context(), repos, nil)
+	summary := refresh.SummarizeSyncs(s.syncAllRepos(t.Context(), repos, nil))
 
 	if summary.TotalRepos != len(repos) {
 		t.Fatalf("want %d repos, got %d", len(repos), summary.TotalRepos)
@@ -216,7 +216,7 @@ func TestSyncAllRepos_StableOrderAndCounts(t *testing.T) {
 	installSyncFakeRunner(t, r)
 
 	s := New(nil, nil)
-	summary := s.syncAllRepos(t.Context(), repos, nil)
+	summary := refresh.SummarizeSyncs(s.syncAllRepos(t.Context(), repos, nil))
 
 	if summary.TotalRepos != len(repos) {
 		t.Fatalf("want %d repos, got %d", len(repos), summary.TotalRepos)
@@ -263,7 +263,7 @@ func TestSyncAllRepos_SkipsExcluded(t *testing.T) {
 				},
 			})
 
-			summary := New(nil, nil).syncAllRepos(t.Context(), tt.repos, tt.excluded)
+			summary := refresh.SummarizeSyncs(New(nil, nil).syncAllRepos(t.Context(), tt.repos, tt.excluded))
 
 			if summary.TotalRepos != len(tt.repos) {
 				t.Errorf("TotalRepos = %d, want %d", summary.TotalRepos, len(tt.repos))

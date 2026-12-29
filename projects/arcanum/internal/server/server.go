@@ -299,7 +299,9 @@ func NewWithDeps(cfg *config.Config, gitSvc GitService, scanSvc Scanner, saver C
 func (s *Server) SetScheduler(sched *scheduler.Scheduler) {
 	s.scheduler = sched
 	sched.SetLocks(s.locks)
-	sched.SetAfterSync(s.autoPruneWorktrees)
+	sched.SetAfterSync(func(ctx context.Context, synced scheduler.Synced) {
+		s.autoPruneWorktrees(ctx, synced.OK, synced.Failed)
+	})
 	if s.eventBus != nil {
 		sched.SetEventBus(s.eventBus)
 	}

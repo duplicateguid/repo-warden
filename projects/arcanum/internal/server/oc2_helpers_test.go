@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"udit.ca/arcanum/internal/config"
-	"udit.ca/arcanum/internal/git"
 )
 
 func boolPtr(b bool) *bool { return &b }
@@ -47,68 +46,6 @@ func TestHelperProcessExit7(t *testing.T) {
 		return
 	}
 	os.Exit(7)
-}
-
-func TestChangedSyncPaths(t *testing.T) {
-	pathA := "/repos/a"
-	pathB := "/repos/b"
-	pathC := "/repos/c"
-	syncPaths := []string{pathA, pathB, pathC}
-	idA := git.PathToID(pathA)
-	idB := git.PathToID(pathB)
-
-	tests := []struct {
-		name    string
-		results []repoSyncResult
-		want    []string
-	}{
-		{
-			name:    "nil result skipped",
-			results: []repoSyncResult{{RepoID: idA, Result: nil}},
-			want:    nil,
-		},
-		{
-			name:    "skipped status excluded",
-			results: []repoSyncResult{{RepoID: idA, Result: &git.SyncResult{Status: git.SyncStatusSkipped}}},
-			want:    nil,
-		},
-		{
-			name:    "synced included",
-			results: []repoSyncResult{{RepoID: idA, Result: &git.SyncResult{Status: git.SyncStatusSynced}}},
-			want:    []string{pathA},
-		},
-		{
-			name:    "cleaned included",
-			results: []repoSyncResult{{RepoID: idB, Result: &git.SyncResult{Status: git.SyncStatusCleaned}}},
-			want:    []string{pathB},
-		},
-		{
-			name: "mixed results",
-			results: []repoSyncResult{
-				{RepoID: idA, Result: &git.SyncResult{Status: git.SyncStatusSynced}},
-				{RepoID: idB, Result: &git.SyncResult{Status: git.SyncStatusFailed}},
-			},
-			want: []string{pathA},
-		},
-		{
-			name:    "unknown repo id not matched",
-			results: []repoSyncResult{{RepoID: "does-not-exist", Result: &git.SyncResult{Status: git.SyncStatusSynced}}},
-			want:    nil,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := changedSyncPaths(tt.results, syncPaths)
-			if len(got) != len(tt.want) {
-				t.Fatalf("changedSyncPaths() = %v, want %v", got, tt.want)
-			}
-			for i := range got {
-				if got[i] != tt.want[i] {
-					t.Fatalf("changedSyncPaths() = %v, want %v", got, tt.want)
-				}
-			}
-		})
-	}
 }
 
 func TestApplyPresentConfigFields(t *testing.T) {

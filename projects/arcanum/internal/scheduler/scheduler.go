@@ -10,10 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/git"
 	"udit.ca/arcanum/internal/notification"
-	"udit.ca/arcanum/internal/parallel"
 	"udit.ca/arcanum/internal/refresh"
 	"udit.ca/arcanum/internal/repolock"
 )
@@ -26,7 +24,7 @@ type Scheduler struct {
 	interval      time.Duration
 	repos         func() []string
 	excluded      func(repoPath string) bool
-	afterSync     func(ctx context.Context, synced, failed []string)
+	afterSync     func(ctx context.Context, synced Synced)
 	runner        git.Runner
 	logWriter     io.Writer
 	lastRefreshed time.Time
@@ -35,6 +33,18 @@ type Scheduler struct {
 	ended         <-chan struct{}
 	eventBus      *notification.EventBus
 	locks         *repolock.Locks
+}
+
+// Synced says what one run of the schedule did, by the paths of the repositories.
+// Those that were excluded or busy are in none of the lists.
+type Synced struct {
+	// OK are the repositories whose sync went well, had nothing to do or was
+	// skipped.
+	OK []string
+	// Failed are those whose sync failed, or left uncommitted changes in a stash.
+	Failed []string
+	// Changed are those, of either kind, in which the sync changed something.
+	Changed []string
 }
 
 // run is one loop, from Start to its end.
@@ -172,11 +182,9 @@ func (s *Scheduler) SetExcludeFunc(excluded func(repoPath string) bool) {
 }
 
 // SetAfterSync sets a function each run of the schedule calls once its syncs
-// are done, with the repositories that were synced and those whose sync failed.
-// Excluded repositories are in neither. It runs before the refresh events are
-// published, and its context ends when the scheduler is stopped. A run that was
-// stopped does not call it.
-func (s *Scheduler) SetAfterSync(afterSync func(ctx context.Context, synced, failed []string)) {
+// are done. It runs before the refresh events are published, and its context ends
+// when the scheduler is stopped. A run that was stopped does not call it.
+func (s *Scheduler) SetAfterSync(afterSync func(ctx context.Context, synced Synced)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.afterSync = afterSync
@@ -253,7 +261,7 @@ func (s *Scheduler) doRefresh(ctx context.Context) {
 	_, _ = fmt.Fprintf(s.logWriter, "%s Auto-sync: syncing %d repos...\n",
 		time.Now().Format(logTimeLayout), len(repoList))
 
-	summary := s.syncAllRepos(ctx, repoList, excluded)
+	synced := s.syncAllRepos(ctx, repoList, excluded)
 
 	if ctx.Err() != nil || locks.Closed() {
 		// The repositories that were not reached did not fail, so there is no
@@ -263,6 +271,7 @@ func (s *Scheduler) doRefresh(ctx context.Context) {
 		return
 	}
 
+	summary := refresh.SummarizeSyncs(synced)
 	s.mu.Lock()
 	s.lastRefreshed = summary.FinishedAt
 	s.lastResult = summary
@@ -270,8 +279,7 @@ func (s *Scheduler) doRefresh(ctx context.Context) {
 	s.mu.Unlock()
 
 	if afterSync != nil {
-		synced, failed := splitSynced(summary, excluded)
-		afterSync(ctx, synced, failed)
+		afterSync(ctx, splitSynced(synced))
 	}
 	s.emitRefreshEvents(bus, summary)
 
@@ -281,125 +289,31 @@ func (s *Scheduler) doRefresh(ctx context.Context) {
 		summary.TotalSkipped, summary.TotalErrors)
 }
 
-// splitSynced separates the repositories of a run into those synced and those
-// whose sync failed, leaving out the excluded ones and the busy ones, which the
-// run did not sync.
-func splitSynced(summary *refresh.Summary, excluded func(string) bool) (synced, failed []string) {
-	for _, repo := range summary.Repos {
+// splitSynced separates the repositories of a run by what came of them.
+func splitSynced(repos []refresh.SyncedRepo) Synced {
+	synced := Synced{Changed: refresh.ChangedPaths(repos)}
+	for _, repo := range repos {
 		switch {
-		case excluded != nil && excluded(repo.Path):
-		case repo.Busy:
-		case repo.Error != "":
-			failed = append(failed, repo.Path)
+		case !repo.Attempted():
+		case repo.Failed():
+			synced.Failed = append(synced.Failed, repo.Path)
 		default:
-			synced = append(synced, repo.Path)
+			synced.OK = append(synced.OK, repo.Path)
 		}
 	}
-	return synced, failed
+	return synced
 }
 
-// syncAllRepos runs git.SyncRepo on each repo and builds a refresh.Summary
-// so existing event emission and status tracking remain compatible.
-func (s *Scheduler) syncAllRepos(ctx context.Context, repos []string, excluded func(string) bool) *refresh.Summary {
-	// git.SyncRepo runs a network fetch plus a rebase per repo and touches only
-	// per-repo state, so fan the work out across a bounded pool. Results are
-	// index-ordered and aggregated single-threaded, keeping counts deterministic.
+// syncAllRepos runs git.SyncRepo on each repo, holding it.
+func (s *Scheduler) syncAllRepos(ctx context.Context, repos []string, excluded func(string) bool) []refresh.SyncedRepo {
 	s.mu.RLock()
 	bus, locks := s.eventBus, s.locks
 	s.mu.RUnlock()
-	results := parallel.Map(repos, func(_ int, repoPath string) refresh.RepoResult {
-		if excluded != nil && excluded(repoPath) {
-			return syncResultToRepoResult(repoPath, &git.SyncResult{
-				Status: git.SyncStatusSkipped,
-				Detail: config.AutoSyncExcludedDetail,
-			}, nil)
-		}
-		return syncHeld(ctx, repoPath, locks, bus)
+	return refresh.SyncAll(repos, excluded, func(repoPath string) (*git.SyncResult, error) {
+		return refresh.SyncHeld(ctx, locks, bus, repoPath, func() (*git.SyncResult, error) {
+			return git.SyncRepo(ctx, repoPath)
+		})
 	})
-
-	return summarize(results)
-}
-
-// summarize counts the results of a run. A repository that failed is one error.
-func summarize(results []refresh.RepoResult) *refresh.Summary {
-	summary := &refresh.Summary{Repos: make([]refresh.RepoResult, 0, len(results))}
-	for _, rr := range results {
-		summary.Repos = append(summary.Repos, rr)
-
-		if rr.Error != "" {
-			summary.TotalErrors++
-		}
-		for _, br := range rr.Branches {
-			switch br.Status {
-			case refresh.StatusUpdated:
-				summary.TotalUpdated++
-			case refresh.StatusUpToDate:
-				summary.TotalUpToDate++
-			case refresh.StatusSkipped:
-				summary.TotalSkipped++
-			case refresh.StatusNoUpstream:
-				summary.TotalNoUpstream++
-			case refresh.StatusError, refresh.StatusUnrestored:
-				// Counted by the error of the repository.
-			}
-		}
-	}
-	summary.TotalRepos = len(results)
-	summary.FinishedAt = time.Now()
-	return summary
-}
-
-// syncHeld syncs one repository while holding it. The lock keeps worktrees of
-// one repository from running at once, and a checkout that someone else is
-// changing is left to them.
-func syncHeld(ctx context.Context, repoPath string, locks *repolock.Locks, bus *notification.EventBus) refresh.RepoResult {
-	release, err := locks.Acquire(ctx, repoPath)
-	if err != nil {
-		return refresh.NotRun(repoPath, err)
-	}
-	defer release()
-	result, err := git.SyncRepo(ctx, repoPath)
-	if err == nil && result.Status == git.SyncStatusUnrestored {
-		// Now, since a run that is stopped reports nothing at its end.
-		notification.PublishIfBus(bus, notification.Unrestored(git.PathToID(repoPath), filepath.Base(repoPath), result.Detail))
-	}
-	return syncResultToRepoResult(repoPath, result, err)
-}
-
-// syncResultToRepoResult maps a git.SyncResult to a refresh.RepoResult so the
-// scheduler's event and summary infrastructure stays compatible.
-func syncResultToRepoResult(repoPath string, result *git.SyncResult, err error) refresh.RepoResult {
-	rr := refresh.RepoResult{Path: repoPath}
-	if err != nil {
-		rr.Error = err.Error()
-		return rr
-	}
-	if result == nil {
-		rr.Error = "nil result"
-		return rr
-	}
-
-	br := refresh.BranchResult{
-		Name:   filepath.Base(repoPath),
-		Detail: result.Detail,
-	}
-	switch result.Status {
-	case git.SyncStatusSynced, git.SyncStatusCleaned:
-		br.Status = refresh.StatusUpdated
-	case git.SyncStatusSkipped:
-		br.Status = refresh.StatusSkipped
-		if result.DivergedBranch != "" {
-			br.Name, br.Diverged = result.DivergedBranch, true
-		}
-	case git.SyncStatusFailed:
-		br.Status = refresh.StatusError
-		rr.Error = result.Detail
-	case git.SyncStatusUnrestored:
-		br.Status = refresh.StatusUnrestored
-		rr.Error = result.Detail
-	}
-	rr.Branches = append(rr.Branches, br)
-	return rr
 }
 
 // emitRefreshEvents publishes notification events based on the refresh summary.

@@ -18,6 +18,7 @@ import (
 	"udit.ca/arcanum/internal/repolock"
 	"udit.ca/arcanum/internal/scheduler"
 	"udit.ca/arcanum/internal/security"
+	"udit.ca/arcanum/internal/testenv/gitfixture"
 )
 
 const (
@@ -138,10 +139,16 @@ func requireNone[T any](t *testing.T, what string, from <-chan T) {
 }
 
 // TestDrainLetsASyncFinish drains during a sync of every repository: the one
-// under way is finished, and nothing else is started.
+// under way is finished, and nothing else is started. The other is a worktree of
+// the same repository, so it waits for its turn.
 func TestDrainLetsASyncFinish(t *testing.T) {
 	g := newSlowSync()
-	first, second := t.TempDir(), t.TempDir()
+	first := gitfixture.Repo(t, 1)
+	worktrees, err := git.WorktreePaths(t.Context(), first)
+	if err != nil || len(worktrees) != 2 {
+		t.Fatalf("worktrees = %v, %v", worktrees, err)
+	}
+	second := worktrees[1]
 	srv, _ := newDrainServer(t, g, first, second)
 	all := inBackground(func() *httptest.ResponseRecorder {
 		return serveRecorder(srv, http.MethodPost, "/api/sync", "")
@@ -164,7 +171,7 @@ func TestDrainLetsASyncFinish(t *testing.T) {
 	}
 	body := awaitFrom(t, "answer", all).Body.String()
 	if !strings.Contains(body, `"detail":"finished"`) || !strings.Contains(body, repolock.ErrClosed.Error()) {
-		t.Errorf("body = %s, want the first finished and the second not started", body)
+		t.Errorf("body = %s, want one finished and the other not started", body)
 	}
 	if strings.Contains(body, `"error"`) {
 		t.Errorf("body = %s, want no error for a repository that was not started", body)

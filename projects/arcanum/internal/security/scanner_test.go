@@ -305,7 +305,7 @@ func TestRunScanPanicRecovery(t *testing.T) {
 	// external commands during the test.
 	s.running = nil
 
-	s.runScan(t.Context(), scanRequest{
+	s.runScan(t.Context(), &scanRequest{
 		repoID:   repoID,
 		repoPath: repoPath,
 		branch:   "main",
@@ -324,12 +324,12 @@ func TestProcessQueueSurvivesPanic(t *testing.T) {
 		log: func(format string, args ...any) {
 			logs = append(logs, fmt.Sprintf(format, args...))
 		},
-		queue: make(chan scanRequest, 10),
+		queue: make(chan *scanRequest, 10),
 	}
 
 	// Enqueue two requests — both will panic due to nil running map.
-	s.queue <- scanRequest{repoID: "repo-1", repoPath: t.TempDir(), branch: "main"}
-	s.queue <- scanRequest{repoID: "repo-2", repoPath: t.TempDir(), branch: "main"}
+	s.queue <- &scanRequest{repoID: "repo-1", repoPath: t.TempDir(), branch: "main"}
+	s.queue <- &scanRequest{repoID: "repo-2", repoPath: t.TempDir(), branch: "main"}
 	close(s.queue)
 
 	// processQueue should recover from both panics and drain the queue.

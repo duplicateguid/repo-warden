@@ -106,7 +106,7 @@ func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
 	s.publishSyncComplete(synced, summary)
 
 	writeJSON(w, http.StatusOK, repoSyncResults(synced))
-	s.detectEcosystemsAsync(repoPaths, refresh.ChangedPaths(synced))
+	s.followSyncs(repoPaths, refresh.ChangedPaths(synced))
 }
 
 // publishSyncComplete notifies the user of the end of a sync they asked for.
@@ -162,8 +162,12 @@ func (s *Server) handleRepoSync(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, syncResponse{Result: result, Repo: info})
 	}
 
-	if result != nil && result.Changed {
-		s.detectEcosystemsAsync([]string{repoPath}, []string{repoPath})
+	switch {
+	case result == nil:
+	case result.Changed:
+		s.followSyncs([]string{repoPath}, []string{repoPath})
+	case result.Status == git.SyncStatusUnchanged:
+		s.followSyncs([]string{repoPath}, nil)
 	}
 }
 
@@ -172,7 +176,7 @@ func (s *Server) handleSyncAll(w http.ResponseWriter, r *http.Request) {
 	synced := s.syncAll(r, repoPaths)
 
 	writeJSON(w, http.StatusOK, repoSyncResults(synced))
-	s.detectEcosystemsAsync(repoPaths, refresh.ChangedPaths(synced))
+	s.followSyncs(repoPaths, refresh.ChangedPaths(synced))
 }
 
 func (s *Server) handlePostSync(w http.ResponseWriter, r *http.Request) {
@@ -197,7 +201,7 @@ func (s *Server) handlePostSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.detectEcosystemsAsync(updatedPaths, updatedPaths)
+	s.followSyncs(updatedPaths, updatedPaths)
 
 	writeJSON(w, http.StatusAccepted, map[string]string{"status": "accepted"})
 }

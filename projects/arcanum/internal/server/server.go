@@ -295,16 +295,24 @@ func NewWithDeps(cfg *config.Config, gitSvc GitService, scanSvc Scanner, saver C
 
 // SetScheduler attaches a scheduler for auto-refresh functionality, before it
 // starts. It shares the server's repository locks and, if there is one, its event
-// bus. Each scheduled sync is followed by the automatic worktree prune.
+// bus. Each scheduled run is followed by a scan of the repositories it changed and
+// by the automatic worktree prune.
 func (s *Server) SetScheduler(sched *scheduler.Scheduler) {
 	s.scheduler = sched
 	sched.SetLocks(s.locks)
-	sched.SetAfterSync(func(ctx context.Context, synced scheduler.Synced) {
-		s.autoPruneWorktrees(ctx, synced.OK, synced.Failed)
-	})
+	sched.SetAfterSync(s.afterScheduledSync)
 	if s.eventBus != nil {
 		sched.SetEventBus(s.eventBus)
 	}
+}
+
+// afterScheduledSync does for a scheduled run what follows a sync from the
+// dashboard, and then prunes worktrees if that is on.
+func (s *Server) afterScheduledSync(ctx context.Context, synced scheduler.Synced) {
+	if len(synced.Changed) > 0 {
+		s.followSyncs(synced.Changed, synced.Changed)
+	}
+	s.autoPruneWorktrees(ctx, synced.OK, synced.Failed)
 }
 
 // Handler returns the HTTP handler (for testing with httptest).

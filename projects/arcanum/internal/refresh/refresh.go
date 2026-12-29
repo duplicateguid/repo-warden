@@ -269,7 +269,9 @@ func fastForwardBranch(ctx context.Context, repoPath string, b branchInfo, curre
 		// Not a pull: that would fetch again, and be stopped with ctx while it
 		// writes the files.
 		submodules := git.ReadSubmodules(ctx, r, repoPath)
-		_, err = r.Run(ctx, repoPath, "merge", "--ff-only", "@{upstream}")
+		// The helper of a sync: a bare merge overwrites ignored files, and can
+		// drop the update by the user's merge options.
+		err = git.ForRetry(git.FastForward(ctx, repoPath, b.name, "@{upstream}"))
 		if err == nil {
 			err = submodules.Update(ctx)
 		}

@@ -12,6 +12,8 @@ tags = ["cli", "git", "sync"]
 
 A normal run fetches all remotes (with `--prune`) and fast-forwards every local branch that is behind its upstream, including branches that are not checked out. Without a `repo-name` it covers every tracked repository.
 
+The checked-out branch is fast-forwarded with the same protections as [`arc pull`](../pull/): uncommitted changes to files that the update does not change stay, and a changed, untracked or ignored file where the update writes, or a checked-out submodule that it would replace, makes that branch fail with the names of the files. Your merge strategy settings are ignored. A refresh never clears the blocked state of a repository: only [`arc sync`](../sync/) does.
+
 With `--dry-run` it does not fetch or move any branch. It reports which branches would be fast-forwarded (`would fast-forward (N behind)`), judging from the tracking refs as of the last fetch, so commits pushed since then are not shown.
 
 {{< cli "refresh" >}}

@@ -176,6 +176,8 @@ func without(names, others []string) []string {
 
 const (
 	configNoRecurse = recurseOption + "=false"
+	// configTwoHead overrides a strategy that the user set for merges of two heads.
+	configTwoHead = "pull.twohead=ort"
 	// configNoDirectoryRenames keeps a new file of a replayed commit in the
 	// directory where the user put it, although upstream renamed that one. Git
 	// would otherwise write it to a path that nothing has looked at.
@@ -217,7 +219,7 @@ func FastForward(ctx context.Context, repoPath, branch, ref string) error {
 // `-s ours` as a merge option of the branch, or pull.twohead=ours, git makes a
 // merge commit that drops the update, and reports success.
 func plainMergeSettings(ctx context.Context, repoPath, branch string) ([]string, error) {
-	settings := []string{"-c", configNoDirectoryRenames, "-c", configNoRecurse, "-c", "pull.twohead=ort"}
+	settings := []string{"-c", configNoDirectoryRenames, "-c", configNoRecurse, "-c", configTwoHead}
 	option := "branch." + branch + ".mergeOptions"
 	if !strings.Contains(option, "=") {
 		return append(settings, "-c", option+"="), nil

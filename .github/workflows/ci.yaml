@@ -20,7 +20,8 @@ on:
       - '!*.md'
       - '!.github/**'
       - '.github/workflows/ci.yaml'
-  # To retry a release by hand.
+  # To run the build by hand. It publishes nothing, since a release needs a push
+  # to main: to retry one, re-run the failed run of that push.
   workflow_dispatch:
 
 permissions:
@@ -42,9 +43,12 @@ jobs:
     with:
       docs: false # docs.yaml builds and deploys the site
       mise: true # the builds run on the runner, with the tools of mise.toml
-      # `arc update` downloads the file named arc.
+      # `arc update` downloads the file named arc on Linux. The macOS binaries are
+      # built on main only, the one place this list is read.
       release-files: |
         artifacts/projects/arcanum/arc
+        artifacts/projects/arcanum/arc-darwin-arm64
+        artifacts/projects/arcanum/arc-darwin-amd64
         artifacts/projects/arcanum/SHA256SUMS
 
   # Last, so that every job above has a time. It also runs after a failure.

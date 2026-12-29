@@ -24,10 +24,14 @@ The dashboard cannot install or update plugins. Use [`arc rune`](../runes/) and 
 ## From the command line
 
 ```bash
-arc codex list                    # everything in the registry
-arc codex search <query>          # by name, description or tags
-arc codex info <name>             # one entry
+arc codex list
+arc codex search <query>
+arc codex info <name>
 ```
+
+- `arc codex list`: everything in the registry
+- `arc codex search <query>`: by name, description or tags
+- `arc codex info <name>`: one entry
 
 The Codex is for discovery only. `arc rune install` and `arc aspect install` take a [source](../runes/#sources), not a Codex name.
 

@@ -28,10 +28,12 @@ cd ~/Git/arcanum
 arc golem build images
 arc golem deploy --cluster staging
 arc golem validate
-arc golem repo-version            # needs: gol plugin install semver
+arc golem repo-version
 
 arc cantrip run golem-build-images --repo ~/Git/arcanum
 ```
+
+`arc golem repo-version` needs the semver plugin: `gol plugin install semver`.
 
 In the dashboard, press `Ctrl+K` on a golem repository's card and pick a **Golem** cantrip, or open the repository and use its **Golem** tab.
 

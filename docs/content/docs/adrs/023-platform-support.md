@@ -28,7 +28,7 @@ Releases held one Linux binary. The service, the restart after an update, the UR
 
 ## Decision Outcome
 
-Chosen option: **Linux first, macOS published with stated gaps, Windows through WSL**. Most of Arcanum works on macOS as it is. Full support is code that nobody can run before releasing it. A native Windows build would have no terminal, no service and no Zellij, and could not rename a new binary over the running one.
+Chosen option: **Linux first, macOS published with stated gaps, Windows through WSL**. Most of Arcanum is expected to work on macOS as it is. Full support is code that nobody can run before releasing it. A native Windows build would have no terminal, no service and no Zellij, and could not rename a new binary over the running one.
 
 - Linux/amd64 is the platform that is developed and tested. macOS binaries (`arm64`, `amd64`) are built and published from `main` only. Pull requests only vet the Go code for macOS.
 - On a platform where something cannot work, it is absent or says so. CLI commands that cannot work are not registered, a run-time check made while the command tree is built, so that a test on Linux covers both trees. Build tags would leave the macOS tree uncompiled and untested.
@@ -39,7 +39,7 @@ Chosen option: **Linux first, macOS published with stated gaps, Windows through 
 
 ### Positive
 
-- macOS users can install a release and update it with `arc update`.
+- macOS users are expected to be able to install a release and update it with `arc update`.
 - A control that cannot work says why, instead of failing with an error from `systemctl`.
 - Adding support for something is a change to one capability and its implementation.
 

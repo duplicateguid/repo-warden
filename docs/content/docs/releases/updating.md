@@ -9,9 +9,12 @@ tags = ["release", "update"]
 +++
 
 ```bash
-arc update                    # install the latest release
-arc update --version 0.23.0   # install a specific one, for example to roll back
+arc update
+arc update --version 0.23.0
 ```
+
+- `arc update`: install the latest release
+- `arc update --version 0.23.0`: install a specific one, for example to roll back
 
 On Linux, the daemon also checks by itself, about 10 seconds after it starts and then every 24 hours. When it installs a release, the service restarts to run it. Turn this off with [`auto_update`](../../configuration/):
 

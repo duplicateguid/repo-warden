@@ -15,9 +15,12 @@ Stages everything (`git add -A`, including untracked files), amends the last com
 {{< cli "amend" >}}
 
 ```bash
-arc amend atlas-api                              # amend and force push
-arc amend atlas-api -m "fix: round totals"       # also change the message
+arc amend atlas-api
+arc amend atlas-api -m "fix: round totals"
 ```
+
+- `arc amend atlas-api`: amend and force push
+- `arc amend atlas-api -m "fix: round totals"`: also change the message
 
 | Argument / Flag | Description |
 |-----------------|-------------|

@@ -264,7 +264,7 @@ const agentTimeout = 15 * time.Minute
 // it is killed. It is more than other commands get: Claude Code starts the
 // shells of its tools in sessions of their own, where stopping the agent's
 // session does not reach them, so only the agent itself can stop them.
-const agentWaitDelay = 10 * time.Second
+var agentWaitDelay = 10 * time.Second
 
 // streamAgent invokes the agent CLI and streams output line by line. It returns
 // once the agent has ended, even if the agent left something running that still

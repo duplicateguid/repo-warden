@@ -69,21 +69,29 @@ func TestPRReadsAreBoundedByTheCommandContext(t *testing.T) {
 		},
 	}
 
-	for _, stub := range stubs {
-		for _, tc := range calls {
-			t.Run(stub.name+"/"+tc.name, func(t *testing.T) {
-				ghPath := wedgedGH(t, stub.script)
-				ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
-				t.Cleanup(cancel)
+	// The cases wait side by side. Standard output is redirected once around
+	// all of them, because it is the process's: the group returns only when its
+	// parallel subtests have.
+	_ = captureStdout(t, func() {
+		t.Run("cases", func(t *testing.T) {
+			for _, stub := range stubs {
+				for _, tc := range calls {
+					t.Run(stub.name+"/"+tc.name, func(t *testing.T) {
+						t.Parallel()
+						ghPath := wedgedGH(t, stub.script)
+						ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+						t.Cleanup(cancel)
 
-				start := time.Now()
-				assertPRCallReturns(t, func() { _ = captureStdout(t, func() { tc.call(ctx, ghPath) }) })
-				if elapsed := time.Since(start); elapsed > 10*time.Second {
-					t.Fatalf("returned only after %s; the deadline did not interrupt it", elapsed)
+						start := time.Now()
+						assertPRCallReturns(t, func() { tc.call(ctx, ghPath) })
+						if elapsed := time.Since(start); elapsed > 10*time.Second {
+							t.Fatalf("returned only after %s; the deadline did not interrupt it", elapsed)
+						}
+					})
 				}
-			})
-		}
-	}
+			}
+		})
+	})
 }
 
 // assertPRCallReturns fails rather than hangs when the bound does not hold. A

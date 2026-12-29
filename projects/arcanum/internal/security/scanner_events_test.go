@@ -4,7 +4,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"udit.ca/arcanum/internal/notification"
 )
@@ -47,7 +46,7 @@ func TestScanner_EmitsScanCompleteEvent(t *testing.T) {
 	result.RepoPath = "/home/user/test-repo"
 	s.emitScanCompleteEvent(result)
 
-	time.Sleep(200 * time.Millisecond)
+	unsub() // returns once the handler has had every event
 
 	mu.Lock()
 	defer mu.Unlock()
@@ -107,7 +106,7 @@ func TestScanner_ScanCompleteEventSeverity(t *testing.T) {
 			result.ComputeSummary()
 
 			s.emitScanCompleteEvent(result)
-			time.Sleep(200 * time.Millisecond)
+			unsub() // returns once the handler has had every event
 
 			mu.Lock()
 			defer mu.Unlock()
@@ -142,7 +141,7 @@ func TestScanner_EmitsScanFailedEvent(t *testing.T) {
 
 	s.emitScanFailedEvent("test-repo", "/home/user/test-repo", "scan cancelled")
 
-	time.Sleep(200 * time.Millisecond)
+	unsub() // returns once the handler has had every event
 
 	mu.Lock()
 	defer mu.Unlock()

@@ -39,8 +39,13 @@ func shellQuote(s string) string { return shellenv.Quote(s) }
 func boundedCommand(ctx context.Context, dir, name string, args ...string) *boundedexec.Cmd {
 	cmd := boundedexec.Command(ctx, name, args...).TerminateFirst().KillGroup()
 	cmd.Dir = dir
+	cmd.WaitDelay = commandWaitDelay
 	return cmd
 }
+
+// commandWaitDelay is how long a command that was asked to stop, or that left
+// something on its output, is waited for. Tests shorten it.
+var commandWaitDelay = boundedexec.DefaultWaitDelay
 
 // runCommand executes a shell command with a timeout. POSIX hosts use a login
 // shell so the user's profile is sourced; Windows deliberately does not, so the

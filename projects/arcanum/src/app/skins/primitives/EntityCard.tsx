@@ -18,7 +18,7 @@ export type EntityCardProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> &
   CardLook & {
     ref?: Ref<HTMLDivElement>;
     /** Printed in both top corners on paper; not shown on a panel. */
-    numeral?: string;
+    numeral?: ReactNode;
     numeralClassName?: string;
     /** Replaces the left numeral, e.g. a drag handle. */
     corner?: ReactNode;

@@ -23,7 +23,7 @@ Download the binary and its checksum from the [latest release](https://github.co
 ```bash
 dir=$(mktemp -d)
 gh release download --repo duplicateguid/repo-warden -p arc -p SHA256SUMS -D "$dir"
-(cd "$dir" && sha256sum -c SHA256SUMS)
+(cd "$dir" && sha256sum -c --ignore-missing SHA256SUMS)
 mkdir -p ~/bin
 install -m 755 "$dir/arc" ~/bin/arc
 ```

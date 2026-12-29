@@ -22,7 +22,7 @@ The build first vets the Go code for macOS (see [Fast Checks](#fast-checks)), th
 service, runs all three, reinstalls or restarts the service, and runs
 `task host-setup`. Both builders use the mise-pinned host toolchain by default.
 
-The frontend is embedded in the Go binary via `//go:embed all:dist`, so the first two stages run in that order. `task build-arcanum` clears `artifacts/projects/arcanum/` first and leaves the binaries and their `SHA256SUMS` there, with the frontend coverage report in `test-results/lcov.info`. Only `arc`, for Linux, is built, except in CI on `main`: a push or a manual run there also builds `arc-darwin-arm64` and `arc-darwin-amd64`. To use containerized builders instead of the host toolchain, run `task build-arcanum LOCAL_BUILD_ARG=`.
+The frontend is embedded in the Go binary via `//go:embed all:dist`, so the first two stages run in that order. `task build-arcanum` clears `artifacts/projects/arcanum/` first and leaves the binaries and their `SHA256SUMS` there, with the frontend coverage report in `test-results/lcov.info`. Only `arc`, for Linux, is built, except in CI on `main`: a push or a manual run there also builds `arc-darwin-arm64` and `arc-darwin-amd64`. To use containerized builders instead of the host toolchain, run `task build-arcanum LOCAL_BUILD_ARG=`. The macOS vet still runs with the host Go that `task setup` provisioned, even in containerized mode.
 
 ## Fast Checks
 

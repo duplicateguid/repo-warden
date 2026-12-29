@@ -1,5 +1,7 @@
 // Package usage keeps a local record of which features are used and which
 // errors occur, so the Stats view can show them. Nothing leaves this machine.
+//
+// Entry points: NewStore and Store.Report.
 package usage
 
 import (

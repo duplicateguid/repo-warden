@@ -4,6 +4,8 @@
 // which on a developer's machine is shared with the running daemon. Every test
 // package therefore calls Run from its TestMain; TestEveryPackageIsIsolated
 // fails for one that does not.
+//
+// Only tests may import it. Entry points: Run and Isolate.
 package testenv
 
 import (

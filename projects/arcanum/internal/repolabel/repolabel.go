@@ -1,6 +1,8 @@
 // Package repolabel produces the short label shown under a repository's name
 // on a Tarot card: it cleans labels typed by the user and asks the configured
 // AI CLI to suggest one.
+//
+// Entry points: Clean and Suggest.
 package repolabel
 
 import (

@@ -12,6 +12,8 @@
 // auto-fix: a configured model that is no longer offered is upgraded to the
 // newest surviving model in the same family (claude-opus-4.6 -> claude-opus-5),
 // falling back to Default when nothing comparable remains.
+//
+// Entry points: NewLister, Lister.List and Resolve.
 package copilotmodels
 
 import (

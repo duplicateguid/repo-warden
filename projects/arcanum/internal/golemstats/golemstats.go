@@ -1,6 +1,8 @@
 // Package golemstats gives the stats golem saves on this machine for one
 // repository: from `gol stats --json`, or else by summarising the saved runs
 // itself, the way `gol stats` does.
+//
+// It only reads those runs. Entry points: Gol.Stats, Load and Summarise.
 package golemstats
 
 import (

@@ -1,5 +1,7 @@
 // Package notification provides a notification system with an in-process event
 // bus, persistent store, and WebSocket push channel for real-time delivery.
+//
+// Entry points: NewEventBus, NewHub and NewDigester.
 package notification
 
 import (

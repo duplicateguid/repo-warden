@@ -1,5 +1,7 @@
 // Package safepath builds file paths from names that come from outside the
 // program, such as a request parameter.
+//
+// Entry point: Join.
 package safepath
 
 import (

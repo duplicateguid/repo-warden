@@ -14,6 +14,8 @@
 //
 // It also builds what child processes run with: an executable search path and
 // environment that hold up when Arcanum itself runs as a systemd service.
+//
+// Entry points: Path, Args and CommandEnv.
 package shellenv
 
 import (

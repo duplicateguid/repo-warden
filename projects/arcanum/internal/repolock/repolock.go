@@ -2,6 +2,8 @@
 // repository at once. Whatever moves HEAD, stashes or rewrites a branch holds
 // the repository first. It does not reach another process, such as an arc
 // command run beside the daemon.
+//
+// Entry points: New and Locks.Acquire.
 package repolock
 
 import (

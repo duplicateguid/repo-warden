@@ -32,42 +32,59 @@ func unsafeToRebase(ctx context.Context, repoPath, onto string) (*SyncResult, er
 	return replayInTheWay(ctx, repoPath, onto)
 }
 
-// replayInTheWay returns a result that skips the sync when a file that is not
-// tracked is at a path that a commit of the branch touches. A rebase onto the
-// commit replays those one by one, so it writes paths that neither HEAD nor the
-// commit has.
+// replayInTheWay returns a result that skips the sync when a commit of the
+// branch writes over something that is not committed. A rebase onto the commit
+// replays those one by one, so it writes paths that neither HEAD nor the commit
+// has.
 func replayInTheWay(ctx context.Context, repoPath, onto string) (*SyncResult, error) {
 	out, err := answer(ctx, repoPath, "log", "--format=", "--no-show-signature", flagRaw, flagNul, "--no-renames", flagShowSubmodules, onto+".."+gitRefHead, endOfOptions)
 	if err != nil {
 		return nil, fmt.Errorf("listing the commits that are not in %s: %w: %s", onto, err, out)
 	}
-	found, err := untrackedAtWrites(ctx, repoPath, out)
-	if err != nil || found == "" {
+	writes, err := parseWrites(out)
+	if err != nil {
 		return nil, err
 	}
-	return &SyncResult{
-		Status: SyncStatusSkipped,
-		Detail: fmt.Sprintf("%s is not tracked here, and a commit of the branch touches it; move it away to sync", found),
-	}, nil
+	return skipForWrites(ctx, repoPath, writes, writes,
+		"%s is not tracked here, and a commit of the branch touches it; move it away to sync",
+		"%s is a submodule here, and a commit of the branch puts something else there; move it away to sync")
 }
 
-// additionInTheWay returns a result that skips the sync when a file that is not
-// tracked is where a rebase onto the commit would write a file that the commit
-// adds. A rebase overwrites an ignored one, and has no option to refuse. Whether
-// it is ignored now says nothing: the stash puts the committed rules back.
+// additionInTheWay returns a result that skips the sync when a rebase onto the
+// commit would write over something that is not committed: an untracked file
+// where the commit adds one, or a submodule where it has something else. A
+// rebase overwrites an ignored file, and has no option to refuse. Whether it is
+// ignored now says nothing: the stash puts the committed rules back.
 func additionInTheWay(ctx context.Context, repoPath, onto string) (*SyncResult, error) {
-	out, err := answer(ctx, repoPath, "diff", flagRaw, flagNul, "--diff-filter=A", "--no-renames", flagShowSubmodules, gitRefHead, onto, endOfOptions)
+	out, err := answer(ctx, repoPath, "diff", flagRaw, flagNul, "--diff-filter=AT", "--no-renames", flagShowSubmodules, gitRefHead, onto, endOfOptions)
 	if err != nil {
 		return nil, fmt.Errorf("comparing with %s: %w: %s", onto, err, out)
 	}
-	found, err := untrackedAtWrites(ctx, repoPath, out)
+	writes, err := parseWrites(out)
+	if err != nil {
+		return nil, err
+	}
+	// A file that only changes its type is tracked, so the stash has it.
+	added := slices.DeleteFunc(slices.Clone(writes), func(w write) bool { return w.status == statusTypeChanged })
+	return skipForWrites(ctx, repoPath, writes, added,
+		"%s is not tracked here, and "+onto+" adds a file in its place; move it away to sync",
+		"%s is a submodule here, and "+onto+" puts something else there; move it away to sync")
+}
+
+// skipForWrites returns a result that skips the sync for a submodule that one of
+// the writes replaces, or for an untracked file where one of added is written,
+// each with its own format for the name. It returns nil when there is neither.
+func skipForWrites(ctx context.Context, repoPath string, writes, added []write, untrackedFmt, submoduleFmt string) (*SyncResult, error) {
+	format := submoduleFmt
+	found, err := submoduleReplaced(ctx, repoPath, writes)
+	if err == nil && found == "" {
+		format = untrackedFmt
+		found, err = untrackedAtWrites(ctx, repoPath, added)
+	}
 	if err != nil || found == "" {
 		return nil, err
 	}
-	return &SyncResult{
-		Status: SyncStatusSkipped,
-		Detail: fmt.Sprintf("%s is not tracked here, and %s adds a file in its place; move it away to sync", found, onto),
-	}, nil
+	return &SyncResult{Status: SyncStatusSkipped, Detail: fmt.Sprintf(format, found)}, nil
 }
 
 const (
@@ -76,20 +93,36 @@ const (
 	flagShowSubmodules = "--ignore-submodules=none"
 	modeSubmodule      = "160000"
 	modeNone           = "000000"
+	statusTypeChanged  = "T"
 )
 
-// untrackedAtWrites is untrackedAt for the paths in raw, which is what a diff
-// printed with --raw -z. Git keeps a directory where it adds a submodule, so one
-// there is not in the way; a file or a link there is deleted.
-func untrackedAtWrites(ctx context.Context, repoPath, raw string) (string, error) {
-	var paths []string
+// write is one path of a diff: what it was, what it becomes and how git calls
+// that change.
+type write struct {
+	from, to, status, path string
+}
+
+// parseWrites reads what a diff printed with --raw -z.
+func parseWrites(raw string) ([]write, error) {
+	var writes []write
 	for pair := range slices.Chunk(nulSeparated(raw), 2) {
-		modes := strings.Fields(strings.TrimPrefix(pair[0], ":"))
-		if len(pair) != 2 || len(modes) != 5 {
-			return "", fmt.Errorf("listing what a rebase writes: unexpected output: %s", raw)
+		fields := strings.Fields(strings.TrimPrefix(pair[0], ":"))
+		if len(pair) != 2 || len(fields) != 5 {
+			return nil, fmt.Errorf("listing what a rebase writes: unexpected output: %s", raw)
 		}
-		if !isSubmodule(modes[0], modes[1]) || !isDirectory(filepath.Join(repoPath, pair[1])) {
-			paths = append(paths, pair[1])
+		writes = append(writes, write{from: fields[0], to: fields[1], status: fields[4], path: pair[1]})
+	}
+	return writes, nil
+}
+
+// untrackedAtWrites is untrackedAt for the paths of the writes. Git keeps a
+// directory where it adds a submodule, so one there is not in the way; a file or
+// a link there, or above it, is deleted.
+func untrackedAtWrites(ctx context.Context, repoPath string, writes []write) (string, error) {
+	var paths []string
+	for _, w := range writes {
+		if !isSubmodule(w.from, w.to) || !isOwnDirectory(repoPath, w.path) {
+			paths = append(paths, w.path)
 		}
 	}
 	slices.Sort(paths)
@@ -102,9 +135,64 @@ func isSubmodule(from, to string) bool {
 	return to == modeSubmodule || to == modeNone && from == modeSubmodule
 }
 
-func isDirectory(path string) bool {
-	info, err := os.Lstat(path)
+// isOwnDirectory reports whether name is a directory, reached without a link.
+func isOwnDirectory(repoPath, name string) bool {
+	if occupant(repoPath, name) != name {
+		return false
+	}
+	info, err := os.Lstat(filepath.Join(repoPath, name))
 	return err == nil && info.IsDir()
+}
+
+// submoduleReplaced returns a submodule with content that one of the writes
+// replaces by something else, or "". Git lists nothing in a submodule as
+// untracked, and a stash leaves it out. A write replaces it at its path, below it
+// or above it.
+func submoduleReplaced(ctx context.Context, repoPath string, writes []write) (string, error) {
+	var written []string
+	for _, w := range writes {
+		if w.to != modeSubmodule && w.to != modeNone {
+			written = append(written, w.path)
+		}
+	}
+	if len(written) == 0 {
+		return "", nil
+	}
+	links, err := submodulesWithContent(ctx, repoPath)
+	if err != nil {
+		return "", err
+	}
+	for _, link := range links {
+		if slices.ContainsFunc(written, func(name string) bool { return within(name, link) || within(link, name) }) {
+			return link, nil
+		}
+	}
+	return "", nil
+}
+
+// within reports whether name is dir or is below it.
+func within(name, dir string) bool {
+	return name == dir || strings.HasPrefix(name, dir+"/")
+}
+
+// submodulesWithContent returns the submodules of the index whose directory is
+// not empty. One that cannot be read counts as not empty.
+func submodulesWithContent(ctx context.Context, repoPath string) ([]string, error) {
+	out, err := answer(ctx, repoPath, gitSubcmdLsFiles, "--stage", flagNul)
+	if err != nil {
+		return nil, fmt.Errorf("reading the index: %w: %s", err, out)
+	}
+	var links []string
+	for _, line := range nulSeparated(out) {
+		head, name, _ := strings.Cut(line, "\t")
+		if !strings.HasPrefix(head, modeSubmodule) || !isOwnDirectory(repoPath, name) {
+			continue
+		}
+		if entries, err := os.ReadDir(filepath.Join(repoPath, name)); err != nil || len(entries) > 0 {
+			links = append(links, name)
+		}
+	}
+	return links, nil
 }
 
 // backAt returns HEAD to savedHead for a sync that stops with result or err,

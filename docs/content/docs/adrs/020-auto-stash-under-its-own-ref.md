@@ -32,6 +32,7 @@ Chosen option: **a ref of our own**, `refs/arcanum/autostash/<token>`. It is cre
 - A sync fetches, and stashes only once it knows that `HEAD` has to move.
 - Only tracked files are stashed. Untracked ones stay in place, and git refuses an update that would overwrite one.
 - Ignored files stay in place too. Git overwrites one where an update writes a file, so the fast-forward and the checkout run with `--no-overwrite-ignore`. A rebase has no such option, so before each one the sync looks for a file that git does not track at a path that the new base adds, and at a path that a commit of `<base>..HEAD` touches, since a replay writes those even when neither end has them. It is skipped when there is one. Whether the file is ignored at that moment does not count: the stash puts back the committed rules, and the new base can bring others.
+- Git lists nothing in a submodule as untracked, and a stash leaves it out. So a rebase is also skipped when the new base, or a commit of `<base>..HEAD`, puts something other than a submodule at, below or above a submodule whose directory is not empty. The fast-forward and the checkout of the default branch have no such check, and `--no-overwrite-ignore` does not cover it: git deletes a checked-out submodule that they turn into a file or a link (#162).
 - A rebase and the restore of a stash run with `merge.directoryRenames=false`, so that a new file is not carried to a path that was not looked at.
 - Before the reset, the stash is compared with the working tree. The sync is skipped if a tracked file was edited since, if something untracked is in the place of a tracked file, which a reset would delete, or if a file marked assume-unchanged has other content than the index, which a stash leaves out and a reset overwrites. Aborting a rebase resets too, so the sync looks for such a file before each rebase, with or without something to stash.
 - `HEAD` is put back with `git reset --keep`, which refuses to overwrite what was edited since. After a failed push it is put back only if it is still the rebased commit, so a commit made during the push stays on the branch.
@@ -50,6 +51,7 @@ Chosen option: **a ref of our own**, `refs/arcanum/autostash/<token>`. It is cre
 - An untracked or ignored file at a path that the update adds stops the sync until the user moves it. Before, the sync went on and the restore failed, or the ignored file was replaced.
 - An edited assume-unchanged file stops every sync that has to stash or rebase, until the user unmarks or reverts it.
 - A file that git does not track, at a path that a commit of the branch touches, stops every sync that rebases it, until the user moves the file or the commit leaves the branch.
+- An update that replaces a checked-out submodule stops every sync that rebases it, until the user moves the directory away.
 - After upstream renamed a directory, a new file of the user's stays in the old one.
 - The stash is still held during the push of a rebased branch, since a failed push has to put the branch back.
 - While a sync runs, or after it was killed and until the next one, its stash is not in `git stash list`.

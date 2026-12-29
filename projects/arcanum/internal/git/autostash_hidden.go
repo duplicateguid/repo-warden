@@ -15,7 +15,6 @@ const (
 	gitSubcmdCatFile    = "cat-file"
 
 	modeSymlink = "120000"
-	modeGitlink = "160000"
 )
 
 // hiddenEditFmt says why a file that hiddenEdit returns stops a sync.
@@ -81,7 +80,7 @@ func firstEdited(ctx context.Context, repoPath string, paths []string) (string, 
 	for _, entry := range entries {
 		info, err := os.Lstat(filepath.Join(repoPath, entry.path))
 		switch {
-		case err != nil || entry.mode == modeGitlink:
+		case err != nil || entry.mode == modeSubmodule:
 		case entry.mode == modeSymlink:
 			if !sameLink(ctx, repoPath, entry) {
 				return entry.path, nil
@@ -116,30 +115,47 @@ func indexEntries(ctx context.Context, repoPath string, paths []string) ([]index
 	return entries, nil
 }
 
-// firstWithOtherContent hashes the files as `git add` would, and returns the
-// first whose content is not the object that the index has.
+// firstWithOtherContent returns the first file whose content is not the object
+// that the index has, neither as `git add` would hash it nor as it is. The second
+// covers one with CRLF endings that was committed so, which `git add` would now
+// change.
 func firstWithOtherContent(ctx context.Context, repoPath string, files []indexEntry) (string, error) {
-	if len(files) == 0 {
-		return "", nil
+	changed, err := notHashingTo(ctx, repoPath, files)
+	if err == nil {
+		changed, err = notHashingTo(ctx, repoPath, changed, "--no-filters")
 	}
-	args := []string{gitSubcmdHashObject, endOfOptions}
+	if err != nil || len(changed) == 0 {
+		return "", err
+	}
+	return changed[0].path, nil
+}
+
+// notHashingTo hashes the files with the options, and returns those that do not
+// come out as the object that the index has.
+func notHashingTo(ctx context.Context, repoPath string, files []indexEntry, options ...string) ([]indexEntry, error) {
+	if len(files) == 0 {
+		return nil, nil
+	}
+	args := append([]string{gitSubcmdHashObject}, options...)
+	args = append(args, endOfOptions)
 	for _, file := range files {
 		args = append(args, file.path)
 	}
 	out, err := answer(ctx, repoPath, args...)
 	if err != nil {
-		return "", fmt.Errorf("comparing with the index: %w: %s", err, out)
+		return nil, fmt.Errorf("comparing with the index: %w: %s", err, out)
 	}
 	objects := strings.Fields(out)
 	if len(objects) != len(files) {
-		return "", fmt.Errorf("comparing with the index: unexpected output: %s", out)
+		return nil, fmt.Errorf("comparing with the index: unexpected output: %s", out)
 	}
+	var other []indexEntry
 	for i, file := range files {
 		if objects[i] != file.object {
-			return file.path, nil
+			other = append(other, file)
 		}
 	}
-	return "", nil
+	return other, nil
 }
 
 // sameLink reports whether a symbolic link points where the index says. When

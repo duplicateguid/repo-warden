@@ -95,6 +95,47 @@ func TestSyncRepo_UneditedHiddenFilesDoNotStopIt(t *testing.T) {
 	}
 }
 
+// TestSyncRepo_HiddenFileWithCRLF has a marked file that was committed with CRLF
+// endings, which git would now turn into LF when it hashes the file.
+func TestSyncRepo_HiddenFileWithCRLF(t *testing.T) {
+	t.Parallel()
+	const committed = "one\r\ntwo\r\n"
+	autocrlf := func(e *sharedBranchEnv) { gitRun(e.t, e.mine, "config", "core.autocrlf", "input") }
+	textAuto := func(e *sharedBranchEnv) { e.write(".git/info/attributes", "* text=auto\n") }
+	tests := []struct {
+		name       string
+		setting    func(e *sharedBranchEnv)
+		content    string
+		wantStatus string
+	}{
+		{name: "unedited with core.autocrlf", setting: autocrlf, content: committed, wantStatus: SyncStatusSynced},
+		{name: "unedited with text=auto", setting: textAuto, content: committed, wantStatus: SyncStatusSynced},
+		{name: "edited", setting: autocrlf, content: "three\r\n", wantStatus: SyncStatusSkipped},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := newSharedBranchEnv(t)
+			writeAndCommit(t, e.mine, fileMine, committed, "add "+fileMine)
+			gitRun(t, e.mine, "push", "origin", "HEAD:main", "HEAD:"+sharedBranch)
+			writeAndCommit(t, e.mine, fileWIP, contentWIP, ownChange)
+			e.pushFromMain(func() { writeAndCommit(t, e.theirs, fileMain, "main\n", "advance main") })
+			tt.setting(e)
+			gitRun(t, e.mine, "update-index", "--assume-unchanged", fileMine)
+			if tt.content != committed {
+				e.write(fileMine, tt.content)
+			}
+
+			res, err := SyncRepo(t.Context(), e.mine)
+
+			if err != nil || res.Status != tt.wantStatus {
+				t.Errorf("SyncRepo() = %+v, %v, want %s", res, err, tt.wantStatus)
+			}
+			assertFile(t, e.mine, fileMine, tt.content)
+		})
+	}
+}
+
 // TestSyncRepo_IgnoredFileThatTheUpdateAdds has the update bring a file to a
 // path where there is an ignored one, at each place where HEAD moves. Git
 // overwrites such a file without a word.

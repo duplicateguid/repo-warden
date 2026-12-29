@@ -188,6 +188,29 @@ func TestSyncRepo_SymlinkWhereASubmoduleIsAdded(t *testing.T) {
 	e.assertSkippedNaming(submodulePath, submodulePath+"/"+fileEnv, envEdit)
 }
 
+// TestSyncRepo_SymlinkAboveAnAddedSubmodule has an ignored link in the place of
+// the directory that a new submodule is in, with a directory behind it.
+func TestSyncRepo_SymlinkAboveAnAddedSubmodule(t *testing.T) {
+	t.Parallel()
+	e := newSharedBranchEnv(t)
+	writeAndCommit(t, e.mine, fileMine, "mine\n", ownChange)
+	e.pushFromMain(func() {
+		gitRun(t, e.theirs, "update-index", "--add", "--cacheinfo", "160000,"+e.head()+",deps/lib")
+		gitRun(t, e.theirs, "commit", "-m", "add deps/lib")
+	})
+	e.write(localExcludes, "deps\n")
+	target := t.TempDir()
+	if err := os.Mkdir(filepath.Join(target, "lib"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(target, "lib"), fileEnv, envEdit)
+	if err := os.Symlink(target, filepath.Join(e.mine, "deps")); err != nil {
+		t.Fatal(err)
+	}
+
+	e.assertSkippedNaming("deps", "deps/lib/"+fileEnv, envEdit)
+}
+
 // TestSyncRepo_NotInTheWayOfARebase has files that git does not track near the
 // paths that a rebase writes, but not at them.
 func TestSyncRepo_NotInTheWayOfARebase(t *testing.T) {

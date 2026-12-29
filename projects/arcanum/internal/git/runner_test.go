@@ -42,7 +42,7 @@ func noChanges(args []string) (key []string, isCreate bool) {
 		return args[:2], true
 	}
 	listsHidden := len(args) == 3 && args[0] == gitSubcmdLsFiles && args[1] == "-v"
-	listsAdded := len(args) > 3 && args[0] == "diff" && args[3] == "--diff-filter=A"
+	listsAdded := len(args) > 3 && args[0] == "diff" && args[3] == "--diff-filter=AT"
 	listsWritten := len(args) > 1 && args[0] == "log" && args[1] == "--format="
 	return args, listsHidden || listsAdded || listsWritten
 }

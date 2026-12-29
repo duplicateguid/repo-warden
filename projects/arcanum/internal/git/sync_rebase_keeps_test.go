@@ -338,7 +338,7 @@ func TestUnsafeToRebaseErrors(t *testing.T) {
 		{name: "hidden files", command: "ls-files -v -z", wantErr: "listing the files"},
 		{
 			name:    "added files",
-			command: "diff --raw -z --diff-filter=A --no-renames --ignore-submodules=none HEAD " + onto + " --",
+			command: "diff --raw -z --diff-filter=AT --no-renames --ignore-submodules=none HEAD " + onto + " --",
 			wantErr: "comparing with " + onto,
 		},
 		{
@@ -360,14 +360,26 @@ func TestUnsafeToRebaseErrors(t *testing.T) {
 	}
 }
 
-// TestUntrackedAtWritesRejectsOtherOutput checks that output which is not that of
+// TestParseWritesRejectsOtherOutput checks that output which is not that of
 // a raw diff does not read as nothing being in the way.
-func TestUntrackedAtWritesRejectsOtherOutput(t *testing.T) {
+func TestParseWritesRejectsOtherOutput(t *testing.T) {
 	t.Parallel()
 	for _, raw := range []string{"name\x00", ":000000 100644 0 1 A\x00", "one\x00two\x00"} {
-		if found, err := untrackedAtWrites(t.Context(), t.TempDir(), raw); err == nil {
-			t.Errorf("untrackedAtWrites(%q) = %q, want an error", raw, found)
+		if writes, err := parseWrites(raw); err == nil {
+			t.Errorf("parseWrites(%q) = %v, want an error", raw, writes)
 		}
+	}
+}
+
+// TestSubmoduleReplacedError has git fail to list the submodules, which must not
+// read as there being none.
+func TestSubmoduleReplacedError(t *testing.T) {
+	useMock(t, newMock(map[string]resp{testRepo + " ls-files --stage -z": {err: errTest}}))
+
+	found, err := submoduleReplaced(t.Context(), testRepo, []write{{to: "100644", path: fileShared}})
+
+	if !errors.Is(err, errTest) {
+		t.Errorf("submoduleReplaced() = %q, %v, want %v", found, err, errTest)
 	}
 }
 

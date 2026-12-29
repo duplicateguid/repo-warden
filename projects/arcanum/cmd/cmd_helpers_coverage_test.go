@@ -88,13 +88,14 @@ func makeRepoDir(t *testing.T, name string) string {
 	return dir
 }
 
-func seedRepoInfo(r *gitStubRunner, repoPath, branch, status, remote string) {
+// seedRepoInfo answers a status read. files are the lines git status has for the
+// changed files.
+func seedRepoInfo(r *gitStubRunner, repoPath, branch, files, remote string) {
+	headers := "# branch.oid abc123\n# branch.head " + branch + "\n# branch.upstream origin/main\n# branch.ab +0 -0\n"
 	r.set(repoPath, branch, nil, "rev-parse", "--abbrev-ref", "HEAD")
-	r.set(repoPath, status, nil, "status", "--porcelain")
+	r.set(repoPath, headers+files, nil, "status", "--porcelain=v2", "--branch")
 	r.set(repoPath, "origin/main", nil, "rev-parse", "--abbrev-ref", "@{upstream}")
-	r.set(repoPath, "0\t0", nil, "rev-list", "--left-right", "--count", "HEAD...@{upstream}")
-	r.set(repoPath, "1 minute ago", nil, "log", "-1", "--format=%cr")
-	r.set(repoPath, "abc123", nil, "rev-parse", "--short", "HEAD")
+	r.set(repoPath, "abc123\x001 minute ago", nil, "log", "-1", "--format=%h%x00%cr")
 	if remote != "" {
 		r.set(repoPath, remote, nil, "remote", "get-url", "origin")
 	}

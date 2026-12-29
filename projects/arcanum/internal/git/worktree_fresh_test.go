@@ -115,7 +115,7 @@ func TestFreshBranchInDoubt(t *testing.T) {
 		upstream resp
 		want     bool
 	}{
-		{"created, no upstream", "x", resp{output: created}, resp{}, true},
+		{"created, another upstream", "x", resp{output: created}, resp{output: "refs/heads/main"}, true},
 		{"detached", "", resp{output: created}, resp{}, false},
 		{"reflog fails", "x", resp{output: created, err: failed}, resp{}, false},
 		{"no reflog", "x", resp{}, resp{}, false},
@@ -126,9 +126,19 @@ func TestFreshBranchInDoubt(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(map[string]resp{reflogKey: tt.reflog, refKey: tt.upstream}))
-			if got := freshBranch(t.Context(), wt, tt.branch); got != tt.want {
+			if got := freshBranch(t.Context(), wt, tt.branch, freshOrigin); got != tt.want {
 				t.Errorf("freshBranch = %t, want %t", got, tt.want)
 			}
 		})
+	}
+}
+
+// Without an upstream there is nothing to ask about it.
+func TestFreshBranchWithoutUpstream(t *testing.T) {
+	useMock(t, newMock(map[string]resp{
+		"/wt reflog show --format=%gs refs/heads/x --": {output: "branch: Created from HEAD"},
+	}))
+	if !freshBranch(t.Context(), "/wt", "x", "") {
+		t.Error("a branch that was only created is not fresh")
 	}
 }

@@ -18,6 +18,7 @@ func (s *Server) initFamiliars(source familiar.Source, lineageDirs familiar.Line
 		fetchPRs:    fetchPRs,
 		lineageDirs: lineageDirs,
 		dirty:       map[string]bool{},
+		moved:       map[string]bool{},
 		asked:       map[string]bool{},
 		kick:        make(chan struct{}, 1),
 	}
@@ -41,7 +42,7 @@ func (s *Server) initFamiliars(source familiar.Source, lineageDirs familiar.Line
 					s.publishSessionWaiting(row)
 				}
 			},
-			Moved: s.requestAllWorktrees,
+			Moved: s.requestMoved,
 		})
 	}
 	s.familiars.watcher.Store(s.familiars.newWatcher())

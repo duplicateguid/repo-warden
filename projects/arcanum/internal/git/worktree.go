@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -64,8 +63,6 @@ const (
 	// check before a removal, so both name the value they need.
 	showUntrackedFiles   = "status.showUntrackedFiles"
 	untrackedFilesNormal = "normal"
-	// upstreamTrackGone is what %(upstream:track) prints for a deleted upstream.
-	upstreamTrackGone = "[gone]"
 )
 
 // ListWorktrees returns the worktrees linked to the repository at repoPath,
@@ -77,10 +74,7 @@ func ListWorktrees(ctx context.Context, repoPath string) ([]WorktreeInfo, error)
 	if err != nil {
 		return nil, err
 	}
-	defaultBranch, _ := GetDefaultBranch(ctx, repoPath)
-	for i := range worktrees {
-		enrichWorktreeStatus(ctx, &worktrees[i], defaultBranch)
-	}
+	enrichWorktrees(ctx, repoPath, worktrees)
 	if err := r.finish(ctx); err != nil {
 		return nil, err
 	}
@@ -182,112 +176,6 @@ func applyWorktreeAttr(wt *WorktreeInfo, line string) {
 		wt.Prunable = true
 		wt.PrunableReason = rest
 	}
-}
-
-// enrichWorktreeStatus computes the working-tree status for a live worktree,
-// including whether its branch has been merged into the default branch. Its
-// caller has a reading, which fails when a command here was stopped.
-func enrichWorktreeStatus(ctx context.Context, wt *WorktreeInfo, defaultBranch string) {
-	if wt.IsBare || wt.Prunable {
-		return
-	}
-	_, err := os.Stat(wt.Path)
-	if err != nil {
-		wt.Prunable = true
-		wt.PrunableReason = "working directory missing"
-		return
-	}
-
-	statusOut, err := run(ctx, wt.Path, "status", "--porcelain", "--untracked-files="+untrackedFilesNormal)
-	if err != nil {
-		wt.Status = StatusClean
-		return
-	}
-	wt.UncommittedChanges = countUncommitted(statusOut)
-	enrichWorktreeHistory(ctx, wt)
-	if detectConflicts(statusOut) {
-		wt.Status = StatusConflict
-		return
-	}
-	wt.Status = determineStatus(wt.UncommittedChanges, wt.Ahead, wt.Behind)
-	if !wt.IsMain {
-		wt.Merged = worktreeMerged(ctx, wt.Path, wt.Branch, defaultBranch)
-		wt.Fresh = wt.Merged && wt.UncommittedChanges == 0 && freshBranch(ctx, wt.Path, wt.Branch)
-	}
-}
-
-// enrichWorktreeHistory fills in the commit and upstream details of a worktree
-// whose directory exists.
-func enrichWorktreeHistory(ctx context.Context, wt *WorktreeInfo) {
-	wt.Ahead, wt.Behind, wt.HasUpstream = aheadBehind(ctx, wt.Path)
-	wt.LastCommit = lastCommit(ctx, wt.Path)
-	wt.LastCommitAt = wt.LastCommit.At
-	wt.RemoteGone = upstreamGone(ctx, wt.Path, wt.Branch)
-	wt.Unpushed = hasUnpushedCommits(ctx, wt.Path)
-}
-
-// lastCommit returns the subject and committer time of HEAD, or the zero
-// Commit when there is none.
-func lastCommit(ctx context.Context, wtPath string) Commit {
-	// A NUL separates the two: a subject cannot hold one.
-	out, err := run(ctx, wtPath, "log", "-1", "--format=%ct%x00%s", gitRefHead)
-	if err != nil {
-		return Commit{}
-	}
-	stamp, subject, _ := strings.Cut(out, "\x00")
-	seconds, err := strconv.ParseInt(strings.TrimSpace(stamp), 10, 64)
-	if err != nil {
-		return Commit{}
-	}
-	return Commit{Subject: subject, At: time.Unix(seconds, 0).UTC()}
-}
-
-// upstreamGone reports whether branch tracks an upstream whose ref no longer
-// exists, as after a pruning fetch of a deleted remote branch.
-func upstreamGone(ctx context.Context, wtPath, branch string) bool {
-	if branch == "" {
-		return false
-	}
-	out, err := run(ctx, wtPath, "for-each-ref", "--format=%(upstream:track)", "refs/heads/"+branch)
-	return err == nil && strings.TrimSpace(out) == upstreamTrackGone
-}
-
-// hasUnpushedCommits reports whether HEAD has commits that no remote-tracking
-// ref contains. It is false when git cannot tell.
-func hasUnpushedCommits(ctx context.Context, wtPath string) bool {
-	out, err := run(ctx, wtPath, "rev-list", "--count", gitRefHead, "--not", "--remotes")
-	if err != nil {
-		return false
-	}
-	count, err := strconv.Atoi(strings.TrimSpace(out))
-	return err == nil && count > 0
-}
-
-// worktreeMerged reports whether the worktree's HEAD has already been merged
-// into the repository's default branch. A worktree checked out on the default
-// branch itself is never considered merged.
-func worktreeMerged(ctx context.Context, wtPath, branch, defaultBranch string) bool {
-	if defaultBranch == "" || branch == defaultBranch {
-		return false
-	}
-	target := resolveDefaultRef(ctx, wtPath, defaultBranch)
-	if target == "" {
-		return false
-	}
-	_, err := run(ctx, wtPath, "merge-base", "--is-ancestor", gitRefHead, target)
-	return err == nil
-}
-
-// resolveDefaultRef returns a ref for the default branch that exists in the
-// worktree's object store, preferring the local branch over its remote.
-func resolveDefaultRef(ctx context.Context, wtPath, defaultBranch string) string {
-	for _, ref := range []string{defaultBranch, remoteOriginPrefix + defaultBranch} {
-		_, err := run(ctx, wtPath, gitSubcmdRevParse, "--verify", "--quiet", ref)
-		if err == nil {
-			return ref
-		}
-	}
-	return ""
 }
 
 // worktreeForce, given once, lets git remove a dirty worktree; given twice, a

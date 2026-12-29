@@ -1,9 +1,11 @@
 package git
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -35,63 +37,6 @@ func TestTimeAgo(t *testing.T) {
 			got := timeAgo(time.Now().Add(-tt.offset - 500*time.Millisecond))
 			if got != tt.want {
 				t.Errorf("timeAgo(-%v) = %q, want %q", tt.offset, got, tt.want)
-			}
-		})
-	}
-}
-
-// ---------------------------------------------------------------------------
-// countUncommitted
-// ---------------------------------------------------------------------------
-
-func TestCountUncommitted(t *testing.T) {
-	tests := []struct {
-		name  string
-		input string
-		want  int
-	}{
-		{"empty", "", 0},
-		{"single line", "M  file.go", 1},
-		{"two lines", "M  a.go\nA  b.go", 2},
-		{"three lines", "M  a.go\nA  b.go\n?? c.go", 3},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := countUncommitted(tt.input)
-			if got != tt.want {
-				t.Errorf("countUncommitted(%q) = %d, want %d", tt.input, got, tt.want)
-			}
-		})
-	}
-}
-
-// ---------------------------------------------------------------------------
-// detectConflicts
-// ---------------------------------------------------------------------------
-
-func TestDetectConflicts(t *testing.T) {
-	tests := []struct {
-		name  string
-		input string
-		want  bool
-	}{
-		{"empty", "", false},
-		{"modified only", "M  file.go", false},
-		{"UU conflict", "UU file.go", true},
-		{"AA conflict", "AA file.go", true},
-		{"DD conflict", "DD file.go", true},
-		{"DU conflict", "DU file.go", true},
-		{"UD conflict", "UD file.go", true},
-		{"AU conflict", "AU file.go", true},
-		{"mixed with one conflict", "M  a.go\nUU b.go\nA  c.go", true},
-		{"multiple non-conflict", "M  a.go\nA  b.go\n?? c.go", false},
-		{"short line", "M", false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := detectConflicts(tt.input)
-			if got != tt.want {
-				t.Errorf("detectConflicts(%q) = %v, want %v", tt.input, got, tt.want)
 			}
 		})
 	}
@@ -131,150 +76,99 @@ func TestDetermineStatus(t *testing.T) {
 // GetRepoInfo (integration-level with mock runner)
 // ---------------------------------------------------------------------------
 
-const testRepo = "/repo"
+const (
+	testRepo      = "/repo"
+	statusCommand = " status --porcelain=v2 --branch"
+	statusKey     = testRepo + statusCommand
+	headKey       = testRepo + " log -1 --format=%h%x00%cr"
+	remoteKey     = testRepo + " remote get-url origin"
+	treesKey      = testRepo + " worktree list --porcelain"
+	testRemote    = "git@github.com:example-org/repo.git"
+	testHead      = "a1b2c3d4e5f60718293a4b5c6d7e8f9001122334"
+)
 
-func repoMock(overrides map[string]resp) *mockRunner {
-	defaults := map[string]resp{
-		testRepo + " rev-parse --abbrev-ref HEAD":                      {output: "main"},
-		testRepo + " status --porcelain":                               {output: ""},
-		testRepo + " rev-parse --abbrev-ref @{upstream}":               {output: "origin/main"},
-		testRepo + " rev-list --left-right --count HEAD...@{upstream}": {output: "0\t0"},
-		testRepo + " log -1 --format=%cr":                              {output: "2 hours ago"},
-	}
-	for k, v := range overrides {
-		defaults[k] = v
-	}
-	return newMock(defaults)
+// onMain is the status of a branch with an upstream it is ahead and behind of,
+// followed by the lines of the changed files.
+func onMain(ahead, behind int, files ...string) string {
+	return fmt.Sprintf("# branch.oid %s\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +%d -%d\n%s",
+		testHead, ahead, behind, strings.Join(files, "\n"))
 }
 
-func TestGetRepoInfo_Clean(t *testing.T) {
-	useMock(t, repoMock(nil))
+func TestGetRepoInfo(t *testing.T) {
+	const modified = "1 .M N... 100644 100644 100644 aaa aaa file.go"
+	const unmerged = "u UU N... 100644 100644 100644 100644 aaa bbb ccc file.go"
+	tests := []struct {
+		name          string
+		status        string
+		wantBranch    string
+		wantStatus    RepoStatus
+		ahead, behind int
+		changes       int
+	}{
+		{"clean", onMain(0, 0), "main", StatusClean, 0, 0, 0},
+		{"uncommitted", onMain(1, 0, modified, "? new.go"), "main", StatusUncommitted, 1, 0, 2},
+		{"conflict", onMain(2, 3, unmerged), "main", StatusConflict, 0, 0, 1},
+		{"diverged", onMain(2, 3), "main", StatusDiverged, 2, 3, 0},
+		{"ahead", onMain(5, 0), "main", StatusAhead, 5, 0, 0},
+		{"behind", onMain(0, 4), "main", StatusBehind, 0, 4, 0},
+		{"no upstream", "# branch.oid " + testHead + "\n# branch.head main\n", "main", StatusClean, 0, 0, 0},
+		{"detached", "# branch.oid " + testHead + "\n# branch.head (detached)\n", "HEAD", StatusClean, 0, 0, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Nothing else is asked for: the mock refuses it.
+			useMock(t, newMock(map[string]resp{
+				statusKey: {output: tt.status},
+				headKey:   {output: "a1b2c3d\x002 hours ago\n"},
+				remoteKey: {output: testRemote},
+				treesKey:  {output: "worktree " + testRepo + "\nHEAD " + testHead + "\n"},
+			}))
+			info, err := GetRepoInfo(t.Context(), testRepo)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info.Branch != tt.wantBranch || info.Status != tt.wantStatus {
+				t.Errorf("branch, status = %q, %q, want %q, %q", info.Branch, info.Status, tt.wantBranch, tt.wantStatus)
+			}
+			if info.Ahead != tt.ahead || info.Behind != tt.behind || info.UncommittedChanges != tt.changes {
+				t.Errorf("ahead, behind, changes = %d, %d, %d, want %d, %d, %d",
+					info.Ahead, info.Behind, info.UncommittedChanges, tt.ahead, tt.behind, tt.changes)
+			}
+			if info.HeadCommit != "a1b2c3d" || info.LastCommit != "2 hours ago" || !info.IsGitHub {
+				t.Errorf("head %q, last commit %q, GitHub %v", info.HeadCommit, info.LastCommit, info.IsGitHub)
+			}
+		})
+	}
+}
+
+func TestGetRepoInfoErrors(t *testing.T) {
+	tests := []struct {
+		name   string
+		status resp
+		want   error
+	}{
+		{"status fails", resp{err: errTest}, errTest},
+		{"no commits yet", resp{output: "# branch.oid (initial)\n# branch.head main\n"}, errNoCommits},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			useMock(t, newMock(map[string]resp{statusKey: tt.status}))
+			if _, err := GetRepoInfo(t.Context(), testRepo); !errors.Is(err, tt.want) {
+				t.Errorf("error = %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
+// The rest of a repository is still shown when its last commit cannot be read.
+func TestGetRepoInfoWithoutLastCommit(t *testing.T) {
+	useMock(t, newMock(map[string]resp{statusKey: {output: onMain(0, 0)}, headKey: {err: errTest}}))
 	info, err := GetRepoInfo(t.Context(), testRepo)
 	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+		t.Fatal(err)
 	}
-	if info.Branch != "main" {
-		t.Errorf("Branch = %q, want %q", info.Branch, "main")
-	}
-	if info.Status != StatusClean {
-		t.Errorf("Status = %q, want %q", info.Status, StatusClean)
-	}
-	if info.Ahead != 0 || info.Behind != 0 {
-		t.Errorf("Ahead/Behind = (%d,%d), want (0,0)", info.Ahead, info.Behind)
-	}
-	if info.UncommittedChanges != 0 {
-		t.Errorf("UncommittedChanges = %d, want 0", info.UncommittedChanges)
-	}
-	if info.LastCommit != "2 hours ago" {
-		t.Errorf("LastCommit = %q, want %q", info.LastCommit, "2 hours ago")
-	}
-}
-
-func TestGetRepoInfo_Uncommitted(t *testing.T) {
-	useMock(t, repoMock(map[string]resp{
-		testRepo + " status --porcelain": {output: "M  file.go"},
-	}))
-	info, err := GetRepoInfo(t.Context(), testRepo)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if info.Status != StatusUncommitted {
-		t.Errorf("Status = %q, want %q", info.Status, StatusUncommitted)
-	}
-	if info.UncommittedChanges != 1 {
-		t.Errorf("UncommittedChanges = %d, want 1", info.UncommittedChanges)
-	}
-}
-
-func TestGetRepoInfo_Conflict(t *testing.T) {
-	useMock(t, repoMock(map[string]resp{
-		testRepo + " status --porcelain": {output: "UU conflicted.go"},
-	}))
-	info, err := GetRepoInfo(t.Context(), testRepo)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if info.Status != StatusConflict {
-		t.Errorf("Status = %q, want %q", info.Status, StatusConflict)
-	}
-}
-
-func TestGetRepoInfo_Diverged(t *testing.T) {
-	useMock(t, repoMock(map[string]resp{
-		testRepo + " rev-list --left-right --count HEAD...@{upstream}": {output: "2\t3"},
-	}))
-	info, err := GetRepoInfo(t.Context(), testRepo)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if info.Status != StatusDiverged {
-		t.Errorf("Status = %q, want %q", info.Status, StatusDiverged)
-	}
-	if info.Ahead != 2 || info.Behind != 3 {
-		t.Errorf("Ahead/Behind = (%d,%d), want (2,3)", info.Ahead, info.Behind)
-	}
-}
-
-func TestGetRepoInfo_Ahead(t *testing.T) {
-	useMock(t, repoMock(map[string]resp{
-		testRepo + " rev-list --left-right --count HEAD...@{upstream}": {output: "5\t0"},
-	}))
-	info, err := GetRepoInfo(t.Context(), testRepo)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if info.Status != StatusAhead {
-		t.Errorf("Status = %q, want %q", info.Status, StatusAhead)
-	}
-}
-
-func TestGetRepoInfo_Behind(t *testing.T) {
-	useMock(t, repoMock(map[string]resp{
-		testRepo + " rev-list --left-right --count HEAD...@{upstream}": {output: "0\t4"},
-	}))
-	info, err := GetRepoInfo(t.Context(), testRepo)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if info.Status != StatusBehind {
-		t.Errorf("Status = %q, want %q", info.Status, StatusBehind)
-	}
-}
-
-func TestGetRepoInfo_BranchError(t *testing.T) {
-	useMock(t, newMock(map[string]resp{
-		testRepo + " rev-parse --abbrev-ref HEAD": {err: fmt.Errorf("not a git repo")},
-	}))
-	_, err := GetRepoInfo(t.Context(), testRepo)
-	if err == nil {
-		t.Fatal("expected error, got nil")
-	}
-}
-
-func TestGetRepoInfo_StatusError(t *testing.T) {
-	useMock(t, newMock(map[string]resp{
-		testRepo + " rev-parse --abbrev-ref HEAD": {output: "main"},
-		testRepo + " status --porcelain":          {err: fmt.Errorf("status failed")},
-	}))
-	_, err := GetRepoInfo(t.Context(), testRepo)
-	if err == nil {
-		t.Fatal("expected error, got nil")
-	}
-}
-
-func TestGetRepoInfo_NoUpstream(t *testing.T) {
-	useMock(t, repoMock(map[string]resp{
-		testRepo + " rev-parse --abbrev-ref @{upstream}": {err: fmt.Errorf("no upstream")},
-	}))
-	info, err := GetRepoInfo(t.Context(), testRepo)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if info.Status != StatusClean {
-		t.Errorf("Status = %q, want %q", info.Status, StatusClean)
-	}
-	if info.Ahead != 0 || info.Behind != 0 {
-		t.Errorf("Ahead/Behind = (%d,%d), want (0,0)", info.Ahead, info.Behind)
+	if info.HeadCommit != "" || info.LastCommit != "" || info.Status != StatusClean {
+		t.Errorf("info = %+v", info)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -26,8 +27,9 @@ type WatcherOptions struct {
 	// Waiting is called with the row of each session that started waiting, or
 	// started waiting again since the last poll.
 	Waiting func(Familiar)
-	// Moved is called when a session appeared in, or left, a directory.
-	Moved func()
+	// Moved is called with the directories, each once, that a session appeared
+	// in or left.
+	Moved func(dirs []string)
 }
 
 // Watcher polls a Source and reports what changed. It is itself a Source, and
@@ -268,8 +270,8 @@ func containsID(sessions []Session, id string) bool {
 // notify reports the sessions that started waiting and the movements between
 // directories.
 func (w *Watcher) notify(previous, current []Session, resp ListResponse) {
-	if w.opts.Moved != nil && !sameKeys(keysOf(previous), keysOf(current)) {
-		w.opts.Moved()
+	if dirs := movedDirs(keysOf(previous), keysOf(current)); w.opts.Moved != nil && len(dirs) > 0 {
+		w.opts.Moved(dirs)
 	}
 	if w.opts.Waiting == nil {
 		return
@@ -300,16 +302,18 @@ func keysOf(sessions []Session) map[sessionKey]bool {
 	return keys
 }
 
-func sameKeys(a, b map[sessionKey]bool) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for key := range a {
-		if !b[key] {
-			return false
+// movedDirs returns the directories of the keys that only one of a and b has,
+// sorted.
+func movedDirs(a, b map[sessionKey]bool) []string {
+	dirs := map[string]bool{}
+	for _, pair := range [][2]map[sessionKey]bool{{a, b}, {b, a}} {
+		for key := range pair[0] {
+			if !pair[1][key] {
+				dirs[key.cwd] = true
+			}
 		}
 	}
-	return true
+	return slices.Sorted(maps.Keys(dirs))
 }
 
 // movedIn reports whether fresh holds s under another directory: the same id,

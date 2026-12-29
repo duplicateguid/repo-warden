@@ -50,7 +50,7 @@ function cardClassName(statusBorder: string, isPinned: boolean, isOver: boolean,
   return `group relative rounded-md border cursor-pointer ${cardBorderColor(statusBorder, isPinned)} bg-[var(--arc-bg-surface)] p-[var(--arc-density-card-pad)] transition-[background-color,border-color,box-shadow] duration-[var(--arc-duration-base)] ease-[var(--arc-ease-out)] ${overRing} ${cardRing(isPinned)} ${frozenClasses(isFrozen, isPinned)}`;
 }
 
-function RepoCardComponent({ repo, index, onAction, moveRepo, onDrop, isLoading, isPinned, isFrozen, isDndEnabled, syncError, prDisplayFields, onPRLoaded }: Readonly<RepoCardProps>) {
+function RepoCardComponent({ repo, index, onAction, moveRepo, onDrop, isLoading, isPinned, isFrozen, isDndEnabled, syncError, prDisplayFields, onPRLoaded }: Readonly<Omit<RepoCardProps, 'ordinal'>>) {
   const statusInfo = statusConfig[repo.status] || defaultStatus;
   const StatusIcon = statusInfo.icon;
   const { ref, drag, isDragging, isOver } = useRepoCardDnd({ repo, index, moveRepo, onDrop, isDndEnabled });
@@ -128,9 +128,15 @@ function RepoCardComponent({ repo, index, onAction, moveRepo, onDrop, isLoading,
   );
 }
 
-// RepoCard renders inside long repo lists; memoizing prevents every card from
-// re-rendering when unrelated parent state (sorting, filtering, sibling
-// updates) changes. The list-driving callbacks (onAction, moveRepo) are
-// memoized with useCallback at the source in useRepoWorkspace, so the default
-// shallow prop comparison is effective.
-export const RepoCard = memo(RepoCardComponent);
+// Cards sit in long lists; memoizing keeps a card from re-rendering when another
+// one, or unrelated parent state, changes. It holds because the callbacks are
+// stable at the source, in useRepoWorkspace: they read the list from a ref.
+const MemoizedCard = memo(RepoCardComponent);
+
+/**
+ * The Ledger card. It does not draw its ordinal, so the ordinal stops here: it
+ * changes for every card that another one passes when the list is sorted again.
+ */
+export function RepoCard({ ordinal: _ordinal, ...card }: Readonly<RepoCardProps>) {
+  return <MemoizedCard {...card} />;
+}

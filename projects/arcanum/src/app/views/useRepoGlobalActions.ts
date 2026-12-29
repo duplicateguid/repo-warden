@@ -5,6 +5,13 @@ import type { Repository } from '../components/RepoCard';
 import { type RepoActionContext, clearSyncError, replaceRepoById } from './repoActions';
 import { showSyncFailures, type SyncFailure } from './repoSyncToast';
 import { errorMessage } from '../lib/errorMessage';
+import { forEachLimited } from '../lib/forEachLimited';
+
+/**
+ * How many repositories "sync all" syncs at once. Half of the server's own limit
+ * for a bulk sync, so that other requests are still answered meanwhile.
+ */
+export const SYNC_ALL_LIMIT = 8;
 
 interface GlobalActionInputs extends Omit<RepoActionContext, 'repo'> {
   repositories: Repository[];
@@ -70,7 +77,7 @@ export function useRepoGlobalActions({
       }
     };
 
-    await Promise.allSettled(repositories.map(syncOne));
+    await forEachLimited(repositories, SYNC_ALL_LIMIT, syncOne);
 
     const parts: string[] = [];
     if (counts.synced > 0) parts.push(`${counts.synced} synced`);

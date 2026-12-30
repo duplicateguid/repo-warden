@@ -11,7 +11,8 @@
 //
 // By default the process is killed when its context ends. TerminateFirst asks it
 // to stop first. KillGroup stops all that it started as well, and returns only
-// once that has ended or been killed.
+// once that has ended or been killed. EndGroup does so also when the command
+// ended by itself.
 //
 // Run, Output, CombinedOutput and Wait return the context's error when it ended
 // the command, nil when only a grandchild held the output (exec.ErrWaitDelay),
@@ -42,6 +43,7 @@ type Cmd struct {
 	ctx       context.Context
 	terminate bool
 	group     bool
+	endGroup  bool
 }
 
 // Command returns the command name with args, bounded by ctx.
@@ -71,6 +73,14 @@ func (c *Cmd) KillGroup() *Cmd {
 	c.group = true
 	setSession(c.Cmd)
 	return c
+}
+
+// EndGroup is KillGroup for a command that must leave nothing running: what is
+// still in its group once it has ended is stopped too, however it ended. It
+// returns c.
+func (c *Cmd) EndGroup() *Cmd {
+	c.endGroup = true
+	return c.KillGroup()
 }
 
 // Run is exec.Cmd.Run with the package's errors.
@@ -137,6 +147,11 @@ func (c *Cmd) interrupt() error {
 
 // finish turns the error of a command that has ended into the package's.
 func (c *Cmd) finish(err error) error {
+	if c.endGroup && c.Process != nil {
+		// Asked first, as at the end of the context.
+		_ = c.interrupt()
+		c.killLeftovers()
+	}
 	if err == nil {
 		return nil
 	}

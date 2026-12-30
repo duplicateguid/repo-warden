@@ -237,6 +237,54 @@ func TestKillGroup(t *testing.T) {
 	}
 }
 
+// TestEndGroup checks what becomes of a child that a command leaves behind when
+// it ends by itself.
+func TestEndGroup(t *testing.T) {
+	const (
+		closed  = " >/dev/null 2>&1"
+		ignores = "(trap '' TERM; exec sleep 60)"
+	)
+	tests := []struct {
+		name      string
+		child     string
+		exit      int
+		option    func(*Cmd)
+		wantAlive bool
+	}{
+		{name: "after success", child: "sleep 60" + closed, option: func(c *Cmd) { c.TerminateFirst().EndGroup() }},
+		{name: "after a failure", child: "sleep 60" + closed, exit: 3, option: func(c *Cmd) { c.TerminateFirst().EndGroup() }},
+		{name: "a child on the output", child: "sleep 60", option: func(c *Cmd) { c.EndGroup() }},
+		{name: "a child that ignores the request", child: ignores + closed, option: func(c *Cmd) { c.TerminateFirst().EndGroup() }},
+		{name: "kill group alone", child: "sleep 60" + closed, option: func(c *Cmd) { c.KillGroup() }, wantAlive: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pidFile := filepath.Join(t.TempDir(), "pid")
+			script := fmt.Sprintf("%s & echo $! > %q; exit %d", tt.child, pidFile, tt.exit)
+			cmd := Command(context.Background(), shell, "-c", script)
+			cmd.WaitDelay = shortDelay
+			// Not a file, so that os/exec needs a pipe, which the child can hold.
+			cmd.Stdout = &strings.Builder{}
+			tt.option(cmd)
+
+			err := within(t, cmd.Run)
+
+			var exit *exec.ExitError
+			if tt.exit == 0 && err != nil || tt.exit != 0 && (!errors.As(err, &exit) || exit.ExitCode() != tt.exit) {
+				t.Fatalf("error = %v, want exit status %d", err, tt.exit)
+			}
+			pid, err := strconv.Atoi(waitForFile(t, pidFile))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+			if got := staysAlive(pid); got != tt.wantAlive {
+				t.Errorf("child alive = %v, want %v", got, tt.wantAlive)
+			}
+		})
+	}
+}
+
 // staysAlive gives a killed process time to go.
 func staysAlive(pid int) bool {
 	for range 50 {

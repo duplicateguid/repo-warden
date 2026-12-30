@@ -39,26 +39,26 @@ func TestGetDefaultBranch(t *testing.T) {
 		{
 			name: "symbolic-ref fails, fallback to main",
 			mock: map[string]resp{
-				testRepo + " symbolic-ref refs/remotes/origin/HEAD": {err: fmt.Errorf("not set")},
-				testRepo + " rev-parse --verify origin/main":        {output: "abc123"},
+				testRepo + " symbolic-ref refs/remotes/origin/HEAD":       {err: fmt.Errorf("not set")},
+				testRepo + " rev-parse --verify refs/remotes/origin/main": {output: "abc123"},
 			},
 			want: "main",
 		},
 		{
 			name: "symbolic-ref fails, fallback to master",
 			mock: map[string]resp{
-				testRepo + " symbolic-ref refs/remotes/origin/HEAD": {err: fmt.Errorf("not set")},
-				testRepo + " rev-parse --verify origin/main":        {err: fmt.Errorf("no ref")},
-				testRepo + " rev-parse --verify origin/master":      {output: "abc123"},
+				testRepo + " symbolic-ref refs/remotes/origin/HEAD":         {err: fmt.Errorf("not set")},
+				testRepo + " rev-parse --verify refs/remotes/origin/main":   {err: fmt.Errorf("no ref")},
+				testRepo + " rev-parse --verify refs/remotes/origin/master": {output: "abc123"},
 			},
 			want: "master",
 		},
 		{
 			name: "all fail",
 			mock: map[string]resp{
-				testRepo + " symbolic-ref refs/remotes/origin/HEAD": {err: fmt.Errorf("not set")},
-				testRepo + " rev-parse --verify origin/main":        {err: fmt.Errorf("no ref")},
-				testRepo + " rev-parse --verify origin/master":      {err: fmt.Errorf("no ref")},
+				testRepo + " symbolic-ref refs/remotes/origin/HEAD":         {err: fmt.Errorf("not set")},
+				testRepo + " rev-parse --verify refs/remotes/origin/main":   {err: fmt.Errorf("no ref")},
+				testRepo + " rev-parse --verify refs/remotes/origin/master": {err: fmt.Errorf("no ref")},
 			},
 			wantErr:   true,
 			errSubstr: "cannot determine default branch",
@@ -228,12 +228,17 @@ func TestGetCurrentBranch(t *testing.T) {
 	}{
 		{
 			name: "success",
-			mock: map[string]resp{testRepo + " rev-parse --abbrev-ref HEAD": {output: "feature"}},
+			mock: map[string]resp{testRepo + " branch --show-current": {output: "feature"}},
 			want: "feature",
 		},
 		{
+			name: "detached",
+			mock: map[string]resp{testRepo + " branch --show-current": {output: ""}},
+			want: "HEAD",
+		},
+		{
 			name:    "failure",
-			mock:    map[string]resp{testRepo + " rev-parse --abbrev-ref HEAD": {err: fmt.Errorf("fail")}},
+			mock:    map[string]resp{testRepo + " branch --show-current": {err: fmt.Errorf("fail")}},
 			wantErr: true,
 		},
 	}
@@ -291,18 +296,18 @@ func TestRebase(t *testing.T) {
 	}{
 		{
 			name: "success",
-			mock: map[string]resp{testRepo + " rebase --no-autostash --strategy=ort origin/main": {output: ""}},
+			mock: map[string]resp{testRepo + " rebase --no-autostash --strategy=ort refs/remotes/origin/main": {output: ""}},
 		},
 		{
 			name:    "failure",
-			mock:    map[string]resp{testRepo + " rebase --no-autostash --strategy=ort origin/main": {output: "CONFLICT", err: fmt.Errorf("conflict")}},
+			mock:    map[string]resp{testRepo + " rebase --no-autostash --strategy=ort refs/remotes/origin/main": {output: "CONFLICT", err: fmt.Errorf("conflict")}},
 			wantErr: true,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
-			err := Rebase(t.Context(), testRepo, "origin/main")
+			err := Rebase(t.Context(), testRepo, remoteRef("main"))
 			if (err != nil) != tt.wantErr {
 				t.Errorf("error = %v, wantErr %v", err, tt.wantErr)
 			}

@@ -1,6 +1,13 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { SEVERITY_FLOORS, meetsSeverity } from './notification-types';
+import {
+  NOTIFICATION_REBASE_HANDED_OVER,
+  NOTIFICATION_REBASE_RESOLVED,
+  NOTIFICATION_REBASE_ROLLED_BACK,
+  SEVERITY_FLOORS,
+  getCategoryFromType,
+  meetsSeverity,
+} from './notification-types';
 
 describe('severity axes', () => {
   it('offers exactly info/warning/error as floors, never success', () => {
@@ -27,5 +34,15 @@ describe('severity axes', () => {
     for (const floor of SEVERITY_FLOORS) {
       expect(meetsSeverity('bogus', floor)).toBe(false);
     }
+  });
+});
+
+describe('assisted rebase events', () => {
+  it.each([
+    NOTIFICATION_REBASE_HANDED_OVER,
+    NOTIFICATION_REBASE_RESOLVED,
+    NOTIFICATION_REBASE_ROLLED_BACK,
+  ])('files %s under Git, as Go CategoryOf does', (type) => {
+    expect(getCategoryFromType(type)).toBe('refresh');
   });
 });

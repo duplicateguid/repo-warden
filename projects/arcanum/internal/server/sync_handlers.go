@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"path/filepath"
 	"time"
@@ -59,10 +60,11 @@ func (s *Server) handleRefreshStatus(w http.ResponseWriter, r *http.Request) {
 // without an error is followed by read, with the repository still held. waiting
 // is for the wait until another worktree of the repository is done; once the sync
 // runs, only the end of the server stops it. See whileHeld for the errors.
-func (s *Server) syncHeld(waiting context.Context, repoPath string, read func(ctx context.Context)) (*git.SyncResult, error) {
+// retry is that of assistedSync.
+func (s *Server) syncHeld(waiting context.Context, repoPath string, retry bool, read func(ctx context.Context)) (*git.SyncResult, error) {
 	return refresh.SyncHeld(waiting, s.locks, s.eventBus, s.syncStates, repoPath, func() (*git.SyncResult, error) {
 		ctx := s.changeContext()
-		result, err := s.git.SyncRepo(ctx, repoPath)
+		result, err := s.assistedSync(ctx, repoPath, s.git.SyncRepo, retry)
 		if err != nil {
 			return nil, err
 		}
@@ -80,7 +82,7 @@ func (s *Server) syncHeld(waiting context.Context, repoPath string, read func(ct
 func (s *Server) syncAll(repoPaths []string) []refresh.SyncedRepo {
 	excluded := func(repoPath string) bool { return s.IsAutoSyncExcluded(git.PathToID(repoPath)) }
 	return refresh.SyncAll(repoPaths, excluded, func(repoPath string) (*git.SyncResult, error) {
-		return s.syncHeld(s.changeContext(), repoPath, func(context.Context) {})
+		return s.syncHeld(s.changeContext(), repoPath, false, func(context.Context) {})
 	})
 }
 
@@ -143,6 +145,14 @@ func (s *Server) publishSyncComplete(synced []refresh.SyncedRepo, summary *refre
 	))
 }
 
+// repoSyncRequest is the JSON body of POST /api/repos/{id}/sync, which may be
+// left out.
+type repoSyncRequest struct {
+	// RetryRebase hands a conflict to an agent again after one failed at it. It
+	// does something only with assisted_rebase on.
+	RetryRebase bool `json:"retryRebase" ts:",optional"`
+}
+
 func (s *Server) handleRepoSync(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	repoPath := s.findRepoByID(id)
@@ -151,10 +161,16 @@ func (s *Server) handleRepoSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var body repoSyncRequest
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+		writeJSON(w, http.StatusBadRequest, errorBody(errInvalidJSON))
+		return
+	}
+
 	var info *git.RepoInfo
 	var infoErr error
 	read := func(ctx context.Context) { info, infoErr = s.git.GetRepoInfo(ctx, repoPath) }
-	result, err := s.syncHeld(r.Context(), repoPath, read)
+	result, err := s.syncHeld(r.Context(), repoPath, body.RetryRebase, read)
 	if errors.Is(err, repolock.ErrBusy) {
 		result, err = refresh.NotStarted(err), nil
 		read(r.Context())

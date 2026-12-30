@@ -38,9 +38,10 @@ func (s *Server) refuseWhileDraining(next http.Handler) http.Handler {
 }
 
 // Drain prepares the server for the end of the process. It takes no more
-// changes, and gives the changes to repositories that are under way, such as a
-// sync, until patience is over or hurry ends to finish. Then it stops everything
-// that still runs. Last, it waits up to grace for those changes, the scheduler,
+// changes, stops the rebase agents and waits up to grace for their rebases to be
+// rolled back, and gives the changes to repositories that are under way, such as
+// a sync, until patience is over or hurry ends to finish, which is counted from
+// the start of Drain. Then it stops everything that still runs. Last, it waits up to grace for those changes, the scheduler,
 // scans and fixes to have ended, which for a sync includes taking back a rebase,
 // and reports whether they did.
 //
@@ -49,9 +50,13 @@ func (s *Server) refuseWhileDraining(next http.Handler) http.Handler {
 // requests that need no more than its own memory; Close is the end of it.
 func (s *Server) Drain(hurry context.Context, patience, grace time.Duration) bool {
 	s.draining.Store(true)
-	unheld := s.locks.Close()
+	// From here, so that the wait for the rollbacks does not add to the time that
+	// the daemon has to stop.
 	finishing, cancel := context.WithTimeout(hurry, patience)
 	defer cancel()
+	// Before the locks close, since a rollback holds its repository.
+	s.stopRebaseAgents(grace)
+	unheld := s.locks.Close()
 	if !background.Wait(expired, unheld) {
 		s.logf("Waiting up to %s for a running sync to finish\n", patience)
 		if !background.Wait(finishing, unheld) {
@@ -77,10 +82,14 @@ var expired = func() context.Context {
 }()
 
 // stop ends what runs, and returns the channels that are closed once the
-// scheduler, the scans and the fixes have ended. Close waits for the rest.
+// scheduler, the scans, the fixes and the rebase agents have ended. Close waits
+// for the rest.
 func (s *Server) stop() []<-chan struct{} {
 	s.work.Stop(errStopping)
 	ended := []<-chan struct{}{s.securityScanner.Stop(), s.securityFixer.Stop()}
+	if s.assist.resolver != nil {
+		ended = append(ended, s.assist.resolver.Stop())
+	}
 	if s.scheduler != nil {
 		ended = append(ended, s.scheduler.Stop())
 	}

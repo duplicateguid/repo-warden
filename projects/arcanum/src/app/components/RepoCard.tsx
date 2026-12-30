@@ -3,6 +3,7 @@ import { memo, useId } from 'react';
 import { PRBadge } from './PRBadge';
 import { CantripMenu } from './CantripMenu';
 import { CardDocsControls } from './DocsControls';
+import { RebaseAssistNote } from './RebaseAssistNote';
 import { defaultStatus, statusConfig } from './repoStatus';
 import {
   BlockedBand,
@@ -107,6 +108,8 @@ function RepoCardComponent({ repo, index, onAction, moveRepo, onDrop, isLoading,
           <BlockedNotes repo={repo} className="items-start pl-[22px]" />
         </div>
       )}
+
+      <RebaseAssistNote repoId={repo.id} className="mb-[var(--arc-density-card-gap)] ml-[22px]" />
 
       {/* Row 2: status icon + branch */}
       <div className="flex items-center gap-2 mb-[var(--arc-density-card-gap)]">

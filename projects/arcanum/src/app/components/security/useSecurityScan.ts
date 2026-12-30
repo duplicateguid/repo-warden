@@ -106,7 +106,7 @@ export function useSecurityScan(repoId: string): SecurityScan {
   // Live-refresh results when a scan or fix finishes for this repo, even when
   // the scan was triggered in the background (so our own poller never started).
   useLiveRefresh(
-    ['security.scan.complete', 'security.fix.complete'],
+    ['security.scan.complete', 'security.scan.failed', 'security.fix.complete'],
     (notification) => {
       if (!notification) {
         void resync();

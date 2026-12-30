@@ -60,6 +60,9 @@ const (
 	FixCreatingPR       FixStatus = "creating_pr"
 	FixDone             FixStatus = "done"
 	FixFailed           FixStatus = "failed"
+	// FixClearing is what the API reports while the last fix is discarded. No
+	// job has it and none is saved with it.
+	FixClearing FixStatus = "clearing"
 )
 
 // Vulnerability represents a single security finding from grype.
@@ -97,6 +100,21 @@ type ScanResult struct {
 	RawOutput       string          `json:"rawOutput"`
 	Error           string          `json:"error,omitempty"`
 	Status          ScanStatus      `json:"status"`
+	// LastCompletedTotal is set on a failed result: how many vulnerabilities the
+	// last scan that completed had found, if one had.
+	LastCompletedTotal int `json:"lastCompletedTotal,omitempty"`
+}
+
+// completedTotal is how many vulnerabilities the last completed scan had found
+// when this result was stored, 0 if none had completed or there is no result.
+func (r *ScanResult) completedTotal() int {
+	switch {
+	case r == nil:
+		return 0
+	case r.Status == StatusComplete:
+		return r.Summary.Total
+	}
+	return r.LastCompletedTotal
 }
 
 // ComputeSummary tallies vulnerabilities by severity and populates the Summary field.

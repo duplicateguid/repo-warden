@@ -18,11 +18,17 @@ const (
 // not override it there.
 const flagStrategyORT = "--strategy=ort"
 
-// rebaseCommand returns a rebase with the given options, with what the user or
-// the repository has set that would make it lose commits turned off. onto is the
-// commit that the rebase goes to; it can bring a .gitmodules of its own.
-func rebaseCommand(ctx context.Context, repoPath, branch, onto string, options ...string) ([]string, error) {
-	command := []string{"-c", configNoDirectoryRenames, "-c", configNoRecurse}
+// configNoUpdateRefs has a rebase move the checked-out branch alone. With
+// rebase.updateRefs, git also moves the other local branches that point at a
+// replayed commit, which a sync that fails would not move back.
+const configNoUpdateRefs = "rebase.updateRefs=false"
+
+// rebaseSettings returns the settings, as name=value, that turn off what the
+// user or the repository has set that would make a rebase lose commits, or move
+// another branch. onto is the commit that the rebase goes to; it can bring a
+// .gitmodules of its own. label starts the message of a rebase that cannot run.
+func rebaseSettings(ctx context.Context, repoPath, label, onto string) ([]string, error) {
+	settings := []string{configNoDirectoryRenames, configNoRecurse, configNoUpdateRefs}
 	ignored, err := ignoredSubmodules(ctx, repoPath, onto)
 	if err != nil {
 		return nil, err
@@ -34,10 +40,23 @@ func rebaseCommand(ctx context.Context, repoPath, branch, onto string, options .
 			// -c takes what follows the first "=" for the value.
 			return nil, &notMovedError{
 				status: SyncStatusSkipped,
-				detail: fmt.Sprintf("%s: the submodule %s has an ignore setting, which cannot be turned off for a name with = in it; remove the setting to sync", branch, name),
+				detail: fmt.Sprintf("%s: the submodule %s has an ignore setting, which cannot be turned off for a name with = in it; remove the setting to sync", label, name),
 			}
 		}
-		command = append(command, "-c", "submodule."+name+".ignore=none")
+		settings = append(settings, "submodule."+name+".ignore=none")
+	}
+	return settings, nil
+}
+
+// rebaseCommand returns a rebase with the given options, under rebaseSettings.
+func rebaseCommand(ctx context.Context, repoPath, branch, onto string, options ...string) ([]string, error) {
+	settings, err := rebaseSettings(ctx, repoPath, branch, onto)
+	if err != nil {
+		return nil, err
+	}
+	var command []string
+	for _, setting := range settings {
+		command = append(command, "-c", setting)
 	}
 	command = append(command, gitSubcmdRebase, flagNoAutoStash, flagStrategyORT)
 	return append(command, options...), nil
@@ -65,17 +84,25 @@ func ignoredSubmodules(ctx context.Context, repoPath, onto string) ([]string, er
 	return sortedOnce(names), nil
 }
 
-// Rebase runs git rebase onto the given branch (e.g. "origin/main"), following
-// no directory rename. It fails when there are uncommitted changes. See
-// readyToRebase for what it would overwrite.
+// Rebase runs git rebase onto the given ref (e.g. "refs/remotes/origin/main"),
+// following no directory rename. It fails when there are uncommitted changes.
+// See readyToRebase for what it would overwrite.
 func Rebase(ctx context.Context, repoPath, onto string) error {
-	command, err := rebaseCommand(ctx, repoPath, "rebase onto "+onto, onto, onto)
+	return rebaseWith(ctx, repoPath, onto)
+}
+
+// rebaseWith is Rebase with further settings, as name=value.
+func rebaseWith(ctx context.Context, repoPath, onto string, settings ...string) error {
+	command, err := rebaseCommand(ctx, repoPath, "rebase onto "+shortRef(onto), onto, onto)
 	if err != nil {
 		return err
 	}
+	for _, setting := range settings {
+		command = append([]string{"-c", setting}, command...)
+	}
 	out, err := run(ctx, repoPath, command...)
 	if err != nil {
-		return fmt.Errorf("rebase onto %s: %w: %s", onto, err, out)
+		return fmt.Errorf("rebase onto %s: %w: %s", shortRef(onto), err, out)
 	}
 	return nil
 }
@@ -129,7 +156,9 @@ func readyToRebase(ctx context.Context, repoPath, branch, onto string) error {
 // the commits of tip replayed, would write over something that git does not
 // track, ignored or not, or over a submodule with content. A rebase overwrites an
 // ignored file, and has no option to refuse. Whether a file is ignored now says
-// nothing: the new base can bring other rules.
+// nothing: the new base can bring other rules. It also writes its own copy of a
+// file that conflicts with a directory (see conflictCopies), and the abort then
+// deletes what it put there.
 func inTheWayOfRebase(ctx context.Context, repoPath, branch, onto, tip string) error {
 	update, err := writesTo(ctx, repoPath, onto)
 	if err != nil {
@@ -157,7 +186,11 @@ func inTheWayOfRebase(ctx context.Context, repoPath, branch, onto, tip string) e
 	if err != nil {
 		return err
 	}
-	if len(untracked) > 0 {
+	atCopies, err := untrackedAt(ctx, repoPath, conflictCopies(put))
+	if err != nil {
+		return err
+	}
+	if untracked = sortedOnce(append(untracked, atCopies...)); len(untracked) > 0 {
 		return blocked(SyncBlockInTheWay, branch, detailRebaseInTheWay, untracked)
 	}
 	return nil
@@ -189,28 +222,39 @@ func rebaseOrGoBack(ctx context.Context, repoPath, branch, onto, back string) er
 	if err == nil {
 		return nil
 	}
+	return goBack(ctx, repoPath, branch, onto, back, err)
+}
+
+// goBack is what rebaseOrGoBack does after the rebase failed with rebaseErr.
+func goBack(ctx context.Context, repoPath, branch, onto, back string, rebaseErr error) error {
 	ctx = context.WithoutCancel(ctx)
 	started := mayBeRebasing(ctx, repoPath)
 	if !started {
-		if reason := whyNotRebased(ctx, repoPath, branch, onto, err); reason != nil {
+		if reason := whyNotRebased(ctx, repoPath, branch, onto, rebaseErr); reason != nil {
 			return reason
 		}
 	}
+	return abortAndRestore(ctx, repoPath, branch, onto, back, started, rebaseErr)
+}
+
+// abortAndRestore aborts the rebase of the branch, which failed with rebaseErr,
+// and returns the branch to back. started says that the rebase was under way.
+func abortAndRestore(ctx context.Context, repoPath, branch, onto, back string, started bool, rebaseErr error) error {
 	abortErr := AbortRebase(ctx, repoPath)
 	switch {
 	case mayBeRebasing(ctx, repoPath):
 		return &notMovedError{
 			status: SyncStatusFailed,
-			detail: fmt.Sprintf("a rebase onto %s stopped and could not be aborted, so it is still in progress. Finish it with `git rebase --continue`, or abort it with `git rebase --abort`: %v", onto, errors.Join(abortErr, err)),
+			detail: fmt.Sprintf("a rebase onto %s stopped and could not be aborted, so it is still in progress. Finish it with `git rebase --continue`, or abort it with `git rebase --abort`: %v", shortRef(onto), errors.Join(abortErr, rebaseErr)),
 		}
 	case started && (abortErr != nil || !isCheckedOut(ctx, repoPath, branch)):
 		// Git reports success when it could not go back to the branch.
 		return &notMovedError{
 			status: SyncStatusFailed,
-			detail: fmt.Sprintf("a rebase onto %s stopped, and aborting it failed part-way, which can leave no branch checked out. The branch is where it was before that rebase: go back to it with `git checkout %s`, then sync again: %v", onto, branch, errors.Join(abortErr, err)),
+			detail: fmt.Sprintf("a rebase onto %s stopped, and aborting it failed part-way, which can leave no branch checked out. The branch is where it was before that rebase: go back to it with `git checkout %s`, then sync again: %v", shortRef(onto), branch, errors.Join(abortErr, rebaseErr)),
 		}
 	}
-	return &conflictError{err: err, restore: restoreHead(ctx, repoPath, back)}
+	return &conflictError{err: rebaseErr, restore: restoreHead(ctx, repoPath, back)}
 }
 
 // whyNotRebased explains by the files why a rebase that failed with rebaseErr did

@@ -52,6 +52,8 @@ Rune entries have no `type`, `core` or `bundled`, and may have `subcommands`.
 | `POST /api/cantrips/:name/run` | Runs it; `repo` may be omitted when its scope is `all` |
 | `DELETE /api/cantrips/:name` | Removes; `403` for a core cantrip |
 
+A cantrip that is run goes on when the client leaves. When the daemon stops, it is stopped with all that it started, and its result's `error` says so.
+
 `repo` is a repository path. Add takes `name` (no spaces) and `run`, plus optional `description`, `scope` (default `single`), `group`, `output`, `condition`, `reason`, `confirm` and `repos`.
 
 ```json

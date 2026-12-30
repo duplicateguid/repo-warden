@@ -45,7 +45,8 @@ func (s *Server) handleListWorktrees(w http.ResponseWriter, r *http.Request) {
 
 // handleRemoveWorktree removes a linked worktree. The target path must belong
 // to the repository, must not be the main worktree, and must have no live
-// agent session in it.
+// agent session in it. The worktree is held, as for a sync of it, so that it is
+// not removed while one is at work in it.
 func (s *Server) handleRemoveWorktree(w http.ResponseWriter, r *http.Request) {
 	repoPath := s.findRepoByID(chi.URLParam(r, "id"))
 	if repoPath == "" {
@@ -74,25 +75,42 @@ func (s *Server) handleRemoveWorktree(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if refusal := s.removeRefusal(target); refusal != "" {
+	var refusal string
+	var left []git.WorktreeInfo
+	var listErr error
+	err := s.whileWorktreeHeld(r, repoPath, target, func(ctx context.Context) error {
+		// The sessions are read with the worktree held: the wait for it can be long.
+		if refusal = s.removeRefusal(target); refusal != "" {
+			return nil
+		}
+		if err := s.git.RemoveWorktree(ctx, repoPath, target, body.Force); err != nil {
+			return err
+		}
+		reading, cancel := afterChange(ctx)
+		defer cancel()
+		left, listErr = s.loadWorktrees(reading, repoPath)
+		return nil
+	})
+	switch {
+	case err != nil:
+		writeChangeError(w, err)
+	case refusal != "":
 		writeJSON(w, http.StatusConflict, errorBody(errRemoveRefused+refusal))
-		return
+	default:
+		s.writeWorktrees(w, repoPath, left, listErr)
 	}
-
-	if err := s.git.RemoveWorktree(ctx, repoPath, target, body.Force); err != nil {
-		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
-		return
-	}
-
-	s.writeRepoWithWorktrees(ctx, w, repoPath)
 }
 
 // removeRefusal says why the worktree at path may not be removed given the
-// live agent sessions, or "" when it may. It is the rule a prune applies:
+// live agent sessions and the rebases that are with an agent, or "" when it may.
+// It is the rule a prune applies:
 // a session in the worktree or below it keeps it, and so do sessions that
 // could not all be read. Force does not change it, since force is about the
 // worktree's files, not about an agent working in them.
 func (s *Server) removeRefusal(path string) string {
+	if s.agentAt(path) {
+		return errAgentAtWork.Error()
+	}
 	snap, err := s.liveSessions()
 	if refusal := s.pruneRefusal(snap, err); refusal != "" {
 		return refusal
@@ -184,6 +202,8 @@ func (s *Server) handlePruneWorktrees(w http.ResponseWriter, r *http.Request) {
 	ctx := s.changeContext()
 	pruner := s.pruner(ctx)
 	pruner.IncludeParked = options.IncludeParked
+	// A removal that waits its turn gives up when the client leaves.
+	pruner.Hold = s.holdWorktree(r.Context())
 	removed, skipped, err := pruner.Prune(ctx, repoPath)
 	var refused *familiar.PruneRefusedError
 	if errors.As(err, &refused) {
@@ -195,7 +215,10 @@ func (s *Server) handlePruneWorktrees(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	left, err := s.loadWorktrees(ctx, repoPath)
+	// The server can have been stopped since the last removal.
+	reading, cancel := afterChange(ctx)
+	defer cancel()
+	left, err := s.loadWorktrees(reading, repoPath)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
@@ -216,6 +239,12 @@ func (s *Server) pruneRefusal(snap familiar.Snapshot, err error) string {
 // each with its state and session.
 func (s *Server) writeRepoWithWorktrees(ctx context.Context, w http.ResponseWriter, repoPath string) {
 	worktrees, err := s.loadWorktrees(ctx, repoPath)
+	s.writeWorktrees(w, repoPath, worktrees, err)
+}
+
+// writeWorktrees responds with a worktree list that was loaded, or with the
+// error of loading it.
+func (s *Server) writeWorktrees(w http.ResponseWriter, repoPath string, worktrees []git.WorktreeInfo, err error) {
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return

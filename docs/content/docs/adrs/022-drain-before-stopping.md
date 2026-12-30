@@ -27,16 +27,17 @@ The daemon restarted 5 seconds after an update whatever it was doing, and on a s
 
 ## Decision Outcome
 
-Chosen option: **wait, then stop**, for signals and for updates alike. `server.Server.Drain` does the first two steps:
+Chosen option: **wait, then stop**, for signals and for updates alike. `server.Server.Drain` does all but the last step:
 
 | Step | Limit |
 |------|-------|
-| Take no more changes. Let what holds a [repository](../021-one-lock-per-repository/) finish | 30 s |
+| Take no more changes. Stop the agents of [assisted rebases](../028-assisted-rebase/) and wait for their rebases to be rolled back | 30 s |
+| Let what holds a [repository](../021-one-lock-per-repository/) finish, counted from the start of the step above | 30 s |
 | Stop everything that still runs. Wait for syncs, scans and fixes to clean up | 30 s |
 | Wait for requests, with the commands they run, and other background work. Close terminals and files | 15 s |
 
 - Only what holds a repository gets time to finish: being cut off is what harms it, and it is short. A scan or a fix can take an hour, and can be started again.
-- A second signal skips the first wait. A third ends the process.
+- A second signal skips the wait for what holds a repository. A third ends the process.
 - After an update the daemon drains first and then asks systemd for the restart, without waiting for the answer to take effect: systemd waits for the daemon to end, so the daemon must not wait for systemd. If the restart does not come, the daemon exits with an error, on which systemd starts it again.
 - The unit has `KillMode=mixed`, so only the daemon is asked to stop, and a `TimeoutStopSec` made from the limits above plus a margin.
 - Background work of the server is started in one `internal/background` group, which cancels it and waits for it.
@@ -53,7 +54,7 @@ Chosen option: **wait, then stop**, for signals and for updates alike. `server.S
 - A unit that is already installed has neither setting until `arc daemon install` is run again. An update is safe without them, but `arc daemon restart` still signals git directly, and systemd kills the daemon after the default of the machine, which can be as short as 10 seconds.
 - A process that is left in the service when the daemon has ended, such as one that a cantrip started and detached or a job that outlived its browser terminal, is killed instead of being asked to stop.
 - At a terminal, git shares the session of the daemon when it may ask for a passphrase. The first Ctrl-C then reaches it directly, and can interrupt a sync that the daemon would let finish.
-- Dashboard commands, cantrips and worktree removal hold no repository, so they are stopped without the first wait. A cantrip does not follow the stop yet: the daemon stops waiting for it after the last limit.
+- Dashboard commands and cantrips hold no repository, so they are stopped without the first wait.
 
 ## Links
 

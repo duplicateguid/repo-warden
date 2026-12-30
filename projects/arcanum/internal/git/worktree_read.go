@@ -166,7 +166,7 @@ func notReachableFrom(ctx context.Context, repoPath string, ids []string, revisi
 // resolveDefaultRef returns a ref for the default branch that exists in the
 // repository, preferring the local branch over its remote.
 func resolveDefaultRef(ctx context.Context, repoPath, defaultBranch string) string {
-	for _, ref := range []string{defaultBranch, remoteOriginPrefix + defaultBranch} {
+	for _, ref := range []string{localRef(defaultBranch), remoteRef(defaultBranch)} {
 		_, err := run(ctx, repoPath, gitSubcmdRevParse, "--verify", "--quiet", ref)
 		if err == nil {
 			return ref

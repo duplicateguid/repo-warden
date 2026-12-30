@@ -93,8 +93,8 @@ func TestFixerClaimFixSlot(t *testing.T) {
 		if secondOK {
 			t.Fatal("expected second claim to fail while job is in progress")
 		}
-		if secondJob != nil {
-			t.Fatalf("second job = %p, want nil", secondJob)
+		if secondJob != job {
+			t.Fatalf("second job = %p, want %p, which holds the slot", secondJob, job)
 		}
 	})
 
@@ -283,7 +283,6 @@ func TestFixAsyncDoesNotCrashOnPanic(t *testing.T) {
 		store:   nil,
 		running: make(map[string]*scanJob),
 		log:     func(string, ...any) {},
-		queue:   make(chan *scanRequest, 1),
 	}
 
 	panicLogged := false

@@ -8,7 +8,7 @@ export type Severity = 'Critical' | 'High' | 'Medium' | 'Low' | 'Negligible' | '
 export type ScanStatus = 'idle' | 'building' | 'scanning' | 'complete' | 'failed';
 
 /** `FixStatus` represents the current state of an AI-agent fix workflow. */
-export type FixStatus = 'idle' | 'creating_worktree' | 'analyzing' | 'fixing' | 'committing' | 'verifying' | 'creating_pr' | 'done' | 'failed';
+export type FixStatus = 'idle' | 'creating_worktree' | 'analyzing' | 'fixing' | 'committing' | 'verifying' | 'creating_pr' | 'done' | 'failed' | 'clearing';
 
 /** `Vulnerability` represents a single security finding from grype. */
 export interface Vulnerability {
@@ -45,4 +45,9 @@ export interface ScanResult {
   rawOutput: string;
   error?: string;
   status: ScanStatus;
+  /**
+   * `lastCompletedTotal` is set on a failed result: how many vulnerabilities the
+   * last scan that completed had found, if one had.
+   */
+  lastCompletedTotal?: number;
 }

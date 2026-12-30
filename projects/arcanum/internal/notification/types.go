@@ -116,6 +116,16 @@ const (
 	// when a repository becomes blocked. See Blocked.
 	EventRefreshBlocked EventType = "refresh.blocked"
 
+	// EventRebaseHandedOver is emitted when a sync hands a rebase that stopped
+	// on a conflict to an agent. See RebaseHandedOver.
+	EventRebaseHandedOver EventType = "refresh.rebase.handed_over"
+	// EventRebaseResolved is emitted when what the agent made of such a rebase
+	// was accepted and pushed. See RebaseResolved.
+	EventRebaseResolved EventType = "refresh.rebase.resolved"
+	// EventRebaseRolledBack is emitted when such a rebase was not accepted or
+	// pushed: it was rolled back, or could not be. See RebaseRolledBack.
+	EventRebaseRolledBack EventType = "refresh.rebase.rolled_back"
+
 	// EventPRRefreshComplete is emitted after a background refresh of the
 	// cross-repo PR cache finishes. It is broadcast as a silent signal so the
 	// PR pane can live-refresh without creating a user-visible notification.

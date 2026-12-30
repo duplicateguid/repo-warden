@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -17,6 +18,24 @@ import (
 func (s *Server) mergedCantrips() (merged map[string]config.Cantrip) {
 	s.readConfig(func() { merged = cantrip.MergeWithCore(s.cfg.Cantrips) })
 	return merged
+}
+
+// runCantrips calls run as work of the server and waits for it. The cantrips
+// that run starts under its context are stopped, with all that they started,
+// when the server is, and Close waits for them. Once the server is closed
+// nothing runs: it answers 503 and returns false.
+func (s *Server) runCantrips(w http.ResponseWriter, run func(ctx context.Context)) bool {
+	done := make(chan struct{})
+	started := s.startBG(func(ctx context.Context) {
+		defer close(done)
+		run(cantrip.ForService(ctx))
+	})
+	if !started {
+		writeJSON(w, http.StatusServiceUnavailable, errorBody(errStopping.Error()))
+		return false
+	}
+	<-done
+	return true
 }
 
 // handleListCantrips answers with every cantrip, keyed by name.
@@ -46,7 +65,12 @@ func (s *Server) handleCheckCantrip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	available := cantrip.MatchesRepo(c.Repos, body.Repo) && cantrip.CheckCondition(c.Condition, body.Repo, shellenv.CommandEnv(shellenv.ExpandedPath()))
+	var available bool
+	if !s.runCantrips(w, func(ctx context.Context) {
+		available = cantrip.MatchesRepo(c.Repos, body.Repo) && cantrip.CheckCondition(ctx, c.Condition, body.Repo, shellenv.CommandEnv(shellenv.ExpandedPath()))
+	}) {
+		return
+	}
 
 	w.Header().Set(headerContentType, mimeApplicationJSON)
 	_ = json.NewEncoder(w).Encode(map[string]bool{jsonKeyAvailable: available})
@@ -86,7 +110,13 @@ func (s *Server) handleRunCantrip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	results := cantrip.Execute(name, c, repos, shellenv.CommandEnv(shellenv.ExpandedPath()))
+	// Not the request's context: a cantrip goes on when the page is closed.
+	var results []cantrip.Result
+	if !s.runCantrips(w, func(ctx context.Context) {
+		results = cantrip.Execute(ctx, name, c, repos, shellenv.CommandEnv(shellenv.ExpandedPath()))
+	}) {
+		return
+	}
 	s.recordCantripRuns(name, results)
 
 	w.Header().Set(headerContentType, mimeApplicationJSON)
@@ -105,7 +135,12 @@ func (s *Server) handleCantripAvailability(w http.ResponseWriter, r *http.Reques
 	}
 
 	merged := s.mergedCantrips()
-	avail := cantrip.Available(merged, body.Repo, shellenv.CommandEnv(shellenv.ExpandedPath()))
+	var avail map[string]bool
+	if !s.runCantrips(w, func(ctx context.Context) {
+		avail = cantrip.Available(ctx, merged, body.Repo, shellenv.CommandEnv(shellenv.ExpandedPath()))
+	}) {
+		return
+	}
 
 	w.Header().Set(headerContentType, mimeApplicationJSON)
 	_ = json.NewEncoder(w).Encode(map[string]any{"availability": avail})

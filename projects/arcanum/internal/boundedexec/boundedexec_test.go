@@ -237,6 +237,54 @@ func TestKillGroup(t *testing.T) {
 	}
 }
 
+// TestEndGroup checks what becomes of a child that a command leaves behind when
+// it ends by itself.
+func TestEndGroup(t *testing.T) {
+	const (
+		closed  = " >/dev/null 2>&1"
+		ignores = "(trap '' TERM; exec sleep 60)"
+	)
+	tests := []struct {
+		name      string
+		child     string
+		exit      int
+		option    func(*Cmd)
+		wantAlive bool
+	}{
+		{name: "after success", child: "sleep 60" + closed, option: func(c *Cmd) { c.TerminateFirst().EndGroup() }},
+		{name: "after a failure", child: "sleep 60" + closed, exit: 3, option: func(c *Cmd) { c.TerminateFirst().EndGroup() }},
+		{name: "a child on the output", child: "sleep 60", option: func(c *Cmd) { c.EndGroup() }},
+		{name: "a child that ignores the request", child: ignores + closed, option: func(c *Cmd) { c.TerminateFirst().EndGroup() }},
+		{name: "kill group alone", child: "sleep 60" + closed, option: func(c *Cmd) { c.KillGroup() }, wantAlive: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pidFile := filepath.Join(t.TempDir(), "pid")
+			script := fmt.Sprintf("%s & echo $! > %q; exit %d", tt.child, pidFile, tt.exit)
+			cmd := Command(context.Background(), shell, "-c", script)
+			cmd.WaitDelay = shortDelay
+			// Not a file, so that os/exec needs a pipe, which the child can hold.
+			cmd.Stdout = &strings.Builder{}
+			tt.option(cmd)
+
+			err := within(t, cmd.Run)
+
+			var exit *exec.ExitError
+			if tt.exit == 0 && err != nil || tt.exit != 0 && (!errors.As(err, &exit) || exit.ExitCode() != tt.exit) {
+				t.Fatalf("error = %v, want exit status %d", err, tt.exit)
+			}
+			pid, err := strconv.Atoi(waitForFile(t, pidFile))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+			if got := staysAlive(pid); got != tt.wantAlive {
+				t.Errorf("child alive = %v, want %v", got, tt.wantAlive)
+			}
+		})
+	}
+}
+
 // staysAlive gives a killed process time to go.
 func staysAlive(pid int) bool {
 	for range 50 {
@@ -330,6 +378,55 @@ func TestStoppedAfter(t *testing.T) {
 			}
 			if !errors.Is(got, tc.err) {
 				t.Errorf("StoppedAfter() = %v, which does not wrap %v", got, tc.err)
+			}
+		})
+	}
+}
+
+func TestAbandonAfter(t *testing.T) {
+	failure := errors.New("exit status 1")
+	never := make(chan struct{})
+	t.Cleanup(func() { close(never) })
+	ended, cancel := context.WithCancel(t.Context())
+	cancel()
+	cases := []struct {
+		name  string
+		ctx   context.Context
+		grace time.Duration
+		run   func() error
+		want  error
+	}{
+		{"ends by itself", t.Context(), 0, func() error { return failure }, failure},
+		{"ends when stopped", ended, returnBudget, func() error { return failure }, failure},
+		{"does not end", ended, shortDelay, func() error { <-never; return nil }, context.Canceled},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := within(t, func() error { return abandonAfter(tc.ctx, tc.grace, tc.run) })
+			if !errors.Is(err, tc.want) {
+				t.Errorf("abandonAfter() = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestRunOrAbandonReturnsWhatRunDoes(t *testing.T) {
+	cases := []struct {
+		name, script string
+		timeout      time.Duration
+		want         string
+	}{
+		{"succeeds", "exit 0", returnBudget, "<nil>"},
+		{"fails", "exit 3", returnBudget, "exit status 3"},
+		{"is stopped", "exec sleep 60", shortDelay, "context deadline exceeded"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), tc.timeout)
+			defer cancel()
+			err := within(t, Command(ctx, shell, "-c", tc.script).RunOrAbandon)
+			if fmt.Sprint(err) != tc.want {
+				t.Errorf("RunOrAbandon() = %v, want %s", err, tc.want)
 			}
 		})
 	}

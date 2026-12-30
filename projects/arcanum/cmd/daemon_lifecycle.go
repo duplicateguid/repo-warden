@@ -19,8 +19,9 @@ import (
 // lifecycle takes a running daemon to its end. A signal and a restart after an
 // update go the same way, and either can come while the other is under way:
 //
-//  1. drain: no more changes are taken, a sync under way may finish, and what
-//     still runs after that is stopped and waited for.
+//  1. drain: no more changes are taken, the rebase agents are stopped and their
+//     rebases rolled back, a sync under way may finish, and what still runs after
+//     that is stopped and waited for.
 //  2. shutdown: the listeners, open requests and the server are closed.
 //
 // For an update, systemd is asked for the restart between the two, and its

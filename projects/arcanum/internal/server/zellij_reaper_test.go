@@ -15,6 +15,7 @@ import (
 
 	"udit.ca/arcanum/internal/boundedexec"
 	"udit.ca/arcanum/internal/config"
+	"udit.ca/arcanum/internal/daemon"
 )
 
 var errZellijMissing = exec.ErrNotFound
@@ -97,7 +98,7 @@ func TestSelectOrphanedSessions(t *testing.T) {
 	attached := map[string]bool{sock("attached"): true}
 
 	got := selectOrphanedSessions(servers, attached, DefaultZellijMinAge)
-	if len(got) != 1 || got[0] != "orphan-old" {
+	if len(got) != 1 || got[0].name != "orphan-old" {
 		t.Fatalf("orphan selection = %v, want [orphan-old] (attached/parented/young must be excluded)", got)
 	}
 }
@@ -512,6 +513,146 @@ func TestZellijMinAge_ConfiguredAndDefault(t *testing.T) {
 	srv.zellijReapMinAge = 90 * time.Second
 	if got := srv.zellijMinAge(); got != 90*time.Second {
 		t.Fatalf("zellijMinAge() = %s, want 90s", got)
+	}
+}
+
+// hungDeleteZellij lists two exited sessions and never answers the removal of the
+// first.
+const hungDeleteZellij = `#!/bin/sh
+if [ "$1" = "list-sessions" ]; then
+  printf 'hung (EXITED)\nhealthy (EXITED)\n'
+elif [ "$2" = "hung" ]; then
+  exec sleep 60
+fi
+`
+
+// setupHungZellij wires a machine without zellij servers and a zellij that hangs
+// as hungDeleteZellij does.
+func setupHungZellij(t *testing.T) {
+	t.Helper()
+	setupReapEnv(t, map[string]fakeServer{}, nil, "")
+	stubZellijCommand(t, writeExecutable(t, t.TempDir(), "zellij", hungDeleteZellij))
+	saved := lookPathFn
+	lookPathFn = func(string, string) (string, error) { return "/fake/zellij", nil }
+	t.Cleanup(func() { lookPathFn = saved })
+}
+
+// Each session has a deadline of its own, so that what one of them takes is not
+// taken from the next.
+func TestHungZellijSessionDoesNotStarveTheRest(t *testing.T) {
+	setTimeout(t, &zellijTimeout, time.Second)
+	setTimeout(t, &zellijFinalSweepTimeout, shortTimeout) // not for this sweep
+	setupHungZellij(t)
+
+	srv := New(&config.Config{}, nil, "test")
+	within(t, func() {
+		if reaped := srv.ReapZellijSessions(t.Context()); reaped != 1 {
+			t.Errorf("reaped = %d, want the session after the hung one", reaped)
+		}
+	})
+}
+
+// The last sweep is what the end of the daemon waits for, so it has a deadline
+// on the whole of it.
+func TestZellijReaperBoundsTheSweepItEndsWith(t *testing.T) {
+	setTimeout(t, &zellijTimeout, time.Minute)
+	setTimeout(t, &zellijFinalSweepTimeout, 2*time.Second)
+	setupHungZellij(t)
+	var removals int32
+	stub := zellijCommand
+	zellijCommand = func(ctx context.Context, path string, args ...string) *boundedexec.Cmd {
+		if args[0] == "delete-session" {
+			atomic.AddInt32(&removals, 1)
+		}
+		return stub(ctx, path, args...)
+	}
+	t.Cleanup(func() { zellijCommand = stub })
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	srv := New(&config.Config{}, nil, "test")
+	done := srv.StartZellijReaper(ctx, time.Hour, 0)
+	waitForAtomic(t, &removals, 1)
+	cancel()
+
+	within(t, func() { <-done })
+	if got := atomic.LoadInt32(&removals); got < 2 {
+		t.Errorf("removals = %d, want the last sweep to have tried as well", got)
+	}
+}
+
+// The last sweep has to be over before the daemon stops waiting for it.
+func TestLastZellijSweepEndsBeforeTheDaemonDoes(t *testing.T) {
+	if zellijFinalSweepTimeout >= daemon.CloseTimeout {
+		t.Errorf("the last sweep has %s, and the daemon closes in %s", zellijFinalSweepTimeout, daemon.CloseTimeout)
+	}
+}
+
+// inUseZellij lists what is in the file "listing". A client attaches meanwhile if
+// there is a file "attach" with its line of the socket table, and a session is
+// active again, so deleted only by force, if there is a file "active".
+const inUseZellij = `#!/bin/sh
+cd '%[1]s'
+if [ "$1" = "list-sessions" ]; then
+  cat listing
+  if [ -f attach ]; then cat attach >> '%[2]s'; fi
+  exit 0
+fi
+echo "$*" >> calls
+if [ -f active ] && [ "$2" != "--force" ]; then exit 1; fi
+`
+
+// A plan can be minutes old when a session's turn comes.
+func TestReapZellijSessions_SessionInUseSinceThePlan(t *testing.T) {
+	const attach = "\n0: 00000003 0 00000000 0001 03 2 /run/user/1000/zellij/0.43.1/back\n"
+	orphan := map[string]fakeServer{"back": {ppid: 1, age: time.Hour}}
+	exited := "back [Created 9h ago] (EXITED - attach to resurrect)\n"
+	tests := []struct {
+		name       string
+		servers    map[string]fakeServer
+		listing    string
+		marker     string
+		wantCalls  string
+		wantReaped int
+		wantLog    string
+	}{
+		{name: "orphan stays one", servers: orphan, wantCalls: "delete-session --force back", wantReaped: 1},
+		{name: "orphan gets a client", servers: orphan, marker: "attach", wantLog: "a client has attached"},
+		{name: "exited stays so", listing: exited, wantCalls: "delete-session back", wantReaped: 1},
+		{
+			name: "exited is resurrected", listing: exited, marker: "active",
+			wantCalls: "delete-session back", wantLog: `failed to delete session "back"`,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			setupReapEnv(t, tc.servers, nil, "")
+			dir := t.TempDir()
+			files := map[string]string{"listing": tc.listing}
+			if tc.marker != "" {
+				files[tc.marker] = attach
+			}
+			for name, content := range files {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			script := fmt.Sprintf(inUseZellij, dir, procNetUnixPath)
+			stubZellijCommand(t, writeExecutable(t, dir, "zellij", script))
+
+			var log bytes.Buffer
+			reaped := reapZellijSessions(t.Context(), "/fake/zellij", nil, &log, DefaultZellijMinAge)
+
+			if reaped != tc.wantReaped {
+				t.Errorf("reaped = %d, want %d", reaped, tc.wantReaped)
+			}
+			if calls := strings.TrimSpace(readFileString(t, filepath.Join(dir, "calls"))); calls != tc.wantCalls {
+				t.Errorf("zellij %q, want %q", calls, tc.wantCalls)
+			}
+			if !strings.Contains(log.String(), tc.wantLog) {
+				t.Errorf("log = %q, want %q", log.String(), tc.wantLog)
+			}
+		})
 	}
 }
 

@@ -8,7 +8,7 @@ weight = 490
 tags = ["configuration", "ai", "claude", "copilot", "security"]
 +++
 
-Arcanum runs an AI coding CLI for the **Security → Fix CVEs** workflow and for Tarot card label suggestions. The CLI must be installed and signed in for the user the daemon runs as. Change these in **Settings → General**.
+Arcanum runs an AI coding CLI for the **Security → Fix CVEs** workflow, the [assisted rebase](../../cli-reference/sync/#assisted-rebase) and Tarot card label suggestions. The CLI must be installed and signed in for the user the daemon runs as. Change these in **Settings → General**.
 
 | Key | Default | Allowed values |
 |-----|---------|----------------|
@@ -38,3 +38,7 @@ If the configured model is no longer offered by the CLI, Arcanum replaces it wit
 **Both run unattended with every tool pre-approved.** The work happens in a dedicated git worktree, `<repo>-security-fix`, next to the repository. If something else is already at that path, Fix CVEs stops and leaves it alone.
 
 The CLI has 15 minutes. If it takes longer, or you cancel the fix, it is asked to stop, and killed 10 seconds later if it has not. What it started in its own process group is stopped with it. Claude Code runs each of its tools in a separate session, which that does not reach: Claude Code stops its tools itself when it is asked to, but a command it leaves behind keeps running, and you have to stop it yourself. When it ends by itself, the fix goes on at once, even if it left a process running in the background, such as a development server; that process is not stopped.
+
+## What the assisted rebase runs
+
+With [`assisted_rebase`](../repositories-and-sync/#assisted_rebase) on, the same commands as for Fix CVEs run, with the same model settings, **unattended with every tool pre-approved**, but in your own checkout, where the rebase is stopped. The prompt tells the agent to resolve the conflicts and continue the rebase, and not to push, abort, skip or touch another ref. Nothing enforces that. It has 15 minutes, one agent runs at a time, and it is stopped as above. What it leaves running in its process group is stopped also when it ends by itself.

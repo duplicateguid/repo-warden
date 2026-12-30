@@ -63,7 +63,9 @@ A repository has `syncBlocked` when the last sync that reached an outcome found 
 
 ## One change at a time
 
-Sync, pull, amend and branch refresh hold the repository while they run, and so does the scheduled sync. A request for a checkout that is held does not queue: a sync answers `200` with a `result` of `status` `skipped`, `detail` `already syncing` and `busy` `true`, and the others answer `409` with the error `already syncing`. A request for another worktree of the same repository waits its turn, so it can take longer. Closing the request while it waits gives up; a change that has started runs to its end, or until the daemon [stops](../system/#health-and-version). An [`arc` command](../../cli-reference/) run beside the server is not held off.
+Sync, pull, amend, branch refresh, [worktree removal and prune](../worktrees/) hold the repository while they run, and so does the scheduled sync. A request for a checkout that is held does not queue: a sync answers `200` with a `result` of `status` `skipped`, `detail` `already syncing` and `busy` `true`, and the others answer `409` with the error `already syncing`. A request for another worktree of the same repository waits its turn, so it can take longer. Closing the request while it waits gives up; a change that has started runs to its end, or until the daemon [stops](../system/#health-and-version). An [`arc` command](../../cli-reference/) run beside the server is not held off.
+
+While an [agent has a rebase](../../cli-reference/sync/#assisted-rebase), amend, pull, branch refresh, delete and worktree removal answer `409` with `an agent is resolving a rebase in this repository; cancel that first` (for worktree removal, after `the worktree was not removed, because `), a prune skips the worktree, and a sync is `skipped` as for any rebase in progress.
 
 ## Sync Repository
 
@@ -74,8 +76,8 @@ POST /api/repos/:id/sync
 Syncs according to the current branch:
 
 - **Default branch** (`main`, `master`, `release/*`): fetch with prune and fast-forward.
-- **Branch whose remote was pruned after a merge**: check out the default branch and delete the stale local branch.
-- **Branch with a live remote**: rebase onto `origin/<branch>` if others pushed to it, rebase onto the default branch, then push with `--force-with-lease`. A conflict, or a remote change that would be lost, gives `skipped` and pushes nothing.
+- **Branch whose remote was pruned after a merge**: check out the default branch and delete the stale local branch, unless it is [kept](../../cli-reference/sync/#merged-branches).
+- **Branch with a live remote**: rebase onto `origin/<branch>` if others pushed to it, rebase onto the default branch, then push with `--force-with-lease`. A conflict with the remote branch, or a remote change that would be lost, gives `skipped`; a conflict with the default branch gives `failed`. Nothing is pushed.
 
 ```json
 { "result": { "status": "synced", "detail": "rebased onto origin/main" }, "repo": { "id": "home-user-Git-my-project" } }
@@ -83,7 +85,28 @@ Syncs according to the current branch:
 
 `status` is `synced`, `unchanged`, `cleaned`, `skipped`, `failed` or `blocked`. `blocked` means that files in the working tree stop the sync until you deal with them: `result.blocked` then says which and why, as [`syncBlocked`](#blocked-repositories) does. `synced` means that the branch was updated or pushed, and `unchanged` that nothing was updated or pushed. A default branch with commits that are not on the remote is `unchanged` too, since a sync does not push it. `repo` is a full repository object.
 
+The optional body `{ "retryRebase": true }` hands a conflict to an agent again after one failed at it; it does something only with [`assisted_rebase`](../../configuration/repositories-and-sync/#assisted_rebase) on. `400` for a body that is not JSON.
+
 A sync that changed something is followed by a [security scan](../sync-and-scan/#what-follows-a-sync). See also [Sync and Scan](../sync-and-scan/).
+
+## Assisted rebase
+
+```
+GET    /api/repos/:id/rebase-assist
+DELETE /api/repos/:id/rebase-assist
+```
+
+`GET` returns the repository's [assisted rebase](../../cli-reference/sync/#assisted-rebase): the job that waits for an agent or has one, or the last that ended. It returns `{}` when there has been none since the daemon started.
+
+```json
+{ "job": { "repoId": "home-user-Git-my-project", "status": "resolving", "branch": "feat/login",
+  "files": ["cmd/main.go"], "agentCli": "claude", "model": "default", "output": [],
+  "error": "", "startedAt": "2026-04-03T12:00:00Z" } }
+```
+
+`status` is `queued`, `resolving`, `ended` (the agent exited without an error, or none was run because no rebase was under way any more; neither says that the result was accepted), `failed` or `stopped`. `files` are those in conflict when the rebase was handed over, `output` the last 200 lines of the agent, and `error` why it failed or was stopped. `agentCli` and `model` are empty until the agent starts.
+
+`DELETE` cancels a job that is queued or resolving and answers `202` with it, before the rebase is rolled back. `404` when there is none, and for an unknown repository.
 
 ## Refresh Branches
 

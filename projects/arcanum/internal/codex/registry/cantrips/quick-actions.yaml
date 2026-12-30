@@ -5,6 +5,7 @@ open-remote:
   group: Quick Actions
   output: silent
   trigger: manual
+  detach: true
   condition: git config --get remote.origin.url
   reason: No remote configured
 open-in-editor:
@@ -22,6 +23,7 @@ open-in-files:
   group: Quick Actions
   output: silent
   trigger: manual
+  detach: true
 copy-branch:
   description: Copy current branch name to clipboard
   run: git rev-parse --abbrev-ref HEAD | tr -d '\n' | {clipboard}

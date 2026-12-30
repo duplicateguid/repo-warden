@@ -61,6 +61,8 @@ arc sync my-project
 
 With `worktree_auto_prune` enabled (it is off by default), a sync also removes landed and orphaned worktrees, including their git-ignored files.
 
+The daemon also [scans repositories for vulnerabilities once a day](../../dashboard/repository-detail/#daily-scan), starting about a minute after it starts, and builds a golem repository that has no SBOMs yet. Turn that off with [`daily_scan`](../../configuration/repositories-and-sync/#daily_scan).
+
 The [CLI Reference](../../cli-reference/) covers every command.
 
 ## Next

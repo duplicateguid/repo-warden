@@ -125,7 +125,7 @@ func runCantrip(cmd *cobra.Command, name, repo string, yes bool) error {
 		return fmt.Errorf("cantrip %q not run: not confirmed (answer y, or pass --yes)", name)
 	}
 
-	printCantripResults(cmd, cantrip.Execute(name, c, repos, nil))
+	printCantripResults(cmd, cantrip.Execute(cmd.Context(), name, c, repos, nil))
 	return nil
 }
 

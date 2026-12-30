@@ -17,7 +17,7 @@ func stubShellFn(output string, exitCode int) func() {
 }
 
 func TestCheckCondition_Empty(t *testing.T) {
-	if !CheckCondition("", "/tmp/repo", nil) {
+	if !CheckCondition(t.Context(), "", "/tmp/repo", nil) {
 		t.Error("empty condition should return true")
 	}
 }
@@ -25,7 +25,7 @@ func TestCheckCondition_Empty(t *testing.T) {
 func TestCheckCondition_Pass(t *testing.T) {
 	restore := stubShellFn("", 0)
 	defer restore()
-	if !CheckCondition("test -f rune.yaml", "/tmp/repo", nil) {
+	if !CheckCondition(t.Context(), "test -f rune.yaml", "/tmp/repo", nil) {
 		t.Error("exit 0 should return true")
 	}
 }
@@ -33,7 +33,7 @@ func TestCheckCondition_Pass(t *testing.T) {
 func TestCheckCondition_Fail(t *testing.T) {
 	restore := stubShellFn("", 1)
 	defer restore()
-	if CheckCondition("test -f missing", "/tmp/repo", nil) {
+	if CheckCondition(t.Context(), "test -f missing", "/tmp/repo", nil) {
 		t.Error("exit 1 should return false")
 	}
 }
@@ -71,7 +71,7 @@ func TestExecute_AllScope(t *testing.T) {
 		Scope: "all",
 	}
 	repos := []string{"/home/user/repo1", "/home/user/repo2"}
-	results := Execute("lint-all", c, repos, nil)
+	results := Execute(t.Context(), "lint-all", c, repos, nil)
 
 	if len(results) != 2 {
 		t.Fatalf("expected 2 results, got %d", len(results))
@@ -115,7 +115,7 @@ func TestExecute_ConditionFilters(t *testing.T) {
 		Condition: "test -f Makefile",
 	}
 	repos := []string{"/home/user/repo1", "/home/user/repo2"}
-	results := Execute("lint", c, repos, nil)
+	results := Execute(t.Context(), "lint", c, repos, nil)
 
 	if len(results) != 1 {
 		t.Fatalf("expected 1 result (second filtered), got %d", len(results))
@@ -135,7 +135,7 @@ func TestExecute_RepoGlobFilters(t *testing.T) {
 		Repos: "arc*",
 	}
 	repos := []string{"/home/user/arcanum", "/home/user/golem"}
-	results := Execute("test", c, repos, nil)
+	results := Execute(t.Context(), "test", c, repos, nil)
 
 	if len(results) != 1 {
 		t.Fatalf("expected 1 result, got %d", len(results))
@@ -158,7 +158,7 @@ func TestExecute_TemplateExpansion(t *testing.T) {
 		Run:   "echo {repo.name} in {repo}",
 		Scope: "single",
 	}
-	Execute("test", c, []string{"/home/user/arcanum"}, nil)
+	Execute(t.Context(), "test", c, []string{"/home/user/arcanum"}, nil)
 
 	want := "echo arcanum in /home/user/arcanum"
 	if capturedCmd != want {
@@ -175,7 +175,7 @@ func TestAvailable(t *testing.T) {
 		"build": {Run: "make build", Scope: "all", Repos: "golem*"},
 	}
 
-	avail := Available(cantrips, "/home/user/arcanum", nil)
+	avail := Available(t.Context(), cantrips, "/home/user/arcanum", nil)
 	if !avail["lint"] {
 		t.Error("lint should be available")
 	}
@@ -201,7 +201,7 @@ func TestExecuteDetached(t *testing.T) {
 		Scope:  "single",
 		Detach: true,
 	}
-	results := Execute("detach-test", c, []string{workDir}, nil)
+	results := Execute(t.Context(), "detach-test", c, []string{workDir}, nil)
 
 	if len(results) != 1 {
 		t.Fatalf("expected 1 result, got %d", len(results))
@@ -283,7 +283,7 @@ func TestExecuteWithEcoPaths(t *testing.T) {
 			}
 			defer func() { runShellFn = orig }()
 
-			results := ExecuteWithEcoPaths("test-cantrip", tt.cantrip, []string{repoDir}, nil, tt.ecoPaths)
+			results := ExecuteWithEcoPaths(t.Context(), "test-cantrip", tt.cantrip, []string{repoDir}, nil, tt.ecoPaths)
 
 			if len(results) != len(tt.wantDirs) {
 				t.Fatalf("got %d results, want %d", len(results), len(tt.wantDirs))

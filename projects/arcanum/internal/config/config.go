@@ -48,6 +48,14 @@ type Config struct {
 	// and orphaned worktrees. Off by default: a removed worktree takes its
 	// git-ignored files with it.
 	WorktreeAutoPrune bool `yaml:"worktree_auto_prune" json:"worktree_auto_prune" ts:",optional"`
+	// DailyScan has the server scan, in the background, each repository whose
+	// last security scan is more than a day old. On by default.
+	DailyScan bool `yaml:"daily_scan" json:"daily_scan" ts:",optional"`
+	// AssistedRebase has a sync of the daemon that stops a rebase on a conflict
+	// hand it to the agent of agent_cli instead of aborting it. The result is
+	// checked before it is pushed, and rolled back otherwise. Off by default.
+	// `arc sync` always rolls back.
+	AssistedRebase bool `yaml:"assisted_rebase" json:"assisted_rebase" ts:",optional"`
 }
 
 // IsAutoUpdateEnabled returns whether auto-update is enabled (defaults to true).

@@ -1,6 +1,7 @@
 package scheduler
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -35,6 +36,15 @@ type Scheduler struct {
 	eventBus      *notification.EventBus
 	locks         *repolock.Locks
 	syncStates    *syncstate.Store
+	sync          SyncFunc
+}
+
+// SyncFunc syncs the repository at repoPath, which the caller holds. git.SyncRepo
+// is the one a Scheduler has unless SetSync gives it another.
+type SyncFunc func(ctx context.Context, repoPath string) (*git.SyncResult, error)
+
+func syncRepo(ctx context.Context, repoPath string) (*git.SyncResult, error) {
+	return git.SyncRepo(ctx, repoPath)
 }
 
 // Synced says what one run of the schedule did, by the paths of the repositories.
@@ -73,6 +83,7 @@ func New(runner git.Runner, logWriter io.Writer) *Scheduler {
 		locks:      repolock.New(),
 		syncStates: syncstate.NewStore(),
 		ended:      noLoop,
+		sync:       syncRepo,
 	}
 }
 
@@ -210,6 +221,13 @@ func (s *Scheduler) SetSyncStates(states *syncstate.Store) {
 	s.syncStates = states
 }
 
+// SetSync sets what syncs a repository in a scheduled run.
+func (s *Scheduler) SetSync(sync SyncFunc) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sync = sync
+}
+
 // SetEventBus sets the event bus for publishing refresh notifications.
 func (s *Scheduler) SetEventBus(bus *notification.EventBus) {
 	s.mu.Lock()
@@ -315,14 +333,14 @@ func splitSynced(repos []refresh.SyncedRepo) Synced {
 	return synced
 }
 
-// syncAllRepos runs git.SyncRepo on each repo, holding it.
+// syncAllRepos syncs each repo, holding it.
 func (s *Scheduler) syncAllRepos(ctx context.Context, repos []string, excluded func(string) bool) []refresh.SyncedRepo {
 	s.mu.RLock()
-	bus, locks, states := s.eventBus, s.locks, s.syncStates
+	bus, locks, states, syncOne := s.eventBus, s.locks, s.syncStates, s.sync
 	s.mu.RUnlock()
 	return refresh.SyncAll(repos, excluded, func(repoPath string) (*git.SyncResult, error) {
 		return refresh.SyncHeld(ctx, locks, bus, states, repoPath, func() (*git.SyncResult, error) {
-			return git.SyncRepo(ctx, repoPath)
+			return syncOne(ctx, repoPath)
 		})
 	})
 }
@@ -371,7 +389,8 @@ func (s *Scheduler) emitRepoEvents(bus *notification.EventBus, repo *refresh.Rep
 			notification.PublishIfBus(bus, notification.New(
 				notification.EventRefreshDiverged,
 				notification.SeverityWarning,
-				fmt.Sprintf("Branch %s diverged from upstream in %s", branch.Name, filepath.Base(repo.Path)),
+				fmt.Sprintf("Branch %s diverged from %s in %s",
+					branch.Name, cmp.Or(branch.DivergedFrom, "upstream"), filepath.Base(repo.Path)),
 				notification.WithRepoID(git.PathToID(repo.Path)),
 				notification.WithMetadata("branch", branch.Name),
 			))

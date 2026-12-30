@@ -7,6 +7,11 @@ import type { Repository } from '../components/RepoCard';
 import { DEFAULT_LAYERS, type AnimationLayers } from '../components/BackgroundAnimation';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { useVisibleInterval } from '../hooks/useVisibleInterval';
+import {
+  NOTIFICATION_REBASE_HANDED_OVER,
+  NOTIFICATION_REBASE_RESOLVED,
+  NOTIFICATION_REBASE_ROLLED_BACK,
+} from '../lib/notification-types';
 import type { SortMode, StatusFilter, FilterKey } from './repoSorting';
 import { useRepoListView } from './useRepoListView';
 import { useRepoGlobalActions } from './useRepoGlobalActions';
@@ -23,6 +28,20 @@ const TRACKED_REPOS_POLL_MS = 30_000;
 /** Order-insensitive identity of the tracked repo set. */
 export function trackedReposKey(repos: ReadonlyArray<{ path: string }> | undefined): string {
   return (repos ?? []).map((r) => r.path).sort((a, b) => a.localeCompare(b)).join('\n');
+}
+
+/** Records `at` for each repository that `next` holds a new entry for. */
+function markReplaced(prev: Repository[], next: Repository[], at: number, marks: Map<string, number>): void {
+  const before = new Set(prev);
+  for (const repo of next) {
+    if (!before.has(repo)) marks.set(repo.id, at);
+  }
+}
+
+/** The loaded list, with the local entry kept for each repository that `isStale` says the load is too old for. */
+export function keepLocalRepos(prev: Repository[], loaded: Repository[], isStale: (id: string) => boolean): Repository[] {
+  const prevById = new Map(prev.map(r => [r.id, r]));
+  return loaded.map(r => (isStale(r.id) ? prevById.get(r.id) ?? r : r));
 }
 
 /**
@@ -112,6 +131,20 @@ export function useRepoWorkspace(searchQuery: string) {
   const trackedReposKeyRef = useRef<string | null>(null);
   // Only the newest load may publish, so a slow one cannot undo a later one.
   const latestLoad = useRef(0);
+  // For each repository that an action replaced, the number of the newest load
+  // then started. That load and those before it may hold the older state.
+  const replacedAt = useRef(new Map<string, number>());
+
+  /** `setRepositories` for actions: remembers which repositories they replaced. */
+  const applyRepoChange = useCallback((change: React.SetStateAction<Repository[]>) => {
+    // Read now: React may run the updater after a later load has started.
+    const at = latestLoad.current;
+    setRepositories(prev => {
+      const next = typeof change === 'function' ? change(prev) : change;
+      markReplaced(prev, next, at, replacedAt.current);
+      return next;
+    });
+  }, []);
 
   const fetchRepos = useCallback(async () => {
     const request = ++latestLoad.current;
@@ -121,14 +154,12 @@ export function useRepoWorkspace(searchQuery: string) {
       const [repos, cfg, mergedCantrips] = await Promise.all([api.listRepos(), api.getConfig(), api.getCantrips()]);
       if (request !== latestLoad.current) return;
       trackedReposKeyRef.current = trackedReposKey(cfg.repos);
-      // Preserve the local (optimistic) copy of any repo that has an action
-      // in flight so a background refresh doesn't clobber pending UI state.
-      setRepositories(prev => {
-        const inFlight = loadingReposRef.current;
-        if (inFlight.size === 0) return repos;
-        const prevById = new Map(prev.map(r => [r.id, r]));
-        return repos.map(r => (inFlight.has(r.id) && prevById.has(r.id) ? prevById.get(r.id)! : r));
-      });
+      // Preserve the local copy of any repo that has an action in flight, or
+      // whose action answered after this load began, so a background refresh
+      // doesn't clobber pending or newer state.
+      setRepositories(prev => keepLocalRepos(prev, repos, id =>
+        loadingReposRef.current.has(id) || (replacedAt.current.get(id) ?? 0) >= request,
+      ));
       // The server sends null for a list that the config file does not have.
       loadPinned(cfg.pinned_repos ?? []);
       loadFrozen(cfg.auto_sync_excluded_repos ?? []);
@@ -208,7 +239,11 @@ export function useRepoWorkspace(searchQuery: string) {
   // Live-refresh the repo list when the backend reports that a background
   // git refresh, ecosystem detection, or security scan changed repo state.
   useLiveRefresh(
-    ['refresh.complete', 'refresh.ecosystem.complete', 'security.scan.complete'],
+    [
+      'refresh.complete', 'refresh.ecosystem.complete', 'security.scan.complete', 'security.scan.failed',
+      // An agent took over a stopped rebase, or is done with it.
+      NOTIFICATION_REBASE_HANDED_OVER, NOTIFICATION_REBASE_RESOLVED, NOTIFICATION_REBASE_ROLLED_BACK,
+    ],
     () => { void fetchRepos(); },
     { debounceMs: 800, visibilityGated: true },
   );
@@ -232,7 +267,7 @@ export function useRepoWorkspace(searchQuery: string) {
     const repo = repositoriesRef.current.find(r => r.id === repoId);
     if (!repo) return;
 
-    const ctx: RepoActionContext = { repo, setRepositories, setSyncErrors, addLoading, removeLoading };
+    const ctx: RepoActionContext = { repo, setRepositories: applyRepoChange, setSyncErrors, addLoading, removeLoading };
     trackFeature(`Repo action: ${action}`);
 
     switch (action) {
@@ -267,7 +302,7 @@ export function useRepoWorkspace(searchQuery: string) {
       default:
         return;
     }
-  }, [setRepositories, setSyncErrors, addLoading, removeLoading, togglePin, toggleFreeze, navigate, setAmendRepo, setAmendDialogOpen]);
+  }, [applyRepoChange, setSyncErrors, addLoading, removeLoading, togglePin, toggleFreeze, navigate, setAmendRepo, setAmendDialogOpen]);
 
   const handleRunInTerminal = useCallback((repoId: string, command: string) => {
     const repo = repositoriesRef.current.find(r => r.id === repoId);
@@ -283,7 +318,7 @@ export function useRepoWorkspace(searchQuery: string) {
   const handleGlobalAction = useRepoGlobalActions({
     repositories,
     frozenIds,
-    setRepositories,
+    setRepositories: applyRepoChange,
     setSyncErrors,
     setLoadingRepos,
     setRefreshStatus,
@@ -347,7 +382,7 @@ export function useRepoWorkspace(searchQuery: string) {
   return {
     // data
     repositories,
-    setRepositories,
+    setRepositories: applyRepoChange,
     loading,
     loadingRepos,
     refreshStatus,

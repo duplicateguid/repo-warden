@@ -18,6 +18,12 @@ const (
 	literalPath = ":(top,literal)"
 )
 
+// conflictCopySuffix is what a rebase adds to the path of a file of the new base
+// that conflicts with a directory of a replayed commit, to move it aside: git
+// calls that side HEAD. The other side gets the hash and the subject of the
+// commit, which cannot be told before the rebase.
+const conflictCopySuffix = "~HEAD"
+
 // pathBatch keeps the arguments of one command below the system's limit.
 const pathBatch = 100
 
@@ -55,6 +61,19 @@ func untrackedAt(ctx context.Context, repoPath string, paths []string) ([]string
 		}
 	}
 	return sortedOnce(untracked), nil
+}
+
+// conflictCopies returns where git can write such a copy for one of the writes:
+// beside its path, and beside each directory above it, which can be a file on the
+// other side.
+func conflictCopies(writes []write) []string {
+	var copies []string
+	for _, w := range writes {
+		for _, name := range append(directoriesAbove(w.path), w.path) {
+			copies = append(copies, name+conflictCopySuffix)
+		}
+	}
+	return sortedOnce(copies)
 }
 
 // sortedOnce sorts names in place and returns each of them once.

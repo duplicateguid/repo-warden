@@ -3,6 +3,7 @@ package security
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -54,19 +55,32 @@ const queuedRepo = "repo"
 // newIdleScanner returns a scanner whose queue nothing takes from, so that it
 // shows what was asked for.
 func newIdleScanner() *Scanner {
-	return &Scanner{running: map[string]*scanJob{}, log: func(string, ...any) {}, queue: make(chan *scanRequest, 4), work: background.NewGroup()}
+	return &Scanner{
+		running: map[string]*scanJob{}, log: func(string, ...any) {},
+		work: background.NewGroup(), wake: make(chan struct{}, 1),
+	}
 }
 
-// drainQueue returns the scans in the queue, in order, once the scanner has put
-// there what it was going to.
-func drainQueue(s *Scanner) []scanRequest {
-	<-s.work.Close()
-	close(s.queue)
+// queuedScans returns the scans in the queue, in the order in which they run.
+func queuedScans(s *Scanner) []scanRequest {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	var requests []scanRequest
-	for request := range s.queue {
+	for _, request := range slices.Concat(s.first, s.background) {
 		requests = append(requests, *request)
 	}
 	return requests
+}
+
+// takeScan has the next scan of the queue begin, as the queue does.
+func takeScan(t *testing.T, s *Scanner) scanRun {
+	t.Helper()
+	run, ok := s.take(t.Context())
+	if !ok {
+		t.Fatal("no scan is queued")
+	}
+	t.Cleanup(func() { run.cancel(nil) })
+	return run
 }
 
 // TestScanAsyncJoinsAQueuedScan asks for a scan while a weaker or a stronger one
@@ -90,7 +104,7 @@ func TestScanAsyncJoinsAQueuedScan(t *testing.T) {
 			s.ScanAsync(queuedRepo, "/repo", "feature", tt.second)
 
 			want := scanRequest{repoID: queuedRepo, repoPath: "/repo", branch: "feature", opts: tt.want}
-			if got := drainQueue(s); len(got) != 1 || got[0] != want {
+			if got := queuedScans(s); len(got) != 1 || got[0] != want {
 				t.Errorf("queue = %+v, want only %+v", got, want)
 			}
 		})
@@ -117,24 +131,23 @@ func TestScanAsyncRepeat(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			s := newIdleScanner()
 			s.ScanAsync(queuedRepo, "/repo", "main", ScanOptions{})
-			queued := <-s.queue
 			var last scanRequest
 			if tt.begun {
-				last = s.begin(queued)
+				last = takeScan(t, s).request
 			}
 
 			for range 2 {
 				s.ScanAsync(queuedRepo, "/repo", "main", ScanOptions{Rebuild: true, Repeat: tt.repeat})
 			}
-			if len(s.queue) != 0 {
+			if tt.begun && len(queuedScans(s)) != 0 {
 				t.Fatal("queued before the scan ended")
 			}
 			if !tt.begun {
-				last = s.begin(queued)
+				last = takeScan(t, s).request
 			}
 			s.removeJob(queuedRepo)
 
-			after := drainQueue(s)
+			after := queuedScans(s)
 			if (len(after) == 1) != tt.again || len(after) > 1 {
 				t.Fatalf("scans queued after it = %+v, want one: %v", after, tt.again)
 			}
@@ -161,16 +174,15 @@ func TestWeakerScanDoesNotReplaceTheNext(t *testing.T) {
 				weaker()
 				s.removeJob(queuedRepo)
 			} else {
-				// The place is taken over at once, before the queue has it.
-				next := s.replaceJob(queuedRepo)
+				// The place is taken over at once.
+				s.removeJob(queuedRepo)
 				if got := s.Status(queuedRepo); got != StatusBuilding {
 					t.Errorf("Status() = %s, want the next scan waiting", got)
 				}
 				weaker()
-				s.enqueue(next)
 			}
 
-			if got := drainQueue(s); len(got) != 1 || !got[0].opts.Rebuild {
+			if got := queuedScans(s); len(got) != 1 || !got[0].opts.Rebuild {
 				t.Errorf("queue = %+v, want one scan that builds", got)
 			}
 		})
@@ -186,21 +198,19 @@ func TestNoRepeatAfterStop(t *testing.T) {
 	ended := s.Stop()
 	s.removeJob(queuedRepo)
 	<-ended
-	if len(s.queue) != 0 || len(s.running) != 0 {
-		t.Errorf("%d scans queued and %d jobs after Stop, want none", len(s.queue), len(s.running))
+	if queued := queuedScans(s); len(queued) != 0 || len(s.running) != 0 {
+		t.Errorf("%d scans queued and %d jobs after Stop, want none", len(queued), len(s.running))
 	}
 }
 
-// TestEnqueueOnceStopped covers a request whose job was made just before the
+// TestNothingIsTakenOnceStopped covers a scan that was queued just before the
 // scanner was stopped.
-func TestEnqueueOnceStopped(t *testing.T) {
+func TestNothingIsTakenOnceStopped(t *testing.T) {
 	s := newIdleScanner()
-	request := &scanRequest{repoID: queuedRepo}
-	s.register(request)
-	s.Stop()
-	s.enqueue(request)
-	if len(s.queue) != 0 || len(s.running) != 0 {
-		t.Errorf("%d scans queued and %d jobs, want none", len(s.queue), len(s.running))
+	s.ScanAsync(queuedRepo, "/repo", "main", ScanOptions{})
+	s.work.Stop(errRestarting)
+	if run, ok := s.take(s.work.Context()); ok {
+		t.Errorf("took %+v, want nothing", run.request)
 	}
 }
 

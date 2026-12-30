@@ -35,6 +35,7 @@ All paths are under `projects/arcanum/`.
 | `internal/scanner/`, `internal/refresh/`, `internal/scheduler/` | Repository discovery, fetch and fast-forward, periodic sync |
 | `internal/platform/` | What works on each operating system |
 | `internal/repolock/` | One change at a time to a repository |
+| `internal/rebaseassist/` | The agent of an assisted rebase |
 | `internal/background/` | Background work that is stopped and waited for together |
 | `internal/notification/` | Event bus, digest, stored history and live push |
 | `internal/terminal/`, `internal/session/`, `internal/shellenv/` | Browser terminal (PTY), saved command output, shell environment |
@@ -76,5 +77,7 @@ The dashboard is React and TypeScript, styled with Tailwind CSS and built with V
 | [024](../../adrs/024-api-types-generated-from-go/) | API types generated from Go |
 | [025](../../adrs/025-contrast-floors-for-every-theme/) | Contrast floors for every theme |
 | [026](../../adrs/026-sync-stops-at-uncommitted-changes/) | A sync stops at uncommitted changes |
+| [027](../../adrs/027-background-scans-yield/) | Background scans yield and run at low priority |
+| [028](../../adrs/028-assisted-rebase/) | An opt-in agent resolves a stopped rebase |
 
 The [full list](../../adrs/) has the rest.

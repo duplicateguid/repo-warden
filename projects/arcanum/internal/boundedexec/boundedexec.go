@@ -11,7 +11,8 @@
 //
 // By default the process is killed when its context ends. TerminateFirst asks it
 // to stop first. KillGroup stops all that it started as well, and returns only
-// once that has ended or been killed.
+// once that has ended or been killed. EndGroup does so also when the command
+// ended by itself.
 //
 // Run, Output, CombinedOutput and Wait return the context's error when it ended
 // the command, nil when only a grandchild held the output (exec.ErrWaitDelay),
@@ -42,6 +43,7 @@ type Cmd struct {
 	ctx       context.Context
 	terminate bool
 	group     bool
+	endGroup  bool
 }
 
 // Command returns the command name with args, bounded by ctx.
@@ -73,6 +75,14 @@ func (c *Cmd) KillGroup() *Cmd {
 	return c
 }
 
+// EndGroup is KillGroup for a command that must leave nothing running: what is
+// still in its group once it has ended is stopped too, however it ended. It
+// returns c.
+func (c *Cmd) EndGroup() *Cmd {
+	c.endGroup = true
+	return c.KillGroup()
+}
+
 // Run is exec.Cmd.Run with the package's errors.
 func (c *Cmd) Run() error {
 	return c.finish(c.Cmd.Run())
@@ -96,6 +106,36 @@ func (c *Cmd) Wait() error {
 	return c.finish(c.Cmd.Wait())
 }
 
+// abandonDelays is how many WaitDelays RunOrAbandon waits, after the end of the
+// context, for the command: more than it takes to end one that can be killed.
+const abandonDelays = 4
+
+// RunOrAbandon is Run for a command that this process may not be allowed to
+// kill, such as sudo, which runs as root. One that has not ended a while after
+// its context did is left behind, and the context's error is returned. Give it
+// files or nothing as output, since what runs on goes on writing.
+func (c *Cmd) RunOrAbandon() error {
+	return abandonAfter(c.ctx, abandonDelays*c.WaitDelay, c.Run)
+}
+
+// abandonAfter returns what run does, or the error of ctx if run has not
+// returned within grace of its end.
+func abandonAfter(ctx context.Context, grace time.Duration, run func() error) error {
+	ended := make(chan error, 1)
+	go func() { ended <- run() }()
+	select {
+	case err := <-ended:
+		return err
+	case <-ctx.Done():
+	}
+	select {
+	case err := <-ended:
+		return err
+	case <-time.After(grace):
+		return ctx.Err()
+	}
+}
+
 // interrupt is what exec.Cmd calls when the context ends.
 func (c *Cmd) interrupt() error {
 	signal := syscall.SIGKILL
@@ -107,6 +147,11 @@ func (c *Cmd) interrupt() error {
 
 // finish turns the error of a command that has ended into the package's.
 func (c *Cmd) finish(err error) error {
+	if c.endGroup && c.Process != nil {
+		// Asked first, as at the end of the context.
+		_ = c.interrupt()
+		c.killLeftovers()
+	}
 	if err == nil {
 		return nil
 	}

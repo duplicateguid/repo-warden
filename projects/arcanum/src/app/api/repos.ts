@@ -1,5 +1,5 @@
 import { request } from './request';
-import type { AmendResponse, DocsState, RefreshStatus, RepoLabel, Repository, ScanResult, SyncResponse, TerminalRequest, TerminalResponse } from './types/repos';
+import type { AmendResponse, DocsState, RebaseAssistResponse, RefreshStatus, RepoLabel, RepoSyncRequest, Repository, ScanResult, SyncResponse, TerminalRequest, TerminalResponse } from './types/repos';
 
 export const reposApi = {
   listRepos(): Promise<Repository[]> {
@@ -87,9 +87,20 @@ export const reposApi = {
     });
   },
 
-  syncRepo(id: string): Promise<SyncResponse> {
+  syncRepo(id: string, options?: RepoSyncRequest): Promise<SyncResponse> {
     return request<SyncResponse>(`/repos/${encodeURIComponent(id)}/sync`, {
       method: 'POST',
+      body: options && JSON.stringify(options),
     });
+  },
+
+  /** The assisted rebase of a repo; no `job` when there has been none since the server started. */
+  getRebaseAssist(id: string): Promise<RebaseAssistResponse> {
+    return request<RebaseAssistResponse>(`/repos/${encodeURIComponent(id)}/rebase-assist`);
+  },
+
+  /** Stop the agent of a repo. Answers before the rebase is rolled back. */
+  cancelRebaseAssist(id: string): Promise<RebaseAssistResponse> {
+    return request<RebaseAssistResponse>(`/repos/${encodeURIComponent(id)}/rebase-assist`, { method: 'DELETE' });
   },
 };

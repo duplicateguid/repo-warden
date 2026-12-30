@@ -23,9 +23,6 @@ const DefaultZellijReapInterval = 5 * time.Minute
 // whose client socket has not yet connected.
 const DefaultZellijMinAge = 2 * time.Minute
 
-// zellijSweepTimeout bounds a whole sweep. What is left is for the next one.
-const zellijSweepTimeout = time.Minute
-
 // procUnixStateConnected is the St (state) value in /proc/net/unix for an
 // established connection. A zellij session socket with such an entry has a live
 // client attached and must never be reaped.
@@ -33,9 +30,15 @@ const procUnixStateConnected = "03"
 
 // Overridable seams for testing.
 var (
-	// zellijTimeout bounds one zellij command, which waits for an answer from the
-	// session's server.
-	zellijTimeout = 10 * time.Second
+	// zellijTimeout bounds one zellij command, so that each session's removal has
+	// a deadline of its own. It is far more than zellij needs by itself: every
+	// command also waits about 5 seconds (zellij 0.46) for each server on the
+	// machine that does not answer.
+	zellijTimeout = 30 * time.Second
+	// zellijFinalSweepTimeout bounds the whole of the sweep that the reaper ends
+	// with. It is below daemon.CloseTimeout, after which the daemon exits without
+	// waiting for what still runs.
+	zellijFinalSweepTimeout = 10 * time.Second
 	// zellijCommand builds the command used to talk to the zellij binary.
 	zellijCommand = boundedexec.Command
 	// procRoot is the /proc mount used to discover zellij server processes.
@@ -59,6 +62,14 @@ type zellijServerProc struct {
 	name       string // session name (basename of the socket path)
 	socketPath string
 	age        time.Duration
+}
+
+// zellijTarget is a session that a sweep has selected for removal.
+type zellijTarget struct {
+	name string
+	// socketPath is the server's, for a running orphan. It is empty for a
+	// session that has exited.
+	socketPath string
 }
 
 // parseZellijSessions parses the output of `zellij list-sessions --no-formatting`.
@@ -208,12 +219,12 @@ func scanZellijServers(now time.Time) []zellijServerProc {
 	return servers
 }
 
-// selectOrphanedSessions returns the names of running sessions that are safe to
+// selectOrphanedSessions returns the running sessions that are safe to
 // reap: their socket has no attached client, their server has been re-parented
 // to init (ppid 1, i.e. the spawning process is gone), and they are at least
 // minAge old (so a mid-launch session is not caught before its client connects).
-func selectOrphanedSessions(servers []zellijServerProc, attached map[string]bool, minAge time.Duration) []string {
-	orphans := make([]string, 0, len(servers))
+func selectOrphanedSessions(servers []zellijServerProc, attached map[string]bool, minAge time.Duration) []zellijTarget {
+	orphans := make([]zellijTarget, 0, len(servers))
 	for _, s := range servers {
 		switch {
 		case attached[s.socketPath]:
@@ -223,7 +234,7 @@ func selectOrphanedSessions(servers []zellijServerProc, attached map[string]bool
 		case s.age < minAge:
 			// Too young; may be mid-launch.
 		default:
-			orphans = append(orphans, s.name)
+			orphans = append(orphans, zellijTarget{name: s.name, socketPath: s.socketPath})
 		}
 	}
 	return orphans
@@ -231,9 +242,9 @@ func selectOrphanedSessions(servers []zellijServerProc, attached map[string]bool
 
 // zellijSweep summarizes one reap pass for observable logging.
 type zellijSweep struct {
-	scanned   int      // running zellij --server processes found
-	protected int      // running sessions spared because a client is attached
-	targets   []string // sessions selected for deletion (orphaned + EXITED)
+	scanned   int            // running zellij --server processes found
+	protected int            // running sessions spared because a client is attached
+	targets   []zellijTarget // sessions selected for deletion (EXITED + orphaned)
 }
 
 // countAttachedServers returns how many running servers have a live client.
@@ -268,7 +279,8 @@ func exitedSessionNames(ctx context.Context, zellijPath string, env []string, lo
 }
 
 // planZellijReap scans for orphaned-but-running sessions (no attached client)
-// and EXITED sessions, de-duplicated, returning a summary for logging.
+// and EXITED sessions, returning a summary for logging. A name that is both is
+// taken as EXITED, which is removed the more careful way.
 func planZellijReap(ctx context.Context, zellijPath string, env []string, log io.Writer, minAge time.Duration) zellijSweep {
 	servers := scanZellijServers(timeNow())
 	attached := parseAttachedSocketPaths(readProcNetUnix())
@@ -278,26 +290,38 @@ func planZellijReap(ctx context.Context, zellijPath string, env []string, log io
 		protected: countAttachedServers(servers, attached),
 	}
 	seen := make(map[string]bool)
-	addTarget := func(name string) {
-		if !seen[name] {
-			seen[name] = true
-			sweep.targets = append(sweep.targets, name)
+	addTarget := func(target zellijTarget) {
+		if !seen[target.name] {
+			seen[target.name] = true
+			sweep.targets = append(sweep.targets, target)
 		}
 	}
-	for _, name := range selectOrphanedSessions(servers, attached, minAge) {
-		addTarget(name)
-	}
 	for _, name := range exitedSessionNames(ctx, zellijPath, env, log) {
-		addTarget(name)
+		addTarget(zellijTarget{name: name})
+	}
+	for _, orphan := range selectOrphanedSessions(servers, attached, minAge) {
+		addTarget(orphan)
 	}
 	return sweep
 }
 
-// deleteZellijSession force-deletes a single session, terminating its running
-// server and removing its serialized cache folder. Returns true on success.
-func deleteZellijSession(ctx context.Context, zellijPath string, env []string, log io.Writer, name string) bool {
-	if _, err := runZellij(ctx, zellijPath, env, "delete-session", "--force", name); err != nil {
-		logZellijReaper(log, "failed to delete session %q: %v", name, err)
+// deleteZellijSession deletes a single session, terminating its running server
+// and removing its serialized cache folder. Returns true on success.
+//
+// The plan can be minutes old by now. So a running orphan is looked at again,
+// and kept if a client has attached, and a session that had exited is deleted
+// without --force, which zellij refuses for one that is active again.
+func deleteZellijSession(ctx context.Context, zellijPath string, env []string, log io.Writer, target zellijTarget) bool {
+	args := []string{"delete-session"}
+	if target.socketPath != "" {
+		if parseAttachedSocketPaths(readProcNetUnix())[target.socketPath] {
+			logZellijReaper(log, "kept session %q: a client has attached", target.name)
+			return false
+		}
+		args = append(args, "--force")
+	}
+	if _, err := runZellij(ctx, zellijPath, env, append(args, target.name)...); err != nil {
+		logZellijReaper(log, "failed to delete session %q: %v", target.name, err)
 		return false
 	}
 	return true
@@ -309,11 +333,11 @@ func deleteZellijSession(ctx context.Context, zellijPath string, env []string, l
 func reapZellijSessions(ctx context.Context, zellijPath string, env []string, log io.Writer, minAge time.Duration) int {
 	sweep := planZellijReap(ctx, zellijPath, env, log, minAge)
 	reaped := 0
-	for _, name := range sweep.targets {
+	for _, target := range sweep.targets {
 		if ctx.Err() != nil {
 			break
 		}
-		if deleteZellijSession(ctx, zellijPath, env, log, name) {
+		if deleteZellijSession(ctx, zellijPath, env, log, target) {
 			reaped++
 		}
 	}
@@ -338,16 +362,23 @@ func (s *Server) zellijMinAge() time.Duration {
 
 // ReapZellijSessions sweeps for and deletes orphaned/dead Zellij sessions once.
 // It is a no-op (returns 0) when zellij is not installed. It stops when ctx
-// ends, and by itself after a minute.
+// ends. Each command in it has a deadline, but the sweep as a whole has none, so
+// that a session which does not answer takes no time from the others.
 func (s *Server) ReapZellijSessions(ctx context.Context) int {
-	ctx, cancel := context.WithTimeout(ctx, zellijSweepTimeout)
-	defer cancel()
 	expandedPath := shellenv.ExpandedPath()
 	zellijPath, err := lookPathFn("zellij", expandedPath)
 	if err != nil {
 		return 0
 	}
 	return reapZellijSessions(ctx, zellijPath, shellenv.CommandEnv(expandedPath), s.logWriter, s.zellijMinAge())
+}
+
+// reapZellijAtEnd is the last sweep. It comes after the end of ctx, so it has
+// only a deadline of its own, on the whole of it.
+func (s *Server) reapZellijAtEnd(ctx context.Context) {
+	last, cancel := context.WithTimeout(context.WithoutCancel(ctx), zellijFinalSweepTimeout)
+	defer cancel()
+	s.ReapZellijSessions(last)
 }
 
 // StartZellijReaper launches a background loop that reaps orphaned Zellij
@@ -376,9 +407,7 @@ func (s *Server) StartZellijReaper(ctx context.Context, interval, minAge time.Du
 		for {
 			select {
 			case <-ctx.Done():
-				// The final sweep comes after the end of ctx, so it has only
-				// its own deadline.
-				s.ReapZellijSessions(context.WithoutCancel(ctx))
+				s.reapZellijAtEnd(ctx)
 				return
 			case <-ticker.C:
 				s.ReapZellijSessions(ctx)

@@ -303,3 +303,39 @@ describe('SettingsContent — automatic worktree clean-up', () => {
     await waitFor(() => expect(toggle).toBeChecked());
   });
 });
+
+describe('SettingsContent — daily security scan', () => {
+  it.each([
+    { saved: true, next: false },
+    { saved: false, next: true },
+  ])('shows daily_scan $saved and saves $next when flipped', async ({ saved, next }) => {
+    setupMocks({ ...baseConfig, daily_scan: saved });
+    const user = userEvent.setup();
+    renderSettings();
+
+    const toggle = await screen.findByRole('switch', { name: 'Daily security scan' });
+    expect(toggle).toHaveAttribute('aria-checked', String(saved));
+    await user.click(toggle);
+
+    await waitFor(() => expect(apiMock.updateConfig).toHaveBeenCalledWith({ daily_scan: next }));
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', String(next)));
+  });
+});
+
+describe('SettingsContent — assisted rebase', () => {
+  it.each([
+    { saved: false, shown: false },
+    { saved: true, shown: true },
+  ])('shows assisted_rebase $saved and saves the opposite when flipped', async ({ saved, shown }) => {
+    setupMocks({ ...baseConfig, assisted_rebase: saved === true });
+    const user = userEvent.setup();
+    renderSettings();
+
+    const toggle = await screen.findByRole('switch', { name: 'Assisted rebase' });
+    expect(toggle).toHaveAttribute('aria-checked', String(shown));
+    await user.click(toggle);
+
+    await waitFor(() => expect(apiMock.updateConfig).toHaveBeenCalledWith({ assisted_rebase: !shown }));
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', String(!shown)));
+  });
+});

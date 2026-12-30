@@ -14,9 +14,23 @@ import (
 //
 // A request that has to wait its turn gives up when it ends, and change does not
 // run then either. Once change runs, it does not end with the request. It is
-// repolock.ErrClosed when the server is about to stop.
+// repolock.ErrClosed when the server is about to stop, and errAgentAtWork while
+// an agent has a rebase of the checkout.
 func (s *Server) whileHeld(r *http.Request, repoPath string, change func(ctx context.Context) error) error {
-	release, err := s.locks.Acquire(r.Context(), repoPath)
+	return s.whileWorktreeHeld(r, repoPath, repoPath, func(ctx context.Context) error {
+		// The rebase holds nothing, and what it made is not checked before it is
+		// accepted: a commit or a push now would take it as it is.
+		if s.agentAt(repoPath) {
+			return errAgentAtWork
+		}
+		return change(ctx)
+	})
+}
+
+// whileWorktreeHeld is whileHeld for a change that the repository at repoPath
+// makes to its worktree at worktreePath. See repolock.Locks.AcquireWorktree.
+func (s *Server) whileWorktreeHeld(r *http.Request, repoPath, worktreePath string, change func(ctx context.Context) error) error {
+	release, err := s.locks.AcquireWorktree(r.Context(), repoPath, worktreePath)
 	if err != nil {
 		return err
 	}
@@ -47,7 +61,7 @@ func afterChange(ctx context.Context) (context.Context, context.CancelFunc) {
 func writeChangeError(w http.ResponseWriter, err error) {
 	status := http.StatusInternalServerError
 	switch {
-	case errors.Is(err, repolock.ErrBusy):
+	case errors.Is(err, repolock.ErrBusy), errors.Is(err, errAgentAtWork):
 		status = http.StatusConflict
 	case errors.Is(err, repolock.ErrClosed):
 		status = http.StatusServiceUnavailable

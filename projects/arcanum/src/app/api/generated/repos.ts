@@ -3,6 +3,7 @@
 
 import type { WorktreeInfo, WorktreeState } from './familiars';
 import type { ScanSummary } from './security';
+import type { AgentCli } from './settings';
 
 /** `RepoStatus` says how a checkout stands against its upstream and its last commit. */
 export type RepoStatus = 'clean' | 'uncommitted' | 'ahead' | 'behind' | 'diverged' | 'conflict' | 'missing' | 'unreadable';
@@ -167,6 +168,54 @@ export interface SyncResult {
 export interface SyncResponse {
   result: SyncResult;
   repo: RepoInfo;
+}
+
+/** `RebaseAssistStatus` is how far the job of a repository has got. */
+export type RebaseAssistStatus = 'queued' | 'resolving' | 'ended' | 'failed' | 'stopped';
+
+/**
+ * `RebaseAssistJob` is what is known of the job of a repository. It is a copy: it does not
+ * change once it has been returned.
+ */
+export interface RebaseAssistJob {
+  repoId: string;
+  status: RebaseAssistStatus;
+  branch: string;
+  /** `files` are those that were in conflict when the rebase was handed over. */
+  files: string[];
+  /** `agentCli` is empty until the agent has started. */
+  agentCli: AgentCli;
+  model: string;
+  /** `output` is the end of what the agent wrote. */
+  output: string[];
+  /** `error` is why the status is failed or stopped. */
+  error: string;
+  startedAt: string;
+}
+
+/**
+ * `RebaseAssistResponse` is the JSON payload for GET and DELETE
+ * /api/repos/{id}/rebase-assist.
+ */
+export interface RebaseAssistResponse {
+  /**
+   * `job` is the job of the repository: the one that waits for an agent or has
+   * one, or the last one that ended. It is absent when there has been none
+   * since the daemon started.
+   */
+  job?: RebaseAssistJob;
+}
+
+/**
+ * `RepoSyncRequest` is the JSON body of POST /api/repos/{id}/sync, which may be
+ * left out.
+ */
+export interface RepoSyncRequest {
+  /**
+   * `retryRebase` hands a conflict to an agent again after one failed at it. It
+   * does something only with assisted_rebase on.
+   */
+  retryRebase?: boolean;
 }
 
 /** `AmendResponse` is the JSON payload for POST /api/repos/{id}/amend. */

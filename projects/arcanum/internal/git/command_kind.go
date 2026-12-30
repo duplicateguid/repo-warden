@@ -53,6 +53,7 @@ var readSubcommands = map[string]bool{
 
 // readActions are the subcommands that only read when this argument follows.
 var readActions = map[string]string{
+	"branch":           flagShowCurrent,
 	"config":           "--get",
 	"reflog":           "show",
 	gitSubcmdRemote:    gitSubcmdRemoteGetURL,

@@ -48,7 +48,7 @@ func runFetch(ctx context.Context, r Runner, repoPath string, args ...string) er
 
 // currentRemote returns the remote that the checked-out branch tracks, or "".
 func currentRemote(ctx context.Context, r Runner, repoPath string) (string, error) {
-	branch, err := r.Run(ctx, repoPath, gitSubcmdRevParse, "--abbrev-ref", gitRefHead)
+	branch, err := checkedOutBranch(ctx, r, repoPath)
 	if err != nil {
 		return "", onlyInterrupted(err)
 	}

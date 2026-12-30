@@ -84,7 +84,9 @@ const detailInProgress = "rebase, merge, cherry-pick or revert in progress"
 
 // operationHeads are the files that git keeps while a merge, a cherry-pick or a
 // revert waits for the user.
-var operationHeads = []string{"MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"}
+var operationHeads = []string{"MERGE_HEAD", cherryPickHead, "REVERT_HEAD"}
+
+const cherryPickHead = "CHERRY_PICK_HEAD"
 
 // operationInProgress reports whether a rebase, a merge, a cherry-pick or a
 // revert is under way. A git that was stopped before it answered is an error,

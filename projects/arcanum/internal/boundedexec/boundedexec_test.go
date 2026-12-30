@@ -334,3 +334,52 @@ func TestStoppedAfter(t *testing.T) {
 		})
 	}
 }
+
+func TestAbandonAfter(t *testing.T) {
+	failure := errors.New("exit status 1")
+	never := make(chan struct{})
+	t.Cleanup(func() { close(never) })
+	ended, cancel := context.WithCancel(t.Context())
+	cancel()
+	cases := []struct {
+		name  string
+		ctx   context.Context
+		grace time.Duration
+		run   func() error
+		want  error
+	}{
+		{"ends by itself", t.Context(), 0, func() error { return failure }, failure},
+		{"ends when stopped", ended, returnBudget, func() error { return failure }, failure},
+		{"does not end", ended, shortDelay, func() error { <-never; return nil }, context.Canceled},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := within(t, func() error { return abandonAfter(tc.ctx, tc.grace, tc.run) })
+			if !errors.Is(err, tc.want) {
+				t.Errorf("abandonAfter() = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestRunOrAbandonReturnsWhatRunDoes(t *testing.T) {
+	cases := []struct {
+		name, script string
+		timeout      time.Duration
+		want         string
+	}{
+		{"succeeds", "exit 0", returnBudget, "<nil>"},
+		{"fails", "exit 3", returnBudget, "exit status 3"},
+		{"is stopped", "exec sleep 60", shortDelay, "context deadline exceeded"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), tc.timeout)
+			defer cancel()
+			err := within(t, Command(ctx, shell, "-c", tc.script).RunOrAbandon)
+			if fmt.Sprint(err) != tc.want {
+				t.Errorf("RunOrAbandon() = %v, want %s", err, tc.want)
+			}
+		})
+	}
+}

@@ -1,11 +1,8 @@
 package daemon
 
 import (
-	"context"
 	"os"
 	"time"
-
-	"udit.ca/arcanum/internal/boundedexec"
 )
 
 // How long each step of the daemon's end may take. The steps follow each other,
@@ -30,9 +27,6 @@ const restartRequestTimeout = 30 * time.Second
 // accepted, for the service itself: Restart would wait for the end of the
 // process that called it, which in turn waits for that call.
 func RequestRestart() error {
-	ctx, cancel := context.WithTimeout(context.Background(), restartRequestTimeout)
-	defer cancel()
-	cmd := boundedexec.Command(ctx, "systemctl", "--user", "--no-block", "restart", ServiceName)
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	return cmd.Run()
+	return runBounded(restartRequestTimeout, os.Stdout, os.Stderr,
+		systemctlName, userScope, "--no-block", "restart", ServiceName)
 }

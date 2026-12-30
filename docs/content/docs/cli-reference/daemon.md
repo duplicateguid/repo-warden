@@ -51,7 +51,7 @@ arc daemon install
 4. Enables lingering (`loginctl enable-linger`) so the service starts at boot and survives logout.
 5. Opens the dashboard.
 
-`sudo` is only needed for the certificate set-up, or for steps the command cannot do itself, which it prints (such as removing a system-wide service left by an older version). Run `install` again after moving the binary.
+`sudo` is only needed for the certificate set-up, or for steps the command cannot do itself, which it prints (such as removing a system-wide service left by an older version). Each `sudo` command of that removal has 2 minutes, and one that takes longer counts as failed. Run `install` again after moving the binary.
 
 With `auto_update` on, the service checks for a new release shortly after starting and then every 24 hours. After an update, open dashboards are told, the service lets a sync under way finish and restarts, and they offer a refresh.
 
@@ -72,6 +72,8 @@ The same as `systemctl --user start|stop|restart arcanum`. No `sudo` is needed.
 Stopping lets a sync, pull, amend or branch refresh that is under way finish, for up to 30 seconds. After that it is stopped, and undoes a rebase that it had begun. Scans, fixes, dashboard commands and cantrips are stopped without that wait. So `stop` and `restart` usually take a moment, and at most 90 seconds.
 
 > **Note:** A service that was installed by an older version still interrupts a sync on `stop` and `restart`, and may be killed sooner. Run `arc daemon install` once to update it.
+
+`arc` waits up to 2 minutes for `systemctl`. If it gives up, systemd still finishes what it had accepted.
 
 ## `arc daemon refresh-env`
 

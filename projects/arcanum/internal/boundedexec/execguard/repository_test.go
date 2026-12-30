@@ -34,8 +34,6 @@ var mustNotBeBounded = map[string]string{
 // changes what it does, so each takes a change of its own.
 var stillToBeMoved = map[string]string{
 	"internal/copilotmodels/acp.go":   unmovedDeadline,
-	"internal/daemon/daemon.go":       unmoved,
-	"internal/daemon/migrate.go":      unmoved,
 	"internal/golemstats/gol.go":      unmovedDeadline,
 	"internal/repolabel/repolabel.go": unmovedDeadline,
 	"internal/shellenv/shellenv.go":   unmoved,

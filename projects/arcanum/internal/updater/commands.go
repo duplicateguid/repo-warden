@@ -13,9 +13,6 @@ import (
 const (
 	apiTimeout      = 30 * time.Second
 	downloadTimeout = 10 * time.Minute
-	// sudoStopGrace is longer than boundedexec takes to end a command that can be
-	// ended.
-	sudoStopGrace = 4 * boundedexec.DefaultWaitDelay
 )
 
 // sudoTimeout is for copying or renaming one file. It is a variable only for
@@ -60,24 +57,5 @@ func defaultRunCommandPassthrough(ctx context.Context, name string, args ...stri
 	cmd := boundedexec.Command(limited, name, args...).TerminateFirst()
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
-	return boundedexec.StoppedAfter(ctx, sudoTimeout, abandonAfter(limited, sudoStopGrace, cmd.Run))
-}
-
-// abandonAfter returns what run does, or the error of ctx if run has not
-// returned within grace of its end. Then run is left behind: sudo runs as root,
-// so this process is not allowed to kill it and may never see it end.
-func abandonAfter(ctx context.Context, grace time.Duration, run func() error) error {
-	ended := make(chan error, 1)
-	go func() { ended <- run() }()
-	select {
-	case err := <-ended:
-		return err
-	case <-ctx.Done():
-	}
-	select {
-	case err := <-ended:
-		return err
-	case <-time.After(grace):
-		return ctx.Err()
-	}
+	return boundedexec.StoppedAfter(ctx, sudoTimeout, cmd.RunOrAbandon())
 }

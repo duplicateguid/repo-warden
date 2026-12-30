@@ -10,12 +10,15 @@ package daemon
 
 import (
 	"bytes"
+	"context"
 	"fmt"
+	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"text/template"
+	"time"
 
+	"udit.ca/arcanum/internal/boundedexec"
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/health"
 	"udit.ca/arcanum/internal/platform"
@@ -23,6 +26,23 @@ import (
 
 // ServiceName is the systemd unit name, without the .service suffix.
 const ServiceName = "arcanum"
+
+// The command that controls the user's service manager.
+const (
+	systemctlName = "systemctl"
+	userScope     = "--user"
+)
+
+// How long a command to systemd or logind may take. They are variables only for
+// tests.
+var (
+	// jobTimeout is for a command that sees a unit through a change, or that may
+	// ask for a password. A stop or restart waits for the daemon to end, for
+	// which systemd allows stopTimeout.
+	jobTimeout = stopTimeout + 30*time.Second
+	// queryTimeout is for a command that only asks a question.
+	queryTimeout = 10 * time.Second
+)
 
 // Dependency injection points for testing.
 var (
@@ -244,18 +264,30 @@ func RefreshEnv() (string, error) {
 // systemctlImpl runs systemctl in user scope. No sudo: the user's own service
 // manager owns these units.
 func systemctlImpl(args ...string) error {
-	cmd := exec.Command("systemctl", append([]string{"--user"}, args...)...)
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	return cmd.Run()
+	return runBounded(jobTimeout, os.Stdout, os.Stderr, systemctlName, append([]string{userScope}, args...)...)
 }
 
+// isActiveImpl counts no answer in time as not active.
 func isActiveImpl() bool {
-	return exec.Command("systemctl", "--user", "is-active", "--quiet", ServiceName).Run() == nil
+	return runBounded(queryTimeout, nil, nil, systemctlName, userScope, "is-active", "--quiet", ServiceName) == nil
 }
 
 func enableLingerImpl() error {
-	return exec.Command("loginctl", "enable-linger").Run()
+	return runBounded(jobTimeout, nil, nil, "loginctl", "enable-linger")
+}
+
+// runBounded runs a command for up to timeout. One that takes longer is asked to
+// stop, and left behind if this process is not allowed to kill it, as with sudo.
+// What systemd had already accepted from it still happens. The command stays in
+// this process's session, so that it can ask for a password at the terminal, and
+// sudo can look up there whether the user has authenticated.
+func runBounded(timeout time.Duration, stdout, stderr io.Writer, name string, args ...string) error {
+	ctx := context.Background()
+	limited, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd := boundedexec.Command(limited, name, args...).TerminateFirst()
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	return boundedexec.StoppedAfter(ctx, timeout, cmd.RunOrAbandon())
 }
 
 func renderTemplate(tmpl string, data any) (string, error) {

@@ -145,7 +145,7 @@ func TestScheduler_EmitsRefreshDivergedEvent(t *testing.T) {
 				Path: "/repos/my-repo",
 				Branches: []refresh.BranchResult{
 					{Name: "feature-a", Status: refresh.StatusUpdated},
-					{Name: "feature-b", Status: refresh.StatusSkipped, Diverged: true},
+					{Name: "feature-b", Status: refresh.StatusSkipped, Diverged: true, DivergedFrom: "origin/main"},
 					{Name: "feature-c", Status: refresh.StatusSkipped},
 				},
 			},
@@ -171,8 +171,8 @@ func TestScheduler_EmitsRefreshDivergedEvent(t *testing.T) {
 	if e.Notification.Severity != notification.SeverityWarning {
 		t.Errorf("expected warning severity, got %q", e.Notification.Severity)
 	}
-	if !strings.Contains(e.Notification.Title, "feature-b") {
-		t.Errorf("expected title to contain branch name, got %q", e.Notification.Title)
+	if want := "Branch feature-b diverged from origin/main in my-repo"; e.Notification.Title != want {
+		t.Errorf("title = %q, want %q", e.Notification.Title, want)
 	}
 	if e.Notification.Metadata["branch"] != "feature-b" {
 		t.Errorf("expected branch metadata, got %q", e.Notification.Metadata["branch"])
@@ -205,4 +205,26 @@ func TestScheduler_EmitRefreshEventsNilSummary(t *testing.T) {
 	s := New(mockRunner{}, nil)
 	// Should not panic with nil summary.
 	s.emitRefreshEvents(bus, nil)
+}
+
+func TestEmitRepoEventsNamesTheUpstreamByDefault(t *testing.T) {
+	bus := notification.NewEventBus()
+	titles := make(chan string, 1)
+	defer bus.Subscribe(notification.SubscribeFilter{
+		EventTypes: []notification.EventType{notification.EventRefreshDiverged},
+	}, func(e notification.Event) { titles <- e.Notification.Title })()
+
+	New(mockRunner{}, nil).emitRepoEvents(bus, &refresh.RepoResult{
+		Path:     "/repos/my-repo",
+		Branches: []refresh.BranchResult{{Name: "main", Status: refresh.StatusSkipped, Diverged: true}},
+	})
+
+	select {
+	case got := <-titles:
+		if want := "Branch main diverged from upstream in my-repo"; got != want {
+			t.Errorf("title = %q, want %q", got, want)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no diverged event")
+	}
 }

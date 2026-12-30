@@ -1,6 +1,7 @@
 package scheduler
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -371,7 +372,8 @@ func (s *Scheduler) emitRepoEvents(bus *notification.EventBus, repo *refresh.Rep
 			notification.PublishIfBus(bus, notification.New(
 				notification.EventRefreshDiverged,
 				notification.SeverityWarning,
-				fmt.Sprintf("Branch %s diverged from upstream in %s", branch.Name, filepath.Base(repo.Path)),
+				fmt.Sprintf("Branch %s diverged from %s in %s",
+					branch.Name, cmp.Or(branch.DivergedFrom, "upstream"), filepath.Base(repo.Path)),
 				notification.WithRepoID(git.PathToID(repo.Path)),
 				notification.WithMetadata("branch", branch.Name),
 			))

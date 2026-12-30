@@ -172,6 +172,7 @@ func (r SyncedRepo) repoResult() RepoResult {
 	// branch behind.
 	if r.Result.DivergedBranch != "" {
 		branch.Name, branch.Diverged = r.Result.DivergedBranch, true
+		branch.DivergedFrom = r.Result.DivergedFrom
 	}
 	repo.Branches = []BranchResult{branch}
 	return repo

@@ -287,7 +287,7 @@ func TestKeptRebase_RollBack(t *testing.T) {
 			assertFile(t, e.mine, fileMine, ownEdit)
 			// The same as a sync that does not keep the conflict.
 			plain, err := SyncRepo(t.Context(), e.mine)
-			if err != nil || plain.Status != res.Status || plain.DivergedBranch != res.DivergedBranch || plain.Kept != nil {
+			if err != nil || plain.Status != res.Status || plain.DivergedBranch != res.DivergedBranch || plain.DivergedFrom != res.DivergedFrom || plain.Kept != nil {
 				t.Errorf("SyncRepo() = %+v, %v, want like %+v", plain, err, res)
 			}
 		})

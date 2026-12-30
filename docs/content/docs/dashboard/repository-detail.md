@@ -58,11 +58,11 @@ Tick **Skip Validation** to add `--skip-validation` to build and deploy commands
 
 Scans the repository for vulnerabilities with `gol validate security`, which uses grype.
 
-A scan also starts by itself after a sync that changed something in the repository, from the dashboard or on the schedule, and when a scan of your directories finds a repository that has no result yet. A golem repository is built again after such a sync.
+A scan also starts by itself after a sync that changed something in the repository, from the dashboard or on the schedule, and when a scan of your directories finds a repository that has no result yet. A golem repository is built again after such a sync. The [daily scan](#daily-scan) covers the repositories that nothing else scans.
 
-Commits that arrive in another way, by **Pull** on a card, `arc sync` or `git pull`, start no scan, and neither does the next sync, which finds them there already. Select **Rescan** after those.
+Commits that arrive in another way, by **Pull** on a card, `arc sync` or `git pull`, start no scan, and neither does the next sync, which finds them there already. Select **Rescan** after those. The daily scan reaches them too, but it does not build a golem repository that has SBOMs, so it reads the SBOMs of the last build.
 
-While nothing changes, the last result stays, although new vulnerabilities may have been published since: select **Rescan** to look for them.
+While nothing changes, the last result stays until the next daily scan. To look for newly published vulnerabilities at once, or with the daily scan off, select **Rescan**.
 
 1. Select **Run Security Scan**. For a golem repository, **Rebuild SBOMs** (on by default) builds first so that the scan reads current dependencies; a repository that has no SBOMs yet is built either way. Other repositories are not built. Progress and the elapsed time are shown, and you can cancel.
 2. Read the results. Severity chips filter the list, and each row has the package, installed and fixed versions, type, CVE (linked to NVD) and severity. **Rescan** runs again.
@@ -70,7 +70,18 @@ While nothing changes, the last result stays, although new vulnerabilities may h
 
 The AI CLI and model used for fixes are set under [General](../settings/#general). A failed scan shows the error and its full output, with **Retry Scan**.
 
-Scans run one at a time. A build is stopped after 20 minutes. When a build is stopped or fails by itself, the SBOMs it had written are removed, since they may be only some of them, and the scan then reads the files instead and says so in its result. The next scan builds again. A scan is stopped after 5 minutes and counts as failed, whatever it had found by then; its output up to that point is shown with the error. When the build that verifies a fix fails or is stopped, or the scan that verifies it is stopped, the pull request is opened without before and after counts.
+Scans run one at a time, and [background scans](#daily-scan) wait for all others. A build is stopped after 20 minutes. When a build is stopped or fails by itself, the SBOMs it had written are removed, since they may be only some of them, and the scan then reads the files instead and says so in its result. The next scan builds again, so a repository whose build always fails is built on every scan, the daily one included. A scan is stopped after 5 minutes and counts as failed, whatever it had found by then; its output up to that point is shown with the error. When the build that verifies a fix fails or is stopped, or the scan that verifies it is stopped, the pull request is opened without before and after counts.
+
+### Daily scan
+
+While the daemon runs, it scans in the background each tracked repository whose last scan is more than 24 hours old, or that has never been scanned. A failed scan counts as a scan, so a repository that fails is tried again a day later. It is on by default: turn it off with **Daily security scan** under [Settings, General](../settings/#general), or with [`daily_scan`](../../configuration/repositories-and-sync/#daily_scan).
+
+- The daemon looks for repositories that are due about a minute after it starts, and again an hour after it has finished with those it found. It takes one at a time: those never scanned first, then the longest ago. Frozen repositories are included. A repository whose directory is missing, such as one on a drive that is not mounted, is left out and keeps its last result.
+- It does not rebuild SBOMs that exist. A golem repository without SBOMs is built first.
+- A scan that you start, or that follows a sync or a search for repositories, goes first. It stops a background scan that is running, which saves nothing and runs again afterwards, unless yours is of the same repository.
+- A background scan that a stop or restart of the daemon cuts off keeps the last result, and is picked up again about a minute after the next start.
+- On Linux, the build and scan commands of a background scan run at `nice 19` and in the idle I/O class. That does not reach work that another process does for them, such as an image build in the Docker daemon.
+- A background scan [notifies](../../configuration/notifications/#background-scans) only when it finds more vulnerabilities than the last completed scan did.
 
 ## Achievements
 

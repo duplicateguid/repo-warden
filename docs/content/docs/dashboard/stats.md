@@ -8,7 +8,7 @@ weight = 157
 tags = ["dashboard", "stats"]
 +++
 
-Stats shows what you have done in Arcanum: which features and cantrips you use, and what has failed. Open it with its icon. The data is recorded on this machine only.
+Stats shows what you have done in Arcanum: which features and cantrips you use, and what has failed. Open it with its icon. The data is recorded on this machine only, in `~/.config/arcanum/stats.json`. If that file cannot be parsed, Arcanum renames it to `stats.json.corrupt-<time>`, starts an empty record and names the new file in the [daemon log](../../configuration/server-and-tls/#logs).
 
 ![The Stats view: actions per day, feature and cantrip usage, and grouped errors](../../../screenshots/stats.jpg)
 

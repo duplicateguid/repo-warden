@@ -21,6 +21,7 @@ The **Search settings** box in the top bar lists matches from every section toge
 | Claude Model / Copilot Model | The model that CLI uses | `claude.model`, `copilot.model` |
 | Auto-Refresh Interval | How often the daemon [syncs](../repositories/#syncing) every repository that is not frozen, 0 (off) to 120 minutes. Default 30. A change applies without a restart | `refresh_interval` |
 | Remove stale worktrees automatically | The scheduled sync removes landed and orphaned worktrees, including ignored files. Off by default | `worktree_auto_prune` |
+| Daily security scan | [Scans](../repository-detail/#daily-scan) in the background each repository that has no scan from the last 24 hours. On by default | `daily_scan` |
 | Cluster Poll Interval | How often cluster data is read. Shown with the `clusters` aspect | `cluster_poll_interval` |
 | Session History Size | How much command output is kept for each repository, up to 10 MB. 0 turns it off. Default 2 MB | `max_session_size_mb` |
 | Server Port | The daemon's port, 8420 by default. Restart the daemon after changing it | `server_port` |

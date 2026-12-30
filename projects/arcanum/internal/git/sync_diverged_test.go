@@ -35,6 +35,8 @@ func TestSyncRepoNamesTheDivergedBranch(t *testing.T) {
 		setup      func(e *sharedBranchEnv)
 		wantStatus string
 		want       string
+		// wantFrom is what want diverged from, "" for its upstream.
+		wantFrom string
 	}{
 		{
 			name: "both sides of the branch changed a file",
@@ -44,6 +46,7 @@ func TestSyncRepoNamesTheDivergedBranch(t *testing.T) {
 			},
 			wantStatus: SyncStatusSkipped,
 			want:       sharedBranch,
+			wantFrom:   "origin/" + sharedBranch,
 		},
 		{
 			name: "only behind, with an untracked file where the remote adds one",
@@ -72,6 +75,7 @@ func TestSyncRepoNamesTheDivergedBranch(t *testing.T) {
 			},
 			wantStatus: SyncStatusSkipped,
 			want:       sharedBranch,
+			wantFrom:   "origin/" + sharedBranch,
 		},
 		{
 			name: "local merge and a default branch that moved on",
@@ -81,6 +85,7 @@ func TestSyncRepoNamesTheDivergedBranch(t *testing.T) {
 			},
 			wantStatus: SyncStatusSkipped,
 			want:       sharedBranch,
+			wantFrom:   "origin/main",
 		},
 		{
 			name:       "local merge that has all of the default branch",
@@ -125,9 +130,9 @@ func TestSyncRepoNamesTheDivergedBranch(t *testing.T) {
 			if err != nil {
 				t.Fatalf("SyncRepo: %v", err)
 			}
-			if res.Status != tt.wantStatus || res.DivergedBranch != tt.want {
-				t.Errorf("got %q, diverged %q (%s), want %q, %q",
-					res.Status, res.DivergedBranch, res.Detail, tt.wantStatus, tt.want)
+			if res.Status != tt.wantStatus || res.DivergedBranch != tt.want || res.DivergedFrom != tt.wantFrom {
+				t.Errorf("got %q, diverged %q from %q (%s), want %q, %q, %q",
+					res.Status, res.DivergedBranch, res.DivergedFrom, res.Detail, tt.wantStatus, tt.want, tt.wantFrom)
 			}
 		})
 	}

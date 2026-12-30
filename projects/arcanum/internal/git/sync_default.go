@@ -113,7 +113,12 @@ func syncMergedBranch(ctx context.Context, repoPath, currentBranch, defaultBranc
 		return result, nil
 	}
 	if left != "" {
-		return &SyncResult{Status: SyncStatusCleaned, Detail: left, DivergedBranch: defaultBranch}, nil
+		return &SyncResult{
+			Status:         SyncStatusCleaned,
+			Detail:         left,
+			DivergedBranch: defaultBranch,
+			DivergedFrom:   remoteOriginPrefix + defaultBranch,
+		}, nil
 	}
 	return &SyncResult{Status: SyncStatusCleaned, Detail: removed}, nil
 }

@@ -6,6 +6,9 @@ package usage
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -96,15 +99,28 @@ type Store struct {
 	mu   sync.Mutex
 	path string
 	now  func() time.Time
+	logf func(format string, args ...any)
 	data data
+}
+
+// Option sets up a Store before it loads its record.
+type Option func(*Store)
+
+// WithLogger sends the Store's log lines, one per call, to logf instead of the
+// standard logger.
+func WithLogger(logf func(format string, args ...any)) Option {
+	return func(s *Store) { s.logf = logf }
 }
 
 // NewStore loads the record kept in dir, or starts a new one. With an empty
 // dir the record lives in memory only.
-func NewStore(dir string) *Store {
-	s := &Store{now: time.Now}
+func NewStore(dir string, opts ...Option) *Store {
+	s := &Store{now: time.Now, logf: log.Printf}
 	if dir != "" {
 		s.path = filepath.Join(dir, fileName)
+	}
+	for _, opt := range opts {
+		opt(s)
 	}
 	s.data = s.load()
 	return s
@@ -120,21 +136,45 @@ func (s *Store) blank() data {
 	}
 }
 
-// load reads the saved record; a missing or unreadable file starts afresh.
+// load reads the saved record; a missing file starts afresh. So does one that
+// cannot be used, which is kept: see keepAside.
 func (s *Store) load() data {
 	fresh := s.blank()
 	if s.path == "" {
 		return fresh
 	}
 	raw, err := os.ReadFile(s.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return fresh
+	}
 	if err != nil {
+		s.stopSaving("usage is not being saved: %v", err)
 		return fresh
 	}
 	loaded := fresh
-	if json.Unmarshal(raw, &loaded) != nil {
+	if err := json.Unmarshal(raw, &loaded); err != nil {
+		s.keepAside(err)
 		return s.blank()
 	}
 	return fillMaps(loaded)
+}
+
+// keepAside moves a file that could not be parsed out of the way, so that the
+// next save does not destroy it.
+func (s *Store) keepAside(parseErr error) {
+	aside, err := atomicfile.SetAside(s.path, s.now(), filePerm)
+	if err != nil {
+		s.stopSaving("usage is not being saved: %v; moving %s aside: %v", parseErr, s.path, err)
+		return
+	}
+	s.logf("parsing %s: %v; moved it to %s and started an empty record", s.path, parseErr, aside)
+}
+
+// stopSaving keeps the record in memory only, so that nothing writes over a file
+// that was not read, and says why.
+func (s *Store) stopSaving(format string, args ...any) {
+	s.path = ""
+	s.logf(format, args...)
 }
 
 // fillMaps replaces maps a saved file left null.

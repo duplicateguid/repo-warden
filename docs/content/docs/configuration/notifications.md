@@ -54,7 +54,7 @@ When you write this block by hand:
 | `command` | **Commands** | Long-running command completion | `command.complete` |
 | `system` | **System** | Daemon, self-update and agent sessions waiting for you | `system.update`, `session_waiting` |
 
-The event types are the values `muted_types` accepts. A `refresh.blocked` has `error` severity and names the first of the files that stop the sync. It is raised when a repository becomes [blocked](../../api-reference/repositories/#blocked-repositories), not again by each later sync, and such a sync raises no `refresh.error`. A `refresh.diverged` is raised by auto-refresh for a branch that a sync left alone because it and the branch it was to be updated from (its branch on `origin`, or the default branch) both have commits of their own; it names that branch. A repository skipped for any other reason, such as being frozen, having no upstream or being in the middle of a merge, raises none. A rebase onto the default branch that stops on a conflict is reported as `refresh.error`, not `refresh.diverged`. One is raised for the default branch when the clean-up of a merged branch leaves it not updated because it has commits of its own. A command is reported only when it was run from the dashboard and took 30 seconds or more; a failed one is a `command.complete` with `error` severity.
+The event types are the values `muted_types` accepts. A `refresh.blocked` has `error` severity and names the first of the files that stop the sync. It is raised when a repository becomes [blocked](../../api-reference/repositories/#blocked-repositories), not again by each later sync, and such a sync raises no `refresh.error`. A `refresh.diverged` is raised by auto-refresh for a branch that a sync left alone because it and the branch it was to be updated from (its branch on `origin`, or the default branch) both have commits of their own; it names that branch and what it diverged from. A repository skipped for any other reason, such as being frozen, having no upstream or being in the middle of a merge, raises none. A rebase onto the default branch that stops on a conflict is reported as `refresh.error`, not `refresh.diverged`. One is raised for the default branch when the clean-up of a merged branch leaves it not updated because it has commits of its own. A command is reported only when it was run from the dashboard and took 30 seconds or more; a failed one is a `command.complete` with `error` severity.
 
 Each category has:
 
@@ -64,6 +64,10 @@ Each category has:
 | `min_severity` | `info` | Lowest severity delivered: `info`, `warning` or `error` |
 | `include_success` | `true` | Whether success notifications are delivered, whatever `min_severity` says |
 | `desktop` | `false` | Whether it may raise desktop notifications |
+
+## Background scans
+
+A scan of the [daily scan](../../dashboard/repository-detail/#daily-scan) raises `security.scan.complete` as a notification only when it finds more vulnerabilities than the last completed scan did; for a repository with no completed scan, when it finds any. Otherwise the dashboard updates when the scan completes, and no notification, toast or desktop popup appears. A failed one raises nothing either, and shows the next time the page loads the repository. These rules come before the settings on this page, which then apply to what is left.
 
 ## `digest`
 

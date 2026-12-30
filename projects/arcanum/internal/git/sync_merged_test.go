@@ -187,6 +187,7 @@ func TestSyncRepo_CleanupNamesTheDivergedDefaultBranch(t *testing.T) {
 		name  string
 		setup func(e *sharedBranchEnv)
 		want  string
+		from  string
 	}{
 		{name: "current default branch", setup: func(*sharedBranchEnv) {}},
 		{
@@ -198,6 +199,7 @@ func TestSyncRepo_CleanupNamesTheDivergedDefaultBranch(t *testing.T) {
 				e.advanceMain()
 			},
 			want: "main",
+			from: "origin/main",
 		},
 	}
 	for _, tt := range tests {
@@ -209,8 +211,8 @@ func TestSyncRepo_CleanupNamesTheDivergedDefaultBranch(t *testing.T) {
 
 			res, err := SyncRepo(t.Context(), e.mine)
 
-			if err != nil || res.Status != SyncStatusCleaned || res.DivergedBranch != tt.want {
-				t.Fatalf("SyncRepo() = %+v, %v, want cleaned with diverged %q", res, err, tt.want)
+			if err != nil || res.Status != SyncStatusCleaned || res.DivergedBranch != tt.want || res.DivergedFrom != tt.from {
+				t.Fatalf("SyncRepo() = %+v, %v, want cleaned with diverged %q from %q", res, err, tt.want, tt.from)
 			}
 		})
 	}

@@ -44,6 +44,9 @@ type SyncResult struct {
 	// is also the default branch after the clean-up of a merged branch. It is
 	// empty for every other result.
 	DivergedBranch string `json:"-"`
+	// DivergedFrom names the branch that DivergedBranch diverged from, such as
+	// "origin/main". It is empty when that is the upstream of DivergedBranch.
+	DivergedFrom string `json:"-"`
 	// Kept is the rebase that stopped on a conflict and was left so, for a sync
 	// that was asked to with KeepConflict. The result is then SyncStatusSkipped,
 	// and Changed false: its KeptRebase.Accept or KeptRebase.RollBack says what

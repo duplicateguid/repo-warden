@@ -1,12 +1,15 @@
 package usage
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"udit.ca/arcanum/internal/atomicfile"
 )
 
 const (
@@ -191,5 +194,83 @@ func TestUnwritableDirectoryIsTolerated(t *testing.T) {
 	s.Feature(featureRepos)
 	if got := s.Report(0); len(got.Features) != 1 {
 		t.Errorf("features = %+v, want the in-memory record to still work", got.Features)
+	}
+}
+
+func TestAFileThatCannotBeUsedIsNeverOverwritten(t *testing.T) {
+	const broken = "{not json"
+	tests := []struct {
+		name string
+		file string
+		// setup makes the file that cannot be used.
+		setup func(path string) error
+		// kept is where its content is after a save, "" for a directory.
+		kept    func(path string) string
+		wantLog string
+	}{
+		{
+			name:    "unparsable file is moved aside",
+			setup:   func(path string) error { return os.WriteFile(path, []byte(broken), filePerm) },
+			kept:    func(path string) string { return path + atomicfile.CorruptSuffix + "*" },
+			wantLog: "moved it to",
+		},
+		{
+			name:    "unreadable path is left alone",
+			setup:   func(path string) error { return os.Mkdir(path, dirPerm) },
+			wantLog: "not being saved",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, fileName)
+			if err := tt.setup(path); err != nil {
+				t.Fatalf("setup: %v", err)
+			}
+			var lines []string
+
+			s := NewStore(dir, WithLogger(func(format string, args ...any) {
+				lines = append(lines, fmt.Sprintf(format, args...))
+			}))
+			s.Feature(featureRepos)
+
+			if len(lines) != 1 || !strings.Contains(lines[0], tt.wantLog) {
+				t.Errorf("log = %q, want one line with %q", lines, tt.wantLog)
+			}
+			if len(s.Report(0).Features) != 1 {
+				t.Error("the feature was not recorded")
+			}
+			if tt.kept == nil {
+				if info, err := os.Stat(path); err != nil || !info.IsDir() {
+					t.Errorf("path was replaced: %v", err)
+				}
+				return
+			}
+			matches, err := filepath.Glob(tt.kept(path))
+			if err != nil || len(matches) != 1 {
+				t.Fatalf("aside files = %v, %v, want one", matches, err)
+			}
+			if content, err := os.ReadFile(matches[0]); err != nil || string(content) != broken {
+				t.Errorf("aside content = %q, %v", content, err)
+			}
+			if len(NewStore(dir).Report(0).Features) != 1 {
+				t.Error("the new record was not saved")
+			}
+		})
+	}
+}
+
+func TestAFileThatCannotBeMovedIsKept(t *testing.T) {
+	var lines []string
+	s := NewStore("", WithLogger(func(format string, args ...any) {
+		lines = append(lines, fmt.Sprintf(format, args...))
+	}))
+	// Nothing to move, so the rename fails.
+	s.path = filepath.Join(t.TempDir(), fileName)
+
+	s.keepAside(os.ErrInvalid)
+
+	if s.path != "" || len(lines) != 1 || !strings.Contains(lines[0], "aside") {
+		t.Errorf("path = %q, log = %q, want memory only and one line", s.path, lines)
 	}
 }

@@ -2,7 +2,7 @@
 // written: the data goes to a temporary file beside the target, which is renamed
 // over it once it is on disk.
 //
-// Entry points: Write and Update.
+// Entry points: Write, Update and SetAside.
 package atomicfile
 
 import (

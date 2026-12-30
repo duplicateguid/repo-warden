@@ -1,7 +1,7 @@
 package git
 
-// What the user or the resolver can do to a repository while Accept or RollBack
-// is at it, or after the rebase has ended, which neither may take away.
+// What the user or the resolver can do to a repository while Accept, RollBack or
+// a sync is at it, or after the rebase has ended, which none may take away.
 
 import (
 	"errors"
@@ -82,12 +82,53 @@ func TestKeptRebase_AcceptPushesWhatWasChecked(t *testing.T) {
 	}
 }
 
-// failingPush leaves a finished rebase whose push the lease refuses.
-func failingPush(t *testing.T) (*sharedBranchEnv, *KeptRebase) {
+// TestSyncRepo_PushesTheRebasedCommit has another branch checked out when the
+// push of a sync starts.
+func TestSyncRepo_PushesTheRebasedCommit(t *testing.T) {
+	t.Parallel()
+	e := newSharedBranchEnv(t)
+	writeAndCommit(t, e.mine, fileMine, ownEdit, ownChange)
+	e.pushToMain(fileTheirs, upstreamEdit)
+	rebased := ""
+	unroute := e.during(gitSubcmdPush, func() {
+		rebased = e.head()
+		gitRun(t, e.mine, "checkout", "-b", otherBranch, remoteOriginPrefix+"main")
+	})
+
+	res, err := SyncRepo(t.Context(), e.mine)
+	unroute()
+
+	if err != nil || res.Status != SyncStatusSynced {
+		t.Fatalf("SyncRepo() = %+v, %v, want it synced", res, err)
+	}
+	if got := e.remoteSHA(); got != rebased {
+		t.Errorf("origin = %s, want the rebased %s", got, rebased)
+	}
+}
+
+// rebasedByHand has the user abort the kept rebase, commit, and rebase onto the
+// same base, which ends as the kept one would in the reflog.
+func rebasedByHand(e *sharedBranchEnv, kept *KeptRebase) {
+	e.t.Helper()
+	gitRun(e.t, e.mine, "rebase", "--abort")
+	writeAndCommit(e.t, e.mine, ownFix, ownEdit, ownFix)
+	if out, err := e.resolverGit(&KeptRebase{}, "rebase", remoteOriginPrefix+"main"); err == nil {
+		e.t.Fatalf("rebase = %s, want a conflict", out)
+	}
+	e.resolve(kept, fileMine, resolvedEdit)
+}
+
+// failingPush leaves a finished rebase, as end makes it, whose push the lease
+// refuses.
+func failingPush(t *testing.T, end func(e *sharedBranchEnv, kept *KeptRebase)) (*sharedBranchEnv, *KeptRebase) {
 	t.Helper()
 	e := newConflictEnv(t, true)
 	kept := e.keep()
-	e.resolve(kept, fileMine, resolvedEdit)
+	if end == nil {
+		e.resolve(kept, fileMine, resolvedEdit)
+	} else {
+		end(e, kept)
+	}
 	gitRun(t, e.theirs, "checkout", sharedBranch)
 	e.collaboratorPushes(fileTheirs, upstreamEdit)
 	return e, kept
@@ -114,16 +155,19 @@ func TestKeptRebase_AcceptPushFailsOverWork(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
+		// end is how the rebase ended, if not as the resolver ends it.
+		end func(e *sharedBranchEnv, kept *KeptRebase)
 		// before is done ahead of Accept, then while the push runs.
 		before, then func(e *sharedBranchEnv)
 	}{
+		{name: "rebased by hand after an abort", end: rebasedByHand},
 		{name: "committed on before", before: func(e *sharedBranchEnv) { writeAndCommit(e.t, e.mine, ownFix, ownEdit, ownFix) }},
 		{name: "committed on during the push", then: func(e *sharedBranchEnv) { writeAndCommit(e.t, e.mine, ownFix, ownEdit, ownFix) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			e, kept := failingPush(t)
+			e, kept := failingPush(t, tt.end)
 			if tt.before != nil {
 				tt.before(e)
 			}
@@ -147,7 +191,7 @@ func TestKeptRebase_AcceptPushFailsOverWork(t *testing.T) {
 // the push runs. The branch goes back, and HEAD stays.
 func TestKeptRebase_AcceptPushFailsElsewhere(t *testing.T) {
 	t.Parallel()
-	e, kept := failingPush(t)
+	e, kept := failingPush(t, nil)
 	unroute := e.during(gitSubcmdPush, func() { gitRun(t, e.mine, "checkout", "-b", otherBranch) })
 	result := e.head()
 
@@ -265,6 +309,16 @@ func TestKeptRebase_RollBackLeavesWorkOnTheResult(t *testing.T) {
 		{name: "amended", leave: func(e *sharedBranchEnv, kept *KeptRebase) {
 			resolved(e, kept)
 			gitRun(e.t, e.mine, "commit", "--amend", "-m", "amended")
+		}},
+		{name: "rebased by hand after an abort", leave: rebasedByHand},
+		{name: "committed on and squashed", leave: func(e *sharedBranchEnv, kept *KeptRebase) {
+			resolved(e, kept)
+			e.write(ownFix, ownEdit)
+			gitRun(e.t, e.mine, "add", ownFix)
+			gitRun(e.t, e.mine, "commit", "--fixup", "HEAD")
+			if out, err := e.resolverGit(kept, "rebase", "--interactive", "--autosquash", kept.Onto); err != nil {
+				e.t.Fatalf("rebase --interactive: %v\n%s", err, out)
+			}
 		}},
 		{name: "merged after an abort", leave: func(e *sharedBranchEnv, kept *KeptRebase) {
 			gitRun(e.t, e.mine, "rebase", "--abort")

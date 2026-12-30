@@ -121,6 +121,8 @@ func (k *KeptRebase) takeBackResult(ctx context.Context, tip string) error {
 // rebaseFinishedAt returns the commit that the branch is at when the last thing
 // that happened to it is the end of this rebase, as its reflog says, and ""
 // when it is not. A commit, merge, amend or reset since is later in the reflog.
+// A rebase of the user's onto the same base ends with the same words there, but
+// one that replayed anything more than this one did not start from OrigHead.
 func (k *KeptRebase) rebaseFinishedAt(ctx context.Context) (string, error) {
 	out, err := run(ctx, k.RepoPath, gitSubcmdReflog, "show", "--format=%H %gs", "-n", "1", localRef(k.Branch), "--")
 	if err != nil {
@@ -129,6 +131,10 @@ func (k *KeptRebase) rebaseFinishedAt(ctx context.Context) (string, error) {
 	sha, subject, _ := strings.Cut(strings.TrimSpace(out), " ")
 	if !strings.HasSuffix(subject, "(finish): "+localRef(k.Branch)+" onto "+k.Onto) {
 		return "", nil
+	}
+	from, err := commitOf(ctx, k.RepoPath, localRef(k.Branch)+"@{1}")
+	if from != k.OrigHead || err != nil {
+		return "", err
 	}
 	return sha, nil
 }

@@ -255,7 +255,8 @@ func (b *taskBranch) push(ctx context.Context) (*SyncResult, error) {
 		// The rebase made the commit that is on the remote already.
 		return &SyncResult{Status: SyncStatusSynced, Detail: rebased}, nil
 	}
-	if err := ForcePushWithLease(ctx, b.repoPath, b.name, b.remoteSHA); err != nil {
+	// The commit by its id: HEAD may be another one by now.
+	if err := forcePushWithLease(ctx, b.repoPath, newHead, b.name, b.remoteSHA); err != nil {
 		return &SyncResult{Status: SyncStatusFailed, Detail: b.undoPush(ctx, newHead, err)}, nil
 	}
 	detail := rebased

@@ -54,7 +54,7 @@ Committing on a merged branch therefore keeps it, also after a sync was blocked 
 
 A sync that sees `origin/<branch>` removed notes where it was under `refs/arcanum/pruned/<branch>`, so that a clean-up that stopped can be finished by a later one.
 
-If the default branch has commits of its own, the clean-up leaves it as it is, the result says so, and a scheduled sync raises a `refresh.diverged` [notification](../../configuration/notifications/#categories).
+If the default branch and the one on `origin` both have commits of their own, the clean-up leaves it as it is, the result says so, and a scheduled sync raises a `refresh.diverged` [notification](../../configuration/notifications/#categories).
 
 ## Submodules
 
@@ -98,7 +98,7 @@ A blocked sync pushes nothing, and leaves your files, the index and the branch a
 A sync can also be blocked by other files that git could not bring back:
 
 - **Files that git does not track**, ignored ones such as a local `.env` included, where the update or a rebased commit writes. A plain `git pull` would replace an ignored file there. The same goes for a checked-out submodule that the update turns into something else.
-- **A file that git does not track, ignored or not, named `<path>~HEAD`**, where `<path>` is a file that a rebase writes or a directory above one. On a conflict between a file and a directory, git writes its own copy under that name, and the abort would delete it. It blocks whether or not the rebase would conflict.
+- **A file that git does not track, ignored or not, named `<path>~HEAD`**, where `<path>` is a file that the update adds or one of the branch's commits writes, or a directory above one. On a conflict between a file and a directory, git writes its own copy under that name, over an ignored file too, and the abort then deletes it. An ignored file or not, it blocks the rebase whether or not that would conflict.
 - **Files marked with `git update-index --assume-unchanged`**, edited or not, when the branch has to be rebased: git does not see their edits and would drop them. A fast-forward goes ahead unless it changes one that you edited. An edited file marked `--skip-worktree` blocks both only when they change it. Unmark them with `git update-index --no-assume-unchanged <file>`.
 - **Files that git had written**, when a fast-forward or the start of a rebase stopped part-way, for example on a full disk or because of a lock. The result names them and says how to put them back.
 

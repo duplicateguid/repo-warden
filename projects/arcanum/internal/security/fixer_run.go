@@ -37,14 +37,16 @@ func (f *Fixer) FixAsync(
 //
 // A job can be replaced while its cancelled run is still stopping. Both work in
 // the same worktree and save under the same id, so the new run waits for the old
-// one, which is not long: every command of a cancelled run is stopped. After
-// Stop, the job fails without having run.
+// one, which is not long: every command of a cancelled run is stopped. A job
+// that is cancelled or stopped while it waits does not run. After Stop, the job
+// fails without having run.
 func (f *Fixer) startRun(job *FixJob, repoID, label string, run func(context.Context)) {
 	// Create cancellable context BEFORE spawning the goroutine so SSE clients
 	// always find the already-registered job immediately.
 	ctx, cancel := context.WithCancel(f.work.Context())
 	job.mu.Lock()
 	job.cancel = cancel
+	job.waiting = true
 	job.mu.Unlock()
 
 	started := f.work.Go(func(context.Context) {
@@ -59,14 +61,47 @@ func (f *Fixer) startRun(job *FixJob, repoID, label string, run func(context.Con
 		if job.after != nil {
 			<-job.after
 		}
-		run(ctx)
+		// A clear is not called off, and nothing of it is saved.
+		if job.isDiscarding() || f.takeOver(ctx, job, repoID) {
+			run(ctx)
+			return
+		}
+		f.dropRun(job, repoID)
 	})
 	if !started {
 		cancel()
 		if !job.isDiscarding() {
+			job.takeRecord()
 			f.failJob(job, repoID, job.GetStep(), context.Canceled)
 		}
 		close(job.ended)
+	}
+}
+
+// takeOver gives job the repository's worktree and saved state, once the run
+// before it has ended. A restart then discards the last fix.
+//
+// This is decided once. It reports false for a job that was cancelled, or
+// stopped with the service, before then: such a job never had them, so it
+// removes and saves nothing, since a run started after it may already count on
+// what is there. A job that is called off later, such as during the discard, has
+// them: it runs, fails on its ended context, and that is saved.
+func (f *Fixer) takeOver(ctx context.Context, job *FixJob, repoID string) bool {
+	if !job.takeRecordIfWanted(ctx) {
+		return false
+	}
+	if job.restarts {
+		f.discardLastFix(repoID)
+	}
+	return true
+}
+
+// dropRun ends a job that took nothing over. A cancelled one has failed already;
+// one that the service stopped has yet to.
+func (f *Fixer) dropRun(job *FixJob, repoID string) {
+	defer f.scheduleActiveJobCleanup(repoID, job)
+	if !job.IsDone() {
+		f.failJob(job, repoID, job.GetStep(), context.Canceled)
 	}
 }
 
@@ -239,10 +274,9 @@ func (f *Fixer) executeStepsFrom(job *FixJob, repoID string, steps []fixStep, fr
 	for i, step := range steps {
 		stepNum := i + 1
 		if stepNum < fromStep {
-			// Mark skipped steps as complete.
-			f.setFixJobStatus(job, step.status, stepNum)
+			// Only a step that runs becomes the job's: a reader, or a save, must
+			// not see the resume go back to one that is done.
 			job.AppendOutput(fmt.Sprintf("⏭ Step %d: %s (skipped — already done)", stepNum, step.message))
-			f.persistFixState(job, repoID)
 			continue
 		}
 
@@ -265,9 +299,14 @@ func (f *Fixer) executeStepsFrom(job *FixJob, repoID string, steps []fixStep, fr
 	f.emitFixCompleteEvent(job, repoID)
 }
 
-// persistFixState saves the current job state to disk.
+// persistFixState saves the current job state to disk. A job that waits for the
+// run before it is not saved: the saved state is still that run's.
 func (f *Fixer) persistFixState(job *FixJob, repoID string) {
 	job.mu.Lock()
+	if job.waiting {
+		job.mu.Unlock()
+		return
+	}
 	state := &FixJobState{
 		RepoID:       repoID,
 		RepoPath:     job.repoPath,

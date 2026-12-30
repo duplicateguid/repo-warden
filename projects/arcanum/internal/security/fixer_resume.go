@@ -2,7 +2,9 @@ package security
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"time"
 
@@ -47,9 +49,9 @@ func (f *Fixer) ResumeFixAsync(
 	job.branchName = params.branchName
 	job.cves = cves
 	job.agentCLI = agentcli.CLI(state.AgentCLI)
-	// Whatever saves the job before its run gets to that step, such as a
-	// cancellation while it waits for the run before it, must say where to
-	// resume. Saved at step 1, the next resume would replace the worktree.
+	// Whatever reads or saves the job before its run gets to that step, such as
+	// a cancellation during the ownership check, must say where to resume.
+	// Saved at step 1, the next resume would replace the worktree.
 	job.step = params.resumeStep
 	// Restore previous output so the user sees the full history.
 	job.output = append(state.Output, fmt.Sprintf("[%s] ▶ Resuming from step %d", time.Now().Format("15:04:05"), params.resumeStep))
@@ -86,6 +88,13 @@ func (f *Fixer) resumableState(repoID string) *FixJobState {
 // and keeps the path, so that it can be tried again. A fresh start would remove
 // the worktree, and with it what the agent did not commit.
 func (f *Fixer) resumeOrStartFresh(ctx context.Context, job *FixJob, params fixResumeParams) {
+	// The run this one waited for may have removed the worktree since it was
+	// read: there is nothing to resume then.
+	if _, err := os.Lstat(params.worktreePath); errors.Is(err, fs.ErrNotExist) {
+		job.startOver()
+		f.fix(ctx, job, params.repoID, params.repoPath, params.branch, params.cves)
+		return
+	}
 	owned, err := f.ownsResumeWorktree(ctx, params.repoPath, params.worktreePath)
 	switch {
 	case err != nil:

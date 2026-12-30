@@ -11,7 +11,8 @@ import (
 //
 // The last run may have been cancelled a moment ago and still be stopping. It
 // works in the worktree and saves its state when it ends, so both are discarded
-// only once it has ended, as part of the new run.
+// only once it has ended, as part of the new run. A restart that is cancelled
+// while it waits discards nothing.
 func (f *Fixer) RestartFixAsync(
 	repoID, repoPath, branch string,
 	cves []Vulnerability,
@@ -20,8 +21,8 @@ func (f *Fixer) RestartFixAsync(
 	if !ok {
 		return
 	}
+	job.restarts = true
 	f.startRun(job, repoID, "security fix restart", func(ctx context.Context) {
-		f.discardLastFix(repoID)
 		f.fix(ctx, job, repoID, repoPath, branch, cves)
 	})
 }

@@ -40,7 +40,7 @@ A restart that follows a cancellation waits for the cancelled run to end before 
 
 A fix, resume or restart that is cancelled while it waits for the run before it removes and saves nothing: the previous attempt stays as it was, and can be resumed. Once a restart has begun to remove the previous attempt, a cancellation or a stop of the daemon does not undo that: the restart is saved as failed at its first step.
 
-A resume goes on in the saved worktree at the step that failed. If git cannot say whether the worktree is still the fix's own, the resume fails at that step and can be tried again; it starts over when git answers that the worktree is somebody else's. Some failures of git are read as that answer too. If the check then succeeds on the fresh start, the worktree is removed, with what was not committed there.
+A resume goes on in the saved worktree at the step that failed. If git cannot say whether the worktree is still the fix's own, the resume fails at that step and can be tried again; it starts over when git answers that the worktree is somebody else's. A git that fails or is stopped is not that answer, and the worktree is left as it is.
 
 A fix works in the worktree `<repo>-security-fix` next to the repository, and leaves anything else already at that path untouched.
 

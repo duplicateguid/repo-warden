@@ -12,6 +12,26 @@ import { AgentCliFields, CopilotModelField } from './AgentCliFields';
 import type { SaveConfig, Setter } from './useSettingsConfig';
 
 const AUTO_PRUNE_LABEL = 'Remove stale worktrees automatically';
+const DAILY_SCAN_LABEL = 'Daily security scan';
+
+/** A setting that is on or off, saved as soon as it is flipped. */
+function SwitchRow({ label, checked, onCheckedChange, children }: Readonly<{
+  label: string;
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+  /** What the setting does, shown below the label. */
+  children: React.ReactNode;
+}>) {
+  return (
+    <Surface as="div" {...searchable()} className={`${BLOCK_PANEL_CLASS} flex items-center justify-between gap-4`}>
+      <div>
+        <Label className="text-sm text-[var(--arc-text-primary)]">{label}</Label>
+        <p className="text-xs text-[var(--arc-text-muted)]">{children}</p>
+      </div>
+      <Switch aria-label={label} checked={checked} onCheckedChange={onCheckedChange} />
+    </Surface>
+  );
+}
 
 /** The General tab. Its drafts live in the parent, which loads and debounces them. */
 export function GeneralSettings({
@@ -155,20 +175,24 @@ export function GeneralSettings({
       </Surface>
 
       {/* Automatic worktree clean-up, run by the sync above */}
-      <Surface as="div" {...searchable()} className={`${BLOCK_PANEL_CLASS} flex items-center justify-between gap-4`}>
-        <div>
-          <Label className="text-sm text-[var(--arc-text-primary)]">{AUTO_PRUNE_LABEL}</Label>
-          <p className="text-xs text-[var(--arc-text-muted)]">
-            After each auto-refresh and <code>arc sync</code>, remove landed and orphaned worktrees.
-            A removed worktree takes its git-ignored files (build output, a local <code>.env</code>) with it.
-          </p>
-        </div>
-        <Switch
-          aria-label={AUTO_PRUNE_LABEL}
-          checked={config?.worktree_auto_prune === true}
-          onCheckedChange={(checked) => { void saveConfig({ worktree_auto_prune: checked }); }}
-        />
-      </Surface>
+      <SwitchRow
+        label={AUTO_PRUNE_LABEL}
+        checked={config?.worktree_auto_prune === true}
+        onCheckedChange={(checked) => { void saveConfig({ worktree_auto_prune: checked }); }}
+      >
+        After each auto-refresh and <code>arc sync</code>, remove landed and orphaned worktrees.
+        A removed worktree takes its git-ignored files (build output, a local <code>.env</code>) with it.
+      </SwitchRow>
+
+      {/* Background security scan; on by default, and the server always sends it */}
+      <SwitchRow
+        label={DAILY_SCAN_LABEL}
+        checked={config?.daily_scan !== false}
+        onCheckedChange={(checked) => { void saveConfig({ daily_scan: checked }); }}
+      >
+        Scan each repository for vulnerabilities in the background when it has no security scan from
+        the last 24 hours.
+      </SwitchRow>
 
       {/* Cluster Poll Interval — only while the optional clusters aspect is on */}
       {clustersEnabled && (

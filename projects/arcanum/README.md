@@ -172,6 +172,7 @@ auto_sync_excluded_repos:   # repo IDs skipped by auto-sync and "Sync all"
   - home-user-work-api-service
 server_port: 8420
 refresh_interval: 30
+daily_scan: true         # background security scan of what has none from the last 24 hours
 terminal_emulator: ghostty
 agent_cli: claude        # AI CLI for agent workflows (Fix CVEs): claude | copilot
 claude:
@@ -186,6 +187,10 @@ which can rebase and push task branches and delete merged ones. Set it to `0` to
 With `worktree_auto_prune: true` (off by default, also a toggle in Settings) each of those syncs, and
 `arc sync`, then removes landed and orphaned worktrees. A removed worktree takes its git-ignored files
 (build output, a local `.env`) with it.
+
+With `daily_scan: true` (the default, also a toggle in Settings) the server scans, in the background,
+each repository that has no security scan from the last 24 hours. These scans give way to any other,
+do not rebuild SBOMs that exist, and on Linux run at low CPU and I/O priority.
 
 `auto_sync_excluded_repos` lists repo IDs (same ID format as `pinned_repos`) that are frozen:
 they are skipped by the scheduled auto-sync and by manual "Sync all", and reported as skipped

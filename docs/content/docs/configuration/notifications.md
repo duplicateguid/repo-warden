@@ -65,6 +65,10 @@ Each category has:
 | `include_success` | `true` | Whether success notifications are delivered, whatever `min_severity` says |
 | `desktop` | `false` | Whether it may raise desktop notifications |
 
+## Background scans
+
+A scan of the [daily scan](../../dashboard/repository-detail/#daily-scan) raises `security.scan.complete` as a notification only when it finds more vulnerabilities than the last completed scan did; for a repository with no completed scan, when it finds any. Otherwise, and when it fails, the dashboard updates and no notification, toast or desktop popup appears. These rules come before the settings on this page, which then apply to what is left.
+
 ## `digest`
 
 | Field | Default | Description |

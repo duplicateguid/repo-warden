@@ -82,6 +82,8 @@ func (s *Server) registerAPIRoutes(r chi.Router) {
 			r.Get("/repos/{id}/last-commit", s.handleRepoLastCommit)
 			r.Get("/repos/{id}/pr", s.handleRepoPR)
 			r.Post("/repos/{id}/sync", s.handleRepoSync)
+			r.Get(routeRebaseAssist, s.handleGetRebaseAssist)
+			r.Delete(routeRebaseAssist, s.handleCancelRebaseAssist)
 			r.Get("/repos/{id}/worktrees", s.handleListWorktrees)
 			r.Delete("/repos/{id}/worktrees", s.refreshingWorktrees(s.handleRemoveWorktree))
 			r.Post("/repos/{id}/worktrees/prune", s.refreshingWorktrees(s.handlePruneWorktrees))

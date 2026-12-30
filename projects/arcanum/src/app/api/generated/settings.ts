@@ -71,6 +71,13 @@ export interface AppConfig {
    * last security scan is more than a day old. On by default.
    */
   daily_scan?: boolean;
+  /**
+   * `assisted_rebase` has a sync of the daemon that stops a rebase on a conflict
+   * hand it to the agent of agent_cli instead of aborting it. The result is
+   * checked before it is pushed, and rolled back otherwise. Off by default.
+   * `arc sync` always rolls back.
+   */
+  assisted_rebase?: boolean;
 }
 
 /** `AgentCli` identifies a supported AI coding CLI. */

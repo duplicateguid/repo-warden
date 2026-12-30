@@ -102,11 +102,15 @@ func (s *Server) handleRemoveWorktree(w http.ResponseWriter, r *http.Request) {
 }
 
 // removeRefusal says why the worktree at path may not be removed given the
-// live agent sessions, or "" when it may. It is the rule a prune applies:
+// live agent sessions and the rebases that are with an agent, or "" when it may.
+// It is the rule a prune applies:
 // a session in the worktree or below it keeps it, and so do sessions that
 // could not all be read. Force does not change it, since force is about the
 // worktree's files, not about an agent working in them.
 func (s *Server) removeRefusal(path string) string {
+	if s.agentAt(path) {
+		return errAgentAtWork.Error()
+	}
 	snap, err := s.liveSessions()
 	if refusal := s.pruneRefusal(snap, err); refusal != "" {
 		return refusal

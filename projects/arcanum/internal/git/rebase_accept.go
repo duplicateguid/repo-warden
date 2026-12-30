@@ -92,7 +92,7 @@ func (k *KeptRebase) pushFailed(ctx context.Context, tip string, pushErr error) 
 func (k *KeptRebase) undoAccept(ctx context.Context, tip string, pushErr error) (detail string, left bool) {
 	published, err := k.published(ctx, tip)
 	if published {
-		return fmt.Sprintf("push failed, and the branch stays, since it has been pushed since the sync: %s", pushErr), false
+		return fmt.Sprintf(detailPushFailed+", and the branch stays, since it has been pushed since the sync: %s", pushErr), false
 	}
 	if err == nil {
 		err = k.takeBackResult(ctx, tip)

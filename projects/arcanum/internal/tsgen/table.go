@@ -114,6 +114,10 @@ var typeFiles = []outputFile{
 		{"server.refreshStatusResponse", "RefreshStatus"},
 		{"git.SyncResult", "SyncResult"},
 		{"server.syncResponse", "SyncResponse"},
+		{"rebaseassist.Status", "RebaseAssistStatus"},
+		{"rebaseassist.Job", "RebaseAssistJob"},
+		{"server.rebaseAssistResponse", "RebaseAssistResponse"},
+		{"server.repoSyncRequest", "RepoSyncRequest"},
 		{"server.amendResponse", "AmendResponse"},
 	}},
 	{name: "security", types: []entry{

@@ -74,6 +74,34 @@
       "preferences": {"schemaVersion":2,"enabled":true,"mutedTypes":["refresh.pr.complete"],"categories":{"refresh":{"enabled":true,"minSeverity":"info","includeSuccess":true,"desktop":false}}},
       "wantPush": true,
       "wantInbox": false
+    },
+    {
+      "name": "a default install is told that an agent has a rebase",
+      "notification": {"id":"n","type":"refresh.rebase.handed_over","severity":"info","title":"t","timestamp":"2026-08-27T00:00:00Z","read":false},
+      "preferences": {"schemaVersion":2,"enabled":true,"mutedTypes":[],"categories":{"refresh":{"enabled":true,"minSeverity":"info","includeSuccess":true,"desktop":false}}},
+      "wantPush": true,
+      "wantInbox": true
+    },
+    {
+      "name": "a resolved rebase is governed by the success axis",
+      "notification": {"id":"n","type":"refresh.rebase.resolved","severity":"success","title":"t","timestamp":"2026-08-27T00:00:00Z","read":false},
+      "preferences": {"schemaVersion":2,"enabled":true,"mutedTypes":[],"categories":{"refresh":{"enabled":true,"minSeverity":"error","includeSuccess":false,"desktop":false}}},
+      "wantPush": false,
+      "wantInbox": false
+    },
+    {
+      "name": "a rebase that was not resolved is below an error floor",
+      "notification": {"id":"n","type":"refresh.rebase.rolled_back","severity":"warning","title":"t","timestamp":"2026-08-27T00:00:00Z","read":false},
+      "preferences": {"schemaVersion":2,"enabled":true,"mutedTypes":[],"categories":{"refresh":{"enabled":true,"minSeverity":"error","includeSuccess":false,"desktop":false}}},
+      "wantPush": false,
+      "wantInbox": false
+    },
+    {
+      "name": "a rebase that could not be rolled back clears an error floor",
+      "notification": {"id":"n","type":"refresh.rebase.rolled_back","severity":"error","title":"t","timestamp":"2026-08-27T00:00:00Z","read":false},
+      "preferences": {"schemaVersion":2,"enabled":true,"mutedTypes":[],"categories":{"refresh":{"enabled":true,"minSeverity":"error","includeSuccess":false,"desktop":false}}},
+      "wantPush": true,
+      "wantInbox": true
     }
   ]
 }

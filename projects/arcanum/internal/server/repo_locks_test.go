@@ -62,8 +62,8 @@ func (r *blockingRunner) fetchCount() int {
 // realSync syncs with package git, and does the rest like the mock.
 type realSync struct{ *mockGit }
 
-func (realSync) SyncRepo(ctx context.Context, repoPath string) (*git.SyncResult, error) {
-	return git.SyncRepo(ctx, repoPath)
+func (realSync) SyncRepo(ctx context.Context, repoPath string, options ...git.SyncOption) (*git.SyncResult, error) {
+	return git.SyncRepo(ctx, repoPath, options...)
 }
 
 // runEnd is a log that says when a scheduled run is over.

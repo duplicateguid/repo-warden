@@ -110,7 +110,7 @@ func TestResolver_Outcomes(t *testing.T) {
 			},
 		},
 		{
-			name: "stopped with the daemon", script: hangScript, status: StatusStopped, why: ErrStopped.Error(),
+			name: "stopped with the daemon", script: hangScript, status: StatusStopped, why: errShutDown.Error(),
 			act: func(_ *testing.T, r *Resolver, _ string) { r.Stop() },
 		},
 		{

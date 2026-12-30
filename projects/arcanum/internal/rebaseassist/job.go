@@ -101,3 +101,8 @@ func (e *entry) appendOutput(line string) {
 		e.job.Output = e.job.Output[excess:]
 	}
 }
+
+// Cancelled reports whether the user cancelled the job.
+func (j Job) Cancelled() bool {
+	return j.Status == StatusStopped && j.Error == errCancelled.Error()
+}

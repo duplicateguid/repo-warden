@@ -273,7 +273,7 @@ func (b *taskBranch) undoPush(ctx context.Context, newHead string, pushErr error
 	ctx = context.WithoutCancel(ctx)
 	if newHead != b.back {
 		if _, err := run(ctx, b.repoPath, gitSubcmdMergeBase, flagIsAncestor, b.back, newHead); err == nil {
-			return fmt.Sprintf("push failed, and the branch stays fast-forwarded: %s", pushErr)
+			return fmt.Sprintf(detailPushFailed+", and the branch stays fast-forwarded: %s", pushErr)
 		}
 	}
 	return pushFailedDetail(pushErr, undoRebase(ctx, b.repoPath, newHead, b.back))
@@ -300,11 +300,20 @@ func syncTaskBranch(ctx context.Context, repoPath, branch, defaultBranch string,
 	return b.push(ctx)
 }
 
+// detailPushFailed starts the detail of every result of a push that failed.
+const detailPushFailed = "push failed"
+
+// PushFailed reports whether the result is that of a sync, or of
+// KeptRebase.Accept, whose push failed.
+func (r *SyncResult) PushFailed() bool {
+	return r.Status == SyncStatusFailed && strings.HasPrefix(r.Detail, detailPushFailed)
+}
+
 func pushFailedDetail(pushErr, resetErr error) string {
 	if resetErr != nil {
-		return fmt.Sprintf("push failed (could not revert): %s; %s", pushErr, resetErr)
+		return fmt.Sprintf(detailPushFailed+" (could not revert): %s; %s", pushErr, resetErr)
 	}
-	return fmt.Sprintf("push failed (reverted): %s", pushErr)
+	return fmt.Sprintf(detailPushFailed+" (reverted): %s", pushErr)
 }
 
 // restoreHead resets to savedHead when HEAD has moved away from it, e.g. after

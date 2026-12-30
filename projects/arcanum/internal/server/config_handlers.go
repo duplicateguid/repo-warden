@@ -108,6 +108,7 @@ func (s *Server) applyPresentConfigFields(raw map[string]json.RawMessage, newCfg
 	apply("pr_layout", func() { s.cfg.PRLayout = config.NormalizePRLayout(newCfg.PRLayout) })
 	apply("worktree_auto_prune", func() { s.cfg.WorktreeAutoPrune = newCfg.WorktreeAutoPrune })
 	apply("daily_scan", func() { s.cfg.DailyScan = newCfg.DailyScan })
+	apply("assisted_rebase", func() { s.cfg.AssistedRebase = newCfg.AssistedRebase })
 	apply("auto_update", func() { s.cfg.AutoUpdate = newCfg.AutoUpdate })
 	apply("appearance", func() { s.cfg.Appearance = s.cfg.Appearance.ReplacedBy(newCfg.Appearance) })
 	apply("agent_cli", func() { s.applyAgentCLIConfig(newCfg) })

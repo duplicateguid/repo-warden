@@ -52,7 +52,7 @@ func (m *mockGit) GetLastCommitMessage(_ context.Context, p string) (string, err
 	return "last commit", nil
 }
 
-func (m *mockGit) SyncRepo(_ context.Context, p string) (*git.SyncResult, error) {
+func (m *mockGit) SyncRepo(_ context.Context, p string, _ ...git.SyncOption) (*git.SyncResult, error) {
 	if m.syncRepo != nil {
 		return m.syncRepo(p)
 	}

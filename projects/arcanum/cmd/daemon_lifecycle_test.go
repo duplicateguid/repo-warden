@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -128,12 +129,13 @@ func TestRunForegroundHTTPServerFinishesRequests(t *testing.T) {
 		}),
 	}
 	returned := make(chan struct{})
+	var bound atomic.Int32
 	noUpdates := make(chan struct{})
 	close(noUpdates)
 	go func() {
 		defer close(returned)
 		runForegroundHTTPServer(ctx, life.fail, httpServer, foregroundServeConfig{bareListener: bare, logWriter: log},
-			func() { life.shutdown(httpServer, noUpdates) })
+			func() { bound.Add(1) }, func() { life.shutdown(httpServer, noUpdates) })
 	}()
 
 	answers := make(chan string, 2)
@@ -147,6 +149,9 @@ func TestRunForegroundHTTPServerFinishesRequests(t *testing.T) {
 	case <-returned:
 		t.Fatal("returned with requests under way")
 	case <-time.After(100 * time.Millisecond):
+	}
+	if got := bound.Load(); got != 1 {
+		t.Errorf("bound called %d times, want once", got)
 	}
 	close(answer)
 	requireEnd(t, "the server", returned)
@@ -186,7 +191,8 @@ func TestRunForegroundHTTPServerThatCannotListen(t *testing.T) {
 	httpServer := &http.Server{Addr: taken.Addr().String(), ReadHeaderTimeout: readHeaderTimeout}
 	shutdowns := 0
 
-	runForegroundHTTPServer(ctx, fail, httpServer, foregroundServeConfig{}, func() { shutdowns++ })
+	runForegroundHTTPServer(ctx, fail, httpServer, foregroundServeConfig{},
+		func() { t.Error("bound was called for a port that is taken") }, func() { shutdowns++ })
 
 	if err := failure(ctx); !errors.Is(err, syscall.EADDRINUSE) {
 		t.Errorf("failure() = %v, want the address in use", err)

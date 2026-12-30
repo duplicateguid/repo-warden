@@ -143,20 +143,24 @@ If the ref is gone or has moved on, `git reflog <branch>` shows where the branch
 - `rebased onto origin/<branch>`: the commit does not have the commits of the others that the rebase went to.
 - `rebased onto origin/<default>`: the same is true if the sync first rebased your branch onto `origin/<branch>`, which the notification does not say.
 
-So in both cases, list what `origin/<branch>` had before the push that the commit lacks:
+So in both cases, check out the branch, fetch, note where `origin/<branch>` is now, and list what it has that neither `before-rebase` nor the default branch has:
 
 ```bash
-git log --oneline before-rebase..'origin/<branch>@{1}'
+git fetch origin
+seen=$(git rev-parse origin/<branch>)
+git log --format='%h %an %ad %s' before-rebase..$seen ^origin/<default>
 ```
 
-`@{1}` is where `origin/<branch>` was before its last change, which is the push of the sync as long as nothing was pushed or fetched into it since. If the list is empty, check out the branch and run:
+After a sync the list normally has rewritten copies of your own commits: the same author, date and subject as in `git log before-rebase`, under another hash. A commit that is not a copy of one that `before-rebase` has is one that going back would remove, such as a commit that someone else pushed, before the sync or after it. In the same shell, run:
 
 ```bash
 git reset --keep before-rebase
-git push --force-with-lease origin <branch>
+git push --force-with-lease=<branch>:$seen origin <branch>
 ```
 
-If it is not empty, do not push and do not sync after a reset until the listed commits of the others are back in the branch, with `git cherry-pick` for example. A sync, `arc sync` and one of a frozen repository included, takes the pushed result for your own rewrite and pushes over it.
+If every commit listed was such a copy, run both. If not, run the reset, bring the other commits back with `git cherry-pick <commit>...`, oldest first, and only then push. The push names the commit that you compared with, so it is refused if anything was pushed since your fetch: fetch and list again then.
+
+Until the push has succeeded, do not sync the repository. A sync, `arc sync` and one of a frozen repository included, takes the pushed result for your own rewrite and pushes over it.
 
 ### A result that nothing accepted
 

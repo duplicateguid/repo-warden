@@ -117,7 +117,7 @@ The sync itself ends at once, as `skipped` with `rebase conflicts: handed to an 
 
 ### What is pushed
 
-Arcanum pushes the result, with the same lease as any sync, only if the agent exited without an error and all of this holds:
+Arcanum pushes the result, with the same lease as any sync, only if the job ended without an error and all of this holds. A job ends so when the agent exited without an error, and also without any agent run, when no rebase was under way any more as its turn came: a rebase that you finish by hand while it waits is checked and pushed in the same way.
 
 - The rebase has ended, no merge, cherry-pick or revert is in progress, and the same branch is checked out.
 - No file is in conflict, and no file that the new commits change has more conflict markers than it had on either side.
@@ -130,12 +130,33 @@ A branch that you pushed yourself in the meantime is not moved back. When a roll
 
 ### Going back after a push
 
-Before the rebase, Arcanum notes where a roll back would return the branch to under `refs/arcanum/pre-rebase/<branch>`. The next successful sync of the branch deletes the ref, with the default interval within about half an hour. To return to it, check out the branch, [freeze](../../configuration/repositories-and-sync/#auto_sync_excluded_repos) the repository so that the next sync does not rebase it again, then run:
+Before each rebase that it starts with the setting on, Arcanum notes where a roll back would return the branch to under `refs/arcanum/pre-rebase/<branch>`. The ref does not last: the next successful sync of the branch deletes it, with the default interval within about half an hour, and a later sync that starts a rebase writes over it. To go back, first [freeze](../../configuration/repositories-and-sync/#auto_sync_excluded_repos) the repository, do not sync it, and keep the commit under a branch of your own:
 
 ```bash
-git reset --keep refs/arcanum/pre-rebase/<branch>
+git branch before-rebase refs/arcanum/pre-rebase/<branch>
+```
+
+If the ref is gone or has moved on, `git reflog <branch>` shows where the branch was.
+
+**That commit can lack commits that others pushed to your branch, and going back would then remove them from `origin`.** The `refresh.rebase.resolved` notification says which rebase was pushed:
+
+- `rebased onto origin/<branch>`: the commit does not have the commits of the others that the rebase went to.
+- `rebased onto origin/<default>`: the same is true if the sync first rebased your branch onto `origin/<branch>`, which the notification does not say.
+
+So in both cases, list what `origin/<branch>` had before the push that the commit lacks:
+
+```bash
+git log --oneline before-rebase..'origin/<branch>@{1}'
+```
+
+`@{1}` is where `origin/<branch>` was before its last change, which is the push of the sync as long as nothing was pushed or fetched into it since. If the list is empty, check out the branch and run:
+
+```bash
+git reset --keep before-rebase
 git push --force-with-lease origin <branch>
 ```
+
+If it is not empty, do not push and do not sync after a reset until the listed commits of the others are back in the branch, with `git cherry-pick` for example. A sync, `arc sync` and one of a frozen repository included, takes the pushed result for your own rewrite and pushes over it.
 
 ### A result that nothing accepted
 

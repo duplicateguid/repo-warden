@@ -25,7 +25,8 @@ type scanJob struct {
 	// next is the scan to queue once this one has ended, if any.
 	next *scanRequest
 	// preempted is set when this background scan is stopped to make way, and
-	// discarded when it then saved nothing, so that it has to run again.
+	// discarded when it then saved nothing, so that it has to run again. One that
+	// the stop of the scanner cut off is discarded too, and does not run again.
 	preempted, discarded bool
 	// baseline is how many vulnerabilities the last completed scan had found when
 	// this background scan began.
@@ -214,17 +215,20 @@ func (s *Scanner) preemptBackground() (repoID string) {
 	return repoID
 }
 
-// discard reports whether the scan of repoID was stopped to make way. Nothing of
-// that run is to be saved, and its job is queued again when it ends.
+// discard reports whether nothing is to be saved or published of the running
+// scan of repoID, which has not completed: it was stopped to make way, and its
+// job is queued again when it ends, or it is a background scan and the service
+// is ending.
 func (s *Scanner) discard(repoID string) bool {
+	restarting := errors.Is(context.Cause(s.work.Context()), errRestarting)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	job, ok := s.running[repoID]
-	if !ok || !job.preempted {
+	if !ok {
 		return false
 	}
-	job.discarded = true
-	return true
+	job.discarded = job.preempted || restarting && job.request.opts.Background
+	return job.discarded
 }
 
 // dropQueued ends the jobs of the scans that have not begun. It is for a stop.

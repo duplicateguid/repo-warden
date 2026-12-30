@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestStopEndsTheScansOfTheScanner stops a scanner with one scan running and
@@ -40,6 +41,49 @@ func TestStopEndsTheScansOfTheScanner(t *testing.T) {
 			}
 			if queued, _ := store.Get(nextRepo); queued != nil {
 				t.Errorf("the queued scan left %+v, want nothing", queued)
+			}
+		})
+	}
+}
+
+// A background scan that the stop cuts off has not failed: the last result stays
+// as it was, so that the repository is as due for a scan as before.
+func TestStopKeepsTheLastResultOfABackgroundScan(t *testing.T) {
+	tests := []struct {
+		name string
+		opts ScanOptions
+	}{
+		{name: "during the scan"},
+		{name: "during the build", opts: ScanOptions{HasGolem: true, Rebuild: true}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pid := installBash(t, hang)
+			store := tempSecurityStore(t)
+			last := makeScanResult(hungRepo, 2)
+			last.ScannedAt = time.Now().Add(-48 * time.Hour)
+			last.ComputeSummary()
+			if err := store.Save(last); err != nil {
+				t.Fatal(err)
+			}
+			scanner := NewScanner(store, nil)
+			events := recordEvents(scanner)
+			ended := scanner.ScanBackground(hungRepo, t.TempDir(), "main", tt.opts)
+			awaitFile(pid)
+
+			within(t, func() struct{} { return <-scanner.Stop() })
+
+			requireClosed(t, ended)
+			requireStopped(t, pid)
+			result, err := store.Get(hungRepo)
+			if err != nil || result == nil {
+				t.Fatalf("the last result is gone: %v", err)
+			}
+			if result.Status != StatusComplete || result.Summary != last.Summary || !result.ScannedAt.Equal(last.ScannedAt) {
+				t.Errorf("result = %s, %+v from %s, want the last one", result.Status, result.Summary, result.ScannedAt)
+			}
+			if got := events(); len(got) != 0 {
+				t.Errorf("events = %+v, want none", got)
 			}
 		})
 	}

@@ -39,6 +39,14 @@ func TestCurrentIsTheRunningSystem(t *testing.T) {
 	}
 }
 
+func TestLowPriority(t *testing.T) {
+	for goos, want := range map[string]bool{Linux: true, Darwin: false, "": false} {
+		if got := For(goos).LowPriority(); got != want {
+			t.Errorf("For(%q).LowPriority() = %v, want %v", goos, got, want)
+		}
+	}
+}
+
 // The dashboard reads these names, so a renamed field breaks it.
 func TestCapabilitiesJSON(t *testing.T) {
 	got, err := json.Marshal(For(Linux))

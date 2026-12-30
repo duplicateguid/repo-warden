@@ -9,6 +9,7 @@ import (
 
 	"udit.ca/arcanum/internal/background"
 	"udit.ca/arcanum/internal/notification"
+	"udit.ca/arcanum/internal/platform"
 )
 
 // ScanOptions controls how a security scan is executed.
@@ -28,7 +29,7 @@ type ScanOptions struct {
 	// one stops it, saving nothing, and has it queued again. A scan that is asked
 	// for both ways is not a background one. It notifies only when it finds more
 	// vulnerabilities than the last completed scan did; otherwise its events are
-	// silent.
+	// silent. Its commands run at low priority where the platform has that.
 	Background bool
 }
 
@@ -40,6 +41,8 @@ type Scanner struct {
 	log      func(format string, args ...any)
 	eventBus *notification.EventBus
 	work     *background.Group // runs the queue; its context ends the scans
+	// capabilities says whether a background scan can run at low priority.
+	capabilities platform.Capabilities
 
 	// The queue has two lanes, and runs one scan at a time. Both are guarded by mu.
 	first      []*scanRequest // what the user and syncs asked for
@@ -64,6 +67,8 @@ func NewScanner(store *Store, logFn func(string, ...any)) *Scanner {
 		log:     logFn,
 		work:    background.NewGroup(),
 		wake:    make(chan struct{}, 1),
+
+		capabilities: platform.Current(),
 
 		buildTimeout: defaultBuildTimeout,
 		scanTimeout:  defaultScanTimeout,

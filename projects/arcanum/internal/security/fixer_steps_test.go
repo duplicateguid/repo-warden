@@ -335,6 +335,8 @@ func TestFixerStepVerifyFixesBuildAndSARIFGating(t *testing.T) {
 	}
 }
 
+// Without the SBOMs of a build that failed, the verification scan reads the
+// files, and its count is not one to compare with the count before the fix.
 func TestFixerStepVerifyFixesBuildFailureIsNonFatal(t *testing.T) {
 	installFakeBash(t)
 	t.Setenv("ARCANUM_FAKE_BUILD_EXIT", "1")
@@ -359,11 +361,8 @@ func TestFixerStepVerifyFixesBuildFailureIsNonFatal(t *testing.T) {
 	job.mu.Lock()
 	delta := job.verifDelta
 	job.mu.Unlock()
-	if delta == nil {
-		t.Fatal("expected verification to still produce a delta after a failed build")
-	}
-	if delta.Before != 3 {
-		t.Errorf("delta.Before = %d, want 3", delta.Before)
+	if delta != nil {
+		t.Errorf("delta = %+v, want none after a failed build", *delta)
 	}
 }
 

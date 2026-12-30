@@ -45,4 +45,9 @@ export interface ScanResult {
   rawOutput: string;
   error?: string;
   status: ScanStatus;
+  /**
+   * `lastCompletedTotal` is set on a failed result: how many vulnerabilities the
+   * last scan that completed had found, if one had.
+   */
+  lastCompletedTotal?: number;
 }

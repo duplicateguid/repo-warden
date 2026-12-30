@@ -278,6 +278,7 @@ func (s *Scanner) buildAndSaveResult(
 		Status:          status,
 	}
 	result.ComputeSummary()
+	s.keepLastCompleted(result)
 
 	if err := s.store.Save(result); err != nil {
 		s.log("failed to save scan result for %s: %v", repoID, err)
@@ -286,6 +287,24 @@ func (s *Scanner) buildAndSaveResult(
 
 	s.emitScanCompleteEvent(result)
 	return result, nil
+}
+
+// keepLastCompleted has a failed result, before it replaces the stored one,
+// keep what the last completed scan found.
+func (s *Scanner) keepLastCompleted(result *ScanResult) {
+	if result.Status == StatusFailed {
+		result.LastCompletedTotal = s.lastCompletedTotal(result.RepoID)
+	}
+}
+
+// lastCompletedTotal is how many vulnerabilities the last completed scan of
+// repoID found, according to its stored result.
+func (s *Scanner) lastCompletedTotal(repoID string) int {
+	last, err := s.store.Get(repoID)
+	if err != nil {
+		s.log("could not read the last scan of %s: %v", repoID, err)
+	}
+	return last.completedTotal()
 }
 
 // joinMessages joins the non-empty messages with "; ".
@@ -325,11 +344,16 @@ func (s *Scanner) parseResults(repoPath, stdout string, sarifTrusted bool) ([]Vu
 
 // saveFailedResult persists a failed scan result and returns it. rawOutput is
 // what the scan command said before it failed, empty if it did not run.
+// Nothing is saved of a background scan that was stopped to make way: it has not
+// failed, and runs again.
 func (s *Scanner) saveFailedResult(
 	repoID, repoPath, branch string,
 	start time.Time,
 	errMsg, rawOutput string,
 ) (*ScanResult, error) {
+	if s.discard(repoID) {
+		return nil, errPreempted
+	}
 	result := &ScanResult{
 		RepoID:          repoID,
 		RepoPath:        repoPath,
@@ -341,6 +365,7 @@ func (s *Scanner) saveFailedResult(
 		Error:           errMsg,
 		Status:          StatusFailed,
 	}
+	s.keepLastCompleted(result)
 	if err := s.store.Save(result); err != nil {
 		s.log("failed to save failed result for %s: %v", repoID, err)
 	}

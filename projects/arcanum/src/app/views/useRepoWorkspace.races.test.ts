@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useRepoWorkspace } from './useRepoWorkspace';
+import { keepLocalRepos, useRepoWorkspace } from './useRepoWorkspace';
 import type { Repository } from '../components/RepoCard';
 
 const apiMock = vi.hoisted(() => ({
@@ -11,8 +11,17 @@ const apiMock = vi.hoisted(() => ({
   listRunes: vi.fn(),
   listAspects: vi.fn(),
   updateConfig: vi.fn(),
+  pullRepo: vi.fn(),
+  syncRepo: vi.fn(),
+  switchToSSH: vi.fn(),
 }));
-const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+const toastMock = vi.hoisted(() => ({
+  success: vi.fn(),
+  error: vi.fn(),
+  warning: vi.fn(),
+  info: vi.fn(),
+  loading: vi.fn(),
+}));
 
 vi.mock('../api/client', () => ({ api: apiMock }));
 vi.mock('sonner', () => ({ toast: toastMock }));
@@ -128,6 +137,88 @@ describe('useRepoWorkspace overlapping repository loads', () => {
 
     expect(result.current.loading).toBe(false);
     expect(toastMock.error).toHaveBeenCalledWith('Failed to load repositories: boom');
+  });
+});
+
+describe('useRepoWorkspace load overtaken by an action', () => {
+  const fresh = (id: string): Repository => ({ ...repo(id), lastCommit: 'def456' });
+  const commits = (result: Workspace) => result.current.repositories.map((r) => r.lastCommit);
+  const synced = { result: { status: 'synced', detail: 'ok' }, repo: fresh('r1') };
+
+  /** A workspace with a load begun that has not yet answered. */
+  async function withPendingLoad() {
+    const hook = await loadedWorkspace();
+    const load = deferred<Repository[]>();
+    apiMock.listRepos.mockReturnValueOnce(load.promise);
+    act(() => {
+      void hook.result.current.fetchRepos();
+    });
+    return { ...hook, load };
+  }
+
+  beforeEach(() => {
+    apiMock.pullRepo.mockResolvedValue(fresh('r1'));
+    apiMock.syncRepo.mockImplementation((id: string) => Promise.resolve({ ...synced, repo: fresh(id) }));
+    apiMock.switchToSSH.mockResolvedValue(fresh('r1'));
+  });
+
+  it.each(['pull', 'sync', 'switch-to-ssh'])('keeps the answer of a %s over an earlier load', async (action) => {
+    const { result, load } = await withPendingLoad();
+
+    await act(() => result.current.handleRepoAction('r1', action));
+    await act(async () => load.resolve([repo('r1'), { ...repo('r2'), lastCommit: 'other' }]));
+
+    expect(commits(result)).toEqual(['def456', 'other']);
+  });
+
+  it('keeps the answers of sync all over an earlier load', async () => {
+    const { result, load } = await withPendingLoad();
+
+    await act(() => result.current.handleGlobalAction('syncAll'));
+    await act(async () => load.resolve([repo('r1'), repo('r2')]));
+
+    expect(commits(result)).toEqual(['def456', 'def456']);
+  });
+
+  it('keeps a change made through setRepositories over an earlier load', async () => {
+    const { result, load } = await withPendingLoad();
+
+    act(() => result.current.setRepositories((prev) => prev.map((r) => (r.id === 'r1' ? fresh('r1') : r))));
+    await act(async () => load.resolve([repo('r1'), repo('r2')]));
+
+    expect(commits(result)).toEqual(['def456', 'abc123']);
+  });
+
+  it('takes a load begun after the action', async () => {
+    const { result } = await loadedWorkspace();
+    await act(() => result.current.handleRepoAction('r1', 'pull'));
+    apiMock.listRepos.mockResolvedValueOnce([{ ...repo('r1'), lastCommit: 'later' }]);
+
+    await act(() => result.current.fetchRepos());
+
+    expect(commits(result)).toEqual(['later']);
+  });
+
+  it('takes an earlier load when the action failed', async () => {
+    apiMock.pullRepo.mockRejectedValueOnce(new Error('offline'));
+    const { result, load } = await withPendingLoad();
+
+    await act(() => result.current.handleRepoAction('r1', 'pull'));
+    await act(async () => load.resolve([fresh('r1'), repo('r2')]));
+
+    expect(commits(result)).toEqual(['def456', 'abc123']);
+  });
+});
+
+describe('keepLocalRepos', () => {
+  const local = { ...repo('r1'), lastCommit: 'local' };
+
+  it.each([
+    { name: 'takes the loaded entry that is current', prev: [local], stale: false, want: 'abc123' },
+    { name: 'keeps the local entry over a stale load', prev: [local], stale: true, want: 'local' },
+    { name: 'takes a repository not held locally', prev: [], stale: true, want: 'abc123' },
+  ])('$name', ({ prev, stale, want }) => {
+    expect(keepLocalRepos(prev, [repo('r1')], () => stale)[0].lastCommit).toBe(want);
   });
 });
 

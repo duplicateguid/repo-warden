@@ -121,7 +121,7 @@ func (f *Fixer) stepVerifyFixes(ctx context.Context, job *FixJob, repoID, worktr
 
 	if HasGolem(worktreePath) {
 		onOutput("Rebuilding SBOMs before verification...")
-		build := f.scanner.runBuild(ctx, repoID, worktreePath)
+		build := f.scanner.runBuild(ctx, repoID, worktreePath, false)
 		if build.warning != "" {
 			onOutput("⚠ " + build.warning)
 		}
@@ -129,9 +129,9 @@ func (f *Fixer) stepVerifyFixes(ctx context.Context, job *FixJob, repoID, worktr
 			return fmt.Errorf("verification cancelled during build")
 		}
 		// The count before the fix was made from SBOMs. One made from the
-		// files, after a build that was stopped, says nothing next to it.
-		if build.stopped {
-			onOutput("⚠ Verification inconclusive: the build was stopped — the fixes could not be verified")
+		// files, after a build that did not complete, says nothing next to it.
+		if build.incomplete {
+			onOutput("⚠ Verification inconclusive: the build did not complete — the fixes could not be verified")
 			return nil
 		}
 	}

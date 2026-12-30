@@ -127,6 +127,15 @@ func (s *Scanner) shouldBuild(repoID, repoPath string, opts ScanOptions) bool {
 	return false
 }
 
+// atPriority is command as a scan is to run it: a background one at low
+// priority, where the platform has that.
+func (s *Scanner) atPriority(command string, background bool) string {
+	if background && s.capabilities.LowPriority() {
+		return lowPriorityPrefix + command
+	}
+	return command
+}
+
 // Warnings about the SBOMs that a scan reads.
 const (
 	warnStaleSBOMs   = "stale SBOMs could not be removed; results may cover code that is not checked out"
@@ -137,39 +146,41 @@ const (
 type buildOutcome struct {
 	// warning is a condition to show on the result, empty when all is well.
 	warning string
-	// stopped is set when the build did not run to its end, at its time limit
-	// or because the scan was cancelled. There are no SBOMs then, so the scan
-	// reads the files instead, and its count does not compare with one that
-	// was made from SBOMs.
-	stopped bool
+	// incomplete is set when the build failed, or did not run to its end, at its
+	// time limit or because the scan was cancelled. Its SBOMs are removed, so
+	// the scan reads the files instead, and its count does not compare with one
+	// that was made from SBOMs.
+	incomplete bool
 }
 
 // runBuild executes the SBOM-generating build, first clearing any SBOMs left
-// over from a previous version. Failure is non-fatal: the scan continues and
-// grype falls back to a raw filesystem scan.
+// over from a previous version; background has it run at low priority. Failure is
+// non-fatal: the scan continues and grype falls back to a raw filesystem scan.
 //
-// A build that was stopped has written some of its SBOMs and not the rest. They
-// are removed: left in place, this scan would read them as all there are, and
-// the next would skip its build because SBOMs are present.
-func (s *Scanner) runBuild(ctx context.Context, repoID, repoPath string) buildOutcome {
+// A build that failed or was stopped may have written some of its SBOMs and not
+// the rest. They are removed: left in place, this scan would read them as all
+// there are, and the next would skip its build because SBOMs are present.
+func (s *Scanner) runBuild(ctx context.Context, repoID, repoPath string, background bool) buildOutcome {
 	outcome := buildOutcome{}
 	if !s.clearSBOMDir(repoPath) {
 		outcome.warning = warnStaleSBOMs
 	}
-	_, buildErr := runCommand(ctx, repoPath, buildCommand, s.buildTimeout)
-	switch {
-	case boundedexec.Interrupted(buildErr):
-		outcome.stopped = true
-		outcome.warning = "build " + buildErr.Error() + "; without its SBOMs the scan reads the files instead"
-		if !s.clearSBOMDir(repoPath) {
-			outcome.warning = joinMessages(outcome.warning, warnPartialSBOMs)
-		}
-		s.log("BUILD STOPPED for %s (non-fatal, its partial SBOMs were removed): %v", repoID, buildErr)
-	case buildErr != nil:
-		s.log("BUILD FAILED for %s (non-fatal, scan continues without fresh SBOMs): %v", repoID, buildErr)
-	default:
+	_, buildErr := runCommand(ctx, repoPath, s.atPriority(buildCommand, background), s.buildTimeout)
+	if buildErr == nil {
 		s.log("build succeeded for %s", repoID)
+		return outcome
 	}
+
+	what := "build failed (" + buildErr.Error() + ")"
+	if boundedexec.Interrupted(buildErr) {
+		what = "build " + buildErr.Error()
+	}
+	outcome.incomplete = true
+	outcome.warning = joinMessages(outcome.warning, what+"; without its SBOMs the scan reads the files instead")
+	if !s.clearSBOMDir(repoPath) {
+		outcome.warning = joinMessages(outcome.warning, warnPartialSBOMs)
+	}
+	s.log("BUILD FAILED for %s (non-fatal, its partial SBOMs were removed): %v", repoID, buildErr)
 	return outcome
 }
 
@@ -192,7 +203,7 @@ func (s *Scanner) Scan(
 	// Step 1: build (gated; failure is non-fatal)
 	buildWarning := ""
 	if s.shouldBuild(repoID, repoPath, opts) {
-		buildWarning = s.runBuild(ctx, repoID, repoPath).warning
+		buildWarning = s.runBuild(ctx, repoID, repoPath, opts.Background).warning
 		if ctx.Err() != nil {
 			return s.saveFailedResult(repoID, repoPath, branch, start, cancelled(ctx, "scan cancelled during build"), "")
 		}
@@ -202,7 +213,7 @@ func (s *Scanner) Scan(
 	s.setJobStatus(repoID, StatusScanning)
 	sarifTrusted := s.clearSARIFDir(repoPath)
 	s.log("running security scan on %s", repoID)
-	scanOut, scanErr := runCommand(ctx, repoPath, scanCommand, s.scanTimeout)
+	scanOut, scanErr := runCommand(ctx, repoPath, s.atPriority(scanCommand, opts.Background), s.scanTimeout)
 
 	if ctx.Err() != nil {
 		return s.saveFailedResult(repoID, repoPath, branch, start, cancelled(ctx, "scan cancelled"), scanOut)

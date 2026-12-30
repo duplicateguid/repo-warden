@@ -44,6 +44,13 @@ func For(goos string) Capabilities {
 	}
 }
 
+// LowPriority is whether a shell can give itself, and what it starts, the lowest
+// CPU and I/O priority, with renice and ionice. It is a method and no field, as
+// the dashboard has no use for it.
+func (c Capabilities) LowPriority() bool {
+	return c.OS == Linux
+}
+
 // Current returns the capabilities of the operating system arc was built for.
 func Current() Capabilities {
 	return For(runtime.GOOS)

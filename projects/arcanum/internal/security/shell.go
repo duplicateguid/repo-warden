@@ -25,6 +25,14 @@ func shellArgs(command string, extra ...string) []string { return shellenv.Args(
 // shellQuote renders s as a single shell word.
 func shellQuote(s string) string { return shellenv.Quote(s) }
 
+// lowPriorityPrefix puts the shell that runs a command, and so everything the
+// command starts, at nice 19 and in the idle I/O class. A host that lacks one of
+// the two tools runs the command at the usual priority in that respect.
+//
+// It does not reach what a command asks another process to do, such as an image
+// build that the Docker daemon runs.
+const lowPriorityPrefix = "renice -n 19 -p $$ >/dev/null 2>&1; ionice -c 3 -p $$ >/dev/null 2>&1; "
+
 // boundedCommand returns a command that runs in dir until it ends or ctx does.
 // It is the one place this package starts a process, which execguard checks.
 //

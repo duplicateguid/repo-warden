@@ -11,8 +11,14 @@ import (
 	"udit.ca/arcanum/internal/agentcli"
 )
 
+// writeFirstSBOM is how far a build gets that writes one SBOM of several.
+const writeFirstSBOM = `mkdir -p artifacts/sboms; echo '{}' > artifacts/sboms/first.json; `
+
 // partialBuild is a build that writes one SBOM of several and then hangs.
-const partialBuild = `mkdir -p artifacts/sboms; echo '{}' > artifacts/sboms/first.json; ` + hang
+const partialBuild = writeFirstSBOM + hang
+
+// failingBuild is a build that writes one SBOM of several and then fails.
+const failingBuild = writeFirstSBOM + `exit 2`
 
 func sbomCount(t *testing.T, repo string) int {
 	t.Helper()
@@ -23,22 +29,24 @@ func sbomCount(t *testing.T, repo string) int {
 	return len(entries)
 }
 
-// The SBOMs of a build that was stopped are some of those it makes. Left in
+// The SBOMs of a build that was stopped or failed are some of those it makes. Left in
 // place, the scan would read them as all there are, and so would the next one,
 // which builds only when there are none.
-func TestStoppedBuildLeavesNoSBOMs(t *testing.T) {
+func TestIncompleteBuildLeavesNoSBOMs(t *testing.T) {
 	tests := []struct {
 		name   string
 		cancel bool
+		build  string
 		// wantError is in the error of the result.
 		wantError string
 	}{
-		{name: "at its time limit", wantError: "build stopped after " + shortTimeout.String()},
-		{name: "by a cancelled scan", cancel: true, wantError: "scan cancelled during build"},
+		{name: "at its time limit", build: partialBuild, wantError: "build stopped after " + shortTimeout.String()},
+		{name: "by a cancelled scan", build: partialBuild, cancel: true, wantError: "scan cancelled during build"},
+		{name: "by failing", build: failingBuild, wantError: "build failed (exit status 2); without its SBOMs"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			pid := installBash(t, `case "$cmd" in *"gol build"*) `+partialBuild+` ;; *) `+oneFinding+` ;; esac`)
+			pid := installBash(t, `case "$cmd" in *"gol build"*) `+tt.build+` ;; *) `+oneFinding+` ;; esac`)
 			scanner := NewScanner(tempSecurityStore(t), nil)
 			scanner.buildTimeout = shortTimeout
 			ctx, cancel := context.WithCancel(t.Context())
@@ -55,7 +63,7 @@ func TestStoppedBuildLeavesNoSBOMs(t *testing.T) {
 			})
 
 			if n := sbomCount(t, repo); n != 0 {
-				t.Errorf("%d SBOM(s) of the stopped build are left", n)
+				t.Errorf("%d SBOM(s) of the build are left", n)
 			}
 			if !strings.Contains(result.Error, tt.wantError) {
 				t.Errorf("error = %q, want %q in it", result.Error, tt.wantError)

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 )
 
 // ErrNotAccepted is wrapped by the error of KeptRebase.Accept when the rebase
@@ -25,36 +26,111 @@ func notAccepted(format string, args ...any) error {
 	return fmt.Errorf("%w: "+format, append([]any{ErrNotAccepted}, args...)...)
 }
 
-// Accept pushes the branch with the result of the rebase, with the same lease as
-// a sync. It takes the result only if the rebase has ended and rewrote the
-// branch, the branch is checked out, no file is in conflict or has more conflict
-// markers than either side had, the new tip descends from Onto and no longer has
-// the old commits, and no commit that was to be replayed is gone, which `git
-// rebase --skip` and a resolution that takes all of one side would do. Otherwise
-// the error wraps ErrNotAccepted and nothing is changed: call RollBack then.
+// Accept pushes the result of the rebase, with the same lease as a sync. It
+// takes the result only if the rebase has ended and rewrote the branch, the
+// branch is checked out, no file is in conflict or has more conflict markers
+// than either side had, the new tip descends from Onto and no longer has the old
+// commits, and no commit that was to be replayed is gone, which `git rebase
+// --skip` and a resolution that takes all of one side would do. Otherwise, and
+// when the branch or HEAD moves while it looks, the error wraps ErrNotAccepted
+// and nothing is changed: call RollBack then. What is pushed is the commit that
+// was checked, whatever happens to the branch meanwhile.
 //
 // A push that fails is a result with SyncStatusFailed, and the branch is put
-// back, as for any sync. After a push the submodules are brought along as a
-// sync brings them. An error means that nothing was pushed.
+// back: see undoAccept. After a push the submodules are brought along as a sync
+// brings them. An error means that nothing was pushed.
 func (k *KeptRebase) Accept(ctx context.Context) (*SyncResult, error) {
-	if err := k.check(ctx); err != nil {
-		return nil, err
-	}
-	b := &taskBranch{
-		repoPath: k.RepoPath, name: k.Branch, defaultBranch: k.target(),
-		remoteSHA: k.RemoteSHA, start: k.Start, back: k.Back,
-	}
-	result, err := b.push(ctx)
+	tip, err := k.check(ctx)
 	if err != nil {
 		return nil, err
 	}
-	deleteRef(ctx, k.RepoPath, uncheckedRef(k.Branch))
-	changed := result.Status == SyncStatusSynced || headOrNone(context.WithoutCancel(ctx), k.RepoPath) != k.Start
-	if syncDone(result, nil) {
-		result = k.followSubmodules(ctx, result)
+	if err := k.stillAt(ctx, tip); err != nil {
+		return nil, err
 	}
-	result.Changed = changed
+	if err := forcePushWithLease(ctx, k.RepoPath, tip, k.Branch, k.RemoteSHA); err != nil {
+		return k.pushFailed(ctx, tip, err), nil
+	}
+	deleteRef(ctx, k.RepoPath, uncheckedRef(k.Branch))
+	result := k.followSubmodules(ctx, &SyncResult{Status: SyncStatusSynced, Detail: "rebased onto " + remoteOriginPrefix + k.target()})
+	result.Changed = true
 	return result, nil
+}
+
+// stillAt returns why tip, which was checked, is no longer what is checked out
+// as the branch.
+func (k *KeptRebase) stillAt(ctx context.Context, tip string) error {
+	current, err := GetCurrentBranch(ctx, k.RepoPath)
+	if err != nil {
+		return err
+	}
+	head, err := getCurrentHead(ctx, k.RepoPath)
+	if err != nil {
+		return err
+	}
+	if current != k.Branch || head != tip {
+		return notAccepted("%s or HEAD moved while the result was checked", k.Branch)
+	}
+	return nil
+}
+
+// pushFailed is the result of Accept when the push of tip failed. The branch
+// keeps the mark that stops a sync when it could not be put back.
+func (k *KeptRebase) pushFailed(ctx context.Context, tip string, pushErr error) *SyncResult {
+	ctx = context.WithoutCancel(ctx)
+	detail, left := k.undoAccept(ctx, tip, pushErr)
+	if !left {
+		deleteRef(ctx, k.RepoPath, uncheckedRef(k.Branch))
+	}
+	changed := headOrNone(ctx, k.RepoPath) != k.Start
+	return &SyncResult{Status: SyncStatusFailed, Detail: detail, Changed: changed}
+}
+
+// undoAccept returns the branch to Back, unless it has been pushed since the
+// sync, holds more than the rebase made or going back would write over
+// something. It says what came of it, and whether the branch was left with a
+// result that nothing has accepted.
+func (k *KeptRebase) undoAccept(ctx context.Context, tip string, pushErr error) (detail string, left bool) {
+	published, err := k.published(ctx, tip)
+	if published {
+		return fmt.Sprintf("push failed, and the branch stays, since it has been pushed since the sync: %s", pushErr), false
+	}
+	if err == nil {
+		err = k.takeBackResult(ctx, tip)
+	}
+	return pushFailedDetail(pushErr, err), err != nil
+}
+
+// takeBackResult moves the branch from the result of the rebase back to Back,
+// and fails when it holds anything that was added since the rebase ended. A
+// branch that is at Onto holds nothing of its own, and moves too.
+func (k *KeptRebase) takeBackResult(ctx context.Context, tip string) error {
+	at, err := commitOf(ctx, k.RepoPath, localRef(k.Branch))
+	if err != nil {
+		return err
+	}
+	finished, err := k.rebaseFinishedAt(ctx)
+	if err != nil {
+		return err
+	}
+	if at != tip || (finished != tip && tip != k.Onto) {
+		return fmt.Errorf("%s has moved since the rebase ended, so it is left as it is; where it was before is %s", k.Branch, preRebaseRef(k.Branch))
+	}
+	return k.moveBack(ctx)
+}
+
+// rebaseFinishedAt returns the commit that the branch is at when the last thing
+// that happened to it is the end of this rebase, as its reflog says, and ""
+// when it is not. A commit, merge, amend or reset since is later in the reflog.
+func (k *KeptRebase) rebaseFinishedAt(ctx context.Context) (string, error) {
+	out, err := run(ctx, k.RepoPath, gitSubcmdReflog, "show", "--format=%H %gs", "-n", "1", localRef(k.Branch), "--")
+	if err != nil {
+		return "", fmt.Errorf("reading the reflog of %s: %w: %s", k.Branch, err, out)
+	}
+	sha, subject, _ := strings.Cut(strings.TrimSpace(out), " ")
+	if !strings.HasSuffix(subject, "(finish): "+localRef(k.Branch)+" onto "+k.Onto) {
+		return "", nil
+	}
+	return sha, nil
 }
 
 // followSubmodules updates the submodules after the push. It has no error, since
@@ -68,29 +144,29 @@ func (k *KeptRebase) followSubmodules(ctx context.Context, result *SyncResult) *
 	return followed
 }
 
-// check returns why the repository is not what Accept may push.
-func (k *KeptRebase) check(ctx context.Context) error {
+// check returns the commit that Accept may push, or why there is none.
+func (k *KeptRebase) check(ctx context.Context) (string, error) {
 	if err := k.checkEnded(ctx); err != nil {
-		return err
+		return "", err
 	}
 	tip, err := getCurrentHead(ctx, k.RepoPath)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if err := k.checkRebased(ctx, tip); err != nil {
-		return err
+		return "", err
 	}
 	if err := k.checkNothingLost(ctx, tip); err != nil {
-		return err
+		return "", err
 	}
 	marked, err := k.markedFiles(ctx, tip)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if len(marked) > 0 {
-		return notAccepted("conflict markers are left in %s", listFiles(marked[:min(len(marked), MaxBlockedFiles)], len(marked)))
+		return "", notAccepted("conflict markers are left in %s", listFiles(marked[:min(len(marked), MaxBlockedFiles)], len(marked)))
 	}
-	return nil
+	return tip, nil
 }
 
 // checkRebased returns why tip is not what a rebase of the branch onto Onto
@@ -129,7 +205,7 @@ func (k *KeptRebase) checkNothingLost(ctx context.Context, tip string) error {
 		return notAccepted("%s is missing a commit that was to be replayed: %d of %d are not on %s", k.Branch, n, len(k.Authors), shortRef(k.ontoRef()))
 	}
 	// As a sync does after a rebase onto the branch on the remote.
-	if !k.OntoDefault && !localCommitsSurvived(ctx, k.RepoPath, k.Branch, k.RemoteSHA, k.Start) {
+	if !k.OntoDefault && !localCommitsSurvived(ctx, k.RepoPath, k.Branch, k.RemoteSHA, k.Start, tip) {
 		return notAccepted("%s has diverged from %s%s: a commit of the branch is gone", k.Branch, remoteOriginPrefix, k.Branch)
 	}
 	return nil
@@ -254,9 +330,11 @@ const detailOnOrigin = "%s has commits that are on origin now, so the rebase is 
 //
 // A branch that has been pushed since the sync stays as it is, and the result is
 // SyncStatusSkipped. It returns an error, and leaves the branch alone, when
-// another rebase is under way, when going back would write over a file that git
-// does not track, or when git cannot do it without overwriting what is not
-// committed.
+// another rebase is under way, when HEAD is detached, when the branch has been
+// committed to, merged into, amended or reset to anything but Onto since the
+// rebase ended, when going back would write over a file that git does not track, or when git cannot do it
+// without overwriting what is not committed. Commits made while the rebase was
+// stopped are part of what it made, and go with it.
 func (k *KeptRebase) RollBack(ctx context.Context) (*SyncResult, error) {
 	ctx = context.WithoutCancel(ctx)
 	discarded, err := k.takeBack(ctx)
@@ -280,6 +358,13 @@ func (k *KeptRebase) takeBack(ctx context.Context) (string, error) {
 	}
 	if holdsRebase(dir) {
 		return "", k.abort(ctx)
+	}
+	current, err := GetCurrentBranch(ctx, k.RepoPath)
+	if err != nil {
+		return "", err
+	}
+	if current == detachedHead {
+		return "", fmt.Errorf("HEAD is detached; check out %s or another branch first", k.Branch)
 	}
 	tip, err := commitOf(ctx, k.RepoPath, localRef(k.Branch))
 	if tip == "" && err == nil {
@@ -305,7 +390,7 @@ func (k *KeptRebase) takeBack(ctx context.Context) (string, error) {
 	if err != nil || !rebased {
 		return "", err
 	}
-	return tip, k.moveBack(ctx)
+	return tip, k.takeBackResult(ctx, tip)
 }
 
 // abort aborts the stopped rebase, unless it is not the one that was kept.
@@ -323,7 +408,7 @@ func (k *KeptRebase) abort(ctx context.Context) error {
 		// The abort returns to what was pushed, and there it stays.
 		back = k.OrigHead
 	}
-	if err := k.clearToWrite(ctx, k.OrigHead, back); err != nil {
+	if err := clearToWrite(ctx, k.RepoPath, k.OrigHead, back); err != nil {
 		return err
 	}
 	err = abortAndRestore(ctx, k.RepoPath, k.Branch, k.ontoRef(), back, true, errors.New(k.Conflict))
@@ -340,37 +425,12 @@ func (k *KeptRebase) moveBack(ctx context.Context) error {
 		return err
 	}
 	if current == k.Branch {
-		if err := k.clearToWrite(ctx, k.Back); err != nil {
-			return err
-		}
 		return keepReset(ctx, k.RepoPath, k.Back)
 	}
 	// Git refuses while a worktree has the branch checked out.
 	out, err := run(ctx, k.RepoPath, "branch", "--force", k.Branch, k.Back)
 	if err != nil {
 		return fmt.Errorf("moving %s to %s: %w: %s", k.Branch, k.Back, err, out)
-	}
-	return nil
-}
-
-// clearToWrite returns an error that names the files that git does not track,
-// ignored or not, where going to one of the commits writes. Neither an abort nor
-// a reset keeps an ignored one.
-func (k *KeptRebase) clearToWrite(ctx context.Context, commits ...string) error {
-	var writes []write
-	for _, commit := range commits {
-		to, err := writesTo(ctx, k.RepoPath, commit)
-		if err != nil {
-			return err
-		}
-		writes = append(writes, added(to)...)
-	}
-	untracked, err := untrackedAtWrites(ctx, k.RepoPath, writes)
-	if err != nil {
-		return err
-	}
-	if len(untracked) > 0 {
-		return fmt.Errorf("files that git does not track are where going back writes; move them away: %s", listFiles(untracked[:min(len(untracked), MaxBlockedFiles)], len(untracked)))
 	}
 	return nil
 }

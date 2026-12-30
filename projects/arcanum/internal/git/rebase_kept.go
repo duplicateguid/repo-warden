@@ -355,10 +355,11 @@ func holdsRebased(ctx context.Context, repoPath, branch, onto string) (bool, err
 }
 
 // published reports whether the branch at tip has been pushed since the sync:
-// origin/<Branch> has moved and holds the tip, or this clone pushed a result of
-// the rebase that the tip was then built on. Going back from there would leave
-// the pushed commits on origin only, where the next sync, which takes a push of
-// this clone for its own history, would push over them.
+// origin/<Branch> has moved and holds the tip, or this clone pushed something
+// that has all of Onto, as a result of the rebase has, also one that was amended
+// or squashed afterwards. Going back from there would leave the pushed commits
+// on origin only, where the next sync, which takes a push of this clone for its
+// own history, would push over them.
 func (k *KeptRebase) published(ctx context.Context, tip string) (bool, error) {
 	pushed, err := commitOf(ctx, k.RepoPath, remoteRef(k.Branch))
 	if pushed == "" || pushed == k.RemoteSHA || err != nil {
@@ -371,11 +372,7 @@ func (k *KeptRebase) published(ctx context.Context, tip string) (bool, error) {
 	if !remotePushedByThisClone(ctx, k.RepoPath, k.Branch, pushed) {
 		return false, nil
 	}
-	rebased, err := descendsFrom(ctx, k.RepoPath, pushed, k.Onto)
-	if !rebased || err != nil {
-		return false, err
-	}
-	return descendsFrom(ctx, k.RepoPath, tip, pushed)
+	return descendsFrom(ctx, k.RepoPath, pushed, k.Onto)
 }
 
 // descendsFrom reports whether commit has all of ancestor.

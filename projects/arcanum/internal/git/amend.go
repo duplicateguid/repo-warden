@@ -86,6 +86,8 @@ func ForcePush(ctx context.Context, repoPath string) error {
 	return nil
 }
 
+const gitSubcmdPush = "push"
+
 // ForcePushWithLease force pushes the current branch, but only if the remote
 // branch still points at expectedSHA (--force-with-lease=<branch>:<sha>). The
 // destination is named explicitly so lease and push target the same ref. Unlike
@@ -94,9 +96,14 @@ func ForcePush(ctx context.Context, repoPath string) error {
 // remote is fixed to origin, so callers must first confirm that the branch's
 // push target is origin (see pushTargetIsOrigin).
 func ForcePushWithLease(ctx context.Context, repoPath, branch, expectedSHA string) error {
+	return forcePushWithLease(ctx, repoPath, gitRefHead, branch, expectedSHA)
+}
+
+// forcePushWithLease is ForcePushWithLease of source, which names a commit.
+func forcePushWithLease(ctx context.Context, repoPath, source, branch, expectedSHA string) error {
 	ref := localRef(branch) // the name of the branch on origin too
 	lease := fmt.Sprintf("--force-with-lease=%s:%s", ref, expectedSHA)
-	out, err := run(ctx, repoPath, "push", "origin", lease, "HEAD:"+ref)
+	out, err := run(ctx, repoPath, gitSubcmdPush, "origin", lease, source+":"+ref)
 	if err != nil {
 		return fmt.Errorf("force push: %w: %s", err, out)
 	}

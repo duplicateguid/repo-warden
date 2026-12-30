@@ -158,9 +158,14 @@ func GetCurrentBranch(ctx context.Context, repoPath string) (string, error) {
 
 // keepReset resets HEAD, the index and the working tree to the given commit. It
 // fails, and changes nothing, when a file that it has to write has uncommitted
-// changes, or when anything is staged: the reset would keep the file but forget
-// what of it was staged. It leaves the submodules alone.
+// changes, when anything is staged (the reset would keep the file but forget
+// what of it was staged), or when a file that git does not track is where it
+// writes: git keeps one that it can see, and not an ignored one. It leaves the
+// submodules alone.
 func keepReset(ctx context.Context, repoPath, commit string) error {
+	if err := clearToWrite(ctx, repoPath, commit); err != nil {
+		return err
+	}
 	staged, err := answer(ctx, repoPath, "diff", "--cached", "--name-only", flagNul, flagShowSubmodules)
 	if err != nil {
 		return fmt.Errorf("looking for staged changes: %w: %s", err, staged)
@@ -171,6 +176,28 @@ func keepReset(ctx context.Context, repoPath, commit string) error {
 	out, err := run(ctx, repoPath, "reset", "--keep", flagNoRecurse, commit)
 	if err != nil {
 		return fmt.Errorf("reset to %s: %w: %s", commit, err, out)
+	}
+	return nil
+}
+
+// clearToWrite returns an error that names the files that git does not track,
+// ignored or not, where going to one of the commits writes. Neither an abort nor
+// a reset keeps an ignored one.
+func clearToWrite(ctx context.Context, repoPath string, commits ...string) error {
+	var writes []write
+	for _, commit := range commits {
+		to, err := writesTo(ctx, repoPath, commit)
+		if err != nil {
+			return err
+		}
+		writes = append(writes, added(to)...)
+	}
+	untracked, err := untrackedAtWrites(ctx, repoPath, writes)
+	if err != nil {
+		return err
+	}
+	if len(untracked) > 0 {
+		return fmt.Errorf("files that git does not track are where going back writes; move them away: %s", listFiles(untracked[:min(len(untracked), MaxBlockedFiles)], len(untracked)))
 	}
 	return nil
 }

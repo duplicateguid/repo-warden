@@ -137,7 +137,7 @@ func (b *taskBranch) replayOntoRemote(ctx context.Context, remote string) (*Sync
 	if err != nil {
 		return resultOf(err)
 	}
-	if !localCommitsSurvived(ctx, b.repoPath, b.name, b.remoteSHA, b.start) {
+	if !localCommitsSurvived(ctx, b.repoPath, b.name, b.remoteSHA, b.start, gitRefHead) {
 		return b.stopDiverged(ctx, restoreHead(ctx, b.repoPath, b.back))
 	}
 	return nil, nil

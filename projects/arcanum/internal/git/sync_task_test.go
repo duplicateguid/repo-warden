@@ -532,7 +532,7 @@ func TestLocalCommitsSurvivedFailures(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
-			if localCommitsSurvived(t.Context(), testRepo, "feature", "remote1", "saved1") {
+			if localCommitsSurvived(t.Context(), testRepo, "feature", "remote1", "saved1", gitRefHead) {
 				t.Fatal("expected false")
 			}
 		})

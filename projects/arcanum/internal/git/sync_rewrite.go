@@ -13,6 +13,7 @@ const pushReflogSubject = "update by push"
 
 const (
 	gitSubcmdMergeBase = "merge-base"
+	gitSubcmdReflog    = "reflog"
 	flagIsAncestor     = "--is-ancestor"
 )
 
@@ -24,7 +25,7 @@ const (
 // reflogs are deliberately not used: a reverted sync leaves collaborator
 // commits in them.
 func remotePushedByThisClone(ctx context.Context, repoPath, branch, remoteSHA string) bool {
-	out, err := run(ctx, repoPath, "reflog", "show", "--format=%H %gs", "-n", "1", remoteRef(branch))
+	out, err := run(ctx, repoPath, gitSubcmdReflog, "show", "--format=%H %gs", "-n", "1", remoteRef(branch))
 	if err != nil {
 		return false
 	}
@@ -57,7 +58,7 @@ func commitCount(ctx context.Context, repoPath, revRange string) (int, error) {
 // local commit. A commit dropped as "already applied" means the remote holds an
 // earlier version of it (an amend the push heuristic missed), and carrying on
 // would silently discard the local rewrite.
-func localCommitsSurvived(ctx context.Context, repoPath, branch, remoteSHA, savedHead string) bool {
+func localCommitsSurvived(ctx context.Context, repoPath, branch, remoteSHA, savedHead, tip string) bool {
 	base, err := run(ctx, repoPath, gitSubcmdMergeBase, remoteRef(branch), savedHead)
 	if err != nil {
 		return false
@@ -66,7 +67,7 @@ func localCommitsSurvived(ctx context.Context, repoPath, branch, remoteSHA, save
 	if err != nil {
 		return false
 	}
-	after, err := commitCount(ctx, repoPath, remoteSHA+"..HEAD")
+	after, err := commitCount(ctx, repoPath, remoteSHA+".."+tip)
 	return err == nil && after >= before
 }
 
@@ -91,7 +92,7 @@ func commitsSeenLocally(ctx context.Context, repoPath, remoteOnlyRange string) (
 	if len(remoteOnly) == 0 {
 		return false, nil
 	}
-	reflog, err := run(ctx, repoPath, "reflog", "show", "--format=%H", "HEAD")
+	reflog, err := run(ctx, repoPath, gitSubcmdReflog, "show", "--format=%H", "HEAD")
 	if err != nil {
 		return false, fmt.Errorf("reflog show HEAD: %w", err)
 	}

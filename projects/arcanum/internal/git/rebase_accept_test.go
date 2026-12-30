@@ -474,6 +474,7 @@ func TestKeptRebase_GitFails(t *testing.T) {
 		{name: "ancestor of a roll back", end: rollBack, fails: starts(gitSubcmdMergeBase)},
 		{name: "current branch of a roll back", end: rollBack, fails: starts("branch", flagShowCurrent)},
 		{name: "files that a roll back writes", end: rollBack, fails: starts("diff", flagRaw)},
+		{name: "reflog of a roll back", end: rollBack, fails: starts(gitSubcmdReflog)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

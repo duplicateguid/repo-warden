@@ -36,6 +36,18 @@ func TestKeptRebase_RollBackLeavesWhatIsPushed(t *testing.T) {
 			e.pushResult()
 			writeAndCommit(e.t, e.mine, ownFix, ownEdit, ownFix)
 		}},
+		{name: "pushed and amended", then: func(e *sharedBranchEnv, _ *KeptRebase) {
+			writeAndCommit(e.t, e.mine, ownFix, ownEdit, ownFix)
+			e.pushResult()
+			e.write(ownFix, resolvedEdit)
+			gitRun(e.t, e.mine, "commit", "--all", "--amend", "--no-edit")
+		}},
+		{name: "pushed and squashed", then: func(e *sharedBranchEnv, _ *KeptRebase) {
+			writeAndCommit(e.t, e.mine, ownFix, ownEdit, ownFix)
+			e.pushResult()
+			gitRun(e.t, e.mine, "reset", "--soft", "HEAD~2")
+			gitRun(e.t, e.mine, "commit", "-m", "squashed")
+		}},
 		{name: "accepted", then: func(e *sharedBranchEnv, kept *KeptRebase) {
 			if _, err := kept.Accept(e.t.Context()); err != nil {
 				e.t.Fatalf("Accept() = %v", err)
@@ -63,7 +75,9 @@ func TestKeptRebase_RollBackLeavesWhatIsPushed(t *testing.T) {
 			if _, err := SyncRepo(t.Context(), e.mine, KeepConflict()); err != nil {
 				t.Fatalf("SyncRepo() = %v", err)
 			}
-			if got := e.remoteSHA(); got != remote && gitBare(t, e.remote, "merge-base", remote, got) != remote {
+			// The next sync may push what the user rewrote, and nothing else
+			// that drops what was pushed.
+			if got := e.remoteSHA(); got != remote && got != head && gitBare(t, e.remote, "merge-base", remote, got) != remote {
 				t.Errorf("origin went from %s to %s, which drops what was pushed", remote, got)
 			}
 		})

@@ -3,11 +3,11 @@ package cantrip
 import (
 	"context"
 	"fmt"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"udit.ca/arcanum/internal/boundedexec"
 	"udit.ca/arcanum/internal/shellenv"
 )
 
@@ -56,14 +56,14 @@ func Expand(run string, v TemplateVars) string {
 // expandForRepo expands run for the repository or subpath at dir. It refuses a
 // value holding a control character. The branch costs a git process, so it is
 // only looked up when run mentions it.
-func expandForRepo(run, dir string, env []string) (string, error) {
+func expandForRepo(ctx context.Context, run, dir string, env []string) (string, error) {
 	if err := ValidatePlaceholders(run); err != nil {
 		return "", err
 	}
 	vars := TemplateVars{RepoPath: dir, RepoName: filepath.Base(dir)}
 	usesBranch := strings.Contains(run, repoBranchVar)
 	if usesBranch {
-		vars.RepoBranch = currentBranch(dir, env)
+		vars.RepoBranch = currentBranch(ctx, dir, env)
 	}
 	usesPath := usesBranch || strings.Contains(run, repoPathVar) || strings.Contains(run, repoNameVar)
 	if usesPath && hasControlCharacter(dir) {
@@ -76,11 +76,11 @@ func expandForRepo(run, dir string, env []string) (string, error) {
 }
 
 // currentBranch returns the branch checked out at dir, or "" when HEAD is
-// detached or dir is not a git repository.
-func currentBranch(dir string, env []string) string {
-	ctx, cancel := context.WithTimeout(context.Background(), branchLookupTimeout)
+// detached, dir is not a git repository or ctx has ended.
+func currentBranch(ctx context.Context, dir string, env []string) string {
+	ctx, cancel := context.WithTimeout(ctx, branchLookupTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "branch", "--show-current")
+	cmd := boundedexec.Command(ctx, "git", "-C", dir, "branch", "--show-current")
 	if len(env) > 0 {
 		cmd.Env = env
 	}

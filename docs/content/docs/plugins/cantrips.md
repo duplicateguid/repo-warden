@@ -34,7 +34,9 @@ arc cantrip run gc --repo ~/Git/my-repo
 
 `--repo` takes a tracked repository's name or path, or another directory. `run` asks before running a cantrip marked `confirm`; `--yes` (`-y`) skips the question.
 
-A command is stopped after 60 seconds, unless it is detached.
+A command is stopped after 60 seconds, unless it is detached. One run from the dashboard is also stopped, with all that it started, when the daemon stops or restarts. With `arc cantrip run`, Ctrl-C reaches the command as it does in a shell, so a `trap` in it can clean up, and no further repository is started.
+
+A process that a command leaves running in the background is not waited for. If it still writes to the command's output 2 seconds after the command has ended, it is ended by `SIGPIPE`: redirect its output (`my-server >server.log 2>&1 &`) or set [`detach`](#fields).
 
 ## Adding your own
 
@@ -110,7 +112,7 @@ cantrips:
 | `condition` | No | — | Shell check; the cantrip is only listed when this succeeds |
 | `reason` | No | — | Shown in the palette when `condition` fails, for example `No remote configured` |
 | `confirm` | No | `false` | Require confirmation before running |
-| `detach` | No | `false` | Start the command and return at once, without waiting for it to exit. For commands that stay open, such as an editor |
+| `detach` | No | `false` | Start the command and return at once, without waiting for it to exit. For commands that stay open, such as an editor. A command that uses `{open}` needs it: on some desktops `xdg-open` runs the program it opens in the foreground, where the 60 seconds would end it |
 | `repos` | No | — | Glob filter for repo names |
 
 ### Template variables

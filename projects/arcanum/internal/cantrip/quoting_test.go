@@ -106,14 +106,14 @@ func TestExecute_Refusals(t *testing.T) {
 			if err := os.Mkdir(dir, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			results := Execute("c", tt.c, []string{dir}, nil)
+			results := Execute(t.Context(), "c", tt.c, []string{dir}, nil)
 			if len(results) != 1 || results[0].ExitCode == 0 || !strings.Contains(results[0].Error, tt.want) {
 				t.Fatalf("results = %+v, want one refusal holding %q", results, tt.want)
 			}
 			if _, err := os.Stat(filepath.Join(dir, canaryFile)); !os.IsNotExist(err) {
 				t.Errorf("the repository name ran as a command (stat err: %v)", err)
 			}
-			if tt.c.Condition != "" && CheckCondition(tt.c.Condition, dir, nil) {
+			if tt.c.Condition != "" && CheckCondition(t.Context(), tt.c.Condition, dir, nil) {
 				t.Error("CheckCondition() = true for a refused condition")
 			}
 		})
@@ -122,18 +122,18 @@ func TestExecute_Refusals(t *testing.T) {
 
 func TestExpandForRepo_Refusals(t *testing.T) {
 	// A subpath from the ecosystem scan is refused like the repository itself.
-	if _, err := expandForRepo("echo {repo}", "/w/a\x7fb", nil); err == nil || !strings.Contains(err.Error(), `"/w/a\x7fb"`) {
+	if _, err := expandForRepo(t.Context(), "echo {repo}", "/w/a\x7fb", nil); err == nil || !strings.Contains(err.Error(), `"/w/a\x7fb"`) {
 		t.Errorf("error = %v, want one naming the repository", err)
 	}
-	if got, err := expandForRepo("echo hi", "/w/a\nb", nil); err != nil || got != "echo hi" {
+	if got, err := expandForRepo(t.Context(), "echo hi", "/w/a\nb", nil); err != nil || got != "echo hi" {
 		t.Errorf("expandForRepo() = %q, %v, want the template unchanged", got, err)
 	}
 	dir := t.TempDir()
 	runGit(t, dir, "init", "-b", "a\u2028b")
-	if _, err := expandForRepo("echo {repo.branch}", dir, nil); err == nil || !strings.Contains(err.Error(), "branch name") {
+	if _, err := expandForRepo(t.Context(), "echo {repo.branch}", dir, nil); err == nil || !strings.Contains(err.Error(), "branch name") {
 		t.Errorf("error = %v, want a branch name refusal", err)
 	}
-	result := executeInDir("c", config.Cantrip{Run: "echo {repo}"}, "/w/a\nb", nil)
+	result := executeInDir(t.Context(), "c", config.Cantrip{Run: "echo {repo}"}, "/w/a\nb", nil)
 	if result.ExitCode == 0 || result.Error == "" {
 		t.Errorf("executeInDir() = %+v, want a refusal", result)
 	}

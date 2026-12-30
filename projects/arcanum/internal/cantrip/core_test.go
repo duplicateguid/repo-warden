@@ -43,7 +43,10 @@ func TestCoreCantrips_KeepDetachFlag(t *testing.T) {
 		want bool
 	}{
 		{name: "open-in-editor", want: true},
-		{name: "open-in-files", want: false},
+		// xdg-open can run the file manager or browser in the foreground, where
+		// the time limit of a cantrip would end it.
+		{name: "open-in-files", want: true},
+		{name: "open-remote", want: true},
 	}
 	core := CoreCantrips()
 	for _, tc := range tests {

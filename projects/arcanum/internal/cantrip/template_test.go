@@ -82,7 +82,7 @@ func TestExecuteAndCondition_PopulateBranch(t *testing.T) {
 				Run:       "printf '<%s>' {repo.branch}",
 				Condition: "test {repo.branch} = '" + tt.want + "'",
 			}
-			results := Execute("branch", c, []string{tt.dir}, env)
+			results := Execute(t.Context(), "branch", c, []string{tt.dir}, env)
 			if len(results) != 1 {
 				t.Fatalf("condition did not see branch %q", tt.want)
 			}
@@ -130,7 +130,7 @@ func TestCoreCantrips_HostileRepoName(t *testing.T) {
 		tested++
 		t.Run(name, func(t *testing.T) {
 			repo := hostileRepo(t)
-			results := Execute(name, c, []string{repo}, nil)
+			results := Execute(t.Context(), name, c, []string{repo}, nil)
 			if len(results) != 1 {
 				t.Fatalf("got %d results, want 1", len(results))
 			}

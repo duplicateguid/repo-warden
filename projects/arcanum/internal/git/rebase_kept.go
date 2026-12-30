@@ -264,6 +264,8 @@ func readRebaseState(ctx context.Context, repoPath string) (rebaseState, error) 
 var (
 	errOtherRebase    = errors.New("another rebase is in progress, which is left alone")
 	errOtherOperation = errors.New("another merge, cherry-pick or revert is in progress, which is left alone")
+	// RollBack aborts the kept rebase, and what was started goes with it.
+	errStartedSince = errors.New("another merge, cherry-pick or revert was started while the rebase was stopped")
 )
 
 // Stopped reports whether the kept rebase is still the one under way, for a
@@ -286,7 +288,7 @@ func (k *KeptRebase) Stopped(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	if startedSince(dir) {
-		return false, errOtherOperation
+		return false, errStartedSince
 	}
 	return true, nil
 }

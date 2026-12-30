@@ -46,7 +46,7 @@ func TestKeptRebase_Stopped(t *testing.T) {
 			},
 		},
 		{
-			name: "a merge while it is stopped", err: errOtherOperation,
+			name: "a merge while it is stopped", err: errStartedSince,
 			act: func(e *sharedBranchEnv, kept *KeptRebase) {
 				e.write(filepath.Join(".git", "MERGE_HEAD"), kept.OrigHead+"\n")
 			},
@@ -58,7 +58,7 @@ func TestKeptRebase_Stopped(t *testing.T) {
 			},
 		},
 		{
-			name: "a cherry-pick while it is stopped", err: errOtherOperation,
+			name: "a cherry-pick while it is stopped", err: errStartedSince,
 			act: func(e *sharedBranchEnv, kept *KeptRebase) {
 				e.write(filepath.Join(".git", cherryPickHead), kept.Onto+"\n")
 			},

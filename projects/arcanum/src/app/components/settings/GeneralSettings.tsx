@@ -13,6 +13,7 @@ import type { SaveConfig, Setter } from './useSettingsConfig';
 
 const AUTO_PRUNE_LABEL = 'Remove stale worktrees automatically';
 const DAILY_SCAN_LABEL = 'Daily security scan';
+const ASSISTED_REBASE_LABEL = 'Assisted rebase';
 
 /** A setting that is on or off, saved as soon as it is flipped. */
 function SwitchRow({ label, checked, onCheckedChange, children }: Readonly<{
@@ -139,6 +140,17 @@ export function GeneralSettings({
           onCommit={handleCopilotModelCommit}
         />
       )}
+
+      {/* Agent resolution of rebase conflicts, run by the CLI above; off by default */}
+      <SwitchRow
+        label={ASSISTED_REBASE_LABEL}
+        checked={config?.assisted_rebase === true}
+        onCheckedChange={(checked) => { void saveConfig({ assisted_rebase: checked }); }}
+      >
+        When a sync stops on a rebase conflict, run the AI CLI above in that repository, on your working
+        tree, to resolve the conflicts and continue the rebase. Arcanum checks the result, then
+        force-pushes the branch (with lease), or else rolls the rebase back.
+      </SwitchRow>
 
       {/* Auto-Refresh Interval */}
       <Surface as="div" {...searchable()} className={`${BLOCK_PANEL_CLASS} space-y-3`}>

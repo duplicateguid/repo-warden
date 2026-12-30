@@ -321,3 +321,21 @@ describe('SettingsContent — daily security scan', () => {
     await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', String(next)));
   });
 });
+
+describe('SettingsContent — assisted rebase', () => {
+  it.each([
+    { saved: false, shown: false },
+    { saved: true, shown: true },
+  ])('shows assisted_rebase $saved and saves the opposite when flipped', async ({ saved, shown }) => {
+    setupMocks({ ...baseConfig, assisted_rebase: saved === true });
+    const user = userEvent.setup();
+    renderSettings();
+
+    const toggle = await screen.findByRole('switch', { name: 'Assisted rebase' });
+    expect(toggle).toHaveAttribute('aria-checked', String(shown));
+    await user.click(toggle);
+
+    await waitFor(() => expect(apiMock.updateConfig).toHaveBeenCalledWith({ assisted_rebase: !shown }));
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', String(!shown)));
+  });
+});

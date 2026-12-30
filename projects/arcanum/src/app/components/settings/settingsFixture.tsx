@@ -59,6 +59,7 @@ export const baseConfig = {
   pr_layout: 'current' as const,
   cluster_poll_interval: 300,
   daily_scan: true,
+  assisted_rebase: false,
   // Most Settings tests exercise the Copilot model field, which only renders
   // while Copilot is the selected agent CLI.
   agent_cli: 'copilot' as 'claude' | 'copilot',

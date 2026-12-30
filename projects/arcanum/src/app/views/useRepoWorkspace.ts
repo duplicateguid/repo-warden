@@ -7,6 +7,11 @@ import type { Repository } from '../components/RepoCard';
 import { DEFAULT_LAYERS, type AnimationLayers } from '../components/BackgroundAnimation';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { useVisibleInterval } from '../hooks/useVisibleInterval';
+import {
+  NOTIFICATION_REBASE_HANDED_OVER,
+  NOTIFICATION_REBASE_RESOLVED,
+  NOTIFICATION_REBASE_ROLLED_BACK,
+} from '../lib/notification-types';
 import type { SortMode, StatusFilter, FilterKey } from './repoSorting';
 import { useRepoListView } from './useRepoListView';
 import { useRepoGlobalActions } from './useRepoGlobalActions';
@@ -234,7 +239,11 @@ export function useRepoWorkspace(searchQuery: string) {
   // Live-refresh the repo list when the backend reports that a background
   // git refresh, ecosystem detection, or security scan changed repo state.
   useLiveRefresh(
-    ['refresh.complete', 'refresh.ecosystem.complete', 'security.scan.complete'],
+    [
+      'refresh.complete', 'refresh.ecosystem.complete', 'security.scan.complete', 'security.scan.failed',
+      // An agent took over a stopped rebase, or is done with it.
+      NOTIFICATION_REBASE_HANDED_OVER, NOTIFICATION_REBASE_RESOLVED, NOTIFICATION_REBASE_ROLLED_BACK,
+    ],
     () => { void fetchRepos(); },
     { debounceMs: 800, visibilityGated: true },
   );

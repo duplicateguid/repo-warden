@@ -13,6 +13,7 @@ import { FleetMenu } from '../components/FleetMenu';
 import { TopbarActions, useTopbar } from '../shell/ShellContext';
 import { useAppearance } from '../context/AppearanceContext';
 import { PRBadgesProvider } from '../context/PRBadgesContext';
+import { RebaseAssistProvider } from '../context/RebaseAssistContext';
 import { BADGE_SKIN, TOOLBAR_ICON, TOOLBAR_PRIMARY, sectionIconButton, toolbarIconButton } from '../lib/controls';
 import { AWAITING_FIRST_REFRESH } from '../lib/refreshText';
 import { formatRelativeTime, REFRESH_AGE } from '../lib/relativeTime';
@@ -407,7 +408,9 @@ export function RepositoriesView({ ws }: Readonly<{ ws: RepoWorkspace }>) {
       ) : (
         // Inside the branch, so the badges are asked for once the server has read the repositories.
         <PRBadgesProvider>
-          <RepoSections ws={ws} hasPinned={hasPinned} />
+          <RebaseAssistProvider repositories={ws.repositories}>
+            <RepoSections ws={ws} hasPinned={hasPinned} />
+          </RebaseAssistProvider>
         </PRBadgesProvider>
       )}
 

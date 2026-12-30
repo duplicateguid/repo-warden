@@ -14,7 +14,8 @@ import (
 
 // detailNotAgain follows a failure after which the same conflict is not handed
 // over again.
-const detailNotAgain = "No agent gets this conflict again until the branch or what it is rebased onto changes."
+const detailNotAgain = "No agent gets this conflict again until the branch or what it is rebased onto changes, " +
+	"unless you sync the repository from its card."
 
 // settleRebase is the rebaseassist.Settle of the server: with the repository
 // held, it accepts what the agent made of the rebase and pushes it, or rolls

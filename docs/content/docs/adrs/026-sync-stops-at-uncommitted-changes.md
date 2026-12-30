@@ -64,3 +64,4 @@ A stash that an older version left under `refs/arcanum/autostash/` is still move
 
 - Supersedes [ADR 020](../020-auto-stash-under-its-own-ref/)
 - Refines [ADR 019](../019-bounded-subprocesses/)
+- [ADR 028](../028-assisted-rebase/) leaves a conflicting rebase stopped instead of aborting it, where `assisted_rebase` is on

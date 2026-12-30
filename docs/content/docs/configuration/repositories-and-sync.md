@@ -51,7 +51,7 @@ Frozen repositories. The scheduled sync and **Sync all** skip them and report th
 
 How often the daemon syncs every tracked repository; `0` turns it off. It is on by default.
 
-Each run does what [`arc sync --all`](../../cli-reference/sync/) does, which is more than a fetch: it fast-forwards the default branch, rebases a checked-out task branch onto it and pushes with `--force-with-lease`, and removes a checked-out branch whose remote was deleted after merging. [Uncommitted changes](../../cli-reference/sync/#uncommitted-changes) are never touched: a repository that cannot be synced with them in place is reported as blocked, and every later run tries again. To keep a repository out of it, freeze it.
+Each run does what [`arc sync --all`](../../cli-reference/sync/) does, which is more than a fetch: it fast-forwards the default branch, rebases a checked-out task branch onto it and pushes with `--force-with-lease`, and removes a checked-out branch whose remote was deleted after merging, [keeping](../../cli-reference/sync/#merged-branches) one that may have unpushed commits. [Uncommitted changes](../../cli-reference/sync/#uncommitted-changes) are never touched: a repository that cannot be synced with them in place is reported as blocked, and every later run tries again. To keep a repository out of it, freeze it.
 
 A checkout that you are already syncing, pulling or amending from the dashboard is left out of the run and counted as skipped. Likewise, the dashboard skips or refuses a repository that the run is busy with. Worktrees of one repository are synced one after another.
 
@@ -64,6 +64,14 @@ A change made in the dashboard is noticed at once. An edit of the [file](../file
 A repository in which a run changed something is then [scanned for vulnerabilities](../../dashboard/repository-detail/#security), one repository at a time, and a golem repository is built before that. Repositories without changes are left to the [daily scan](#daily_scan).
 
 To have each run also remove finished worktrees, see [`worktree_auto_prune`](../worktrees-and-familiars/#worktree_auto_prune).
+
+### `assisted_rebase`
+
+| Type | Default |
+|------|---------|
+| boolean | `false` |
+
+While on, a sync of the daemon that stops a rebase on a conflict leaves it stopped and has the [agent CLI](../ai-cli/#what-the-assisted-rebase-runs) resolve it in your working tree. Arcanum checks the result and force pushes it with a lease, or rolls the rebase back. See [Assisted rebase](../../cli-reference/sync/#assisted-rebase) for what is accepted, how to go back and what it can cost you. It does not apply to `arc sync`. Set it in **Settings → General**, as **Assisted rebase**. A change applies from the next sync; it does not stop an agent that is at work.
 
 ## Security scans
 

@@ -182,7 +182,7 @@ func newServer(d serverDeps) *Server {
 		work:          background.NewGroup(),
 		terminals:     d.terminals,
 		docs:          docserver.NewManager(),
-		usage:         usage.NewStore(d.usageDir),
+		usage:         usage.NewStore(d.usageDir, usage.WithLogger(prefixedLog(d.logWriter, "usage: "))),
 		securityStore: d.securityStore,
 		syncStates:    d.syncStates,
 		notifStore:    notification.NewStore(d.notificationsDir),

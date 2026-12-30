@@ -7,11 +7,13 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"udit.ca/arcanum/internal/atomicfile"
 )
 
 const (
 	brokenJSON  = "{not json"
-	asideSuffix = corruptSuffix + "20260102T030405Z"
+	asideSuffix = atomicfile.CorruptSuffix + "20260102T030405Z"
 )
 
 // corruptStore returns a store over a file holding content, with a fixed clock,
@@ -133,17 +135,6 @@ func TestStoreKeepsFileThatCannotBeMoved(t *testing.T) {
 	assertContent(t, s.path, brokenJSON)
 	if len(*lines) != 0 {
 		t.Errorf("log = %q, want nothing", *lines)
-	}
-}
-
-func TestMoveAsideRemovesReservationWhenRenameFails(t *testing.T) {
-	dir := t.TempDir()
-	base := filepath.Join(dir, "aside")
-	if _, err := moveAside(filepath.Join(dir, "missing"), base); err == nil {
-		t.Fatal("moveAside succeeded without a source")
-	}
-	if _, err := os.Stat(base); !os.IsNotExist(err) {
-		t.Errorf("reserved file was left behind: %v", err)
 	}
 }
 

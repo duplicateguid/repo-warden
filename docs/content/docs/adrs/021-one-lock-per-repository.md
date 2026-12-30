@@ -36,14 +36,14 @@ Chosen option: **refuse per checkout, wait per repository**, in `internal/repolo
 
 ### Positive Consequences
 
-- No sync, pull, amend, branch refresh, worktree removal or prune of the daemon runs while another works on the same checkout.
+- No sync, pull, amend or branch refresh of the daemon, and no worktree removal or prune asked for on the dashboard or run after a sync, runs while another works on the same checkout.
 - Worktrees of one repository no longer fail each other's fetches.
 
 ### Negative Consequences
 
 - A request for one worktree can take as long as the syncs of its siblings that go first.
 - The lock is in memory. An `arc` command run beside the daemon is not held off by it.
-- Code that changes a repository has to take the lock itself; nothing enforces it. Commands run from the dashboard and cantrips do not.
+- Code that changes a repository has to take the lock itself; nothing enforces it. Commands run from the dashboard, cantrips, the security fixer's worktree removal and prune (`internal/security`) and `DELETE /repos/{id}` do not.
 
 ## Links
 

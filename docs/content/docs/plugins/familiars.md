@@ -226,7 +226,7 @@ A repository that Arcanum does not track, in an ignored directory of a worktree,
 
 Nothing is removed when the worktrees of another tracked repository cannot be listed, since one of them may be inside a worktree that would go. The message names that repository.
 
-The sessions are read again before each removal. A worktree that a session has moved into is skipped. If the sessions can no longer all be read, every worktree not yet removed is skipped.
+The worktrees and sessions are read again before each removal. A worktree that no longer qualifies, for example because a commit was made in it or a session has moved into it, is skipped. If the sessions can no longer all be read, every worktree not yet removed is skipped.
 
 ## Worktree states
 

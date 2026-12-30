@@ -75,3 +75,55 @@ func TestPruneAFreshWorktree(t *testing.T) {
 		})
 	}
 }
+
+// The wait to hold a worktree can be long. A commit made in a detached one
+// meanwhile is on no branch, so removing the worktree would lose it.
+func TestPruneLooksAgainOnceItHoldsTheWorktree(t *testing.T) {
+	commit := []string{"-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "work"}
+	tests := []struct {
+		name string
+		// during is the git command run in the worktree while the hold is waited for.
+		during  []string
+		removed bool
+	}{
+		{name: "nothing happens", removed: true},
+		{name: "a commit is made", during: commit},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo, tree := newWorktreeRepo(t)
+			run := func(args ...string) {
+				if out, err := exec.Command("git", append([]string{"-C", tree}, args...)...).CombinedOutput(); err != nil {
+					t.Fatalf("git %v: %v: %s", args, err, out)
+				}
+			}
+			run("checkout", "-q", "--detach")
+			pruner := Pruner{
+				ListWorktrees: git.ListWorktrees,
+				RemoveWorktree: func(ctx context.Context, repoPath, path string) error {
+					return git.RemoveWorktree(ctx, repoPath, path, false)
+				},
+				Hold: func(string, string) (func(), error) {
+					if tt.during != nil {
+						run(tt.during...)
+					}
+					return func() {}, nil
+				},
+				Sessions:   func() (Snapshot, error) { return Snapshot{}, nil },
+				Protected:  func(string) ([]string, error) { return nil, nil },
+				StaleAfter: time.Hour,
+			}
+
+			removed, skipped, err := pruner.Prune(t.Context(), repo)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := len(removed) == 1; got != tt.removed {
+				t.Errorf("removed %v, skipped %v", removed, skipped)
+			}
+			if _, err := os.Stat(tree); os.IsNotExist(err) != tt.removed {
+				t.Errorf("directory gone = %t, want %t", os.IsNotExist(err), tt.removed)
+			}
+		})
+	}
+}

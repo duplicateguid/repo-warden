@@ -77,6 +77,6 @@ Optional body:
   "skipped": [{ "path": "/home/user/Git/my-project-feature", "reason": "a live agent session is in it" }] }
 ```
 
-A worktree is skipped, with the reason, when a live session is in it (or a session's directory is unknown), it is locked, has uncommitted or untracked files or conflicts, contains another worktree or tracked repository, is no longer recognised by git, is in another state, or git refuses. A Claude subagent worktree is also kept while any session is live in the repository. Each removal holds its worktree as [Remove Worktree](#remove-worktree) does: one that is being synced is skipped with `already syncing`, and the scheduled clean-up does the same.
+A worktree is skipped, with the reason, when a live session is in it (or a session's directory is unknown), it is locked, has uncommitted or untracked files or conflicts, contains another worktree or tracked repository, is no longer recognised by git, is in another state, or git refuses. A Claude subagent worktree is also kept while any session is live in the repository. Each removal holds its worktree as [Remove Worktree](#remove-worktree) does: one that is being synced is skipped with `already syncing`, and the scheduled clean-up does the same. The worktrees and sessions are then read again, and a worktree that no longer qualifies is skipped.
 
 `400` for an invalid body. `409` when the live sessions, or the worktrees of another tracked repository, cannot all be read: nothing is removed.

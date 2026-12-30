@@ -56,7 +56,7 @@ func TestSyncTaskBranch(t *testing.T) {
 		replayMain   = testRepo + " rev-list --max-count=1 refs/remotes/origin/main..HEAD --"
 		ffRemote     = testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore refs/remotes/origin/feature"
 		ffMain       = testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore refs/remotes/origin/main"
-		pushKey      = testRepo + " push origin --force-with-lease=refs/heads/feature:remote1 HEAD:refs/heads/feature"
+		pushKey      = testRepo + " push origin --force-with-lease=refs/heads/feature:remote1 new1:refs/heads/feature"
 		resetKey     = testRepo + " reset --keep --no-recurse-submodules saved1"
 		abortKey     = testRepo + " rebase --abort"
 		gitDirKey    = testRepo + " rev-parse --git-dir"
@@ -141,7 +141,7 @@ func TestSyncTaskBranch(t *testing.T) {
 				ancestorKey: ok, rebaseMain: ok, pushKey: ok,
 			},
 			wantStatus: SyncStatusSynced, wantDetail: "rebased onto origin/main",
-			wantCalled: []string{"push origin --force-with-lease=refs/heads/feature:remote1 HEAD:refs/heads/feature"},
+			wantCalled: []string{"push origin --force-with-lease=refs/heads/feature:remote1 new1:refs/heads/feature"},
 			wantNot:    []string{"rebase --no-autostash --strategy=ort refs/remotes/origin/feature"},
 		},
 		{
@@ -151,7 +151,7 @@ func TestSyncTaskBranch(t *testing.T) {
 				ancestorKey: {{err: fail}}, reflogKey: ok, revListK: {{output: "remote1"}}, headReflogK: {{output: "old0"}}, remoteOnlyK: rwRemote, localOnlyK: rwLocal, mergesK: ok, rebaseRemote: ok, mbKey: {{output: "base1"}}, beforeKey: {{output: "1"}}, afterKey: {{output: "1"}}, rebaseMain: ok, pushKey: ok,
 			},
 			wantStatus: SyncStatusSynced, wantDetail: "rebased onto origin/main",
-			wantCalled: []string{"rebase --no-autostash --strategy=ort refs/remotes/origin/feature", "push origin --force-with-lease=refs/heads/feature:remote1 HEAD:refs/heads/feature"},
+			wantCalled: []string{"rebase --no-autostash --strategy=ort refs/remotes/origin/feature", "push origin --force-with-lease=refs/heads/feature:remote1 new1:refs/heads/feature"},
 		},
 		{
 			name: "behind remote and fast-forwarded equals remote does not push",
@@ -166,12 +166,12 @@ func TestSyncTaskBranch(t *testing.T) {
 		{
 			name: "remote tip pushed by this clone is a local rewrite and is pushed over",
 			mock: map[string][]resp{
-				headKey: {{output: "saved1"}, {output: "amended1"}}, remoteKey: {{output: "remote1"}},
+				headKey: {{output: "saved1"}, {output: "new1"}}, remoteKey: {{output: "remote1"}},
 				ancestorKey: {{err: fail}}, reflogKey: {{output: "remote1 update by push"}},
 				rebaseMain: ok, pushKey: ok,
 			},
 			wantStatus: SyncStatusSynced, wantDetail: "rebased onto origin/main",
-			wantCalled: []string{"push origin --force-with-lease=refs/heads/feature:remote1 HEAD:refs/heads/feature"},
+			wantCalled: []string{"push origin --force-with-lease=refs/heads/feature:remote1 new1:refs/heads/feature"},
 			wantNot:    []string{"rebase --no-autostash --strategy=ort refs/remotes/origin/feature"},
 		},
 		{
@@ -229,7 +229,7 @@ func TestSyncTaskBranch(t *testing.T) {
 		{
 			name: "reproducible local merge does not block integration",
 			mock: map[string][]resp{
-				headKey: {{output: "saved1"}, {output: "integrated1"}}, remoteKey: {{output: "remote1"}},
+				headKey: {{output: "saved1"}, {output: "new1"}}, remoteKey: {{output: "remote1"}},
 				ancestorKey: {{err: fail}}, reflogKey: ok, revListK: {{output: "remote1"}}, headReflogK: {{output: "old0"}}, remoteOnlyK: rwRemote, localOnlyK: rwLocal,
 				mergesK: {{output: "merge1 p1 p2"}}, treeK: {{output: "treeA"}}, mtK: {{output: "treeA"}},
 				rebaseRemote: ok, mbKey: {{output: "base1"}}, beforeKey: {{output: "1"}}, afterKey: {{output: "1"}}, rebaseMain: ok, pushKey: ok,
@@ -466,7 +466,7 @@ func runSyncTaskCase(t *testing.T, tt syncTaskCase) {
 	r := &seqRunner{responses: tt.mock}
 	SetRunner(r)
 	t.Cleanup(func() { SetRunner(execRunner{}) })
-	got, err := syncTaskBranch(t.Context(), testRepo, "feature", "main")
+	got, err := syncTaskBranch(t.Context(), testRepo, "feature", "main", syncOptions{})
 	if tt.wantErr {
 		if err == nil {
 			t.Fatal("expected error, got nil")
@@ -532,7 +532,7 @@ func TestLocalCommitsSurvivedFailures(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
-			if localCommitsSurvived(t.Context(), testRepo, "feature", "remote1", "saved1") {
+			if localCommitsSurvived(t.Context(), testRepo, "feature", "remote1", "saved1", gitRefHead) {
 				t.Fatal("expected false")
 			}
 		})

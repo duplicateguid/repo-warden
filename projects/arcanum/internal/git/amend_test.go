@@ -236,11 +236,11 @@ func TestAmend(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// ForcePushWithLease
+// forcePushWithLease
 // ---------------------------------------------------------------------------
 
 func TestForcePushWithLease(t *testing.T) {
-	const key = testRepo + " push origin --force-with-lease=refs/heads/feature:abc123 HEAD:refs/heads/feature"
+	const key = testRepo + " push origin --force-with-lease=refs/heads/feature:abc123 new1:refs/heads/feature"
 	tests := []struct {
 		name    string
 		mock    map[string]resp
@@ -252,7 +252,7 @@ func TestForcePushWithLease(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			useMock(t, newMock(tt.mock))
-			err := ForcePushWithLease(t.Context(), testRepo, "feature", "abc123")
+			err := forcePushWithLease(t.Context(), testRepo, "new1", "feature", "abc123")
 			if tt.wantErr {
 				if err == nil {
 					t.Fatal("expected error, got nil")

@@ -9,8 +9,6 @@ package git
 import (
 	"context"
 	"strings"
-
-	"udit.ca/arcanum/internal/boundedexec"
 )
 
 // prunedRefsPrefix is followed by the name of a branch whose remote-tracking ref
@@ -28,25 +26,24 @@ func lastPushed(ctx context.Context, repoPath, branch, defaultBranch string) (st
 	}
 	sha, err := commitOf(ctx, repoPath, remoteRef(branch))
 	switch {
-	case boundedexec.Interrupted(err):
+	case err != nil:
 		return "", err
-	case err == nil:
+	case sha != "":
 		// The branch is on origin, so what was kept of it is out of date.
 		forgetPushed(ctx, repoPath, branch)
 		return sha, nil
 	}
-	sha, err = commitOf(ctx, repoPath, prunedRef(branch))
+	return commitOf(ctx, repoPath, prunedRef(branch))
+}
+
+// commitOf returns the commit that a ref is at, and "" when there is no such
+// ref. A git that was stopped before it answered is an error.
+func commitOf(ctx context.Context, repoPath, ref string) (string, error) {
+	out, err := run(ctx, repoPath, gitSubcmdRevParse, "--verify", "--quiet", ref)
 	if err != nil {
 		return "", onlyInterrupted(err)
 	}
-	return sha, nil
-}
-
-// commitOf returns the commit that a ref is at. A ref that is not there is an
-// error.
-func commitOf(ctx context.Context, repoPath, ref string) (string, error) {
-	out, err := run(ctx, repoPath, gitSubcmdRevParse, "--verify", "--quiet", ref)
-	return strings.TrimSpace(out), err
+	return strings.TrimSpace(out), nil
 }
 
 // keepPushed keeps what origin/<branch> was at, when the fetch has removed it.

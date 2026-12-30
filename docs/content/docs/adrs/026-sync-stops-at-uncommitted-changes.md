@@ -41,7 +41,7 @@ Chosen option: **stop, and name the files**. The user knows what the changes are
 - **What git overwrites without asking is looked for first**: ignored files before a rebase, at every path that the new base adds or a replayed commit writes; a submodule that becomes a file; a file marked assume-unchanged, with which no rebase runs, edited or not.
 - **Settings that change what a command does are turned off for it**: `rebase.autoStash`, `merge.directoryRenames`, `submodule.recurse`, and merge strategies such as `-s ours`, with which `--ff-only` drops the update.
 - **A fast-forward that went ahead of a block is kept.** It loses nothing, and it is the state from which the next sync goes on.
-- **`HEAD` goes back only with `git reset --keep`**, which refuses to overwrite an edit, and not at all while something is staged, since that command forgets what was. There is no hard reset. A rebase that cannot be aborted is left as git leaves it, and the result names the command that gets the user out.
+- **`HEAD` goes back only with `git reset --keep`**, which refuses to overwrite an edit, and not at all while something is staged, since that command forgets what was, or while a file that git does not track, ignored ones included, is where it writes, since the command replaces an ignored one. There is no hard reset. A rebase that cannot be aborted is left as git leaves it, and the result names the command that gets the user out.
 - Output that the sync parses is read from git's standard output alone.
 - The blocked state is kept on disk and shown until a sync succeeds, by whichever process. A notification is raised when it begins.
 

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -221,6 +222,11 @@ func TestScanDueReposChecksAgainAfterEachScan(t *testing.T) {
 		"scanned meanwhile": func(t *testing.T, srv *Server, second string) {
 			storeScan(t, srv, second, 0, security.StatusComplete)
 		},
+		"directory gone": func(t *testing.T, _ *Server, second string) {
+			if err := os.Remove(second); err != nil {
+				t.Fatal(err)
+			}
+		},
 		"no longer tracked": func(_ *testing.T, srv *Server, _ string) {
 			srv.readConfig(func() { srv.cfg.Repos = srv.cfg.Repos[:1] })
 		},
@@ -321,6 +327,52 @@ func TestRunDailyScanLooksAgainAndEndsWithTheServer(t *testing.T) {
 		case <-time.After(dailyTestWait):
 			t.Fatal("the daily scan did not end with the server")
 		}
+	}
+}
+
+// awaitStart waits for the file that a command leaves once it runs.
+func awaitStart(t *testing.T, path string) {
+	t.Helper()
+	for end := time.Now().Add(dailyTestWait); time.Now().Before(end); time.Sleep(dailyTestPeriod) {
+		if _, err := os.Stat(path); err == nil {
+			return
+		}
+	}
+	t.Fatal("the scan did not start")
+}
+
+// The service stopping in the middle of a daily scan, run by the server's own
+// scanner, loses nothing: the repository is scanned again after the restart.
+func TestStopDuringADailyScanLeavesTheRepositoryDue(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in for bash is a POSIX sh script")
+	}
+	srv, paths := dailyScanServer(t, "repo")
+	storeScan(t, srv, paths[0], 2*day, security.StatusComplete)
+	bin := t.TempDir()
+	started := filepath.Join(bin, "started")
+	script := "#!/bin/sh\n: > '" + started + "'\nexec sleep 60\n"
+	if err := os.WriteFile(filepath.Join(bin, "bash"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	srv.startBG(func(ctx context.Context) {
+		srv.runDailyScan(ctx, srv.securityScanner, dailyTestPeriod, day)
+	})
+	awaitStart(t, started)
+
+	ctx, cancel := context.WithTimeout(context.Background(), dailyTestWait)
+	defer cancel()
+	if !srv.CloseWithin(ctx) {
+		t.Fatal("Close did not end")
+	}
+
+	result, err := srv.securityStore.Get(git.PathToID(paths[0]))
+	if err != nil || result == nil || result.Status != security.StatusComplete {
+		t.Fatalf("result = %+v, %v, want the last one", result, err)
+	}
+	if _, due := srv.scanDue(git.PathToID(paths[0])); !due {
+		t.Error("the repository is no longer due")
 	}
 }
 

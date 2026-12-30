@@ -79,7 +79,8 @@ func NewScanner(store *Store, logFn func(string, ...any)) *Scanner {
 
 // Stop stops the scan that is running, drops those that are queued and starts no
 // more. It does not wait: the channel it returns is closed once the scan has
-// ended. The scan is recorded as failed.
+// ended. The scan is recorded as failed, unless it is a background one: nothing
+// of that is saved or published, so the last result stays.
 func (s *Scanner) Stop() (ended <-chan struct{}) {
 	s.work.Stop(errRestarting)
 	s.dropQueued()

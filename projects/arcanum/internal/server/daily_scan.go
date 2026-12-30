@@ -119,10 +119,11 @@ func (s *Server) scanDue(repoID string) (scannedAt time.Time, due bool) {
 
 // scanIfStillDue scans a repository in the background and waits for that to end,
 // or for ctx to. It does nothing if the repository is no longer tracked or due,
-// or has a scan queued or running already.
+// or has a scan queued or running already. Nor does it if the directory is not
+// there, as one on a drive that is not mounted: its last result stays.
 func (s *Server) scanIfStillDue(ctx context.Context, scanner backgroundScanner, repoPath string) {
 	repoID := git.PathToID(repoPath)
-	if _, due := s.scanDue(repoID); !due || !slices.Contains(s.RepoPaths(), repoPath) {
+	if _, due := s.scanDue(repoID); !due || !slices.Contains(s.RepoPaths(), repoPath) || !isExistingDir(repoPath) {
 		return
 	}
 	switch scanner.Status(repoID) {

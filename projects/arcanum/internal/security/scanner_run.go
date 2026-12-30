@@ -355,8 +355,8 @@ func (s *Scanner) parseResults(repoPath, stdout string, sarifTrusted bool) ([]Vu
 
 // saveFailedResult persists a failed scan result and returns it. rawOutput is
 // what the scan command said before it failed, empty if it did not run.
-// Nothing is saved of a background scan that was stopped to make way: it has not
-// failed, and runs again.
+// Nothing is saved or published of a scan that discard names: a background one
+// that was stopped to make way or by the end of the service has not failed.
 func (s *Scanner) saveFailedResult(
 	repoID, repoPath, branch string,
 	start time.Time,

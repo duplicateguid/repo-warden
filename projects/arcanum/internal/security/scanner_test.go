@@ -1,6 +1,7 @@
 package security
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -109,7 +110,7 @@ func TestScannerCancelRunningJob(t *testing.T) {
 	s.mu.Lock()
 	s.running[repoID] = &scanJob{
 		status: StatusScanning,
-		cancel: func() { cancelled = true },
+		cancel: func(error) { cancelled = true },
 	}
 	s.mu.Unlock()
 
@@ -305,7 +306,7 @@ func TestRunScanPanicRecovery(t *testing.T) {
 	// external commands during the test.
 	s.running = nil
 
-	s.runScan(t.Context(), &scanRequest{
+	s.runScan(t.Context(), scanRequest{
 		repoID:   repoID,
 		repoPath: repoPath,
 		branch:   "main",
@@ -317,31 +318,29 @@ func TestRunScanPanicRecovery(t *testing.T) {
 }
 
 func TestProcessQueueSurvivesPanic(t *testing.T) {
-	var logs []string
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	panicCount := 0
 	s := &Scanner{
 		store:   tempSecurityStore(t),
 		running: nil, // nil map forces immediate panic in ensureJob
 		log: func(format string, args ...any) {
-			logs = append(logs, fmt.Sprintf(format, args...))
+			if strings.Contains(fmt.Sprintf(format, args...), "PANIC in security scan") {
+				panicCount++
+			}
+			if panicCount == 2 {
+				cancel()
+			}
 		},
-		queue: make(chan *scanRequest, 10),
+		first: []*scanRequest{
+			{repoID: "repo-1", repoPath: t.TempDir(), branch: "main"},
+			{repoID: "repo-2", repoPath: t.TempDir(), branch: "main"},
+		},
 	}
 
-	// Enqueue two requests — both will panic due to nil running map.
-	s.queue <- &scanRequest{repoID: "repo-1", repoPath: t.TempDir(), branch: "main"}
-	s.queue <- &scanRequest{repoID: "repo-2", repoPath: t.TempDir(), branch: "main"}
-	close(s.queue)
+	// processQueue should recover from both panics and go on to the next.
+	s.processQueue(ctx)
 
-	// processQueue should recover from both panics and drain the queue.
-	s.processQueue(t.Context())
-
-	// Both panics should have been logged.
-	panicCount := 0
-	for _, l := range logs {
-		if strings.Contains(l, "PANIC") {
-			panicCount++
-		}
-	}
 	if panicCount != 2 {
 		t.Errorf("expected 2 PANIC log entries, got %d", panicCount)
 	}

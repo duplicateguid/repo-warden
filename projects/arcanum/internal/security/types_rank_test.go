@@ -27,3 +27,23 @@ func TestSeverityRank(t *testing.T) {
 		})
 	}
 }
+
+func TestCompletedTotal(t *testing.T) {
+	tests := []struct {
+		name   string
+		result *ScanResult
+		want   int
+	}{
+		{name: "no result"},
+		{name: "completed", result: &ScanResult{Status: StatusComplete, Summary: ScanSummary{Total: 2}}, want: 2},
+		{name: "failed", result: &ScanResult{Status: StatusFailed, LastCompletedTotal: 3}, want: 3},
+		{name: "failed, none completed", result: &ScanResult{Status: StatusFailed}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.result.completedTotal(); got != tt.want {
+				t.Errorf("completedTotal() = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}

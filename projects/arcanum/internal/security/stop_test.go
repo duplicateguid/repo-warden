@@ -4,9 +4,6 @@ import (
 	"context"
 	"strings"
 	"testing"
-	"time"
-
-	"udit.ca/arcanum/internal/background"
 )
 
 // TestStopEndsTheScansOfTheScanner stops a scanner with one scan running and
@@ -57,23 +54,17 @@ func TestScanAsyncAfterStop(t *testing.T) {
 	}
 }
 
-// TestStopFreesARequestForAFullQueue checks that nothing waits for a place in a
-// queue that nobody serves any more.
-func TestStopFreesARequestForAFullQueue(t *testing.T) {
-	scanner := &Scanner{
-		store: tempSecurityStore(t), running: map[string]*scanJob{}, log: func(string, ...any) {},
-		queue: make(chan *scanRequest), work: background.NewGroup(),
-	}
-	asked := make(chan struct{})
-	go func() {
-		defer close(asked)
-		scanner.ScanAsync(nextRepo, t.TempDir(), "main", ScanOptions{})
-	}()
-	for scanner.Status(nextRepo) == StatusIdle {
-		time.Sleep(time.Millisecond)
-	}
+// TestStopEndsWhatBackgroundScansAreWaitedFor checks that nobody is left waiting
+// for a background scan that a stop drops.
+func TestStopEndsWhatBackgroundScansAreWaitedFor(t *testing.T) {
+	scanner := newIdleScanner()
+	scanner.store = tempSecurityStore(t)
+	queued := scanner.ScanBackground(nextRepo, "/repo", "main", ScanOptions{})
+	requireOpen(t, queued)
+
 	scanner.Stop()
-	within(t, func() struct{} { return <-asked })
+	requireClosed(t, queued)
+	requireClosed(t, scanner.ScanBackground(hungRepo, "/repo", "main", ScanOptions{}))
 	if got := scanner.Status(nextRepo); got != StatusIdle {
 		t.Errorf("Status() = %q, want idle", got)
 	}

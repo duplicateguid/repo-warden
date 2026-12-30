@@ -72,7 +72,7 @@ func integrateUpstream(ctx context.Context, repoPath string) error {
 		// flatten a merge.
 		return nil
 	}
-	branch, err := checkedOutBranch(ctx, repoPath)
+	branch, err := GetCurrentBranch(ctx, repoPath)
 	if err != nil {
 		return err
 	}
@@ -99,17 +99,6 @@ func integrateUpstream(ctx context.Context, repoPath string) error {
 		}
 	}
 	return p.merge(ctx)
-}
-
-// checkedOutBranch returns the name that the settings of the checked-out branch
-// are under. `rev-parse --abbrev-ref` calls it heads/<name> when a tag has the
-// same name.
-func checkedOutBranch(ctx context.Context, repoPath string) (string, error) {
-	branch, err := run(ctx, repoPath, "branch", "--show-current")
-	if err != nil {
-		return "", fmt.Errorf("getting branch: %w", err)
-	}
-	return branch, nil
 }
 
 // refusal says why git would not merge two branches that have diverged, whatever
@@ -171,15 +160,10 @@ func (p *pull) abort(ctx context.Context, failed error) error {
 	switch {
 	case mayBeRebasing(ctx, p.repoPath):
 		return fmt.Errorf("the rebase was stopped and could not be aborted, so it is still in progress. Finish it with `git rebase --continue`, or abort it with `git rebase --abort`: %w", errors.Join(failed, abortErr))
-	case abortErr != nil || !p.isCheckedOut(ctx):
+	case abortErr != nil || !isCheckedOut(ctx, p.repoPath, p.branch):
 		return fmt.Errorf("the rebase was stopped, and aborting it failed part-way, which can leave no branch checked out. Go back with `git checkout %s`: %w", p.branch, errors.Join(failed, abortErr))
 	}
 	return failed
-}
-
-func (p *pull) isCheckedOut(ctx context.Context) bool {
-	current, err := checkedOutBranch(ctx, p.repoPath)
-	return err == nil && current == p.branch
 }
 
 // merge runs `git pull` on what was fetched, for git to read the rest of the

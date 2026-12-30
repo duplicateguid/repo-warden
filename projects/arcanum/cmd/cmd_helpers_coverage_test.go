@@ -91,7 +91,7 @@ func makeRepoDir(t *testing.T, name string) string {
 // changed files.
 func seedRepoInfo(r *gitStubRunner, repoPath, branch, files, remote string) {
 	headers := "# branch.oid abc123\n# branch.head " + branch + "\n# branch.upstream origin/main\n# branch.ab +0 -0\n"
-	r.set(repoPath, branch, nil, "rev-parse", "--abbrev-ref", "HEAD")
+	r.set(repoPath, branch, nil, "branch", "--show-current")
 	r.set(repoPath, headers+files, nil, "status", "--porcelain=v2", "--branch")
 	r.set(repoPath, "origin/main", nil, "rev-parse", "--abbrev-ref", "@{upstream}")
 	r.set(repoPath, "abc123\x001 minute ago", nil, "log", "-1", "--format=%h%x00%cr")
@@ -119,7 +119,7 @@ func seedSyncSuccess(r *gitStubRunner, repoPath string) {
 	r.set(repoPath, "", nil, "ls-files", "-v", "-z")
 	r.set(repoPath, "0\t1", nil, "rev-list", "--left-right", "--count", "HEAD...@{upstream}")
 	r.set(repoPath, "refs/remotes/origin/main", nil, "symbolic-ref", "refs/remotes/origin/HEAD")
-	r.set(repoPath, "main", nil, "rev-parse", "--abbrev-ref", "HEAD")
+	r.set(repoPath, "main", nil, "branch", "--show-current")
 	r.set(repoPath, "", nil, "fetch", "--all", "--prune")
 	r.set(repoPath, "", nil, "merge", "--ff-only", "--no-autostash", "--no-squash", "--no-overwrite-ignore", "@{upstream}")
 }

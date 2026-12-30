@@ -54,7 +54,7 @@ func TestFetchAll(t *testing.T) {
 	const (
 		all     = testRepo + " fetch --all --prune"
 		named   = testRepo + " fetch --prune -- "
-		current = testRepo + " rev-parse --abbrev-ref HEAD"
+		current = testRepo + " branch --show-current"
 		remote  = testRepo + " config --get branch.main.remote"
 		skip    = testRepo + " config --get --type=bool remote."
 	)
@@ -75,7 +75,7 @@ func TestFetchAll(t *testing.T) {
 	}{
 		{name: "nothing skipped", mock: with(map[string]resp{})},
 		{name: "fetch fails", mock: map[string]resp{all: {err: errTest}}, want: errTest},
-		{name: "detached", mock: map[string]resp{all: {}, current: {output: "HEAD"}}},
+		{name: "detached", mock: map[string]resp{all: {}, current: {output: ""}}},
 		{name: "branch unknown", mock: map[string]resp{all: {}, current: {err: errStopped}}, want: errStopped},
 		{name: "remote unknown", mock: with(map[string]resp{remote: {err: errStopped}}), want: errStopped},
 		{name: "setting unknown", mock: with(map[string]resp{skip + "fork.skipFetchAll": {err: errStopped}}), want: errStopped},

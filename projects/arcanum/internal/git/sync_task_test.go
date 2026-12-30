@@ -44,30 +44,30 @@ func (s *seqRunner) called(substr string) bool {
 func TestSyncTaskBranch(t *testing.T) {
 	const (
 		headKey      = testRepo + " rev-parse HEAD"
-		remoteKey    = testRepo + " rev-parse origin/feature"
-		ancestorKey  = testRepo + " merge-base --is-ancestor origin/feature HEAD"
+		remoteKey    = testRepo + " rev-parse refs/remotes/origin/feature"
+		ancestorKey  = testRepo + " merge-base --is-ancestor refs/remotes/origin/feature HEAD"
 		reflogKey    = testRepo + " reflog show --format=%H %gs -n 1 refs/remotes/origin/feature"
-		mbKey        = testRepo + " merge-base origin/feature saved1"
+		mbKey        = testRepo + " merge-base refs/remotes/origin/feature saved1"
 		beforeKey    = testRepo + " rev-list --count --no-merges base1..saved1"
 		afterKey     = testRepo + " rev-list --count --no-merges remote1..HEAD"
-		rebaseRemote = testRepo + " rebase --no-autostash --strategy=ort origin/feature"
-		rebaseMain   = testRepo + " rebase --no-autostash --strategy=ort origin/main"
-		replayRemote = testRepo + " rev-list --max-count=1 origin/feature..HEAD --"
-		replayMain   = testRepo + " rev-list --max-count=1 origin/main..HEAD --"
-		ffRemote     = testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore origin/feature"
-		ffMain       = testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore origin/main"
-		pushKey      = testRepo + " push origin --force-with-lease=feature:remote1 HEAD:refs/heads/feature"
+		rebaseRemote = testRepo + " rebase --no-autostash --strategy=ort refs/remotes/origin/feature"
+		rebaseMain   = testRepo + " rebase --no-autostash --strategy=ort refs/remotes/origin/main"
+		replayRemote = testRepo + " rev-list --max-count=1 refs/remotes/origin/feature..HEAD --"
+		replayMain   = testRepo + " rev-list --max-count=1 refs/remotes/origin/main..HEAD --"
+		ffRemote     = testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore refs/remotes/origin/feature"
+		ffMain       = testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore refs/remotes/origin/main"
+		pushKey      = testRepo + " push origin --force-with-lease=refs/heads/feature:remote1 HEAD:refs/heads/feature"
 		resetKey     = testRepo + " reset --keep --no-recurse-submodules saved1"
 		abortKey     = testRepo + " rebase --abort"
 		gitDirKey    = testRepo + " rev-parse --git-dir"
 		logFmt       = " log --no-merges --date=raw --format=%an|%ae|%ad "
-		remoteOnlyK  = testRepo + logFmt + "saved1..origin/feature"
-		localOnlyK   = testRepo + logFmt + "origin/feature..saved1"
-		revListK     = testRepo + " rev-list --no-merges saved1..origin/feature"
+		remoteOnlyK  = testRepo + logFmt + "saved1..refs/remotes/origin/feature"
+		localOnlyK   = testRepo + logFmt + "refs/remotes/origin/feature..saved1"
+		revListK     = testRepo + " rev-list --no-merges saved1..refs/remotes/origin/feature"
 		headReflogK  = testRepo + " reflog show --format=%H HEAD"
 		treeK        = testRepo + " rev-parse merge1^{tree}"
 		mtK          = testRepo + " merge-tree --write-tree p1 p2"
-		mergesK      = testRepo + " rev-list --merges --parents origin/feature..saved1"
+		mergesK      = testRepo + " rev-list --merges --parents refs/remotes/origin/feature..saved1"
 	)
 	fail := fmt.Errorf("boom")
 	ok := []resp{{output: ""}}
@@ -141,8 +141,8 @@ func TestSyncTaskBranch(t *testing.T) {
 				ancestorKey: ok, rebaseMain: ok, pushKey: ok,
 			},
 			wantStatus: SyncStatusSynced, wantDetail: "rebased onto origin/main",
-			wantCalled: []string{"push origin --force-with-lease=feature:remote1 HEAD:refs/heads/feature"},
-			wantNot:    []string{"rebase --no-autostash --strategy=ort origin/feature"},
+			wantCalled: []string{"push origin --force-with-lease=refs/heads/feature:remote1 HEAD:refs/heads/feature"},
+			wantNot:    []string{"rebase --no-autostash --strategy=ort refs/remotes/origin/feature"},
 		},
 		{
 			name: "behind remote integrates remote first then pushes",
@@ -151,7 +151,7 @@ func TestSyncTaskBranch(t *testing.T) {
 				ancestorKey: {{err: fail}}, reflogKey: ok, revListK: {{output: "remote1"}}, headReflogK: {{output: "old0"}}, remoteOnlyK: rwRemote, localOnlyK: rwLocal, mergesK: ok, rebaseRemote: ok, mbKey: {{output: "base1"}}, beforeKey: {{output: "1"}}, afterKey: {{output: "1"}}, rebaseMain: ok, pushKey: ok,
 			},
 			wantStatus: SyncStatusSynced, wantDetail: "rebased onto origin/main",
-			wantCalled: []string{"rebase --no-autostash --strategy=ort origin/feature", "push origin --force-with-lease=feature:remote1 HEAD:refs/heads/feature"},
+			wantCalled: []string{"rebase --no-autostash --strategy=ort refs/remotes/origin/feature", "push origin --force-with-lease=refs/heads/feature:remote1 HEAD:refs/heads/feature"},
 		},
 		{
 			name: "behind remote and fast-forwarded equals remote does not push",
@@ -171,8 +171,8 @@ func TestSyncTaskBranch(t *testing.T) {
 				rebaseMain: ok, pushKey: ok,
 			},
 			wantStatus: SyncStatusSynced, wantDetail: "rebased onto origin/main",
-			wantCalled: []string{"push origin --force-with-lease=feature:remote1 HEAD:refs/heads/feature"},
-			wantNot:    []string{"rebase --no-autostash --strategy=ort origin/feature"},
+			wantCalled: []string{"push origin --force-with-lease=refs/heads/feature:remote1 HEAD:refs/heads/feature"},
+			wantNot:    []string{"rebase --no-autostash --strategy=ort refs/remotes/origin/feature"},
 		},
 		{
 			name: "remote tip fetched by this clone is integrated",
@@ -183,7 +183,7 @@ func TestSyncTaskBranch(t *testing.T) {
 				rebaseMain: ok, pushKey: ok,
 			},
 			wantStatus: SyncStatusSynced, wantDetail: "rebased onto origin/main",
-			wantCalled: []string{"rebase --no-autostash --strategy=ort origin/feature"},
+			wantCalled: []string{"rebase --no-autostash --strategy=ort refs/remotes/origin/feature"},
 		},
 		{
 			name: "pushed entry for a different sha is integrated",
@@ -194,7 +194,7 @@ func TestSyncTaskBranch(t *testing.T) {
 				rebaseMain: ok, pushKey: ok,
 			},
 			wantStatus: SyncStatusSynced, wantDetail: "rebased onto origin/main",
-			wantCalled: []string{"rebase --no-autostash --strategy=ort origin/feature"},
+			wantCalled: []string{"rebase --no-autostash --strategy=ort refs/remotes/origin/feature"},
 		},
 		{
 			name: "local merge commit is never dropped by rebasing onto the remote",
@@ -235,7 +235,7 @@ func TestSyncTaskBranch(t *testing.T) {
 				rebaseRemote: ok, mbKey: {{output: "base1"}}, beforeKey: {{output: "1"}}, afterKey: {{output: "1"}}, rebaseMain: ok, pushKey: ok,
 			},
 			wantStatus: SyncStatusSynced, wantDetail: "rebased onto origin/main",
-			wantCalled: []string{"rebase --no-autostash --strategy=ort origin/feature"},
+			wantCalled: []string{"rebase --no-autostash --strategy=ort refs/remotes/origin/feature"},
 		},
 		{
 			name: "merge lookup failure is treated as unsafe",
@@ -257,7 +257,7 @@ func TestSyncTaskBranch(t *testing.T) {
 			},
 			wantStatus: SyncStatusSkipped, wantDetail: "diverged from origin/feature; resolve manually",
 			wantCalled: []string{"reset --keep --no-recurse-submodules saved1"},
-			wantNot:    []string{"push", "rebase --no-autostash --strategy=ort origin/main"},
+			wantNot:    []string{"push", "rebase --no-autostash --strategy=ort refs/remotes/origin/main"},
 		},
 		{
 			name: "dropped local commit with failed restore is reported",
@@ -286,7 +286,7 @@ func TestSyncTaskBranch(t *testing.T) {
 				ancestorKey: {{err: fail}}, reflogKey: {{err: fail}}, revListK: {{output: "remote1"}}, headReflogK: {{output: "old0"}}, remoteOnlyK: rwRemote, localOnlyK: rwLocal, mergesK: ok, rebaseRemote: ok, mbKey: {{output: "base1"}}, beforeKey: {{output: "1"}}, afterKey: {{output: "1"}}, rebaseMain: ok, pushKey: ok,
 			},
 			wantStatus: SyncStatusSynced, wantDetail: "rebased onto origin/main",
-			wantCalled: []string{"rebase --no-autostash --strategy=ort origin/feature"},
+			wantCalled: []string{"rebase --no-autostash --strategy=ort refs/remotes/origin/feature"},
 		},
 		{
 			name: "restore failure is reported",
@@ -306,7 +306,7 @@ func TestSyncTaskBranch(t *testing.T) {
 			},
 			wantStatus: SyncStatusSkipped, wantDetail: "diverged from origin/feature; resolve manually",
 			wantCalled: []string{"rebase --abort"},
-			wantNot:    []string{"push", "rebase --no-autostash --strategy=ort origin/main"},
+			wantNot:    []string{"push", "rebase --no-autostash --strategy=ort refs/remotes/origin/main"},
 		},
 		{
 			name: "default rebase conflict after integrating restores original head",
@@ -365,22 +365,52 @@ func TestSyncTaskBranch(t *testing.T) {
 			mock: map[string][]resp{
 				headKey: {{output: "saved1"}, {output: "new1"}}, remoteKey: {{output: "remote1"}},
 				ancestorKey: ok,
-				testRepo + " rev-list --merges --parents origin/main..HEAD": {{err: fail}},
+				testRepo + " rev-list --merges --parents refs/remotes/origin/main..HEAD": {{err: fail}},
 				resetKey: ok,
 			},
 			wantStatus: SyncStatusSkipped, wantDetail: "not rebasing onto origin/main",
 			wantCalled: []string{"reset --keep --no-recurse-submodules saved1"},
-			wantNot:    []string{"rebase --no-autostash --strategy=ort origin/main", "push"},
+			wantNot:    []string{"rebase --no-autostash --strategy=ort refs/remotes/origin/main", "push"},
 		},
 		{
 			name: "unsafe merge skip reports a failed restore",
 			mock: map[string][]resp{
 				headKey: {{output: "saved1"}, {output: "new1"}}, remoteKey: {{output: "remote1"}},
 				ancestorKey: ok,
-				testRepo + " rev-list --merges --parents origin/main..HEAD": {{err: fail}},
+				testRepo + " rev-list --merges --parents refs/remotes/origin/main..HEAD": {{err: fail}},
 				resetKey: {{err: fail}},
 			},
 			wantStatus: SyncStatusSkipped, wantDetail: "could not restore original head",
+		},
+		{
+			name: "failed ancestor check of a rewrite is an error",
+			mock: map[string][]resp{
+				headKey: {{output: "saved1"}}, remoteKey: {{output: "remote1"}},
+				ancestorKey: {{err: fail}}, reflogKey: ok, revListK: {{err: fail}},
+				testRepo + " merge-base --is-ancestor saved1 refs/remotes/origin/feature": {{err: exitError(128)}},
+			},
+			wantErr: true,
+		},
+		{
+			name: "failed ancestor check after a conflict is an error",
+			mock: map[string][]resp{
+				headKey: {{output: "saved1"}}, remoteKey: {{output: "remote1"}},
+				ancestorKey: {{err: fail}}, reflogKey: ok, revListK: {{output: "remote1"}}, headReflogK: {{output: "old0"}}, remoteOnlyK: rwRemote, localOnlyK: rwLocal, mergesK: ok, rebaseRemote: {{output: "CONFLICT", err: fail}},
+				abortKey: ok, gitDirKey: {{output: "/nonexistent"}},
+				testRepo + " merge-base --is-ancestor saved1 refs/remotes/origin/feature": {{err: fail}},
+			},
+			wantErr: true,
+		},
+		{
+			name: "failed ancestor check of a dropped commit is an error",
+			mock: map[string][]resp{
+				headKey: {{output: "saved1"}, {output: "remote1"}}, remoteKey: {{output: "remote1"}},
+				ancestorKey: {{err: fail}}, reflogKey: ok, revListK: {{output: "remote1"}}, headReflogK: {{output: "old0"}}, remoteOnlyK: rwRemote, localOnlyK: rwLocal, mergesK: ok, rebaseRemote: ok,
+				mbKey: {{output: "base1"}}, beforeKey: {{output: "1"}}, afterKey: {{output: "0"}},
+				resetKey: ok,
+				testRepo + " merge-base --is-ancestor saved1 refs/remotes/origin/feature": {{err: errStopped}},
+			},
+			wantErr: true,
 		},
 		{
 			name:    "initial head lookup fails",
@@ -416,11 +446,22 @@ type syncTaskCase struct {
 	wantNot    []string
 }
 
+// exitError is git ending with an exit code.
+type exitError int
+
+func (e exitError) Error() string { return fmt.Sprintf("exit status %d", int(e)) }
+
+func (e exitError) ExitCode() int { return int(e) }
+
 func runSyncTaskCase(t *testing.T, tt syncTaskCase) {
 	t.Helper()
-	const defaultMergesKey = testRepo + " rev-list --merges --parents origin/main..HEAD"
+	const defaultMergesKey = testRepo + " rev-list --merges --parents refs/remotes/origin/main..HEAD"
 	if _, set := tt.mock[defaultMergesKey]; !set {
 		tt.mock[defaultMergesKey] = []resp{{output: ""}}
+	}
+	const notContainedKey = testRepo + " merge-base --is-ancestor saved1 refs/remotes/origin/feature"
+	if _, set := tt.mock[notContainedKey]; !set {
+		tt.mock[notContainedKey] = []resp{{err: exitError(1)}}
 	}
 	r := &seqRunner{responses: tt.mock}
 	SetRunner(r)
@@ -475,7 +516,7 @@ func TestCommitCountErrors(t *testing.T) {
 
 func TestLocalCommitsSurvivedFailures(t *testing.T) {
 	const (
-		mb     = testRepo + " merge-base origin/feature saved1"
+		mb     = testRepo + " merge-base refs/remotes/origin/feature saved1"
 		before = testRepo + " rev-list --count --no-merges base1..saved1"
 		after  = testRepo + " rev-list --count --no-merges remote1..HEAD"
 	)

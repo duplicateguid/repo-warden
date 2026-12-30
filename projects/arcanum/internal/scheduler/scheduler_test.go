@@ -27,10 +27,9 @@ func (mockRunner) Run(_ context.Context, repoPath string, args ...string) (strin
 		return "0\t1", nil
 	case "symbolic-ref":
 		return "refs/remotes/origin/main", nil
+	case "branch":
+		return "main", nil
 	case "rev-parse":
-		if len(args) > 1 && args[1] == "--abbrev-ref" {
-			return "main", nil
-		}
 		if len(args) > 1 && args[1] == "--git-dir" {
 			return "/nonexistent", nil
 		}

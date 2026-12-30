@@ -20,12 +20,12 @@ func unsupportedPushTargetDetail(branch string) string {
 // the branch is modified. An unresolvable target counts as unsupported.
 func pushTargetIsOrigin(ctx context.Context, repoPath, branch string) bool {
 	out, err := run(ctx, repoPath, gitSubcmdRevParse, "--symbolic-full-name", branch+"@{push}")
-	return err == nil && strings.TrimSpace(out) == remoteRefsOriginPrefix+branch
+	return err == nil && strings.TrimSpace(out) == remoteRef(branch)
 }
 
 // remoteBranchSHA returns the SHA of origin/<branch> as last fetched.
 func remoteBranchSHA(ctx context.Context, repoPath, branch string) (string, error) {
-	out, err := run(ctx, repoPath, gitSubcmdRevParse, remoteOriginPrefix+branch)
+	out, err := run(ctx, repoPath, gitSubcmdRevParse, remoteRef(branch))
 	if err != nil {
 		return "", fmt.Errorf("rev-parse %s%s: %w", remoteOriginPrefix, branch, err)
 	}
@@ -57,11 +57,16 @@ func divergedResult(branch string, restoreErr error) *SyncResult {
 
 // onRemoteBranch names branch as diverged when savedHead has commits that
 // origin/<branch> lacks. A sync can also stop for a branch that is only behind.
-func onRemoteBranch(ctx context.Context, repoPath, branch, savedHead string, res *SyncResult) *SyncResult {
-	if _, err := run(ctx, repoPath, gitSubcmdMergeBase, flagIsAncestor, savedHead, remoteOriginPrefix+branch); err != nil {
+// When git cannot tell, there is an error and no result.
+func onRemoteBranch(ctx context.Context, repoPath, branch, savedHead string, res *SyncResult) (*SyncResult, error) {
+	_, err := run(ctx, repoPath, gitSubcmdMergeBase, flagIsAncestor, savedHead, remoteRef(branch))
+	switch {
+	case answeredNo(err):
 		res.DivergedBranch = branch
+	case err != nil:
+		return nil, fmt.Errorf("comparing %s with %s%s: %w", branch, remoteOriginPrefix, branch, err)
 	}
-	return res
+	return res, nil
 }
 
 // taskBranch is a task branch during a sync.
@@ -90,14 +95,14 @@ func (b *taskBranch) integrateRemote(ctx context.Context) (*SyncResult, error) {
 		return nil, nil
 	}
 	if remoteHoldsRewrittenCommit(ctx, repoPath, branch, b.start) {
-		return onRemoteBranch(ctx, repoPath, branch, b.start, divergedResult(branch, nil)), nil
+		return onRemoteBranch(ctx, repoPath, branch, b.start, divergedResult(branch, nil))
 	}
 	if hasLocalMergeCommits(ctx, repoPath, branch, b.start) {
 		res := localMergesResult(branch)
 		res.DivergedBranch = branch
 		return res, nil
 	}
-	remote := remoteOriginPrefix + branch
+	remote := remoteRef(branch)
 	replays, err := hasCommitsToReplay(ctx, repoPath, remote)
 	if err != nil {
 		return nil, err
@@ -122,23 +127,33 @@ func (b *taskBranch) replayOntoRemote(ctx context.Context, remote string) (*Sync
 	}
 	err := rebaseOrGoBack(ctx, b.repoPath, b.name, remote, b.back)
 	if conflict := (*conflictError)(nil); errors.As(err, &conflict) {
-		return onRemoteBranch(ctx, b.repoPath, b.name, b.start, divergedResult(b.name, conflict.restore)), nil
+		return b.stopDiverged(ctx, conflict.restore)
 	}
 	if err != nil {
 		return resultOf(err)
 	}
 	if !localCommitsSurvived(ctx, b.repoPath, b.name, b.remoteSHA, b.start) {
-		res := divergedResult(b.name, restoreHead(ctx, b.repoPath, b.back))
-		return onRemoteBranch(ctx, b.repoPath, b.name, b.start, res), nil
+		return b.stopDiverged(ctx, restoreHead(ctx, b.repoPath, b.back))
 	}
 	return nil, nil
+}
+
+// stopDiverged is how the sync ends when the commits of origin/<branch> cannot
+// be put under those of the branch. restoreErr is why the branch was not put
+// back, unless it was.
+func (b *taskBranch) stopDiverged(ctx context.Context, restoreErr error) (*SyncResult, error) {
+	res, err := onRemoteBranch(ctx, b.repoPath, b.name, b.start, divergedResult(b.name, restoreErr))
+	if err != nil {
+		return nil, errors.Join(err, restoreErr)
+	}
+	return res, nil
 }
 
 // nothingInTheWayLater looks at what the rebase onto the default branch will
 // write once the commits of origin/<branch> are in, before those are. Finding a
 // file only then would leave the branch half updated.
 func (b *taskBranch) nothingInTheWayLater(ctx context.Context, remote string) error {
-	onto := remoteOriginPrefix + b.defaultBranch
+	onto := remoteRef(b.defaultBranch)
 	if _, err := run(ctx, b.repoPath, gitSubcmdMergeBase, flagIsAncestor, onto, remote); err == nil {
 		// There will be nothing to rebase onto.
 		return nil
@@ -164,7 +179,7 @@ func (b *taskBranch) localMergesOnDefault(ctx context.Context) *SyncResult {
 // there, whereas after going back it would take the commits of origin/<branch>,
 // now in the reflog, for ones that the user had removed.
 func (b *taskBranch) moveOntoDefault(ctx context.Context) (*SyncResult, error) {
-	repoPath, remote := b.repoPath, remoteOriginPrefix+b.defaultBranch
+	repoPath, remote := b.repoPath, remoteRef(b.defaultBranch)
 	merges, err := mergeCommits(ctx, repoPath, remote+"..HEAD")
 	if err != nil || !allReproducible(ctx, repoPath, merges) {
 		return b.localMergesOnDefault(ctx), nil

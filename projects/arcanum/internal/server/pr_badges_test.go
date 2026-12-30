@@ -450,7 +450,7 @@ func TestHandleRepoPRAsksGitForWhatIsNotListed(t *testing.T) {
 	if status != http.StatusOK || number != 5 {
 		t.Fatalf("status %d, pull request %d", status, number)
 	}
-	if want := []string{"remote", "rev-parse"}; !slices.Equal(asked, want) {
+	if want := []string{"remote", "branch"}; !slices.Equal(asked, want) {
 		t.Errorf("git ran %v, want %v", asked, want)
 	}
 	if got := stub.calls(t); !slices.Equal(got, []string{"current"}) {

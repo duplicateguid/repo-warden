@@ -15,8 +15,8 @@ const (
 	treeStatusKey  = statusCommand + " --untracked-files=normal"
 	readListKey    = readRepo + " worktree list --porcelain"
 	readDefaultKey = readRepo + " symbolic-ref refs/remotes/origin/HEAD"
-	readMainKey    = readRepo + " rev-parse --verify --quiet main"
-	readOriginKey  = readRepo + " rev-parse --verify --quiet origin/main"
+	readMainKey    = readRepo + " rev-parse --verify --quiet refs/heads/main"
+	readOriginKey  = readRepo + " rev-parse --verify --quiet refs/remotes/origin/main"
 	logArgs        = readRepo + " log --no-walk=unsorted --format=%H%x00%ct%x00%s "
 	originHead     = "refs/remotes/origin/main"
 )
@@ -88,27 +88,27 @@ func TestEnrichWorktreesMerged(t *testing.T) {
 		want   bool
 	}{
 		{"into the local branch", "feat", statusAt(headA, "feat", ""), map[string]resp{
-			readDefaultKey: {output: originHead}, readMainKey: {}, unreachableKey("main", headA): merged,
+			readDefaultKey: {output: originHead}, readMainKey: {}, unreachableKey("refs/heads/main", headA): merged,
 		}, true},
 		{"not merged", "feat", statusAt(headA, "feat", ""), map[string]resp{
-			readDefaultKey: {output: originHead}, readMainKey: {}, unreachableKey("main", headA): unmerged,
+			readDefaultKey: {output: originHead}, readMainKey: {}, unreachableKey("refs/heads/main", headA): unmerged,
 		}, false},
 		{"into the branch on origin, without a local one", "feat", statusAt(headA, "feat", ""), map[string]resp{
 			readDefaultKey: {output: originHead}, readMainKey: {err: errTest}, readOriginKey: {},
-			unreachableKey("origin/main", headA): merged,
+			unreachableKey("refs/remotes/origin/main", headA): merged,
 		}, true},
 		{"on the default branch", "main", statusAt(headA, "main", ""), map[string]resp{
-			readDefaultKey: {output: originHead}, readMainKey: {}, unreachableKey("main", headA): merged,
+			readDefaultKey: {output: originHead}, readMainKey: {}, unreachableKey("refs/heads/main", headA): merged,
 		}, false},
 		{"git cannot tell", "feat", statusAt(headA, "feat", ""), map[string]resp{
-			readDefaultKey: {output: originHead}, readMainKey: {}, unreachableKey("main", headA): {err: errTest},
+			readDefaultKey: {output: originHead}, readMainKey: {}, unreachableKey("refs/heads/main", headA): {err: errTest},
 		}, false},
 		{"the default branch has no ref", "feat", statusAt(headA, "feat", ""), map[string]resp{
 			readDefaultKey: {output: originHead}, readMainKey: {err: errTest}, readOriginKey: {err: errTest},
 		}, false},
 		{"no default branch", "feat", statusAt(headA, "feat", ""), nil, false},
 		{"conflict", "feat", statusAt(headA, "feat", "u UU N... a\n"), map[string]resp{
-			readDefaultKey: {output: originHead}, readMainKey: {}, unreachableKey("main", headA): merged,
+			readDefaultKey: {output: originHead}, readMainKey: {}, unreachableKey("refs/heads/main", headA): merged,
 		}, false},
 		{"no commits", "feat", statusAt("(initial)", "feat", ""), map[string]resp{
 			readDefaultKey: {output: originHead}, readMainKey: {},

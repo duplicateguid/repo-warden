@@ -401,9 +401,8 @@ func (k *KeptRebase) takeBack(ctx context.Context) (string, error) {
 
 // abort aborts the stopped rebase, unless it is not the one that was kept.
 func (k *KeptRebase) abort(ctx context.Context) error {
-	state, err := readRebaseState(ctx, k.RepoPath)
-	if err != nil || state.branch != k.Branch || state.onto != k.Onto || state.origHead != k.OrigHead {
-		return errors.Join(errors.New("another rebase is in progress, which is left alone"), err)
+	if err := k.checkOwnRebase(ctx); err != nil {
+		return err
 	}
 	back := k.Back
 	published, err := k.published(ctx, k.OrigHead)

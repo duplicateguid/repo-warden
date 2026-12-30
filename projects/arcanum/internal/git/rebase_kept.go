@@ -12,6 +12,7 @@ package git
 // nothing has looked at.
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -47,6 +48,7 @@ const (
 	rebaseOrigHead = "orig-head"
 	rebaseTodoFile = "git-rebase-todo"
 	rebaseDoneFile = "done"
+	rebaseHead     = "REBASE_HEAD"
 
 	// configKeepMessages is for a rebase that is kept. `git rebase --continue`
 	// runs without an editor, and git would still take the lines that start with
@@ -257,6 +259,59 @@ func readRebaseState(ctx context.Context, repoPath string) (rebaseState, error) 
 	state.origHead = strings.TrimSpace(contents[rebaseOrigHead])
 	state.picked = append(picks(contents[rebaseDoneFile]), picks(contents[rebaseTodoFile])...)
 	return state, nil
+}
+
+var (
+	errOtherRebase    = errors.New("another rebase is in progress, which is left alone")
+	errOtherOperation = errors.New("another merge, cherry-pick or revert is in progress, which is left alone")
+)
+
+// Stopped reports whether the kept rebase is still the one under way, for a
+// resolver to go on with: see Env. It is false, with no error, when nothing is
+// under way, since the rebase has ended or been aborted, which Accept tells
+// apart. It is an error when another rebase, a merge, a cherry-pick or a revert
+// is under way, and when that cannot be told.
+func (k *KeptRebase) Stopped(ctx context.Context) (bool, error) {
+	dir, err := gitDir(ctx, k.RepoPath)
+	if err != nil {
+		return false, err
+	}
+	if !holdsRebase(dir) {
+		if holdsOperation(dir) {
+			return false, errOtherOperation
+		}
+		return false, nil
+	}
+	if err := k.checkOwnRebase(ctx); err != nil {
+		return false, err
+	}
+	if startedSince(dir) {
+		return false, errOtherOperation
+	}
+	return true, nil
+}
+
+// checkOwnRebase returns why the rebase under way is not the one that was kept.
+func (k *KeptRebase) checkOwnRebase(ctx context.Context) error {
+	state, err := readRebaseState(ctx, k.RepoPath)
+	if err != nil || state.branch != k.Branch || state.onto != k.Onto || state.origHead != k.OrigHead {
+		return errors.Join(errOtherRebase, err)
+	}
+	return nil
+}
+
+// startedSince reports whether a merge, a cherry-pick or a revert was started
+// while the rebase was stopped. Some versions of git keep a CHERRY_PICK_HEAD of
+// their own, for the commit that the rebase stopped at.
+func startedSince(dir string) bool {
+	stoppedAt, _ := os.ReadFile(filepath.Join(dir, rebaseHead)) //nolint:gosec // a file of git's own
+	for _, name := range operationHeads {
+		head, err := os.ReadFile(filepath.Join(dir, name)) //nolint:gosec // a file of git's own
+		if err == nil && (name != cherryPickHead || !bytes.Equal(head, stoppedAt)) {
+			return true
+		}
+	}
+	return false
 }
 
 // picks returns the commits that the pick lines of a todo list of a rebase

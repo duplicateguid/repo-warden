@@ -161,15 +161,17 @@ func (r SyncedRepo) repoResult() RepoResult {
 		branch.Status = StatusUpToDate
 	case git.SyncStatusSkipped:
 		branch.Status = StatusSkipped
-		if r.Result.DivergedBranch != "" {
-			branch.Name, branch.Diverged = r.Result.DivergedBranch, true
-		}
 	case git.SyncStatusFailed:
 		branch.Status = StatusError
 		repo.Error = r.Result.Detail
 	case git.SyncStatusBlocked:
 		branch.Status = StatusBlocked
 		repo.Error = r.Result.Detail
+	}
+	// A skipped sync names one, and so does a clean-up that leaves the default
+	// branch behind.
+	if r.Result.DivergedBranch != "" {
+		branch.Name, branch.Diverged = r.Result.DivergedBranch, true
 	}
 	repo.Branches = []BranchResult{branch}
 	return repo

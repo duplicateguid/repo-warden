@@ -227,9 +227,15 @@ func waitFor(t *testing.T, path string) {
 // TestSyncRepo_UnansweredQuestions checks that a command that timed out is not
 // read as a no. Taking the remote branch to be gone would delete the local one.
 func TestSyncRepo_UnansweredQuestions(t *testing.T) {
-	const gitDirCmd = testRepo + " rev-parse --git-dir"
+	const (
+		gitDirCmd = testRepo + " rev-parse --git-dir"
+		pushedCmd = testRepo + " rev-parse --verify --quiet refs/remotes/origin/feature"
+		countCmd  = testRepo + " rev-list --count refs/heads/feature --not abc123 refs/remotes/origin/main"
+	)
 	base := map[string]resp{
 		gitDirCmd: {output: "/nonexistent"},
+		pushedCmd: {output: "abc123"},
+		countCmd:  {output: "0"},
 		testRepo + " rev-list --left-right --count HEAD...@{upstream}":                             {output: "0\t1"},
 		testRepo + " symbolic-ref refs/remotes/origin/HEAD":                                        {output: "refs/remotes/origin/main"},
 		testRepo + " fetch --all --prune":                                                          {},
@@ -244,6 +250,8 @@ func TestSyncRepo_UnansweredQuestions(t *testing.T) {
 	}{
 		{name: "whether a rebase is under way", command: gitDirCmd, branch: "feature"},
 		{name: "whether the remote branch exists", command: testRepo + " rev-parse --verify refs/remotes/origin/feature", branch: "feature"},
+		{name: "what origin had of the branch", command: pushedCmd, branch: "feature"},
+		{name: "whether the merged branch has unpushed commits", command: countCmd, branch: "feature"},
 		{name: "whether the merged branch was deleted", command: testRepo + " branch -D feature", branch: "feature"},
 		{name: "whether the default branch moved", command: testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore @{upstream}", branch: "main"},
 	}

@@ -47,13 +47,53 @@ func TestSyncDefaultBranch(t *testing.T) {
 	}
 }
 
+const (
+	testPushedSHA = "abc123"
+	countUnpushed = testRepo + " rev-list --count refs/heads/feature --not " + testPushedSHA + " refs/remotes/origin/main"
+)
+
+func TestKeepMergedBranch(t *testing.T) {
+	tests := []struct {
+		name       string
+		sha        string
+		mock       map[string]resp
+		wantDetail string
+		wantErr    error
+	}{
+		{name: "nothing unpushed", sha: testPushedSHA, mock: map[string]resp{countUnpushed: {output: "0\n"}}},
+		{name: "unpushed", sha: testPushedSHA, mock: map[string]resp{countUnpushed: {output: "3\n"}}, wantDetail: "never pushed: 3"},
+		{name: "not known what was pushed", wantDetail: reasonPrunedBefore},
+		{name: "count fails", sha: testPushedSHA, mock: map[string]resp{countUnpushed: {output: "fatal", err: errTest}}, wantDetail: reasonNotCounted},
+		{name: "unreadable count", sha: testPushedSHA, mock: map[string]resp{countUnpushed: {output: "none"}}, wantDetail: reasonNotCounted},
+		{name: "count stopped", sha: testPushedSHA, mock: map[string]resp{countUnpushed: {err: errStopped}}, wantErr: errStopped},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			useMock(t, newMock(tt.mock))
+			r, err := keepMergedBranch(t.Context(), testRepo, "feature", "main", tt.sha)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("error = %v, want %v", err, tt.wantErr)
+			}
+			switch {
+			case tt.wantDetail == "":
+				if r != nil {
+					t.Errorf("result = %+v, want none", r)
+				}
+			case r == nil || r.Status != SyncStatusSkipped || !strings.Contains(r.Detail, tt.wantDetail):
+				t.Errorf("result = %+v, want skipped: %s", r, tt.wantDetail)
+			}
+		})
+	}
+}
+
 func TestSyncMergedBranch_Success(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
+		countUnpushed: {output: "0\n"},
 		testRepo + " checkout --no-recurse-submodules --no-overwrite-ignore main":                  {output: ""},
 		testRepo + " branch -D feature":                                                            {output: ""},
 		testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore @{upstream}": {output: "Already up to date."},
 	}))
-	r, err := syncMergedBranch(t.Context(), testRepo, "feature", "main")
+	r, err := syncMergedBranch(t.Context(), testRepo, "feature", "main", testPushedSHA)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -64,9 +104,10 @@ func TestSyncMergedBranch_Success(t *testing.T) {
 
 func TestSyncMergedBranch_CheckoutFails(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
+		countUnpushed: {output: "0\n"},
 		testRepo + " checkout --no-recurse-submodules --no-overwrite-ignore main": {output: "error", err: fmt.Errorf("fail")},
 	}))
-	r, err := syncMergedBranch(t.Context(), testRepo, "feature", "main")
+	r, err := syncMergedBranch(t.Context(), testRepo, "feature", "main", testPushedSHA)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -77,13 +118,14 @@ func TestSyncMergedBranch_CheckoutFails(t *testing.T) {
 
 func TestSyncMergedBranch_PullFails_RealignSucceeds(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
+		countUnpushed: {output: "0\n"},
 		testRepo + " checkout --no-recurse-submodules --no-overwrite-ignore main":                               {output: ""},
 		testRepo + " branch -D feature":                                                                         {output: ""},
 		testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore @{upstream}":              {output: "fatal", err: fmt.Errorf("fail")},
 		testRepo + " rev-list --count refs/remotes/origin/main..refs/heads/main":                                {output: "0\n"},
 		testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore refs/remotes/origin/main": {output: "Updating abc123..def456"},
 	}))
-	r, err := syncMergedBranch(t.Context(), testRepo, "feature", "main")
+	r, err := syncMergedBranch(t.Context(), testRepo, "feature", "main", testPushedSHA)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -97,13 +139,14 @@ func TestSyncMergedBranch_PullFails_RealignSucceeds(t *testing.T) {
 
 func TestSyncMergedBranch_PullFails_RealignFails(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
+		countUnpushed: {output: "0\n"},
 		testRepo + " checkout --no-recurse-submodules --no-overwrite-ignore main":                               {output: ""},
 		testRepo + " branch -D feature":                                                                         {output: ""},
 		testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore @{upstream}":              {output: "fatal", err: fmt.Errorf("fail")},
 		testRepo + " rev-list --count refs/remotes/origin/main..refs/heads/main":                                {output: "0\n"},
 		testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore refs/remotes/origin/main": {output: "error", err: fmt.Errorf("fail")},
 	}))
-	r, err := syncMergedBranch(t.Context(), testRepo, "feature", "main")
+	r, err := syncMergedBranch(t.Context(), testRepo, "feature", "main", testPushedSHA)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

@@ -39,7 +39,8 @@ type SyncResult struct {
 	// branch before that.
 	Changed bool `json:"-"`
 	// DivergedBranch is the branch that a sync left alone because it and the
-	// branch that it was to be updated from both have commits of their own. It is
+	// branch that it was to be updated from both have commits of their own. That
+	// is also the default branch after the clean-up of a merged branch. It is
 	// empty for every other result.
 	DivergedBranch string `json:"-"`
 }
@@ -178,7 +179,9 @@ func hasUpstreamConfigured(ctx context.Context, repoPath, branch string) bool {
 //  1. fetch --all --prune, and by name what that skips but the sync needs
 //  2. default branch: fast-forward
 //  3. task branch whose remote ref is gone (merged): check out the default
-//     branch, delete the task branch, fast-forward
+//     branch, delete the task branch, fast-forward. It is kept, and the result
+//     is SyncStatusSkipped, when it has commits that were never pushed, or when
+//     the remote ref was gone before the sync, which then cannot tell
 //  4. other task branch: rebase onto origin/<branch> if that has new commits,
 //     then onto origin/<default>, or fast-forward when the branch has no
 //     commits to replay; push if HEAD is not origin/<branch>, with
@@ -260,11 +263,17 @@ func syncRepo(ctx context.Context, repoPath string) (*SyncResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := FetchAll(ctx, packageRunner{}, repoPath, remoteOrigin); err != nil {
+	pushedSHA, err := lastPushed(ctx, repoPath, currentBranch, defaultBranch)
+	if err != nil {
+		return nil, err
+	}
+	err = FetchAll(ctx, packageRunner{}, repoPath, remoteOrigin)
+	keepPushed(ctx, repoPath, currentBranch, pushedSHA)
+	if err != nil {
 		return nil, err
 	}
 	submodules := ReadSubmodules(ctx, packageRunner{}, repoPath)
-	result, err := syncFetched(ctx, repoPath, currentBranch, defaultBranch)
+	result, err := syncFetched(ctx, repoPath, currentBranch, defaultBranch, pushedSHA)
 	if !syncDone(result, err) {
 		return result, err
 	}
@@ -272,7 +281,8 @@ func syncRepo(ctx context.Context, repoPath string) (*SyncResult, error) {
 }
 
 // syncFetched updates the checked-out branch from what was just fetched.
-func syncFetched(ctx context.Context, repoPath, currentBranch, defaultBranch string) (*SyncResult, error) {
+// pushedSHA is what lastPushed said before the fetch.
+func syncFetched(ctx context.Context, repoPath, currentBranch, defaultBranch, pushedSHA string) (*SyncResult, error) {
 	if currentBranch == defaultBranch {
 		return syncDefaultBranch(ctx, repoPath, defaultBranch)
 	}
@@ -286,7 +296,7 @@ func syncFetched(ctx context.Context, repoPath, currentBranch, defaultBranch str
 		if !hasUpstreamConfigured(ctx, repoPath, currentBranch) {
 			return &SyncResult{Status: SyncStatusSkipped, Detail: detailNoUpstream}, nil
 		}
-		return syncMergedBranch(ctx, repoPath, currentBranch, defaultBranch)
+		return syncMergedBranch(ctx, repoPath, currentBranch, defaultBranch, pushedSHA)
 	}
 	if !HasUpstream(ctx, repoPath) {
 		return &SyncResult{Status: SyncStatusSkipped, Detail: detailNoUpstream}, nil

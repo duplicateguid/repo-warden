@@ -52,14 +52,54 @@ func syncDefaultBranch(ctx context.Context, repoPath, defaultBranch string) (*Sy
 	return &SyncResult{Status: SyncStatusSynced, Detail: "fast-forwarded " + defaultBranch}, nil
 }
 
+const (
+	detailKeptUnpushed = "merged branch %s kept, since it has commits that were never pushed: %d"
+	detailKeptUnknown  = "merged branch %s kept: %s, so it may have commits that were never pushed. Delete it if nothing is missing"
+	// Why it cannot be told whether a merged branch has unpushed commits.
+	reasonPrunedBefore = "its branch on origin was gone before this sync"
+	reasonNotCounted   = "its commits could not be counted"
+)
+
+// keepMergedBranch returns the result of a sync that leaves a merged branch
+// checked out, since deleting it could lose commits, and nil when it cannot.
+// pushedSHA is what origin had of the branch, or "" when that is not known. A
+// commit that the default branch on origin has is not lost either.
+func keepMergedBranch(ctx context.Context, repoPath, branch, defaultBranch, pushedSHA string) (*SyncResult, error) {
+	kept := func(format string, args ...any) *SyncResult {
+		return &SyncResult{Status: SyncStatusSkipped, Detail: fmt.Sprintf(format, args...)}
+	}
+	if pushedSHA == "" {
+		return kept(detailKeptUnknown, branch, reasonPrunedBefore), nil
+	}
+	out, err := run(ctx, repoPath, gitRevList, "--count", localRef(branch), "--not", pushedSHA, remoteRef(defaultBranch))
+	if boundedexec.Interrupted(err) {
+		return nil, fmt.Errorf("counting the unpushed commits of %s: %w", branch, err)
+	}
+	unpushed, convErr := strconv.Atoi(strings.TrimSpace(out))
+	switch {
+	case err != nil || convErr != nil:
+		return kept(detailKeptUnknown, branch, reasonNotCounted), nil
+	case unpushed > 0:
+		return kept(detailKeptUnpushed, branch, unpushed), nil
+	}
+	return nil, nil
+}
+
 // syncMergedBranch handles Phase 2: cleanup of a branch whose remote was pruned.
-// The caller has established that the branch was pushed at some point.
-func syncMergedBranch(ctx context.Context, repoPath, currentBranch, defaultBranch string) (*SyncResult, error) {
+// The caller has established that the branch was pushed at some point. See
+// keepMergedBranch for pushedSHA.
+func syncMergedBranch(ctx context.Context, repoPath, currentBranch, defaultBranch, pushedSHA string) (*SyncResult, error) {
+	if kept, err := keepMergedBranch(ctx, repoPath, currentBranch, defaultBranch, pushedSHA); kept != nil || err != nil {
+		return kept, err
+	}
 	if err := leaveMergedBranch(ctx, repoPath, currentBranch, defaultBranch); err != nil {
 		return resultOf(err)
 	}
-	if err := deleteLocalBranch(ctx, repoPath, currentBranch); boundedexec.Interrupted(err) {
+	switch err := deleteLocalBranch(ctx, repoPath, currentBranch); {
+	case boundedexec.Interrupted(err):
 		return nil, err
+	case err == nil:
+		forgetPushed(ctx, repoPath, currentBranch)
 	}
 	removed := fmt.Sprintf("merged branch %s removed, now on %s", currentBranch, defaultBranch)
 	left, err := realignDefaultBranch(ctx, repoPath, defaultBranch)
@@ -73,7 +113,7 @@ func syncMergedBranch(ctx context.Context, repoPath, currentBranch, defaultBranc
 		return result, nil
 	}
 	if left != "" {
-		return &SyncResult{Status: SyncStatusCleaned, Detail: left}, nil
+		return &SyncResult{Status: SyncStatusCleaned, Detail: left, DivergedBranch: defaultBranch}, nil
 	}
 	return &SyncResult{Status: SyncStatusCleaned, Detail: removed}, nil
 }
@@ -99,7 +139,7 @@ func advanceDefaultBranch(ctx context.Context, repoPath, defaultBranch string) (
 	return local, nil
 }
 
-const detailMergedBranch = "the branch was merged and is to be removed, but has uncommitted changes, which belong to it. Commit, stash or discard them, then sync again"
+const detailMergedBranch = "the branch was merged and is to be removed, but has uncommitted changes, which belong to it. Stash or discard them, then sync again. If you commit them, the branch is kept"
 
 // leaveMergedBranch checks out the default branch, unless there are uncommitted
 // changes. Git would carry some of those over to it.

@@ -143,8 +143,7 @@ func nothingToLose(wt git.WorktreeInfo, req PruneRequest) bool {
 
 // SessionSkipReason says why the live sessions keep a worktree from being
 // pruned, or "" when they do not. worktrees are all the worktrees of its
-// repository. A prune asks again just before each removal, with sessions read
-// then.
+// repository.
 func SessionSkipReason(wt git.WorktreeInfo, worktrees []git.WorktreeInfo, sessions []Session) string {
 	if HasSessionIn(wt.Path, sessions) {
 		return PruneSkipSession

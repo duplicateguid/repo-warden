@@ -307,3 +307,46 @@ func TestPrunerHoldsEachRemoval(t *testing.T) {
 		})
 	}
 }
+
+func TestPrunerLooksAgainBeforeARemoval(t *testing.T) {
+	tests := []struct {
+		name string
+		// again is what the listing before the removal answers.
+		again  []git.WorktreeInfo
+		err    error
+		reason string
+	}{
+		{name: "the listing fails", err: errPrunerBoom, reason: PruneKeptBecause + errPrunerBoom.Error()},
+		{name: "the worktree is gone", again: []git.WorktreeInfo{{Path: prunerRepo, IsMain: true}}, reason: pruneSkipUnlisted},
+		{
+			name:   "it has changes by now",
+			again:  []git.WorktreeInfo{{Path: prunerRepo, IsMain: true}, {Path: prunerLanded, Merged: true, UncommittedChanges: 1}},
+			reason: PruneSkipDirty,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var asked []string
+			p := testPruner(&asked, readOK)
+			list := p.ListWorktrees
+			listings := 0
+			p.ListWorktrees = func(ctx context.Context, repoPath string) ([]git.WorktreeInfo, error) {
+				if listings++; listings == 1 {
+					return list(ctx, repoPath)
+				}
+				return tt.again, tt.err
+			}
+
+			removed, skipped, err := p.Prune(t.Context(), prunerRepo)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(removed) != 0 || len(asked) != 0 {
+				t.Errorf("removed %v, git asked for %v", removed, asked)
+			}
+			if !slices.Contains(skipped, PruneSkip{Path: prunerLanded, Reason: tt.reason}) {
+				t.Errorf("skipped = %v, want %s for %q", skipped, prunerLanded, tt.reason)
+			}
+		})
+	}
+}

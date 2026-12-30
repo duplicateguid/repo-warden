@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"udit.ca/arcanum/internal/git"
@@ -28,6 +29,8 @@ const (
 
 	// reportPrefix starts every line of ReportPrune.
 	reportPrefix = "worktree prune: "
+	// pruneSkipUnlisted is for a worktree that was gone when its turn came.
+	pruneSkipUnlisted = "it is no longer a worktree of the repository"
 	// pruneSyncFailed is why a repository is not pruned after its sync.
 	pruneSyncFailed = "not pruned, because its sync failed"
 )
@@ -120,8 +123,9 @@ type Pruner struct {
 // left, with the reason. Neither slice is nil when the error is.
 //
 // Nothing is removed unless every live session and every protected directory is
-// known: the error is then a *PruneRefusedError. The sessions are read again before each removal. Git
-// removes without --force, so it refuses a worktree that became dirty or locked
+// known: the error is then a *PruneRefusedError. The worktrees and sessions are
+// read again before each removal, and a worktree that PlanPrune no longer picks
+// is left. Git removes without --force, so it refuses a worktree that became dirty or locked
 // after it was listed. Files git ignores do not make a worktree dirty: they are
 // deleted with it.
 func (p Pruner) Prune(ctx context.Context, repoPath string) (removed []string, skipped []PruneSkip, err error) {
@@ -143,7 +147,7 @@ func (p Pruner) Prune(ctx context.Context, repoPath string) (removed []string, s
 	remove, skipped := PlanPrune(p.request(worktrees, protected, snap.Sessions))
 	removed = []string{}
 	for _, wt := range remove {
-		if reason := p.pruneOne(ctx, repoPath, wt, worktrees); reason != "" {
+		if reason := p.pruneOne(ctx, repoPath, wt.Path, protected); reason != "" {
 			skipped = append(skipped, PruneSkip{Path: wt.Path, Reason: reason})
 			continue
 		}
@@ -190,27 +194,46 @@ func (p Pruner) Preview(repoPath string, worktrees []git.WorktreeInfo, snap Snap
 }
 
 // pruneOne removes one worktree a prune picked and returns "", or leaves it and
-// returns the reason. A removal can take long, and so can the wait to hold the
-// worktree, so the sessions are read again after that wait and just before the
-// removal: a session that started since the prune began, or a read that now
-// fails, keeps the worktree.
-func (p Pruner) pruneOne(ctx context.Context, repoPath string, wt git.WorktreeInfo, worktrees []git.WorktreeInfo) string {
-	release, err := p.hold(repoPath, wt.Path)
+// returns the reason. It is held for that, and looked at again once it is.
+func (p Pruner) pruneOne(ctx context.Context, repoPath, path string, protected []string) string {
+	release, err := p.hold(repoPath, path)
 	if err != nil {
 		return err.Error()
 	}
 	defer release()
+	if reason := p.recheck(ctx, repoPath, path, protected); reason != "" {
+		return reason
+	}
+	if err := p.RemoveWorktree(ctx, repoPath, path); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+// recheck says why the worktree at path is no longer to be removed, or "" when
+// it still is. A removal can take long, and so can the wait to hold a worktree:
+// meanwhile a session can have moved in, or a commit can have been made that,
+// in a detached worktree, the removal would lose.
+func (p Pruner) recheck(ctx context.Context, repoPath, path string, protected []string) string {
+	worktrees, err := p.ListWorktrees(ctx, repoPath)
+	if err != nil {
+		return PruneKeptBecause + err.Error()
+	}
+	// The sessions are read after the listing, which takes the longer.
 	snap, err := p.Sessions()
 	if refusal := PruneRefusal(snap, err, p.RegistryDir); refusal != "" {
 		return PruneKeptBecause + refusal
 	}
-	if reason := SessionSkipReason(wt, worktrees, snap.Sessions); reason != "" {
-		return reason
+	remove, skipped := PlanPrune(p.request(worktrees, protected, snap.Sessions))
+	if slices.ContainsFunc(remove, func(wt git.WorktreeInfo) bool { return wt.Path == path }) {
+		return ""
 	}
-	if err := p.RemoveWorktree(ctx, repoPath, wt.Path); err != nil {
-		return err.Error()
+	for _, skip := range skipped {
+		if skip.Path == path {
+			return skip.Reason
+		}
 	}
-	return ""
+	return pruneSkipUnlisted
 }
 
 // hold is Hold, which may be nil.

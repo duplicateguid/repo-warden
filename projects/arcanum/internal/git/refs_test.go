@@ -242,8 +242,15 @@ func TestOnRemoteBranch(t *testing.T) {
 			if !errors.Is(err, tt.wantErr) || (res == nil) != (tt.wantErr != nil) {
 				t.Fatalf("onRemoteBranch() = %+v, %v, want the error %v", res, err, tt.wantErr)
 			}
-			if res != nil && res.DivergedBranch != tt.wantDiverged {
-				t.Errorf("DivergedBranch = %q, want %q", res.DivergedBranch, tt.wantDiverged)
+			if res == nil {
+				return
+			}
+			wantFrom := ""
+			if tt.wantDiverged != "" {
+				wantFrom = "origin/" + tt.wantDiverged
+			}
+			if res.DivergedBranch != tt.wantDiverged || res.DivergedFrom != wantFrom {
+				t.Errorf("diverged %q from %q, want %q from %q", res.DivergedBranch, res.DivergedFrom, tt.wantDiverged, wantFrom)
 			}
 		})
 	}

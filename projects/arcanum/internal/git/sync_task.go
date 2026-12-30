@@ -62,7 +62,7 @@ func onRemoteBranch(ctx context.Context, repoPath, branch, savedHead string, res
 	_, err := run(ctx, repoPath, gitSubcmdMergeBase, flagIsAncestor, savedHead, remoteRef(branch))
 	switch {
 	case answeredNo(err):
-		res.DivergedBranch = branch
+		res.DivergedBranch, res.DivergedFrom = branch, remoteOriginPrefix+branch
 	case err != nil:
 		return nil, fmt.Errorf("comparing %s with %s%s: %w", branch, remoteOriginPrefix, branch, err)
 	}
@@ -99,7 +99,7 @@ func (b *taskBranch) integrateRemote(ctx context.Context) (*SyncResult, error) {
 	}
 	if hasLocalMergeCommits(ctx, repoPath, branch, b.start) {
 		res := localMergesResult(branch)
-		res.DivergedBranch = branch
+		res.DivergedBranch, res.DivergedFrom = branch, remoteOriginPrefix+branch
 		return res, nil
 	}
 	remote := remoteRef(branch)
@@ -167,7 +167,7 @@ func (b *taskBranch) nothingInTheWayLater(ctx context.Context, remote string) er
 func (b *taskBranch) localMergesOnDefault(ctx context.Context) *SyncResult {
 	res := localMergesResultFor(b.defaultBranch, restoreHead(ctx, b.repoPath, b.back))
 	if !containsRemoteCommits(ctx, b.repoPath, b.defaultBranch) {
-		res.DivergedBranch = b.name
+		res.DivergedBranch, res.DivergedFrom = b.name, remoteOriginPrefix+b.defaultBranch
 	}
 	return res
 }

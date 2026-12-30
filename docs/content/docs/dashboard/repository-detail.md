@@ -78,7 +78,7 @@ While the daemon runs, it scans in the background each tracked repository whose 
 
 - The daemon looks for repositories that are due about a minute after it starts, and again an hour after it has finished with those it found. It takes one at a time: those never scanned first, then the longest ago. Frozen repositories are included. A repository whose directory is missing, such as one on a drive that is not mounted, is left out and keeps its last result.
 - It does not rebuild SBOMs that exist. A golem repository without SBOMs is built first.
-- A scan that you start, or that follows a sync or a search for repositories, goes first. It stops a background scan that is running, which saves nothing and runs again afterwards.
+- A scan that you start, or that follows a sync or a search for repositories, goes first. It stops a background scan that is running, which saves nothing and runs again afterwards, unless yours is of the same repository.
 - A background scan that a stop or restart of the daemon cuts off keeps the last result, and is picked up again about a minute after the next start.
 - On Linux, the build and scan commands of a background scan run at `nice 19` and in the idle I/O class. That does not reach work that another process does for them, such as an image build in the Docker daemon.
 - A background scan [notifies](../../configuration/notifications/#background-scans) only when it finds more vulnerabilities than the last completed scan did.

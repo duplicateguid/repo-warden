@@ -28,7 +28,7 @@ All paths begin `/api/repos/:id/security`.
     "cve": "CVE-2026-0001", "severity": "High" }] }
 ```
 
-Scans run one at a time. A scan started here goes ahead of the background ones of the [daily scan](../../dashboard/repository-detail/#daily-scan), and stops one that is running, which runs again afterwards.
+Scans run one at a time. A scan started here goes ahead of the background ones of the [daily scan](../../dashboard/repository-detail/#daily-scan), and stops one that is running, which runs again afterwards unless yours is of the same repository.
 
 A `failed` result carries `lastCompletedTotal`, the number of vulnerabilities that the last completed scan found, when that is more than zero.
 

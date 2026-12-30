@@ -67,7 +67,7 @@ Each category has:
 
 ## Background scans
 
-A scan of the [daily scan](../../dashboard/repository-detail/#daily-scan) raises `security.scan.complete` as a notification only when it finds more vulnerabilities than the last completed scan did; for a repository with no completed scan, when it finds any. Otherwise, and when it fails, the dashboard updates and no notification, toast or desktop popup appears. These rules come before the settings on this page, which then apply to what is left.
+A scan of the [daily scan](../../dashboard/repository-detail/#daily-scan) raises `security.scan.complete` as a notification only when it finds more vulnerabilities than the last completed scan did; for a repository with no completed scan, when it finds any. Otherwise the dashboard updates when the scan completes, and no notification, toast or desktop popup appears. A failed one raises nothing either, and shows the next time the page loads the repository. These rules come before the settings on this page, which then apply to what is left.
 
 ## `digest`
 

@@ -20,7 +20,7 @@ You do not have to create it. Until it exists, Arcanum runs with the defaults, a
 
 ## When changes apply
 
-A running daemon notices edits to the file, including those made by `arc` commands, the next time it reads or saves the config for the dashboard, or at the end of a scheduled sync. It ignores a file that is blank or cannot be parsed, such as one caught while an editor is rewriting it, and keeps its current settings.
+A running daemon notices edits to the file, including those made by `arc` commands, the next time it reads or saves the config for the dashboard, at the end of a scheduled sync, or when the [daily scan](../repositories-and-sync/#daily_scan) looks for repositories: about a minute after start and then about hourly, also with `daily_scan` off. It ignores a file that is blank or cannot be parsed, such as one caught while an editor is rewriting it, and keeps its current settings.
 
 These keys are read only when the daemon starts, so restart it after changing them: `server_port`, `listen_address`, `allowed_origins`, `tls`, `zellij_reap_interval_minutes`, `zellij_reap_min_age_minutes` and `auto_update`.
 

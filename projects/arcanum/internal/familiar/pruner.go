@@ -100,6 +100,10 @@ type Pruner struct {
 	ListWorktrees func(ctx context.Context, repoPath string) ([]git.WorktreeInfo, error)
 	// RemoveWorktree removes without force.
 	RemoveWorktree func(ctx context.Context, repoPath, worktreePath string) error
+	// Hold, when set, keeps others from changing a worktree until release is
+	// called. Each removal is made with its worktree held, and one that cannot
+	// be held is left, with the error as the reason.
+	Hold func(repoPath, worktreePath string) (release func(), err error)
 	// Sessions reads the live sessions.
 	Sessions    func() (Snapshot, error)
 	RegistryDir string
@@ -186,10 +190,16 @@ func (p Pruner) Preview(repoPath string, worktrees []git.WorktreeInfo, snap Snap
 }
 
 // pruneOne removes one worktree a prune picked and returns "", or leaves it and
-// returns the reason. A removal can take long, so the sessions are read again
-// just before each one: a session that started since the prune began, or a
-// read that now fails, keeps the worktree.
+// returns the reason. A removal can take long, and so can the wait to hold the
+// worktree, so the sessions are read again after that wait and just before the
+// removal: a session that started since the prune began, or a read that now
+// fails, keeps the worktree.
 func (p Pruner) pruneOne(ctx context.Context, repoPath string, wt git.WorktreeInfo, worktrees []git.WorktreeInfo) string {
+	release, err := p.hold(repoPath, wt.Path)
+	if err != nil {
+		return err.Error()
+	}
+	defer release()
 	snap, err := p.Sessions()
 	if refusal := PruneRefusal(snap, err, p.RegistryDir); refusal != "" {
 		return PruneKeptBecause + refusal
@@ -201,6 +211,14 @@ func (p Pruner) pruneOne(ctx context.Context, repoPath string, wt git.WorktreeIn
 		return err.Error()
 	}
 	return ""
+}
+
+// hold is Hold, which may be nil.
+func (p Pruner) hold(repoPath, worktreePath string) (func(), error) {
+	if p.Hold == nil {
+		return func() {}, nil
+	}
+	return p.Hold(repoPath, worktreePath)
 }
 
 // ReportPrune prunes one repository and writes what was removed, what was kept

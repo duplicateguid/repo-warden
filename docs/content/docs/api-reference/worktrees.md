@@ -45,12 +45,16 @@ DELETE /api/repos/:id/worktrees
 
 Runs `git worktree remove`; the branch is kept. **Files git ignores in the worktree are deleted too.** `path` must be as listed; `force` removes a dirty or locked worktree. To remove several, send one request each. The response is the refreshed list.
 
+The removal [holds the worktree](../repositories/#one-change-at-a-time): it is refused while the worktree is being synced, and waits while another worktree of the repository is. The sessions are read after that wait.
+
 | Status | Why |
 |--------|-----|
 | `400` | No `path`, or it is the main worktree |
 | `404` | Not a worktree of this repository |
 | `409` | A live agent session is in it, or the sessions cannot all be read. `force` does not override this |
-| `500` | git refused to remove it |
+| `409` | The worktree is being synced or changed: `already syncing` |
+| `500` | git refused to remove it, or the request was closed while it waited |
+| `503` | The daemon is stopping or restarting |
 
 ## Prune Worktrees
 
@@ -73,6 +77,6 @@ Optional body:
   "skipped": [{ "path": "/home/user/Git/my-project-feature", "reason": "a live agent session is in it" }] }
 ```
 
-A worktree is skipped, with the reason, when a live session is in it (or a session's directory is unknown), it is locked, has uncommitted or untracked files or conflicts, contains another worktree or tracked repository, is no longer recognised by git, is in another state, or git refuses. A Claude subagent worktree is also kept while any session is live in the repository.
+A worktree is skipped, with the reason, when a live session is in it (or a session's directory is unknown), it is locked, has uncommitted or untracked files or conflicts, contains another worktree or tracked repository, is no longer recognised by git, is in another state, or git refuses. A Claude subagent worktree is also kept while any session is live in the repository. Each removal holds its worktree as [Remove Worktree](#remove-worktree) does: one that is being synced is skipped with `already syncing`, and the scheduled clean-up does the same.
 
 `400` for an invalid body. `409` when the live sessions, or the worktrees of another tracked repository, cannot all be read: nothing is removed.

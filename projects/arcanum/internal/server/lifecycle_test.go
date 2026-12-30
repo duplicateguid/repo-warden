@@ -83,7 +83,7 @@ func (g *slowSync) AmendAndPush(ctx context.Context, repoPath, _ string, _ bool)
 	return g.Pull(ctx, repoPath)
 }
 
-func (g *slowSync) SyncRepo(ctx context.Context, repoPath string) (*git.SyncResult, error) {
+func (g *slowSync) SyncRepo(ctx context.Context, repoPath string, _ ...git.SyncOption) (*git.SyncResult, error) {
 	g.started <- repoPath
 	if g.ignoresStop {
 		ctx = context.WithoutCancel(ctx)

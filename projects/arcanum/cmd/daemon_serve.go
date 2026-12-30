@@ -58,7 +58,10 @@ func serveForeground(parent context.Context, opts foregroundServeConfig) error {
 		BaseContext:       srv.BaseContext,
 		ReadHeaderTimeout: readHeaderTimeout,
 	}
-	runForegroundHTTPServer(ctx, fail, httpServer, opts, func() { life.shutdown(httpServer, updateDone) })
+	// The rebases that an agent had when a daemon last ended are rolled back by
+	// the one that has the port: a second daemon must leave them alone.
+	runForegroundHTTPServer(ctx, fail, httpServer, opts, srv.RecoverRebases,
+		func() { life.shutdown(httpServer, updateDone) })
 	return failure(ctx)
 }
 
@@ -86,17 +89,19 @@ func failure(ctx context.Context) error {
 
 // runForegroundHTTPServer serves until ctx ends, then calls shutdown, which has
 // to shut httpServer down, and returns once that is done and no listener is left.
-// The configured port not being served is a failure, which ends ctx.
+// The configured port not being served is a failure, which ends ctx. bound is
+// called once the port is had, and not at all when it cannot be.
 func runForegroundHTTPServer(
 	ctx context.Context,
 	fail context.CancelCauseFunc,
 	httpServer *http.Server,
 	opts foregroundServeConfig,
+	bound func(),
 	shutdown func(),
 ) {
 	var listeners sync.WaitGroup
 	listeners.Go(func() {
-		if err := listenAndServe(httpServer, opts.tls); !errors.Is(err, http.ErrServerClosed) {
+		if err := listenAndServe(httpServer, opts.tls, bound); !errors.Is(err, http.ErrServerClosed) {
 			fail(err)
 		}
 	})
@@ -106,11 +111,18 @@ func runForegroundHTTPServer(
 	listeners.Wait()
 }
 
-func listenAndServe(httpServer *http.Server, tlsConfig foregroundTLSConfig) error {
-	if tlsConfig.enabled {
-		return httpServer.ListenAndServeTLS(tlsConfig.certFile, tlsConfig.keyFile)
+// listenAndServe binds the address of httpServer, calls bound and serves.
+func listenAndServe(httpServer *http.Server, tlsConfig foregroundTLSConfig, bound func()) error {
+	ln, err := net.Listen("tcp", httpServer.Addr)
+	if err != nil {
+		return err
 	}
-	return httpServer.ListenAndServe()
+	defer func() { _ = ln.Close() }()
+	bound()
+	if tlsConfig.enabled {
+		return httpServer.ServeTLS(ln, tlsConfig.certFile, tlsConfig.keyFile)
+	}
+	return httpServer.Serve(ln)
 }
 
 // servePrivilegedListener additionally serves the already-bound low-port

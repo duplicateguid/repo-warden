@@ -32,10 +32,18 @@ func (s *Server) pruner(ctx context.Context) familiar.Pruner {
 
 // holdWorktree holds a worktree for a prune to remove it, so that no sync is at
 // work in it. waiting is for the wait until another worktree of the repository
-// is done.
+// is done. A worktree with a rebase that an agent has is not held: it is kept.
 func (s *Server) holdWorktree(waiting context.Context) func(repoPath, worktreePath string) (func(), error) {
 	return func(repoPath, worktreePath string) (func(), error) {
-		return s.locks.AcquireWorktree(waiting, repoPath, worktreePath)
+		release, err := s.locks.AcquireWorktree(waiting, repoPath, worktreePath)
+		if err != nil {
+			return nil, err
+		}
+		if s.agentAt(worktreePath) {
+			release()
+			return nil, errAgentAtWork
+		}
+		return release, nil
 	}
 }
 

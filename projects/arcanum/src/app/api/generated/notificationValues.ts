@@ -10,6 +10,24 @@ import type { DigestWindow, NotificationCategory, NotificationPreferences, Sever
 export const NOTIFICATION_SESSION_WAITING = 'session_waiting';
 
 /**
+ * `NOTIFICATION_REBASE_HANDED_OVER` is emitted when a sync hands a rebase that stopped
+ * on a conflict to an agent. See RebaseHandedOver.
+ */
+export const NOTIFICATION_REBASE_HANDED_OVER = 'refresh.rebase.handed_over';
+
+/**
+ * `NOTIFICATION_REBASE_RESOLVED` is emitted when what the agent made of such a rebase
+ * was accepted and pushed. See RebaseResolved.
+ */
+export const NOTIFICATION_REBASE_RESOLVED = 'refresh.rebase.resolved';
+
+/**
+ * `NOTIFICATION_REBASE_ROLLED_BACK` is emitted when such a rebase was not accepted or
+ * pushed: it was rolled back, or could not be. See RebaseRolledBack.
+ */
+export const NOTIFICATION_REBASE_ROLLED_BACK = 'refresh.rebase.rolled_back';
+
+/**
  * `SESSION_WAITING_CATEGORY` is the preference category of EventSessionWaiting,
  * which notification.CategoryOf looks up because the type name has no
  * "category." prefix.

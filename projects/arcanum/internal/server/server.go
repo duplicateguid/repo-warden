@@ -83,6 +83,9 @@ type Server struct {
 	syncStates      *syncstate.Store
 	securityScanner *security.Scanner
 	securityFixer   *security.Fixer
+	// assist hands rebases that syncs leave stopped to an agent. See
+	// rebase_assist.go.
+	assist rebaseAssist
 
 	// copilotModels discovers the model catalogue of the installed Copilot CLI.
 	copilotModels *copilotmodels.Lister
@@ -250,6 +253,7 @@ func New(cfg *config.Config, logWriter io.Writer, version string, opts ...Server
 	s.copilotModels = copilotmodels.NewLister()
 	s.securityFixer.SetAgentProvider(s.resolveFixAgent)
 	s.initFamiliars(defaultSessionSource(s.logf), familiar.DefaultLineageDirs(), s.triggerPRRefresh)
+	s.initRebaseAssist(config.ConfigDir())
 
 	for _, o := range opts {
 		o(s)
@@ -307,6 +311,7 @@ func NewWithDeps(cfg *config.Config, gitSvc GitService, scanSvc Scanner, saver C
 		to.sessionSource = noSessions{}
 	}
 	s.initFamiliars(to.sessionSource, to.lineageDirs, nil)
+	s.initRebaseAssist(to.runeDir) // reuse temp dir in tests
 
 	s.setupRoutes()
 	return s
@@ -320,6 +325,7 @@ func (s *Server) SetScheduler(sched *scheduler.Scheduler) {
 	s.scheduler = sched
 	sched.SetLocks(s.locks)
 	sched.SetSyncStates(s.syncStates)
+	sched.SetSync(s.scheduledSync)
 	sched.SetAfterSync(s.afterScheduledSync)
 	if s.eventBus != nil {
 		sched.SetEventBus(s.eventBus)

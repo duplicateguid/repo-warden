@@ -9,7 +9,7 @@
 // see Recover.
 //
 // Entry points: New, Resolver.Start, Resolver.Recover, Resolver.Job,
-// Resolver.Cancel and Resolver.Stop.
+// Resolver.Holds, Resolver.HoldsRepository, Resolver.Cancel and Resolver.Stop.
 package rebaseassist
 
 import (
@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"time"
 
@@ -50,6 +51,7 @@ var (
 
 	errCancelled = errors.New("cancelled by user")
 	errCutOff    = errors.New("cut off by a restart of Arcanum")
+	errShutDown  = errors.New("stopped because Arcanum was stopping or restarting")
 )
 
 // Settle accepts or rolls back the rebase of a job whose agent, and all of its
@@ -175,6 +177,37 @@ func (r *Resolver) Job(repoID string) (Job, bool) {
 	return e.snapshot(), true
 }
 
+// Holds reports whether the working tree at path has a job whose rebase is not
+// dealt with: one that waits for an agent, has one or is to be settled. Such a
+// working tree is not to be removed.
+func (r *Resolver) Holds(path string) bool {
+	path = git.CanonicalPath(path)
+	return slices.ContainsFunc(r.held(), func(held string) bool {
+		return git.CanonicalPath(held) == path
+	})
+}
+
+// HoldsRepository is Holds for every working tree of the repository at repoPath.
+func (r *Resolver) HoldsRepository(ctx context.Context, repoPath string) bool {
+	repository := git.CanonicalRepoKey(ctx, repoPath)
+	// Outside the mutex, for it runs git.
+	return slices.ContainsFunc(r.held(), func(held string) bool {
+		return git.CanonicalRepoKey(ctx, held) == repository
+	})
+}
+
+// held returns the working trees of the jobs whose rebase is not dealt with.
+func (r *Resolver) held() (paths []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, e := range r.jobs {
+		if !e.settled {
+			paths = append(paths, e.job.Kept.RepoPath)
+		}
+	}
+	return paths
+}
+
 // Cancel stops the agent of a repository's job, or takes the job out of the
 // queue. It reports whether there was such a job. It does not wait: Settle is
 // called with StatusStopped once the agent has ended.
@@ -192,7 +225,7 @@ func (r *Resolver) Cancel(repoID string) bool {
 // Stop stops the agents and starts no more. It does not wait: the channel it
 // returns is closed once they, and the calls of Settle, have ended.
 func (r *Resolver) Stop() (ended <-chan struct{}) {
-	r.work.Stop(ErrStopped)
+	r.work.Stop(errShutDown)
 	return r.work.Close()
 }
 

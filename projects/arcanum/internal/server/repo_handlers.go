@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -189,8 +190,11 @@ func (s *Server) handleDeleteRepo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := os.RemoveAll(repoPath); err != nil {
-		writeJSON(w, http.StatusInternalServerError, errorBody("failed to delete directory: "+err.Error()))
+	// Held, so that no sync hands a rebase of it to an agent meanwhile.
+	if err := s.whileHeld(r, repoPath, func(ctx context.Context) error {
+		return s.removeRepository(ctx, repoPath)
+	}); err != nil {
+		writeChangeError(w, err)
 		return
 	}
 
@@ -201,4 +205,16 @@ func (s *Server) handleDeleteRepo(w http.ResponseWriter, r *http.Request) {
 	s.syncStates.Forget(repoPath)
 
 	writeJSON(w, http.StatusOK, map[string]string{"deleted": repoPath})
+}
+
+// removeRepository deletes the repository at repoPath, unless an agent has a
+// rebase in any of its worktrees, which would go or break with it.
+func (s *Server) removeRepository(ctx context.Context, repoPath string) error {
+	if s.assist.resolver != nil && s.assist.resolver.HoldsRepository(ctx, repoPath) {
+		return errAgentAtWork
+	}
+	if err := os.RemoveAll(repoPath); err != nil {
+		return fmt.Errorf("failed to delete directory: %w", err)
+	}
+	return nil
 }

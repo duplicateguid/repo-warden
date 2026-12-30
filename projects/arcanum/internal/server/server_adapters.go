@@ -17,7 +17,7 @@ type GitService interface {
 	Pull(ctx context.Context, repoPath string) error
 	AmendAndPush(ctx context.Context, repoPath string, message string, push bool) error
 	GetLastCommitMessage(ctx context.Context, repoPath string) (string, error)
-	SyncRepo(ctx context.Context, repoPath string) (*git.SyncResult, error)
+	SyncRepo(ctx context.Context, repoPath string, options ...git.SyncOption) (*git.SyncResult, error)
 	ListWorktrees(ctx context.Context, repoPath string) ([]git.WorktreeInfo, error)
 	WorktreePaths(ctx context.Context, repoPath string) ([]string, error)
 	RemoveWorktree(ctx context.Context, repoPath, worktreePath string, force bool) error
@@ -59,8 +59,8 @@ func (defaultGitService) GetLastCommitMessage(ctx context.Context, repoPath stri
 	return git.GetLastCommitMessage(ctx, repoPath)
 }
 
-func (defaultGitService) SyncRepo(ctx context.Context, repoPath string) (*git.SyncResult, error) {
-	return git.SyncRepo(ctx, repoPath)
+func (defaultGitService) SyncRepo(ctx context.Context, repoPath string, options ...git.SyncOption) (*git.SyncResult, error) {
+	return git.SyncRepo(ctx, repoPath, options...)
 }
 
 func (defaultGitService) WorktreePaths(ctx context.Context, repoPath string) ([]string, error) {

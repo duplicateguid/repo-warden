@@ -1,6 +1,7 @@
 package git
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -296,5 +297,55 @@ func TestSubmoduleStates(t *testing.T) {
 	}
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("states() = %+v, %v, want %+v", got, err, want)
+	}
+}
+
+// TestKeptRebaseAcceptFollowsSubmodules has upstream move a submodule in the
+// update that conflicts: Accept brings it along, as a sync does.
+func TestKeptRebaseAcceptFollowsSubmodules(t *testing.T) {
+	e := newSubmoduleEnv(t)
+	gitRun(t, e.mine, "checkout", "-b", sharedBranch+"-task")
+	writeAndCommit(t, e.mine, fileMine, ownEdit, ownChange)
+	gitRun(t, e.mine, "push", "-u", "origin", sharedBranch+"-task")
+	writeAndCommit(t, e.theirs, fileMine, upstreamEdit, "upstream change")
+	gitRun(t, e.theirs, "push", "origin", "main")
+	kept := e.keep()
+	e.resolve(kept, fileMine, resolvedEdit)
+
+	res, err := kept.Accept(t.Context())
+
+	if err != nil || res.Status != SyncStatusSynced || !res.Changed {
+		t.Fatalf("Accept() = %+v, %v, want it synced", res, err)
+	}
+	assertFile(t, e.mineLib(), fileLib, libNew)
+	if status := e.status(); status != "" {
+		t.Errorf("status = %q, want the submodule at the recorded commit", status)
+	}
+}
+
+// TestKeptRebaseFollowSubmodules has an update that cannot be told or done.
+func TestKeptRebaseFollowSubmodules(t *testing.T) {
+	stopped, cancel := context.WithCancel(t.Context())
+	cancel()
+	tests := []struct {
+		name   string
+		ctx    context.Context
+		noted  KeptSubmodules
+		answer error
+		want   string
+	}{
+		{name: "setting off", ctx: t.Context(), want: SyncStatusSynced},
+		{name: "not known", ctx: t.Context(), noted: KeptSubmodules{Follow: true, Unknown: "git failed"}, want: SyncStatusFailed},
+		{name: "interrupted", ctx: stopped, noted: KeptSubmodules{Follow: true}, answer: errStopped, want: SyncStatusFailed},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			useMock(t, newMock(map[string]resp{testRepo + " submodule status --recursive": {err: tt.answer}}))
+			kept := &KeptRebase{RepoPath: testRepo, Submodules: tt.noted}
+			got := kept.followSubmodules(tt.ctx, &SyncResult{Status: SyncStatusSynced, Detail: "rebased"})
+			if got.Status != tt.want || !strings.HasPrefix(got.Detail, "rebased") {
+				t.Errorf("followSubmodules() = %+v, want %s", got, tt.want)
+			}
+		})
 	}
 }

@@ -466,7 +466,7 @@ func runSyncTaskCase(t *testing.T, tt syncTaskCase) {
 	r := &seqRunner{responses: tt.mock}
 	SetRunner(r)
 	t.Cleanup(func() { SetRunner(execRunner{}) })
-	got, err := syncTaskBranch(t.Context(), testRepo, "feature", "main")
+	got, err := syncTaskBranch(t.Context(), testRepo, "feature", "main", syncOptions{})
 	if tt.wantErr {
 		if err == nil {
 			t.Fatal("expected error, got nil")

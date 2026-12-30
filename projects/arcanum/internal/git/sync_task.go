@@ -80,6 +80,8 @@ type taskBranch struct {
 	// fast-forward took it. A fast-forward is kept, since it loses nothing, and
 	// going back from it with uncommitted changes would unstage them.
 	back string
+	// keep has a rebase that stops on a conflict left as it is: see rebase.
+	keep bool
 }
 
 // integrateRemote rebases the local branch onto origin/<branch> (the equivalent
@@ -125,7 +127,10 @@ func (b *taskBranch) replayOntoRemote(ctx context.Context, remote string) (*Sync
 	if err := readyToRebase(ctx, b.repoPath, b.name, remote); err != nil {
 		return resultOf(err)
 	}
-	err := rebaseOrGoBack(ctx, b.repoPath, b.name, remote, b.back)
+	kept, err := b.rebase(ctx, remote, false)
+	if kept != nil {
+		return handedOver(kept), nil
+	}
 	if conflict := (*conflictError)(nil); errors.As(err, &conflict) {
 		return b.stopDiverged(ctx, conflict.restore)
 	}
@@ -210,15 +215,25 @@ func (b *taskBranch) moveOntoDefault(ctx context.Context) (*SyncResult, error) {
 		}
 		return result, nil
 	}
-	err = rebaseOrGoBack(ctx, repoPath, b.name, remote, b.back)
+	kept, err := b.rebase(ctx, remote, true)
+	if kept != nil {
+		return handedOver(kept), nil
+	}
 	if conflict := (*conflictError)(nil); errors.As(err, &conflict) {
-		detail := withRestore(fmt.Sprintf("rebase conflicts (auto-aborted): %s", conflict.err), conflict.restore)
-		return &SyncResult{Status: SyncStatusFailed, Detail: detail}, nil
+		return defaultConflictResult(conflict.err.Error(), conflict.restore), nil
 	}
 	if err != nil {
 		return resultOf(err)
 	}
 	return nil, nil
+}
+
+// defaultConflictResult is how a sync ends when the rebase onto the default
+// branch conflicted and was aborted. restoreErr is why the branch was not put
+// back, unless it was.
+func defaultConflictResult(conflict string, restoreErr error) *SyncResult {
+	detail := withRestore("rebase conflicts (auto-aborted): "+conflict, restoreErr)
+	return &SyncResult{Status: SyncStatusFailed, Detail: detail}
 }
 
 // push pushes the branch, unless origin has it already, with an explicit lease
@@ -265,7 +280,7 @@ func (b *taskBranch) undoPush(ctx context.Context, newHead string, pushErr error
 
 // syncTaskBranch handles Phase 3: integrate the remote branch, rebase onto
 // default, then push.
-func syncTaskBranch(ctx context.Context, repoPath, branch, defaultBranch string) (*SyncResult, error) {
+func syncTaskBranch(ctx context.Context, repoPath, branch, defaultBranch string, options syncOptions) (*SyncResult, error) {
 	start, err := getCurrentHead(ctx, repoPath)
 	if err != nil {
 		return nil, err
@@ -274,7 +289,7 @@ func syncTaskBranch(ctx context.Context, repoPath, branch, defaultBranch string)
 	if err != nil {
 		return nil, err
 	}
-	b := &taskBranch{repoPath: repoPath, name: branch, defaultBranch: defaultBranch, remoteSHA: remoteSHA, start: start, back: start}
+	b := &taskBranch{repoPath: repoPath, name: branch, defaultBranch: defaultBranch, remoteSHA: remoteSHA, start: start, back: start, keep: options.keepConflict}
 	if res, err := b.integrateRemote(ctx); res != nil || err != nil {
 		return res, err
 	}

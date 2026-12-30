@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -42,6 +43,11 @@ type SyncResult struct {
 	// branch that it was to be updated from both have commits of their own. It is
 	// empty for every other result.
 	DivergedBranch string `json:"-"`
+	// Kept is the rebase that stopped on a conflict and was left so, for a sync
+	// that was asked to with KeepConflict. The result is then SyncStatusSkipped,
+	// and Changed false: its KeptRebase.Accept or KeptRebase.RollBack says what
+	// came of the repository.
+	Kept *KeptRebase `json:"-"`
 }
 
 // GetDefaultBranch returns the default branch name (e.g. "main", "master",
@@ -84,12 +90,18 @@ func operationInProgress(ctx context.Context, repoPath string) (bool, error) {
 	if err != nil {
 		return false, onlyInterrupted(err)
 	}
+	return holdsOperation(dir), nil
+}
+
+// holdsOperation reports whether a git directory has the state of a rebase, a
+// merge, a cherry-pick or a revert.
+func holdsOperation(dir string) bool {
 	for _, name := range operationHeads {
 		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
-			return true, nil
+			return true
 		}
 	}
-	return holdsRebase(dir), nil
+	return holdsRebase(dir)
 }
 
 // remoteRefExists reports whether the given remote-tracking ref exists. The
@@ -192,17 +204,25 @@ func hasUpstreamConfigured(ctx context.Context, repoPath, branch string) bool {
 // so is the branch, except that a task branch can have been fast-forwarded to
 // origin/<branch> before. See ADR 026.
 //
-// A failed rebase or push restores the original state. A repo is skipped when a
-// rebase, merge, cherry-pick or revert is in progress.
+// A failed rebase or push restores the original state, except for a rebase that
+// stops on a conflict with KeepConflict among the options, which is left stopped
+// in the working tree: see SyncResult.Kept. A repo is skipped when a rebase,
+// merge, cherry-pick or revert is in progress, or when its branch holds the
+// result of a kept rebase that was neither accepted nor rolled back.
 //
 // Ending ctx stops a fetch or push, lets a local change finish, and still does
 // what the sync owes the repository (abort, reset). Unless the sync was already
 // done or blocked, the error is then that of ctx. See ADR 019.
-func SyncRepo(ctx context.Context, repoPath string) (*SyncResult, error) {
+func SyncRepo(ctx context.Context, repoPath string, options ...SyncOption) (*SyncResult, error) {
+	var chosen syncOptions
+	for _, set := range options {
+		set(&chosen)
+	}
 	before := headOrNone(ctx, repoPath)
-	result, err := syncUnlessInterrupted(ctx, repoPath)
-	if err != nil {
-		return nil, err
+	result, err := syncUnlessInterrupted(ctx, repoPath, chosen)
+	if err != nil || result.Kept != nil {
+		// HEAD is detached in a stopped rebase, which is not a change to act on.
+		return result, err
 	}
 	// What a sync says it did is not all that can have moved the branch, so the
 	// commits are compared too.
@@ -221,16 +241,16 @@ func headOrNone(ctx context.Context, repoPath string) string {
 }
 
 // syncUnlessInterrupted is SyncRepo without the comparison of the commits.
-func syncUnlessInterrupted(ctx context.Context, repoPath string) (*SyncResult, error) {
+func syncUnlessInterrupted(ctx context.Context, repoPath string, options syncOptions) (*SyncResult, error) {
 	if left, err := recoverStashes(ctx, repoPath); left != nil || err != nil {
 		return left, err
 	}
-	result, err := syncRepo(ctx, repoPath)
+	result, err := syncRepo(ctx, repoPath, options)
 	blocked := err == nil && result.Status == SyncStatusBlocked
 	if ctxErr := ctx.Err(); ctxErr != nil && !blocked && !syncDone(result, err) {
 		// What git could not be asked any more reads as an answer, such as "no
 		// upstream branch", so the result does not hold. One that names files does.
-		return nil, fmt.Errorf("sync interrupted: %w", ctxErr)
+		return nil, errors.Join(fmt.Errorf("sync interrupted: %w", ctxErr), rollBackInterrupted(ctx, result))
 	}
 	return result, err
 }
@@ -244,7 +264,7 @@ func syncDone(result *SyncResult, err error) bool {
 	return result.Status == SyncStatusSynced || result.Status == SyncStatusUnchanged || result.Status == SyncStatusCleaned
 }
 
-func syncRepo(ctx context.Context, repoPath string) (*SyncResult, error) {
+func syncRepo(ctx context.Context, repoPath string, options syncOptions) (*SyncResult, error) {
 	busy, err := operationInProgress(ctx, repoPath)
 	if err != nil {
 		return nil, err
@@ -260,19 +280,28 @@ func syncRepo(ctx context.Context, repoPath string) (*SyncResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	if waiting, err := awaitingCheck(ctx, repoPath, currentBranch); waiting != nil || err != nil {
+		return waiting, err
+	}
 	if err := FetchAll(ctx, packageRunner{}, repoPath, remoteOrigin); err != nil {
 		return nil, err
 	}
 	submodules := ReadSubmodules(ctx, packageRunner{}, repoPath)
-	result, err := syncFetched(ctx, repoPath, currentBranch, defaultBranch)
+	result, err := syncFetched(ctx, repoPath, currentBranch, defaultBranch, options)
+	if result != nil && result.Kept != nil {
+		result.Kept.Submodules = submodules.note()
+	}
 	if !syncDone(result, err) {
 		return result, err
+	}
+	if currentBranch != defaultBranch && currentBranch != detachedHead {
+		deleteRef(ctx, repoPath, preRebaseRef(currentBranch))
 	}
 	return submodulesResult(ctx, submodules, result)
 }
 
 // syncFetched updates the checked-out branch from what was just fetched.
-func syncFetched(ctx context.Context, repoPath, currentBranch, defaultBranch string) (*SyncResult, error) {
+func syncFetched(ctx context.Context, repoPath, currentBranch, defaultBranch string, options syncOptions) (*SyncResult, error) {
 	if currentBranch == defaultBranch {
 		return syncDefaultBranch(ctx, repoPath, defaultBranch)
 	}
@@ -294,5 +323,5 @@ func syncFetched(ctx context.Context, repoPath, currentBranch, defaultBranch str
 	if !pushTargetIsOrigin(ctx, repoPath, currentBranch) {
 		return &SyncResult{Status: SyncStatusSkipped, Detail: unsupportedPushTargetDetail(currentBranch)}, nil
 	}
-	return syncTaskBranch(ctx, repoPath, currentBranch, defaultBranch)
+	return syncTaskBranch(ctx, repoPath, currentBranch, defaultBranch, options)
 }

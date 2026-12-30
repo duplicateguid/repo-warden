@@ -1,0 +1,377 @@
+package git
+
+// A sync that is asked to keeps a rebase that stops on a conflict: it leaves it
+// stopped in the working tree, for a resolver to finish, and returns a
+// KeptRebase. The result of the resolver is then taken or undone with its Accept
+// and RollBack.
+//
+// Two refs of Arcanum's own, per branch, go with it. The first is written before
+// the rebase and is the tip to go back to. The second is written when the rebase
+// is kept, and is the commit that the branch is rebased onto. While it is there,
+// no sync touches the branch once the rebase has ended: the sync would push what
+// nothing has looked at.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"udit.ca/arcanum/internal/boundedexec"
+)
+
+const (
+	// preRebaseRefsPrefix is followed by the name of a branch. The ref under it
+	// is where the branch was before a sync rebased it. It goes with the next
+	// sync of the branch that succeeds.
+	preRebaseRefsPrefix = "refs/arcanum/pre-rebase/"
+	// uncheckedRefsPrefix is followed by the name of a branch whose rebase a
+	// resolver has. The ref under it is the commit that the rebase goes to.
+	uncheckedRefsPrefix = "refs/arcanum/unchecked/"
+)
+
+const (
+	detailHandedOver = "rebase conflicts: handed to an agent"
+	detailUnchecked  = "a rebase of %s that was handed to an agent has not been accepted, so the branch is left alone. To keep what is there, push it; to undo it, run `git reset --keep %s`"
+)
+
+const (
+	// The files of a stopped rebase, in the git directory.
+	rebaseMergeDir = "rebase-merge"
+	rebaseOntoFile = "onto"
+	rebaseHeadName = "head-name"
+	rebaseOrigHead = "orig-head"
+	rebaseTodoFile = "git-rebase-todo"
+
+	envConfigCount = "GIT_CONFIG_COUNT"
+	// envNoEditor has `git rebase --continue` keep the message of a commit
+	// instead of opening an editor for it.
+	envNoEditor = "GIT_EDITOR=true"
+)
+
+func preRebaseRef(branch string) string { return preRebaseRefsPrefix + branch }
+
+func uncheckedRef(branch string) string { return uncheckedRefsPrefix + branch }
+
+// SyncOption changes how SyncRepo syncs.
+type SyncOption func(*syncOptions)
+
+type syncOptions struct{ keepConflict bool }
+
+// KeepConflict has a rebase of a task branch that stops on a conflict left
+// stopped in the working tree instead of aborted: see SyncResult.Kept. Whoever
+// asks for it has to end it with KeptRebase.Accept or KeptRebase.RollBack.
+func KeepConflict() SyncOption {
+	return func(o *syncOptions) { o.keepConflict = true }
+}
+
+// KeptRebase is a rebase of a task branch that stopped on a conflict and is
+// left so. Its fields are what it takes to accept or roll back the rebase, also
+// by a process that did not run the sync, so they can be saved.
+type KeptRebase struct {
+	RepoPath      string `json:"repoPath"`
+	Branch        string `json:"branch"`
+	DefaultBranch string `json:"defaultBranch"`
+	// OntoDefault says that the rebase goes to the default branch on origin,
+	// and not to the branch itself there.
+	OntoDefault bool `json:"ontoDefault"`
+	// Onto is the commit that the branch is rebased onto.
+	Onto string `json:"onto"`
+	// Start is where the branch was before the sync.
+	Start string `json:"start"`
+	// Back is where the branch returns to when the rebase is rolled back.
+	Back string `json:"back"`
+	// OrigHead is where the branch was when this rebase started, which an abort
+	// of it returns to. It differs from Back when the sync had rebased the
+	// branch onto its branch on origin before.
+	OrigHead string `json:"origHead"`
+	// RemoteSHA is origin/<Branch> as the sync fetched it, the lease of the push.
+	RemoteSHA string `json:"remoteSHA"`
+	// Files are those in conflict where the rebase stopped. A later commit can
+	// conflict in others.
+	Files []string `json:"files"`
+	// Commits is how many commits the result has at least, over Onto.
+	Commits int `json:"commits"`
+	// Conflict is what git said when it stopped.
+	Conflict string `json:"conflict"`
+	// Settings are those, as name=value, that the rebase was started with.
+	Settings []string `json:"settings"`
+	// Submodules is what the sync noted of the submodules before it began.
+	Submodules KeptSubmodules `json:"submodules"`
+}
+
+// KeptSubmodules is what Accept needs to bring the submodules along as the sync
+// would have: see Submodules.
+type KeptSubmodules struct {
+	// Follow says that submodule.recurse is on.
+	Follow bool `json:"follow"`
+	// Left are the submodules to leave alone, and Staged those of them whose
+	// commit in the index was not that of HEAD.
+	Left   []string `json:"left"`
+	Staged []string `json:"staged"`
+	// Unknown is why it is not known which those are.
+	Unknown string `json:"unknown,omitempty"`
+}
+
+// note returns what was read of the submodules, to be kept.
+func (s *Submodules) note() KeptSubmodules {
+	noted := KeptSubmodules{Follow: s.follow, Left: s.kept, Staged: s.staged}
+	if s.err != nil {
+		noted.Unknown = s.err.Error()
+	}
+	return noted
+}
+
+// read returns the submodules of the repository as they were noted.
+func (n KeptSubmodules) read(repoPath string) *Submodules {
+	s := &Submodules{runner: packageRunner{}, repoPath: repoPath, follow: n.Follow, kept: n.Left, staged: n.Staged}
+	if n.Unknown != "" {
+		s.err = errors.New(n.Unknown)
+	}
+	return s
+}
+
+// Env returns what to add to the environment of a git that goes on with the
+// rebase, such as that of an agent, after what the process has itself. It turns
+// off the settings that the sync turned off when it started the rebase, which
+// `git rebase --continue` does not remember, and needs no editor or terminal.
+func (k *KeptRebase) Env() []string {
+	// What the process was given by the same means stays in front.
+	first, err := strconv.Atoi(os.Getenv(envConfigCount))
+	if err != nil || first < 0 {
+		first = 0
+	}
+	env := []string{envNoEditor, envNoPrompt, envConfigCount + "=" + strconv.Itoa(first+len(k.Settings))}
+	for i, setting := range k.Settings {
+		name, value, _ := strings.Cut(setting, "=")
+		env = append(env,
+			fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", first+i, name),
+			fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", first+i, value))
+	}
+	return env
+}
+
+// ontoRef is the ref that the rebase was asked to go to.
+func (k *KeptRebase) ontoRef() string { return remoteRef(k.target()) }
+
+// target is the branch on origin that the rebase goes to.
+func (k *KeptRebase) target() string {
+	if k.OntoDefault {
+		return k.DefaultBranch
+	}
+	return k.Branch
+}
+
+// handedOver is the result of a sync that leaves its rebase to a resolver.
+func handedOver(kept *KeptRebase) *SyncResult {
+	return &SyncResult{Status: SyncStatusSkipped, Detail: detailHandedOver, Kept: kept}
+}
+
+// rebase is rebaseOrGoBack, except when the sync is to keep conflicts: a rebase
+// that stops on one is then left as it is and returned. Without the ref to go
+// back to, the rebase is an ordinary one.
+func (b *taskBranch) rebase(ctx context.Context, onto string, ontoDefault bool) (*KeptRebase, error) {
+	if !b.keep {
+		return nil, rebaseOrGoBack(ctx, b.repoPath, b.name, onto, b.back)
+	}
+	// Read before the rebase, which can leave .gitmodules in conflict. A failure
+	// is one of the rebase too, which reports it.
+	settings, settingsErr := rebaseSettings(ctx, b.repoPath, b.name, onto)
+	keep := settingsErr == nil && setRef(ctx, b.repoPath, preRebaseRef(b.name), b.back) == nil
+	err := Rebase(ctx, b.repoPath, onto)
+	if err == nil {
+		return nil, nil
+	}
+	if keep {
+		kept := &KeptRebase{
+			RepoPath: b.repoPath, Branch: b.name, DefaultBranch: b.defaultBranch, OntoDefault: ontoDefault,
+			Start: b.start, Back: b.back, RemoteSHA: b.remoteSHA, Conflict: err.Error(), Settings: settings,
+		}
+		if kept.keepStopped(ctx) {
+			return kept, nil
+		}
+	}
+	return nil, goBack(ctx, b.repoPath, b.name, onto, b.back, err)
+}
+
+// keepStopped fills in what the stopped rebase says and reports whether it can
+// be left to a resolver: it is under way and has files in conflict, and the sync
+// has not been told to stop. When that cannot be told, the answer is no.
+func (k *KeptRebase) keepStopped(ctx context.Context) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	state, err := readRebaseState(ctx, k.RepoPath)
+	if err != nil || state.branch != k.Branch {
+		return false
+	}
+	files, err := unmergedFiles(ctx, k.RepoPath)
+	if err != nil || len(files) == 0 {
+		return false
+	}
+	replayed, err := countCommits(ctx, k.RepoPath, state.onto+".."+gitRefHead)
+	if err != nil {
+		return false
+	}
+	// The commit that stopped is neither replayed nor among those to come.
+	k.Onto, k.OrigHead, k.Files, k.Commits = state.onto, state.origHead, files, replayed+1+state.toCome
+	return setRef(ctx, k.RepoPath, uncheckedRef(k.Branch), k.Onto) == nil
+}
+
+// rebaseState is what git keeps of a rebase that has stopped.
+type rebaseState struct {
+	branch, onto, origHead string
+	// toCome counts the commits that are still to be replayed.
+	toCome int
+}
+
+// readRebaseState reads the state of the rebase under way, and fails when there
+// is none that git can continue.
+func readRebaseState(ctx context.Context, repoPath string) (rebaseState, error) {
+	var state rebaseState
+	dir, err := gitDir(ctx, repoPath)
+	if err != nil {
+		return state, err
+	}
+	contents := map[string]string{}
+	for _, name := range []string{rebaseHeadName, rebaseOntoFile, rebaseOrigHead, rebaseTodoFile} {
+		content, err := os.ReadFile(filepath.Join(dir, rebaseMergeDir, name)) //nolint:gosec // a file of git's own
+		if err != nil {
+			return state, fmt.Errorf("reading the state of the rebase: %w", err)
+		}
+		contents[name] = string(content)
+	}
+	state.branch = strings.TrimPrefix(strings.TrimSpace(contents[rebaseHeadName]), localRefsPrefix)
+	state.onto = strings.TrimSpace(contents[rebaseOntoFile])
+	state.origHead = strings.TrimSpace(contents[rebaseOrigHead])
+	state.toCome = picks(contents[rebaseTodoFile])
+	return state, nil
+}
+
+// picks counts the commits that a todo list of a rebase makes: those it picks,
+// and the merges that it makes again with rebase.rebaseMerges.
+func picks(todo string) int {
+	n := 0
+	for _, line := range strings.Split(todo, "\n") {
+		command, _, _ := strings.Cut(line, " ")
+		switch command {
+		case "pick", "p", "merge", "m":
+			n++
+		}
+	}
+	return n
+}
+
+// unmergedFiles lists the files that are in conflict.
+func unmergedFiles(ctx context.Context, repoPath string) ([]string, error) {
+	out, err := answer(ctx, repoPath, "diff", "--name-only", flagNul, "--diff-filter=U", flagShowSubmodules, endOfOptions)
+	if err != nil {
+		return nil, fmt.Errorf("listing the files in conflict: %w: %s", err, out)
+	}
+	return sortedOnce(nulSeparated(out)), nil
+}
+
+// countCommits counts the commits in a revision range, merges included.
+func countCommits(ctx context.Context, repoPath, revRange string) (int, error) {
+	out, err := run(ctx, repoPath, gitRevList, "--count", revRange, endOfOptions)
+	if err != nil {
+		return 0, fmt.Errorf("counting the commits of %s: %w: %s", revRange, err, out)
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(out))
+	if err != nil {
+		return 0, fmt.Errorf("parsing commit count %q: %w", out, err)
+	}
+	return n, nil
+}
+
+// commitAt returns the commit that a ref is at, and "" when there is no such
+// ref. A git that was stopped before it answered is an error.
+func commitAt(ctx context.Context, repoPath, ref string) (string, error) {
+	out, err := run(ctx, repoPath, gitSubcmdRevParse, "--verify", "--quiet", ref)
+	if err != nil {
+		return "", onlyInterrupted(err)
+	}
+	return strings.TrimSpace(out), nil
+}
+
+func setRef(ctx context.Context, repoPath, ref, commit string) error {
+	out, err := run(ctx, repoPath, gitSubcmdUpdateRef, ref, commit)
+	if err != nil {
+		return fmt.Errorf("writing %s: %w: %s", ref, err, out)
+	}
+	return nil
+}
+
+// deleteRef deletes a ref of Arcanum's own, if it is there. One that stays is
+// harmless or is looked at again.
+func deleteRef(ctx context.Context, repoPath, ref string) {
+	_, _ = run(context.WithoutCancel(ctx), repoPath, gitSubcmdUpdateRef, "-d", ref)
+}
+
+// awaitingCheck returns the result of a sync that must leave the branch alone,
+// because it holds what a resolver made of a kept rebase and nothing accepted,
+// and nil when it does not. It drops a mark that no longer says so: the branch
+// was put back or pushed by someone else.
+func awaitingCheck(ctx context.Context, repoPath, branch string) (*SyncResult, error) {
+	if branch == detachedHead {
+		return nil, nil
+	}
+	onto, err := commitAt(ctx, repoPath, uncheckedRef(branch))
+	if onto == "" || err != nil {
+		return nil, err
+	}
+	holds, err := holdsRebased(ctx, repoPath, branch, onto)
+	if err != nil {
+		return nil, err
+	}
+	if !holds {
+		deleteRef(ctx, repoPath, uncheckedRef(branch))
+		return nil, nil
+	}
+	return &SyncResult{Status: SyncStatusSkipped, Detail: fmt.Sprintf(detailUnchecked, branch, preRebaseRef(branch))}, nil
+}
+
+// holdsRebased reports whether the branch has a result of the rebase onto the
+// commit that is neither the tip to go back to nor on origin.
+func holdsRebased(ctx context.Context, repoPath, branch, onto string) (bool, error) {
+	var at [3]string
+	for i, ref := range []string{localRef(branch), preRebaseRef(branch), remoteRef(branch)} {
+		commit, err := commitAt(ctx, repoPath, ref)
+		if err != nil {
+			return false, err
+		}
+		at[i] = commit
+	}
+	tip, back, pushed := at[0], at[1], at[2]
+	if tip == "" || tip == back || tip == pushed {
+		return false, nil
+	}
+	return descendsFrom(ctx, repoPath, tip, onto)
+}
+
+// descendsFrom reports whether commit has all of ancestor.
+func descendsFrom(ctx context.Context, repoPath, commit, ancestor string) (bool, error) {
+	_, err := run(ctx, repoPath, gitSubcmdMergeBase, flagIsAncestor, ancestor, commit)
+	switch {
+	case err == nil:
+		return true, nil
+	case answeredNo(err) && !boundedexec.Interrupted(err):
+		return false, nil
+	}
+	return false, fmt.Errorf("comparing %s with %s: %w", commit, ancestor, err)
+}
+
+// rollBackInterrupted rolls back the rebase that a sync kept although ctx ended,
+// since its caller gets an error and not the handle.
+func rollBackInterrupted(ctx context.Context, result *SyncResult) error {
+	if result == nil || result.Kept == nil {
+		return nil
+	}
+	if _, err := result.Kept.RollBack(ctx); err != nil {
+		return errors.Join(errors.New("rolling back the kept rebase"), err)
+	}
+	return nil
+}

@@ -8,7 +8,7 @@ A CLI tool (`arc`) and web dashboard for managing all your cloned git repositori
 - **Status** — See branch, ahead/behind, uncommitted changes for all tracked repos
 - **Pull** — Pull one or all tracked repos in one command
 - **Refresh** — Fetch all remotes and fast-forward eligible branches across all repos
-- **Sync** — Context-aware fast-forward, merged-branch cleanup, or rebase and push
+- **Sync** — Context-aware fast-forward, merged-branch cleanup, or rebase and push, with an opt-in AI agent for rebase conflicts
 - **Web Dashboard** — Visual dashboard with search, filtering (by status, needs-attention, pending PRs), sorting, pinning, and drag-and-drop reordering
 - **Styles** — Tarot (default: paper panels, framed cards with a per-repo sigil and an editable or AI-suggested label) or Ledger (flat panels, wide cards), across every tab
 - **Views** — Repositories, pull requests, clusters, Codex (plugin registry), stats, settings, and a per-repo page with terminal and security tabs
@@ -73,8 +73,10 @@ internal/
   notification/           # Real-time notification system
   parallel/               # Bounded worker pool for per-repo work
   plugin/                 # Plugin discovery, manifests, lifecycle
+  rebaseassist/           # AI agent for a sync's stopped rebase
   refresh/                # Fetch remotes + fast-forward branches
   repolabel/              # Tarot card labels (typed or AI-suggested)
+  repolock/               # One change at a time to a repository
   scanner/                # Filesystem repo discovery
   scheduler/              # Periodic auto-refresh timer
   security/               # CVE scanning and fixing
@@ -120,6 +122,9 @@ src/                      # React + Tailwind frontend
 | `/api/repos` | GET | List all tracked repos with status |
 | `/api/repos/:id/status` | GET | Single repo status |
 | `/api/repos/:id/pull` | POST | Pull a repo |
+| `/api/repos/:id/sync` | POST | Smart-sync a repo; `{"retryRebase": true}` gives a conflict to an agent again |
+| `/api/repos/:id/rebase-assist` | GET | The repo's assisted rebase job, or `{}` |
+| `/api/repos/:id/rebase-assist` | DELETE | Cancel the agent; 202, or 404 when none is at work |
 | `/api/repos/:id/fetch` | POST | Fetch all remotes for a repo |
 | `/api/repos/:id/refresh-branches` | POST | Fetch + fast-forward all branches |
 | `/api/repos/:id/terminal` | POST | Open terminal in a repo directory |
@@ -173,8 +178,9 @@ auto_sync_excluded_repos:   # repo IDs skipped by auto-sync and "Sync all"
 server_port: 8420
 refresh_interval: 30
 daily_scan: true         # background security scan of what has none from the last 24 hours
+assisted_rebase: false   # an agent resolves a sync's rebase conflicts
 terminal_emulator: ghostty
-agent_cli: claude        # AI CLI for agent workflows (Fix CVEs): claude | copilot
+agent_cli: claude        # AI CLI for agent workflows (Fix CVEs, assisted rebase): claude | copilot
 claude:
   model: default         # passed to `claude --model`; default = the CLI's own choice
 copilot:
@@ -182,7 +188,13 @@ copilot:
 ```
 
 Every `refresh_interval` minutes the dashboard server runs the same smart sync as `arc sync --all`,
-which can rebase and push task branches and delete merged ones. Set it to `0` to turn that off. A change applies without a restart.
+which can rebase and push task branches and delete merged ones (a merged branch that may have unpushed commits is kept). Set it to `0` to turn that off. A change applies without a restart.
+
+A rebase that conflicts is aborted. With `assisted_rebase: true` (off by default, also a toggle in
+Settings) the server instead leaves it stopped and has the `agent_cli`, with every tool approved,
+resolve it in your working tree. The result is checked, then force pushed with a lease, or the rebase
+is rolled back. `arc sync` always aborts. See
+[Assisted rebase](../../docs/content/docs/cli-reference/sync.md#assisted-rebase).
 
 With `worktree_auto_prune: true` (off by default, also a toggle in Settings) each of those syncs, and
 `arc sync`, then removes landed and orphaned worktrees. A removed worktree takes its git-ignored files

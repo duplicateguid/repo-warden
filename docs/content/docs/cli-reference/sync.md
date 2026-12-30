@@ -70,14 +70,15 @@ With the setting off, which is git's default, submodules are not touched.
 - [Uncommitted changes](#uncommitted-changes) are never stashed, moved or overwritten, with the [known exceptions](#known-problems). When they are in the way, the repository is blocked.
 - Repositories with a rebase, merge, cherry-pick or revert in progress are skipped, as are task branches with no upstream.
 - Branches whose push target is not `origin/<branch>` (for example through `pushRemote` or `remote.pushDefault`) are skipped before anything changes.
-- Commits that others pushed to your branch are rebased in first. On a conflict the repository is skipped as `diverged from origin/<branch>; resolve manually` and nothing is pushed. A remote tip that this clone pushed itself (for example after `arc amend --no-push`) counts as your own rewrite and is pushed over.
+- Commits that others pushed to your branch are rebased in first. On a conflict the repository is skipped as `diverged from origin/<branch>; resolve manually` and nothing is pushed, unless the daemon hands the conflict to an [agent](#assisted-rebase). A remote tip that this clone pushed itself (for example after `arc amend --no-push`) counts as your own rewrite and is pushed over.
 - A remote commit that looks like an older version of your own work (once in this clone's history, or with the same author and author date as a local commit) is never rebased onto; the repository is skipped with the same message.
 - A local merge commit that carries its own changes (conflict resolution, `--no-commit` edits) is not rebased away; the repository is skipped.
-- A conflicting rebase is aborted and the branch put back. If git cannot abort it, for example because of a lock that another process left, the result says so and names the command that gets you back to the branch. A fast-forward to `origin/<branch>` that came before the rebase is kept. A failed push also reverts to the pre-rebase state, unless while the branch was pushed you committed, staged something, edited a file that the revert has to write, or wrote a new one that git does not track there (an ignored one included): the branch then stays rebased, and the result says so.
+- A conflicting rebase is aborted and the branch put back, except with the [assisted rebase](#assisted-rebase) on. If git cannot abort it, for example because of a lock that another process left, the result says so and names the command that gets you back to the branch. A fast-forward to `origin/<branch>` that came before the rebase is kept. A failed push also reverts to the pre-rebase state, unless while the branch was pushed you committed, staged something, edited a file that the revert has to write, or wrote a new one that git does not track there (an ignored one included): the branch then stays rebased, and the result says so.
 - A rebase moves only the checked-out branch: `rebase.updateRefs` is not followed, so other local branches that point at a rebased commit stay where they are.
 - Every rebase uses git's `ort` strategy, whatever `pull.twohead` says: with `pull.twohead=ours`, git would drop your commits as already upstream. It also ignores a submodule's `ignore` setting, with which git can drop a commit that only moves a submodule.
 - A sync that is interrupted, or that meets a [time limit](../../cli-reference/#time-limits-and-interrupts), aborts its rebase like any other failure. The next sync starts over.
 - Nothing is pushed if the branch already matches the remote.
+- A branch that holds the result of an [assisted rebase](#assisted-rebase) that was not accepted is skipped.
 - The daemon runs [one change at a time](../../api-reference/repositories/#one-change-at-a-time) on a repository. That does not reach this command, so a sync here can overlap one of the daemon's.
 - A push that is still running when the daemon's wait for it [at a stop](../daemon/#arc-daemon-start-stop-restart) ends, when it meets the [time limit](../../cli-reference/#time-limits-and-interrupts) or when the command is interrupted is cancelled, and counts as failed. This holds for every push of a sync. If `origin` had already taken it, no commit is lost, but a branch that the sync had rebased is put back as described above, and the next sync reports it as diverged. Once you have confirmed that the remote tip is yours, run `git reset --keep origin/<branch>`.
 
@@ -108,8 +109,53 @@ To unblock a repository, commit, stash, discard or move the files, then sync aga
 
 > **Note:** Earlier versions stashed your changes during a sync. If one was killed before it gave them back, the next sync moves them to `git stash list`, fails with `not synced`, and names the stash. The one after that goes ahead. The changes can be from another worktree of the repository: `git stash list` shows the branch.
 
+## Assisted rebase
+
+With [`assisted_rebase`](../../configuration/repositories-and-sync/#assisted_rebase) on (off by default), a sync of the daemon that stops a rebase on a conflict does not abort it. It leaves the rebase stopped in your working tree and hands it to the [agent CLI](../../configuration/ai-cli/#what-the-assisted-rebase-runs), which works there in the background. This covers both rebases of a task branch, onto `origin/<branch>` and onto the default branch, and only one that stopped with files in conflict: a sync that is blocked, or whose rebase did not start, is not handed over. Scheduled syncs, **Sync All** and the sync of one repository on the dashboard all do this. `arc sync` never does: it always aborts.
+
+The sync itself ends at once, as `skipped` with `rebase conflicts: handed to an agent`. One agent runs at a time, so a repository can wait, with its rebase stopped, until the agents of others are done. Each has 15 minutes. Other syncs of the repository are skipped meanwhile, as for any rebase in progress.
+
+### What is pushed
+
+Arcanum pushes the result, with the same lease as any sync, only if the agent exited without an error and all of this holds:
+
+- The rebase has ended, no merge, cherry-pick or revert is in progress, and the same branch is checked out.
+- No file is in conflict, and no file that the new commits change has more conflict markers than it had on either side.
+- The new tip is not the old one, descends from the commit that was rebased onto, and no longer has the old commits.
+- Every commit that the rebase was to replay is still there. A commit that git drops, or that the resolution leaves empty, gets the result refused; a branch stacked on one that was squash-merged usually ends so. A commit that git left out from the start, because the same patch is in the base, does not count. After a rebase onto `origin/<branch>`, a sync's usual check that no commit of the branch is gone applies too.
+
+Otherwise, and when the agent fails, takes too long or is cancelled, the rebase is rolled back: aborted, or its result taken back, and the branch returned to where it was, keeping a fast-forward that came before. A push that fails puts the branch back in the same way. A result of a rebase onto `origin/<branch>` is pushed as it is; a later sync goes on to the default branch.
+
+A branch that you pushed yourself in the meantime is not moved back. When a roll back cannot be done without taking something of yours, such as after a commit that you made once the rebase had ended, or when another rebase is under way, nothing is changed and a notification says so.
+
+### Going back after a push
+
+Before the rebase, Arcanum notes where a roll back would return the branch to under `refs/arcanum/pre-rebase/<branch>`. The next successful sync of the branch deletes the ref, with the default interval within about half an hour. To return to it, check out the branch, [freeze](../../configuration/repositories-and-sync/#auto_sync_excluded_repos) the repository so that the next sync does not rebase it again, then run:
+
+```bash
+git reset --keep refs/arcanum/pre-rebase/<branch>
+git push --force-with-lease origin <branch>
+```
+
+### A result that nothing accepted
+
+While the rebase is with an agent, `refs/arcanum/unchecked/<branch>` names the commit that it goes to. If the rebase has ended and the branch holds a result that was neither accepted nor rolled back, every sync, `arc sync` included, skips the branch and says so. To keep what is there, push it; to undo it, run `git reset --keep refs/arcanum/pre-rebase/<branch>`.
+
+### Trying again
+
+After an agent did not resolve a conflict, its result was refused or could not be pushed, or you cancelled it, the same conflict is not handed over again: the sync aborts the rebase as usual and ends with `not handed to an agent, since an agent did not resolve this conflict before`. That holds until the branch, what it is rebased onto or its remote branch changes, also across restarts. A sync of that one repository from its card or detail page tries again, as does [`retryRebase`](../../api-reference/repositories/#assisted-rebase) in the API. **Sync All** does not.
+
+### While an agent has a rebase
+
+- The dashboard refuses to amend, pull, refresh the branches of, or delete the repository, or to remove the worktree, and a clean-up of worktrees keeps it. Commands run from the dashboard, terminals, cantrips and `arc` commands are not stopped.
+- Stopping or restarting the daemon stops the agent and rolls the rebase back, or pushes it if the agent had already ended. What cannot be settled then is rolled back at the next start.
+- You and the agent share the working tree. Do not edit there while the card shows the agent.
+
 ## Known problems
 
+- **Work done while a rebase is stopped for an agent can be lost on a roll back.** Edits of tracked files are lost with the abort, a merge, cherry-pick or revert that you started is aborted with it, and commits that you made while it was stopped are discarded with the result.
+- **A rebase that you redo yourself can be rolled back.** If you abort the rebase that an agent has and run the same one again, without adding a commit, your resolution is taken for the agent's and can be rolled back. The result names the discarded commit; `git reset --keep <commit>` gets it back.
+- **The agent is only told not to push.** It runs with every tool approved, so nothing but its instructions keeps it from pushing or from changing other refs.
 - **An edit made while a rebase runs can be lost.** If the rebase then conflicts, `git rebase --abort` puts the files back as they were committed. The window is the few moments of the rebase itself.
 - **An ignored file named like `x~<commit> (<subject>)` can be lost** when a rebase meets a conflict between a file and a directory, since git writes its own copy of a replayed commit's file there. That name cannot be told before the rebase, so nothing blocks it.
 - **A file that you put in the place of a submodule's directory can be lost**, when the update puts a file, a link or a directory there. A plain `git merge` does the same.

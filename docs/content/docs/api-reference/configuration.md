@@ -22,7 +22,7 @@ Returns the whole configuration, with the keys described under [Configuration](.
 PUT /api/config
 ```
 
-Only the keys sent are changed. Accepted: `repos` (paths or objects), `scan_roots`, `pinned_repos`, `auto_sync_excluded_repos`, `server_port`, `terminal_emulator`, `theme`, `refresh_interval`, `max_session_size_mb`, `cluster_poll_interval`, `pr_cache_ttl_minutes`, `pr_expanded_view`, `pr_layout`, `pr_display`, `worktree_auto_prune`, `auto_update`, `appearance`, `agent_cli`, `claude`, `copilot`. Other keys are ignored; [notification preferences](../notifications/) have their own endpoint.
+Only the keys sent are changed. Accepted: `repos` (paths or objects), `scan_roots`, `pinned_repos`, `auto_sync_excluded_repos`, `server_port`, `terminal_emulator`, `theme`, `refresh_interval`, `max_session_size_mb`, `cluster_poll_interval`, `pr_cache_ttl_minutes`, `pr_expanded_view`, `pr_layout`, `pr_display`, `worktree_auto_prune`, `daily_scan`, `auto_update`, `appearance`, `agent_cli`, `claude`, `copilot`. Other keys are ignored; [notification preferences](../notifications/) have their own endpoint.
 
 ```json
 { "refresh_interval": 15, "pr_layout": "c", "worktree_auto_prune": true }

@@ -58,6 +58,7 @@ zellij_reap_min_age_minutes: 2
 
 worktree_stale_after_days: 7
 worktree_auto_prune: false
+daily_scan: true                   # scan what has no scan from the last 24 hours
 familiar_poll_interval: 3          # seconds
 
 theme: arcanum

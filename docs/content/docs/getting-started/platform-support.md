@@ -33,6 +33,7 @@ In the macOS column, "Yes" means that the feature is expected to work; most of i
 | [`https://arcanum`](../../getting-started/dashboard/#use-the-local-name), without a port | Yes, after set-up | No | Limited: the browser runs on Windows, which does not read the WSL hosts file |
 | [HTTPS](../../getting-started/dashboard/#https) by default | Yes | Expected after `arc tls trust`, not tried | No, HTTP unless you turn it on |
 | mkcert installed for you | With `apt-get` | No | With `apt-get` |
+| Low CPU and I/O priority for the [daily security scan](../../dashboard/repository-detail/#daily-scan) | Yes | No, it runs at the usual priority | Yes |
 | Removal of abandoned Zellij sessions | Yes | Exited sessions only, not tried | Yes |
 | Telling a running agent session from a reused process id ([Familiars](../../plugins/familiars/)) | Yes | No | Yes |
 | [Terminal windows](../../configuration/repositories-and-sync/#terminal_emulator) opened from the dashboard | Yes | Not tried | Not tried |

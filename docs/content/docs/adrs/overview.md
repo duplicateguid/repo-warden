@@ -76,5 +76,6 @@ The dashboard is React and TypeScript, styled with Tailwind CSS and built with V
 | [024](../../adrs/024-api-types-generated-from-go/) | API types generated from Go |
 | [025](../../adrs/025-contrast-floors-for-every-theme/) | Contrast floors for every theme |
 | [026](../../adrs/026-sync-stops-at-uncommitted-changes/) | A sync stops at uncommitted changes |
+| [027](../../adrs/027-background-scans-yield/) | Background scans yield and run at low priority |
 
 The [full list](../../adrs/) has the rest.

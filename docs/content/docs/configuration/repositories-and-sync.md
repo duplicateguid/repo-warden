@@ -61,9 +61,21 @@ A change needs no restart, and does not cut off a run under way. The next run is
 
 A change made in the dashboard is noticed at once. An edit of the [file](../file-and-schema/#when-changes-apply) is noticed when the daemon next reads or saves the config for the dashboard, which a visible dashboard does every half minute, or at the end of a scheduled sync. With `0` there is no scheduled sync, so turning it on in the file takes effect once the dashboard is opened.
 
-A repository in which a run changed something is then [scanned for vulnerabilities](../../dashboard/repository-detail/#security), one repository at a time, and a golem repository is built before that. Repositories without changes are not.
+A repository in which a run changed something is then [scanned for vulnerabilities](../../dashboard/repository-detail/#security), one repository at a time, and a golem repository is built before that. Repositories without changes are left to the [daily scan](#daily_scan).
 
 To have each run also remove finished worktrees, see [`worktree_auto_prune`](../worktrees-and-familiars/#worktree_auto_prune).
+
+## Security scans
+
+### `daily_scan`
+
+| Type | Default |
+|------|---------|
+| boolean | `true` |
+
+While on, the daemon [scans in the background](../../dashboard/repository-detail/#daily-scan) each tracked repository whose last security scan is more than 24 hours old, or that has none. It does not depend on `refresh_interval`. Set it in **Settings → General**, as **Daily security scan**.
+
+A change needs no restart. Turning it off does not cancel a scan that is already queued or running. Turning it on takes effect at the next look for repositories that are due, within an hour.
 
 ## Terminal and command output
 

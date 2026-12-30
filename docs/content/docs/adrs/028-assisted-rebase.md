@@ -31,7 +31,7 @@ Chosen option: **resolve it in place**, only when `assisted_rebase` is on. A tem
 
 - **The daemon only.** `arc sync` ends when the command does, so it aborts as before.
 - **The agent is not trusted with the result.** Arcanum pushes only a finished rebase of the same branch that leaves no conflicts or new conflict markers, sits on the intended commit and still has every commit that was to be replayed. Anything else is rolled back. The push uses the same lease as a sync, without waiting for a review.
-- **The branch is not lost track of.** `refs/arcanum/pre-rebase/<branch>` is where it was, until the next successful sync, and `refs/arcanum/unchecked/<branch>` keeps a sync from pushing a result that nothing has accepted.
+- **The branch is not lost track of.** `refs/arcanum/pre-rebase/<branch>` is where it was, until the next successful sync deletes it or a later rebase writes over it, and `refs/arcanum/unchecked/<branch>` keeps a sync from pushing a result that nothing has accepted.
 - **One agent at a time, with a deadline**, and the job saved on disk, so that a restart rolls back a rebase that was cut off.
 - **A scheduled sync does not hand the same failed conflict over again**, on every run. A sync of the one repository that the user asks for tries again.
 - **The stopped rebase holds no repository lock**, which would hold up other requests for that long. The lock is taken to accept or roll back, and the changes that the dashboard makes to that checkout are refused meanwhile.

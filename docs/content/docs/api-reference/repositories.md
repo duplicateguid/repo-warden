@@ -65,7 +65,7 @@ A repository has `syncBlocked` when the last sync that reached an outcome found 
 
 Sync, pull, amend, branch refresh, [worktree removal and prune](../worktrees/) hold the repository while they run, and so does the scheduled sync. A request for a checkout that is held does not queue: a sync answers `200` with a `result` of `status` `skipped`, `detail` `already syncing` and `busy` `true`, and the others answer `409` with the error `already syncing`. A request for another worktree of the same repository waits its turn, so it can take longer. Closing the request while it waits gives up; a change that has started runs to its end, or until the daemon [stops](../system/#health-and-version). An [`arc` command](../../cli-reference/) run beside the server is not held off.
 
-While an [agent has a rebase](../../cli-reference/sync/#assisted-rebase), amend, pull, branch refresh, delete and worktree removal answer `409` with `an agent is resolving a rebase in this repository; cancel that first`, a prune skips the worktree, and a sync is `skipped` as for any rebase in progress.
+While an [agent has a rebase](../../cli-reference/sync/#assisted-rebase), amend, pull, branch refresh, delete and worktree removal answer `409` with `an agent is resolving a rebase in this repository; cancel that first` (for worktree removal, after `the worktree was not removed, because `), a prune skips the worktree, and a sync is `skipped` as for any rebase in progress.
 
 ## Sync Repository
 
@@ -104,7 +104,7 @@ DELETE /api/repos/:id/rebase-assist
   "error": "", "startedAt": "2026-04-03T12:00:00Z" } }
 ```
 
-`status` is `queued`, `resolving`, `ended` (the agent finished, which does not say that the result was accepted), `failed` or `stopped`. `files` are those in conflict when the rebase was handed over, `output` the last 200 lines of the agent, and `error` why it failed or was stopped. `agentCli` and `model` are empty until the agent starts.
+`status` is `queued`, `resolving`, `ended` (the agent exited without an error, or none was run because no rebase was under way any more; neither says that the result was accepted), `failed` or `stopped`. `files` are those in conflict when the rebase was handed over, `output` the last 200 lines of the agent, and `error` why it failed or was stopped. `agentCli` and `model` are empty until the agent starts.
 
 `DELETE` cancels a job that is queued or resolving and answers `202` with it, before the rebase is rolled back. `404` when there is none, and for an unknown repository.
 

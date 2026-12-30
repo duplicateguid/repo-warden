@@ -171,7 +171,10 @@ describe('useRepoWorkspace render actions', () => {
     expect(apiMock.listRunes).toHaveBeenCalledTimes(1);
     expect(apiMock.listAspects).toHaveBeenCalledTimes(1);
     expect(liveRefreshMock).toHaveBeenCalledWith(
-      ['refresh.complete', 'refresh.ecosystem.complete', 'security.scan.complete'],
+      [
+        'refresh.complete', 'refresh.ecosystem.complete', 'security.scan.complete', 'security.scan.failed',
+        'refresh.rebase.handed_over', 'refresh.rebase.resolved', 'refresh.rebase.rolled_back',
+      ],
       expect.any(Function),
       { debounceMs: 800, visibilityGated: true },
     );
@@ -242,7 +245,7 @@ describe('useRepoWorkspace render actions', () => {
 
     await runAction(rendered, 'sync');
 
-    expect(apiMock.syncRepo).toHaveBeenCalledWith('r1');
+    expect(apiMock.syncRepo).toHaveBeenCalledWith('r1', { retryRebase: true });
     expect(rendered.result.current.repositories[0].lastCommit).toBe('def456');
     if (toastKind === 'toast.info') {
       expect(toastMock.info).toHaveBeenCalledWith(message);
@@ -260,7 +263,7 @@ describe('useRepoWorkspace render actions', () => {
 
     await runAction(rendered, 'sync');
 
-    expect(apiMock.syncRepo).toHaveBeenCalledWith('r1');
+    expect(apiMock.syncRepo).toHaveBeenCalledWith('r1', { retryRebase: true });
     expect(rendered.result.current.syncErrors.get('r1')).toBe('boom');
     expect(toastMock.error).toHaveBeenCalledWith('Failed to sync repo-one: boom', { duration: Infinity });
   });

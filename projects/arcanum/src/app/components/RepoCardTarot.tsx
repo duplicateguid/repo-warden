@@ -7,6 +7,7 @@ import { CardDocsControls, SERVE_TONE_CYAN } from './DocsControls';
 import { RepoSigil, SigilRays } from './RepoSigil';
 import { FrostOverlay } from './FrostOverlay';
 import { FeverOverlay, type SickLevel } from './FeverOverlay';
+import { RebaseAssistNote } from './RebaseAssistNote';
 import { EntityCard } from '../skins/primitives/EntityCard';
 import {
   BlockedBand,
@@ -230,6 +231,7 @@ function RepoCardTarotComponent({ repo, index, onAction, moveRepo, onDrop, isLoa
     >
       <BranchLine repo={repo} blocked={!!blocked} />
       <BlockedNotes repo={repo} className="w-full items-center" />
+      <RebaseAssistNote repoId={repo.id} className="w-full justify-center" />
 
       <div className="flex flex-wrap items-center justify-center gap-1 text-[13px]">
         <VersionChip repo={repo} />

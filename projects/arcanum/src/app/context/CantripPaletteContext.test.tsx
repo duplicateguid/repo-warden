@@ -284,7 +284,7 @@ describe('CantripMenu', () => {
     expect(onRepoDeleted).toHaveBeenCalledTimes(1);
   });
 
-  it('swallows delete api failures', async () => {
+  it('shows why the server refused to delete a repository', async () => {
     const onRepoDeleted = vi.fn();
     apiMock.deleteRepo.mockRejectedValue(new Error('cannot delete'));
     renderMenu({ onRepoDeleted });
@@ -292,7 +292,10 @@ describe('CantripMenu', () => {
     await openMenu();
     await userEvent.click(screen.getByText('Delete Repository'));
 
-    await waitFor(() => expect(apiMock.deleteRepo).toHaveBeenCalledWith(repoProps.repoId));
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith(
+      expect.stringContaining('cannot delete'),
+      { duration: Infinity },
+    ));
     expect(onRepoDeleted).not.toHaveBeenCalled();
   });
 

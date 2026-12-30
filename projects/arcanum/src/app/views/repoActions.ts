@@ -82,12 +82,16 @@ function reportSyncResult(ctx: RepoActionContext, result: SyncResult): void {
   }
 }
 
-/** Sync (fetch, rebase & push) a single repo and reflect the outcome in state. */
+/**
+ * Sync (fetch, rebase & push) a single repo and reflect the outcome in state.
+ * The user asked for this repo by name, so a conflict that an agent failed at
+ * before is handed to one again. "Sync all" does not ask for that.
+ */
 export async function syncRepoAction(ctx: RepoActionContext): Promise<void> {
   const { repo, setRepositories, setSyncErrors, addLoading, removeLoading } = ctx;
   addLoading(repo.id);
   try {
-    const { result, repo: updated } = await api.syncRepo(repo.id);
+    const { result, repo: updated } = await api.syncRepo(repo.id, { retryRebase: true });
     if (updated) setRepositories(prev => replaceRepoById(prev, repo.id, updated));
     clearSyncError(setSyncErrors, repo.id, result);
     reportSyncResult(ctx, result);

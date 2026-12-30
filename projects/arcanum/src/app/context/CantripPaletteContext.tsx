@@ -218,8 +218,9 @@ export function CantripPaletteProvider({
     try {
       await api.deleteRepo(target.id);
       onRepoDeleted();
-    } catch {
-      // Errors are handled at a higher level via toast
+    } catch (err) {
+      // The server says why it refused, such as an agent at work in the repository.
+      toast.error(`Failed to delete "${target.name}": ${errorMessage(err)}`, { duration: Infinity });
     }
   };
 

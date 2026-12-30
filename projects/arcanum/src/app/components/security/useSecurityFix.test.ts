@@ -1,10 +1,16 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { api, type FixStatusHandlers } from '../../api/client';
+import { toast } from 'sonner';
+
+import { api, ApiError, type FixStatusHandlers } from '../../api/client';
+import { CLEARING_POLL_MS } from './useClearingWatch';
 import { useSecurityFix } from './useSecurityFix';
 
-vi.mock('../../api/client', () => ({
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
+
+vi.mock('../../api/client', async (importOriginal) => ({
+  ApiError: (await importOriginal<typeof import('../../api/client')>()).ApiError,
   api: {
     getSecurityFixState: vi.fn(),
     triggerSecurityFix: vi.fn(),
@@ -238,6 +244,159 @@ describe('a fix that ended while its stream was down', () => {
 
     expect(result.current.status).toBe('creating_worktree');
     expect(result.current.failedStep).toBeUndefined();
+  });
+});
+
+describe('clearing a fix', () => {
+  const REFUSAL = 'a fix was started for repo-1 meanwhile';
+
+  async function renderAndClear() {
+    const rendered = await renderRunning();
+    await act(async () => { await rendered.result.current.clear(); });
+    return rendered;
+  }
+
+  /** A clear that the server is still busy with. */
+  async function renderClearing() {
+    vi.mocked(api.clearSecurityFixState).mockResolvedValue({ status: 'clearing' });
+    vi.mocked(api.getSecurityFixState).mockResolvedValueOnce({ status: 'fixing', step: 3 });
+    vi.mocked(api.getSecurityFixState).mockResolvedValue({ status: 'clearing' });
+    return renderAndClear();
+  }
+
+  async function poll(): Promise<void> {
+    await act(async () => { await vi.advanceTimersByTimeAsync(CLEARING_POLL_MS); });
+  }
+
+  it('shows nothing once it is cleared', async () => {
+    const { result } = await renderAndClear();
+
+    expect(result.current.status).toBe('idle');
+    expect(result.current.output).toEqual([]);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('is shown as clearing until the server says it has ended', async () => {
+    const { result } = await renderClearing();
+    expect(result.current.status).toBe('clearing');
+    expect(result.current.output).toEqual([]);
+
+    await poll();
+    expect(result.current.status).toBe('clearing');
+
+    vi.mocked(api.getSecurityFixState).mockResolvedValue({ status: 'idle' });
+    await poll();
+    expect(result.current.status).toBe('idle');
+
+    vi.mocked(api.getSecurityFixState).mockClear();
+    await poll();
+    expect(api.getSecurityFixState).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['cannot be reached', () => Promise.reject(new Error('gone'))],
+    ['answers with nothing readable', () => Promise.resolve(null)],
+  ])('asks again when the server %s', async (_name, answer) => {
+    const { result } = await renderClearing();
+    vi.mocked(api.getSecurityFixState).mockImplementation(answer);
+
+    await poll();
+    expect(result.current.status).toBe('clearing');
+
+    vi.mocked(api.getSecurityFixState).mockResolvedValue({ status: 'idle' });
+    await poll();
+    expect(result.current.status).toBe('idle');
+  });
+
+  it('follows a fix that was started after the clear', async () => {
+    const { result } = await renderClearing();
+    vi.mocked(api.getSecurityFixState).mockResolvedValue({ status: 'analyzing', step: 2 });
+
+    await poll();
+
+    expect(result.current.status).toBe('analyzing');
+    expect(connections()).toBe(2);
+  });
+
+  // The clear is never saved: a daemon that restarted has the old fix still.
+  it('shows the fix that is still saved after a restart, without following it', async () => {
+    const { result } = await renderClearing();
+    vi.mocked(api.getSecurityFixState).mockResolvedValue({ status: 'failed', step: 4, error: 'boom' });
+
+    await poll();
+
+    expect(result.current.status).toBe('failed');
+    expect(result.current.failedStep).toBe(4);
+    expect(connections()).toBe(1);
+  });
+
+  it('stops asking once the tab is closed, even with an answer under way', async () => {
+    const { unmount } = await renderClearing();
+    let respond: (state: { status: string }) => void = () => {};
+    vi.mocked(api.getSecurityFixState).mockReturnValue(new Promise((resolve) => { respond = resolve; }));
+    await poll();
+    vi.mocked(api.getSecurityFixState).mockClear();
+
+    unmount();
+    await act(async () => respond({ status: 'clearing' }));
+    await poll();
+
+    expect(api.getSecurityFixState).not.toHaveBeenCalled();
+  });
+
+  it('is shown as clearing when the tab is opened during it', async () => {
+    vi.mocked(api.getSecurityFixState).mockResolvedValue({ status: 'clearing' });
+    const { result } = renderFix();
+
+    await act(async () => { await result.current.restore(() => false); });
+
+    expect(result.current.status).toBe('clearing');
+    expect(connections()).toBe(0);
+  });
+
+  it('shows why it was refused, and follows the fix that is running', async () => {
+    vi.mocked(api.clearSecurityFixState).mockRejectedValue(new ApiError(409, REFUSAL));
+    const { result } = await renderAndClear();
+
+    expect(toast.error).toHaveBeenCalledWith(`Fix not cleared: ${REFUSAL}`);
+    expect(result.current.status).toBe('fixing');
+    expect(result.current.output).toEqual(['one', 'two']);
+    expect(connections()).toBe(2);
+  });
+
+  it('keeps what is shown, and connects again, when a refusal cannot be followed up', async () => {
+    vi.mocked(api.clearSecurityFixState).mockRejectedValue(new ApiError(409, REFUSAL));
+    const rendered = await renderRunning();
+    vi.mocked(api.getSecurityFixState).mockRejectedValue(new Error('gone'));
+
+    await act(async () => { await rendered.result.current.clear(); });
+
+    expect(rendered.result.current.status).toBe('fixing');
+    expect(connections()).toBe(2);
+  });
+
+  it('shows an ended fix that a refusal finds, without following it', async () => {
+    vi.mocked(api.clearSecurityFixState).mockRejectedValue(new ApiError(409, REFUSAL));
+    const rendered = await renderRunning();
+    vi.mocked(api.getSecurityFixState).mockResolvedValue({ status: 'done', step: 7, output: ['ready'] });
+
+    await act(async () => { await rendered.result.current.clear(); });
+
+    expect(rendered.result.current.status).toBe('done');
+    expect(rendered.result.current.output).toEqual(['ready']);
+    expect(connections()).toBe(1);
+  });
+
+  it.each([
+    ['a server failure', new ApiError(500, 'boom')],
+    ['a lost connection', new Error('offline')],
+  ])('reports %s and resets the panel', async (_name, failure) => {
+    vi.mocked(api.clearSecurityFixState).mockRejectedValue(failure);
+
+    const { result } = await renderAndClear();
+
+    expect(toast.error).toHaveBeenCalledWith('Failed to clear fix state');
+    expect(result.current.status).toBe('idle');
   });
 });
 

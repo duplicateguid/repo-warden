@@ -10,10 +10,13 @@ import {
   finalizeSteps,
   type RestoredFixState,
 } from './securityFixSteps';
-import { api } from '../../api/client';
+import { useClearingWatch, type SavedFixState } from './useClearingWatch';
+import { api, ApiError } from '../../api/client';
 
 /** How long nothing may arrive, not even a heartbeat, before the fix counts as stalled. */
 const STALL_TIMEOUT_MS = 5 * 60_000;
+/** The answer to a clear that the server refuses. */
+const CONFLICT_STATUS = 409;
 
 export interface SecurityFix {
   status: FixStatus;
@@ -27,7 +30,7 @@ export interface SecurityFix {
   resume: () => Promise<void>;
   restart: () => Promise<void>;
   cancel: () => Promise<void>;
-  /** Discard the saved fix and its worktree. */
+  /** Discard the saved fix and its worktree. The status is `clearing` while the server is at it. */
   clear: () => Promise<void>;
   retryConnection: () => void;
   /** Load the running or saved fix, and follow it if it is still running. */
@@ -219,17 +222,48 @@ export function useSecurityFix(repoId: string, selectedCves: ReadonlySet<string>
     }
   }, [repoId, selectedCves, unfollow, resetRun, followFix]);
 
+  /** A refused clear has discarded nothing: say why, and show the fix that is there. */
+  const showRefusedClear = useCallback(async (reason: string) => {
+    toast.error(`Fix not cleared: ${reason}`);
+    setStalled(false);
+    const saved = await readSavedRun();
+    if (saved) {
+      resetRun([]);
+      showSavedRun(saved);
+    }
+    if (!saved || saved.shouldResume) followFix();
+  }, [readSavedRun, resetRun, showSavedRun, followFix]);
+
   const clear = useCallback(async () => {
     unfollow();
+    let outcome: string | undefined;
     try {
-      await api.clearSecurityFixState(repoId);
-    } catch {
+      outcome = (await api.clearSecurityFixState(repoId)).status;
+    } catch (err) {
+      if (err instanceof ApiError && err.status === CONFLICT_STATUS) {
+        await showRefusedClear(err.message);
+        return;
+      }
       toast.error('Failed to clear fix state');
     }
     setStalled(false);
-    setStatus('idle');
+    setStatus(outcome === 'clearing' ? 'clearing' : 'idle');
     resetRun([]);
-  }, [repoId, unfollow, resetRun]);
+  }, [repoId, unfollow, resetRun, showRefusedClear]);
+
+  /** Show what is there once a clear has ended: nothing, or a fix started since. */
+  const showAfterClear = useCallback((state: SavedFixState) => {
+    const saved = deriveRestoredFixState(state);
+    resetRun([]);
+    if (!saved) {
+      setStatus('idle');
+      return;
+    }
+    showSavedRun(saved);
+    if (saved.shouldResume) followFix();
+  }, [resetRun, showSavedRun, followFix]);
+
+  useClearingWatch(repoId, status === 'clearing', showAfterClear);
 
   const cancel = useCallback(async () => {
     unfollow();

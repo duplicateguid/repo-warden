@@ -219,13 +219,14 @@ Prune removes only landed and orphaned worktrees (and, when the request asks, pa
 - it has uncommitted changes, untracked files or conflicts;
 - another worktree of the repository, another tracked repository or one of that repository's worktrees is inside it;
 - its directory exists but git no longer recognises it as a worktree, for example because its `.git` file was deleted. Run `git worktree prune` in the repository to drop the entry and keep the directory;
-- git refuses to remove it, for example because it changed after it was listed.
+- git refuses to remove it, for example because it changed after it was listed;
+- it is being synced. A removal waits while another worktree of the repository is being synced.
 
 A repository that Arcanum does not track, in an ignored directory of a worktree, is **not** detected and is deleted with the worktree.
 
 Nothing is removed when the worktrees of another tracked repository cannot be listed, since one of them may be inside a worktree that would go. The message names that repository.
 
-The sessions are read again before each removal. A worktree that a session has moved into is skipped. If the sessions can no longer all be read, every worktree not yet removed is skipped.
+The worktrees and sessions are read again before each removal. A worktree that no longer qualifies, for example because a commit was made in it or a session has moved into it, is skipped. If the sessions can no longer all be read, every worktree not yet removed is skipped.
 
 ## Worktree states
 

@@ -246,3 +246,107 @@ func TestListOnce(t *testing.T) {
 		}
 	}
 }
+
+func TestPrunerHoldsEachRemoval(t *testing.T) {
+	tests := []struct {
+		name string
+		// refuse is the worktree that cannot be held.
+		refuse string
+		// busyOnHold has a session start while the hold is waited for.
+		busyOnHold bool
+		asked      []string
+		reason     string
+	}{
+		{name: "held while it is removed", asked: []string{prunerLanded, prunerRefuses}},
+		{name: "cannot be held", refuse: prunerLanded, asked: []string{prunerRefuses}, reason: errPrunerBoom.Error()},
+		{name: "a session starts during the wait", busyOnHold: true, asked: []string{prunerRefuses}, reason: PruneSkipSession},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var asked, held []string
+			waited := false
+			p := testPruner(&asked, func() (Snapshot, error) {
+				if tt.busyOnHold && waited {
+					return readBusy()
+				}
+				return readOK()
+			})
+			remove := p.RemoveWorktree
+			p.RemoveWorktree = func(ctx context.Context, repoPath, path string) error {
+				if !slices.Equal(held, []string{path}) {
+					t.Errorf("held %v during the removal of %s", held, path)
+				}
+				return remove(ctx, repoPath, path)
+			}
+			p.Hold = func(repoPath, path string) (func(), error) {
+				if repoPath != prunerRepo {
+					t.Errorf("repository = %s", repoPath)
+				}
+				if path == tt.refuse {
+					return nil, errPrunerBoom
+				}
+				waited = true
+				held = append(held, path)
+				return func() { held = slices.DeleteFunc(held, func(h string) bool { return h == path }) }, nil
+			}
+
+			_, skipped, err := p.Prune(t.Context(), prunerRepo)
+
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(asked, tt.asked) {
+				t.Errorf("asked = %v, want %v", asked, tt.asked)
+			}
+			if len(held) != 0 {
+				t.Errorf("still held: %v", held)
+			}
+			if tt.reason != "" && !slices.Contains(skipped, PruneSkip{Path: prunerLanded, Reason: tt.reason}) {
+				t.Errorf("skipped = %v, want %s for %q", skipped, prunerLanded, tt.reason)
+			}
+		})
+	}
+}
+
+func TestPrunerLooksAgainBeforeARemoval(t *testing.T) {
+	tests := []struct {
+		name string
+		// again is what the listing before the removal answers.
+		again  []git.WorktreeInfo
+		err    error
+		reason string
+	}{
+		{name: "the listing fails", err: errPrunerBoom, reason: PruneKeptBecause + errPrunerBoom.Error()},
+		{name: "the worktree is gone", again: []git.WorktreeInfo{{Path: prunerRepo, IsMain: true}}, reason: pruneSkipUnlisted},
+		{
+			name:   "it has changes by now",
+			again:  []git.WorktreeInfo{{Path: prunerRepo, IsMain: true}, {Path: prunerLanded, Merged: true, UncommittedChanges: 1}},
+			reason: PruneSkipDirty,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var asked []string
+			p := testPruner(&asked, readOK)
+			list := p.ListWorktrees
+			listings := 0
+			p.ListWorktrees = func(ctx context.Context, repoPath string) ([]git.WorktreeInfo, error) {
+				if listings++; listings == 1 {
+					return list(ctx, repoPath)
+				}
+				return tt.again, tt.err
+			}
+
+			removed, skipped, err := p.Prune(t.Context(), prunerRepo)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(removed) != 0 || len(asked) != 0 {
+				t.Errorf("removed %v, git asked for %v", removed, asked)
+			}
+			if !slices.Contains(skipped, PruneSkip{Path: prunerLanded, Reason: tt.reason}) {
+				t.Errorf("skipped = %v, want %s for %q", skipped, prunerLanded, tt.reason)
+			}
+		})
+	}
+}

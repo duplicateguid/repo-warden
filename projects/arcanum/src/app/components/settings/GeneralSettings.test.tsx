@@ -303,3 +303,21 @@ describe('SettingsContent — automatic worktree clean-up', () => {
     await waitFor(() => expect(toggle).toBeChecked());
   });
 });
+
+describe('SettingsContent — daily security scan', () => {
+  it.each([
+    { saved: true, next: false },
+    { saved: false, next: true },
+  ])('shows daily_scan $saved and saves $next when flipped', async ({ saved, next }) => {
+    setupMocks({ ...baseConfig, daily_scan: saved });
+    const user = userEvent.setup();
+    renderSettings();
+
+    const toggle = await screen.findByRole('switch', { name: 'Daily security scan' });
+    expect(toggle).toHaveAttribute('aria-checked', String(saved));
+    await user.click(toggle);
+
+    await waitFor(() => expect(apiMock.updateConfig).toHaveBeenCalledWith({ daily_scan: next }));
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', String(next)));
+  });
+});

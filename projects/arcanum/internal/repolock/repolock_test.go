@@ -206,3 +206,46 @@ func TestCloseWaitsForTheHolderAndRefusesTheRest(t *testing.T) {
 		}
 	})
 }
+
+// TestAcquireWorktree has one worktree held for a change made from the
+// repository at /repo/main. It lies elsewhere, as one whose directory is gone
+// cannot be asked for its repository.
+func TestAcquireWorktree(t *testing.T) {
+	fakeGit(t)
+	const (
+		repo = "/repo/main"
+		tree = "/elsewhere/tree"
+	)
+	ended, end := context.WithCancel(t.Context())
+	end()
+
+	tests := []struct {
+		name string
+		path string
+		want error
+	}{
+		{name: "the worktree is held", path: tree, want: ErrBusy},
+		{name: "the repository it is changed from waits its turn", path: repo, want: context.Canceled},
+		{name: "another checkout of that repository waits", path: "/repo/linked", want: context.Canceled},
+		{name: "another repository does not", path: "/other/main"},
+	}
+	l := New()
+	release, err := l.AcquireWorktree(t.Context(), repo, tree)
+	if err != nil {
+		t.Fatalf("AcquireWorktree(): %v", err)
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := l.Acquire(ended, tt.path)
+			if !errors.Is(err, tt.want) {
+				t.Errorf("Acquire(%s) = %v, want %v", tt.path, err, tt.want)
+			}
+			if err == nil {
+				got()
+			}
+		})
+	}
+	release()
+	acquire(t, l, tree)()
+	acquire(t, l, repo)()
+}

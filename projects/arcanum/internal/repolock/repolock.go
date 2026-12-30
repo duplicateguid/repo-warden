@@ -1,9 +1,9 @@
 // Package repolock keeps two operations of one process from changing the same
-// repository at once. Whatever moves HEAD or rewrites a branch holds the
-// repository first. It does not reach another process, such as an arc
-// command run beside the daemon.
+// repository at once. Whatever moves HEAD, rewrites a branch or removes a
+// worktree holds the repository first. It does not reach another process, such
+// as an arc command run beside the daemon.
 //
-// Entry points: New and Locks.Acquire.
+// Entry points: New, Locks.Acquire and Locks.AcquireWorktree.
 package repolock
 
 import (
@@ -79,7 +79,18 @@ func (l *Locks) closeIfIdle() {
 // ctx ends the wait, and so does Close. Ending ctx does nothing else: a
 // repository that is free is had whether or not ctx has ended.
 func (l *Locks) Acquire(ctx context.Context, repoPath string) (release func(), err error) {
-	checkout := git.CanonicalPath(repoPath)
+	return l.AcquireWorktree(ctx, repoPath, repoPath)
+}
+
+// AcquireWorktree is Acquire for a change that the repository at repoPath makes
+// to one of its worktrees, such as removing it: the checkout held is
+// worktreePath, and it is repoPath that says which repository takes its turn.
+// A worktree whose directory is gone cannot say that itself.
+//
+// Use it instead of holding both paths: a second Acquire of one repository waits
+// for the first one forever.
+func (l *Locks) AcquireWorktree(ctx context.Context, repoPath, worktreePath string) (release func(), err error) {
+	checkout := git.CanonicalPath(worktreePath)
 	if err := l.claim(checkout); err != nil {
 		return nil, err
 	}

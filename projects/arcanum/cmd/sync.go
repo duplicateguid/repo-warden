@@ -24,7 +24,9 @@ func syncCmd() *cobra.Command {
 
   • On the default branch (main/master/release/*): fetch with prune and fast-forward.
   • On a task branch whose PR was merged (remote deleted): auto-checkout the default
-    branch, delete the stale local branch, and fast-forward.
+    branch, delete the stale local branch, and fast-forward. The branch is kept,
+    and the repository skipped, when it has commits that were never pushed, or when
+    its branch on origin was gone before the sync, which then cannot tell.
   • On a task branch with an active remote: first rebase onto origin/<branch> if
     collaborators pushed to it (a conflict skips the repo and pushes nothing), then
     rebase onto the default branch and push with --force-with-lease pinned to the

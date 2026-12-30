@@ -42,7 +42,10 @@ func (f *Fixer) ClearFix(ctx context.Context, repoID string) error {
 			f.Cancel(repoID)
 		}
 		var ok bool
-		if job, ok = f.startDiscarding(repoID); !ok {
+		job, ok = f.startDiscarding(repoID)
+		// Another request to clear may have taken the slot since it was
+		// looked at. Only a fix that holds it is a reason to refuse.
+		if !ok && !job.isDiscarding() {
 			return fmt.Errorf("a fix was started for %s meanwhile", repoID)
 		}
 	}
@@ -55,21 +58,21 @@ func (f *Fixer) ClearFix(ctx context.Context, repoID string) error {
 }
 
 // startDiscarding takes the slot of a repository whose fix has ended or was
-// cancelled, and discards that fix once its run has ended. It reports false
-// when a fix is running.
+// cancelled, and discards that fix once its run has ended. When the slot is
+// held, it returns the job that holds it and false.
 func (f *Fixer) startDiscarding(repoID string) (*FixJob, bool) {
-	job, ok := f.claimFixSlot(repoID, "not clearing")
+	job, ok := f.claimFixSlot(repoID, "not clearing", func(job *FixJob) {
+		job.status = FixIdle
+		job.discarding = true
+	})
 	if !ok {
-		return nil, false
+		return job, false
 	}
-	job.mu.Lock()
-	job.status = FixIdle
-	job.discarding = true
-	job.mu.Unlock()
 
 	f.startRun(job, repoID, "security fix clear", func(context.Context) {
+		// Deferred, so that a panic does not leave the repository clearing.
+		defer f.removeActiveIfSame(repoID, job)
 		f.discardLastFix(repoID)
-		f.removeActiveIfSame(repoID, job)
 	})
 	return job, true
 }

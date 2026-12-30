@@ -495,6 +495,25 @@ describe('SecurityTab rendering and workflows', () => {
     expect(screen.getByRole('button', { name: /Fix 1 CVE/ })).toBeDisabled();
   });
 
+  it('leaves nothing to click on a stalled fix while the request to clear it is held', async () => {
+    vi.useFakeTimers();
+    vi.mocked(api.getSecurityResults).mockResolvedValue(scanResult());
+    vi.mocked(api.getSecurityFixState).mockResolvedValue({ status: 'fixing', step: 3 });
+    vi.mocked(api.clearSecurityFixState).mockReturnValue(new Promise(() => {}));
+
+    render(<SecurityTab repo={repo} />);
+    await flushEffects();
+    act(() => {
+      vi.advanceTimersByTime(5 * 60_000);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear & Reset' }));
+
+    expect(screen.getByRole('status')).toHaveTextContent('Clearing the last fix.');
+    for (const name of ['Cancel', 'Retry', 'Clear & Reset']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+  });
+
   it('restores failed fix state and resumes after an SSE disconnect', async () => {
     vi.useFakeTimers();
     vi.mocked(api.getSecurityResults).mockResolvedValue(scanResult());

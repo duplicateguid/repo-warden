@@ -30,7 +30,7 @@ export interface SecurityFix {
   resume: () => Promise<void>;
   restart: () => Promise<void>;
   cancel: () => Promise<void>;
-  /** Discard the saved fix and its worktree. The status is `clearing` while the server is at it. */
+  /** Discard the saved fix and its worktree. The status is `clearing` from the request until it is done. */
   clear: () => Promise<void>;
   retryConnection: () => void;
   /** Load the running or saved fix, and follow it if it is still running. */
@@ -43,6 +43,8 @@ export function useSecurityFix(repoId: string, selectedCves: ReadonlySet<string>
   const [output, setOutput] = useState<string[]>([]);
   const [steps, setSteps] = useState<FixProgress[]>([]);
   const [stalled, setStalled] = useState(false);
+  /** True until the server has answered a request to clear. */
+  const [requestingClear, setRequestingClear] = useState(false);
   const [prURL, setPrURL] = useState<string | null>(null);
   const [failedStep, setFailedStep] = useState<number | undefined>();
   const [worktreePath, setWorktreePath] = useState<string | undefined>();
@@ -223,33 +225,39 @@ export function useSecurityFix(repoId: string, selectedCves: ReadonlySet<string>
   }, [repoId, selectedCves, unfollow, resetRun, followFix]);
 
   /** A refused clear has discarded nothing: say why, and show the fix that is there. */
-  const showRefusedClear = useCallback(async (reason: string) => {
+  const showRefusedClear = useCallback(async (reason: string, previous: FixStatus) => {
     toast.error(`Fix not cleared: ${reason}`);
-    setStalled(false);
     const saved = await readSavedRun();
     if (saved) {
       resetRun([]);
       showSavedRun(saved);
+    } else {
+      setStatus(previous);
     }
     if (!saved || saved.shouldResume) followFix();
   }, [readSavedRun, resetRun, showSavedRun, followFix]);
 
   const clear = useCallback(async () => {
     unfollow();
+    setStalled(false);
+    // Shown at once: the server holds the request while the fix stops.
+    setStatus('clearing');
+    setRequestingClear(true);
     let outcome: string | undefined;
     try {
       outcome = (await api.clearSecurityFixState(repoId)).status;
     } catch (err) {
       if (err instanceof ApiError && err.status === CONFLICT_STATUS) {
-        await showRefusedClear(err.message);
+        await showRefusedClear(err.message, status);
+        setRequestingClear(false);
         return;
       }
       toast.error('Failed to clear fix state');
     }
-    setStalled(false);
     setStatus(outcome === 'clearing' ? 'clearing' : 'idle');
+    setRequestingClear(false);
     resetRun([]);
-  }, [repoId, unfollow, resetRun, showRefusedClear]);
+  }, [repoId, status, unfollow, resetRun, showRefusedClear]);
 
   /** Show what is there once a clear has ended: nothing, or a fix started since. */
   const showAfterClear = useCallback((state: SavedFixState) => {
@@ -263,7 +271,8 @@ export function useSecurityFix(repoId: string, selectedCves: ReadonlySet<string>
     if (saved.shouldResume) followFix();
   }, [resetRun, showSavedRun, followFix]);
 
-  useClearingWatch(repoId, status === 'clearing', showAfterClear);
+  // While the request is held, its answer says how the clear went.
+  useClearingWatch(repoId, status === 'clearing' && !requestingClear, showAfterClear);
 
   const cancel = useCallback(async () => {
     unfollow();

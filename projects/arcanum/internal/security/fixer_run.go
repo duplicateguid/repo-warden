@@ -106,9 +106,13 @@ func (f *Fixer) dropRun(job *FixJob, repoID string) {
 }
 
 // claimFixSlot atomically checks for an in-progress fix for repoID and, if none,
-// reserves the slot by creating and registering a new FixJob. It returns the job
-// and true on success, or nil and false if a fix is already running.
-func (f *Fixer) claimFixSlot(repoID, skipReason string) (*FixJob, bool) {
+// reserves the slot by creating and registering a new FixJob. It returns the new
+// job and true, or, if a fix is already running, the job that holds the slot and
+// false.
+//
+// prepare sets up the new job under the lock that registers it, so that no one
+// sees the job without.
+func (f *Fixer) claimFixSlot(repoID, skipReason string, prepare ...func(*FixJob)) (*FixJob, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var after <-chan struct{}
@@ -116,7 +120,7 @@ func (f *Fixer) claimFixSlot(repoID, skipReason string) (*FixJob, bool) {
 		st := existing.GetStatus()
 		if st != FixFailed && st != FixDone {
 			f.log("fix already running for %s, %s", repoID, skipReason)
-			return nil, false
+			return existing, false
 		}
 		// Allow re-trigger for failed/done jobs.
 		delete(f.active, repoID)
@@ -129,6 +133,9 @@ func (f *Fixer) claimFixSlot(repoID, skipReason string) (*FixJob, bool) {
 		startedAt: time.Now(),
 		ended:     make(chan struct{}),
 		after:     after,
+	}
+	for _, set := range prepare {
+		set(job)
 	}
 	f.active[repoID] = job
 	return job, true

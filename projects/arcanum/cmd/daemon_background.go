@@ -27,6 +27,8 @@ func startForegroundBackgroundWork(
 	updateDone := startUpdateLoop(ctx, cfg, life)
 	startForegroundZellijReaper(ctx, cfg, srv, logWriter)
 	srv.StartFamiliarWatcher(ctx)
+	// It ends when the server is stopped, and queues nothing once it drains.
+	srv.StartDailyScan()
 	return updateDone
 }
 

@@ -66,6 +66,11 @@ export interface AppConfig {
    * git-ignored files with it.
    */
   worktree_auto_prune?: boolean;
+  /**
+   * `daily_scan` has the server scan, in the background, each repository whose
+   * last security scan is more than a day old. On by default.
+   */
+  daily_scan?: boolean;
 }
 
 /** `AgentCli` identifies a supported AI coding CLI. */

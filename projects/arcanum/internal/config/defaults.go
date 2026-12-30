@@ -100,6 +100,7 @@ func defaultConfig() *Config {
 		AgentCLI:                  DefaultAgentCLI,
 		Claude:                    ClaudeConfig{Model: DefaultClaudeModel},
 		Copilot:                   CopilotConfig{Model: DefaultCopilotModel},
+		DailyScan:                 true,
 	}
 	useEmptyLists(cfg)
 	return cfg

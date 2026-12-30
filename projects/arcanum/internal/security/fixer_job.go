@@ -254,6 +254,8 @@ func stepMessage(s FixStatus) string {
 		return "Fix complete"
 	case FixFailed:
 		return "Fix failed"
+	case FixClearing:
+		return "Clearing the last fix"
 	default:
 		return string(s)
 	}

@@ -181,8 +181,8 @@ func TestCommandEndsWithItsClient(t *testing.T) {
 // A client that reads slowly must still get the end of the output, although the
 // pipe is closed a moment after the command has ended.
 func TestSlowReaderGetsAllOutput(t *testing.T) {
-	// More than os/exec reads at once, and less than the pipe and the backlog hold.
-	const count = 10000
+	// Far more than the pipe holds, and less than the backlog does.
+	const count = 100000
 	script := writeExecutable(t, t.TempDir(), "script", "#!/bin/sh\nseq "+strconv.Itoa(count)+"\n")
 	cmd := boundedexec.Command(t.Context(), script)
 	cmd.WaitDelay = 100 * time.Millisecond
@@ -192,11 +192,11 @@ func TestSlowReaderGetsAllOutput(t *testing.T) {
 	}
 	time.Sleep(5 * cmd.WaitDelay)
 	got := 0
-	for range running.lines {
+	for range running.output.all {
 		got++
 	}
-	if err := <-running.result; err != nil || got != count {
-		t.Errorf("got %d lines and %v, want %d", got, err, count)
+	if err := <-running.result; err != nil || got != count || running.output.cutLines() != 0 {
+		t.Errorf("got %d lines, %d cut and %v, want %d", got, running.output.cutLines(), err, count)
 	}
 }
 

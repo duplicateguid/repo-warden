@@ -59,7 +59,7 @@ Chosen option: **a shared package**, `internal/boundedexec`, with `boundedexec/e
 - One command that takes too long fails the whole read of a repository, so a worktree on a disk that does not answer makes its repository `unreadable` instead of clean.
 - The daemon waits for that before it exits, but not for ever: [ADR 022](../022-drain-before-stopping/) has the limits.
 - A tool that Claude Code started, and did not stop when it was asked to, runs on after the fix was cancelled or reached its time limit. It can still write to the fix worktree.
-- Not every subprocess goes through the package yet. The `systemctl` calls of `arc daemon` other than the restart after an update have no deadline, and a cantrip can outlast its timeout when a process it started keeps its output open.
+- Not every subprocess goes through the package yet. The `systemctl` calls of `arc daemon` other than the restart after an update have no deadline.
 - A scan or a fix has a session of its own too, so Ctrl-C on `arc daemon foreground` does not reach it. The daemon has to stop it, which it does when it [shuts down](../022-drain-before-stopping/).
 
 ## Links

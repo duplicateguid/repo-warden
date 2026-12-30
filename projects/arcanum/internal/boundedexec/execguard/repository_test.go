@@ -33,8 +33,6 @@ var mustNotBeBounded = map[string]string{
 // stillToBeMoved are the files that only wait to be converted. Converting one
 // changes what it does, so each takes a change of its own.
 var stillToBeMoved = map[string]string{
-	"internal/cantrip/executor.go":    unmovedDeadline,
-	"internal/cantrip/template.go":    unmovedDeadline,
 	"internal/copilotmodels/acp.go":   unmovedDeadline,
 	"internal/daemon/daemon.go":       unmoved,
 	"internal/daemon/migrate.go":      unmoved,

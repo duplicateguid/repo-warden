@@ -8,7 +8,7 @@ export type Severity = 'Critical' | 'High' | 'Medium' | 'Low' | 'Negligible' | '
 export type ScanStatus = 'idle' | 'building' | 'scanning' | 'complete' | 'failed';
 
 /** `FixStatus` represents the current state of an AI-agent fix workflow. */
-export type FixStatus = 'idle' | 'creating_worktree' | 'analyzing' | 'fixing' | 'committing' | 'verifying' | 'creating_pr' | 'done' | 'failed';
+export type FixStatus = 'idle' | 'creating_worktree' | 'analyzing' | 'fixing' | 'committing' | 'verifying' | 'creating_pr' | 'done' | 'failed' | 'clearing';
 
 /** `Vulnerability` represents a single security finding from grype. */
 export interface Vulnerability {

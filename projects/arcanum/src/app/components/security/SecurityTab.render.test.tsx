@@ -14,7 +14,8 @@ import { SecurityTab } from './SecurityTab';
 import type { FixProgress, ScanResult, Severity, Vulnerability } from './types';
 import type { NotificationData } from '../../lib/notification-types';
 
-vi.mock('../../api/client', () => ({
+vi.mock('../../api/client', async (importOriginal) => ({
+  ApiError: (await importOriginal<typeof import('../../api/client')>()).ApiError,
   api: {
     getSecurityResults: vi.fn(),
     getSecurityStatus: vi.fn(),
@@ -480,6 +481,37 @@ describe('SecurityTab rendering and workflows', () => {
 
     expect(api.clearSecurityFixState).toHaveBeenCalledWith(repo.id);
     expect(screen.queryByText('🔧 Fix in Progress')).not.toBeInTheDocument();
+  });
+
+  it('says that the last fix is being cleared, and offers nothing to do with it', async () => {
+    vi.mocked(api.getSecurityResults).mockResolvedValue(scanResult());
+    vi.mocked(api.getSecurityFixState).mockResolvedValue({ status: 'clearing' });
+    await renderSecurityTab();
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Clearing the last fix.');
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+    expect(screen.queryByText('🔧 Fix in Progress')).not.toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('checkbox')[1]);
+    expect(screen.getByRole('button', { name: /Fix 1 CVE/ })).toBeDisabled();
+  });
+
+  it('leaves nothing to click on a stalled fix while the request to clear it is held', async () => {
+    vi.useFakeTimers();
+    vi.mocked(api.getSecurityResults).mockResolvedValue(scanResult());
+    vi.mocked(api.getSecurityFixState).mockResolvedValue({ status: 'fixing', step: 3 });
+    vi.mocked(api.clearSecurityFixState).mockReturnValue(new Promise(() => {}));
+
+    render(<SecurityTab repo={repo} />);
+    await flushEffects();
+    act(() => {
+      vi.advanceTimersByTime(5 * 60_000);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear & Reset' }));
+
+    expect(screen.getByRole('status')).toHaveTextContent('Clearing the last fix.');
+    for (const name of ['Cancel', 'Retry', 'Clear & Reset']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
   });
 
   it('restores failed fix state and resumes after an SSE disconnect', async () => {

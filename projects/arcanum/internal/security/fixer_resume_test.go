@@ -225,6 +225,9 @@ func TestClearAndRestartWaitForTheCancelledRun(t *testing.T) {
 		if job := f.FixStatus(testResumeRepoID); job != nil {
 			t.Errorf("status = %+v, want none while the fix is cleared", job)
 		}
+		if !f.IsClearing(testResumeRepoID) {
+			t.Error("IsClearing() = false, want true until the fix is cleared")
+		}
 		// A second request waits for the first.
 		again := make(chan error, 1)
 		go func() { again <- f.ClearFix(t.Context(), testResumeRepoID) }()
@@ -233,6 +236,9 @@ func TestClearAndRestartWaitForTheCancelledRun(t *testing.T) {
 			t.Fatalf("second ClearFix() = %v", err)
 		}
 		requireGone(t, worktree)
+		if f.IsClearing(testResumeRepoID) {
+			t.Error("IsClearing() = true, want false once the fix is cleared")
+		}
 		if f.activeJob(testResumeRepoID) != nil {
 			t.Error("the slot is still taken")
 		}
@@ -288,7 +294,12 @@ func TestClearFixRefusesAFixThatJustStarted(t *testing.T) {
 	if _, ok := f.claimFixSlot(testResumeRepoID, "test"); !ok {
 		t.Fatal("no fix slot")
 	}
-	if err := f.ClearFix(t.Context(), testResumeRepoID); err == nil {
-		t.Error("ClearFix() = nil, want it refused")
+	err := f.ClearFix(t.Context(), testResumeRepoID)
+	// The API tells a refusal from a clear that is under way by the context.
+	if err == nil || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		t.Errorf("ClearFix() = %v, want it refused", err)
+	}
+	if f.IsClearing(testResumeRepoID) {
+		t.Error("IsClearing() = true, want false after a refusal")
 	}
 }

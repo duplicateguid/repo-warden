@@ -1,4 +1,4 @@
-import { Sparkles } from 'lucide-react';
+import { Loader2, Sparkles } from 'lucide-react';
 import { FixWorkflowPanel } from './FixWorkflowPanel';
 import type { SecurityFix } from './useSecurityFix';
 
@@ -16,9 +16,20 @@ export function FixButton({ fix, selectedCount }: Readonly<{ fix: SecurityFix; s
   );
 }
 
+/** Stands for the fix run while it is cleared: there is nothing to cancel or resume. */
+function ClearingNotice() {
+  return (
+    <div role="status" className="flex items-center gap-2 border-t border-[var(--arc-border)] bg-[var(--arc-bg-alt)] px-4 py-2 text-[11px] text-[var(--arc-text-secondary)]">
+      <Loader2 className="w-3 h-3 text-[var(--arc-accent-cyan)] animate-spin" />
+      Clearing the last fix. A new one can be started once it is done.
+    </div>
+  );
+}
+
 /** The fix run under the results; hidden until there is one. */
 export function FixPanel({ fix }: Readonly<{ fix: SecurityFix }>) {
   if (fix.status === 'idle') return null;
+  if (fix.status === 'clearing') return <ClearingNotice />;
   return (
     <FixWorkflowPanel
       status={fix.status}

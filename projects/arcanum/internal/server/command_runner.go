@@ -44,10 +44,6 @@ const (
 
 	// maxCommandLine is long enough for a tool that prints JSON on one line.
 	maxCommandLine = 1 << 20
-	// commandBacklog is how many lines may wait for a client that reads slowly.
-	// Once the command has ended, os/exec closes the pipe after a moment, and
-	// what does not fit here or was not read by then is lost.
-	commandBacklog = 1 << 14
 	// exitCodeStopped is reported for a command that did not end by itself, as
 	// os/exec does for one that a signal ended.
 	exitCodeStopped = -1
@@ -221,45 +217,36 @@ func buildCommandRunCmd(ctx context.Context, body commandRunRequest) *boundedexe
 	return cmd
 }
 
-// runningCommand is a command that has started. lines has its output and is
-// closed once the command has ended; result then has the error it ended with.
+// runningCommand is a command that has started. output has what it writes and
+// is closed once the command has ended; result then has the error it ended with.
 type runningCommand struct {
-	lines  <-chan taggedLine
+	output *outputQueue
 	result <-chan error
 }
 
-// startCommand starts cmd. The caller must read lines until it is closed, or
-// call discard, since a command whose output nobody takes cannot end.
-//
-// os/exec reads the output, not this package: a pipe read here would stay open
-// for as long as anything the command left in the background holds it.
+// startCommand starts cmd. It waits for its output to be taken, but ends even
+// when nobody does: see outputQueue.
 func startCommand(cmd *boundedexec.Cmd) (*runningCommand, error) {
-	lines := make(chan taggedLine, commandBacklog)
-	tagged := func(stream string) *boundedexec.LineWriter {
-		return boundedexec.NewLineWriter(maxCommandLine, func(line string) {
-			lines <- taggedLine{text: line, stream: stream}
-		})
-	}
-	stdout, stderr := tagged(streamStdout), tagged(streamStderr)
-	cmd.Stdout, cmd.Stderr = stdout, stderr
-	if err := cmd.Start(); err != nil {
+	output := newOutputQueue(commandBacklog, readerStall)
+	read, err := startReading(cmd, output.add)
+	if err != nil {
 		return nil, err
 	}
 
 	result := make(chan error, 1)
 	go func() {
 		err := cmd.Wait()
-		stdout.Flush()
-		stderr.Flush()
+		output.commandEnded()
+		read()
 		result <- err
-		close(lines)
+		output.close()
 	}()
-	return &runningCommand{lines: lines, result: result}, nil
+	return &runningCommand{output: output, result: result}, nil
 }
 
 // discard drops the output that is left and returns once the command has ended.
 func (c *runningCommand) discard() {
-	for range c.lines { // nobody is left to read it
+	for range c.output.all { // nobody is left to read it
 	}
 }
 
@@ -277,17 +264,21 @@ func commandExitCode(err error) int {
 }
 
 // streamCommandOutput drains output lines to the SSE response until the command
-// has ended, then finalizes the response and persists the session entry. A
-// command that ended because the client left, which ends client, has nobody to
+// has ended, then finalizes the response and persists the session entry. Lines
+// that were cut because the client read too slowly are counted in one last line.
+// A command that ended because the client left, which ends client, has nobody to
 // report to and is not recorded. One that ended because the server is stopping,
 // which ends client too, is.
 func (s *Server) streamCommandOutput(client context.Context, run *commandRun, running *runningCommand) {
 	// Never nil: the dashboard reads the output of a command that printed nothing.
 	outputLines := []session.OutputLine{}
-	for tl := range running.lines {
+	for tl := range running.output.all {
 		emitOutputLine(run.w, run.flusher, tl, &outputLines)
 	}
 	err := <-running.result
+	if cut := running.output.cutLines(); cut > 0 {
+		emitOutputLine(run.w, run.flusher, taggedLine{text: fmt.Sprintf(cutLinesNote, cut), stream: streamStderr}, &outputLines)
+	}
 	if boundedexec.Interrupted(err) {
 		note := fmt.Sprintf("Stopped after %s", commandTimeout)
 		switch {

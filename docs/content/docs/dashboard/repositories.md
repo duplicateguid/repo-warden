@@ -91,7 +91,7 @@ Sync never puts uncommitted changes aside: when they are in the way, it stops, a
 
 A sync that changed something, scheduled or not, is followed by a [security scan](../repository-detail/#security) of that repository. One that found nothing to do is not.
 
-One change runs on a repository at a time. Syncing a card while the scheduled sync, or another request, is at work on it reports `already syncing` and does nothing; pulling and amending it fail with the same message.
+One change runs on a repository at a time. Syncing a card while the scheduled sync, or another request, is at work on it reports `already syncing` and does nothing; pulling and amending it fail with the same message. A worktree that is being synced is not removed, and a clean-up skips it.
 
 ### Amending
 

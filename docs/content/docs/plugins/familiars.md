@@ -219,7 +219,8 @@ Prune removes only landed and orphaned worktrees (and, when the request asks, pa
 - it has uncommitted changes, untracked files or conflicts;
 - another worktree of the repository, another tracked repository or one of that repository's worktrees is inside it;
 - its directory exists but git no longer recognises it as a worktree, for example because its `.git` file was deleted. Run `git worktree prune` in the repository to drop the entry and keep the directory;
-- git refuses to remove it, for example because it changed after it was listed.
+- git refuses to remove it, for example because it changed after it was listed;
+- it is being synced. A removal waits while another worktree of the repository is being synced.
 
 A repository that Arcanum does not track, in an ignored directory of a worktree, is **not** detected and is deleted with the worktree.
 

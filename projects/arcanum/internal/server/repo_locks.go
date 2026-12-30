@@ -16,7 +16,13 @@ import (
 // run then either. Once change runs, it does not end with the request. It is
 // repolock.ErrClosed when the server is about to stop.
 func (s *Server) whileHeld(r *http.Request, repoPath string, change func(ctx context.Context) error) error {
-	release, err := s.locks.Acquire(r.Context(), repoPath)
+	return s.whileWorktreeHeld(r, repoPath, repoPath, change)
+}
+
+// whileWorktreeHeld is whileHeld for a change that the repository at repoPath
+// makes to its worktree at worktreePath. See repolock.Locks.AcquireWorktree.
+func (s *Server) whileWorktreeHeld(r *http.Request, repoPath, worktreePath string, change func(ctx context.Context) error) error {
+	release, err := s.locks.AcquireWorktree(r.Context(), repoPath, worktreePath)
 	if err != nil {
 		return err
 	}

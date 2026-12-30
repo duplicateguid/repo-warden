@@ -26,6 +26,16 @@ func (s *Server) pruner(ctx context.Context) familiar.Pruner {
 			return familiar.ProtectedDirs(s.RepoPaths(), repoPath, worktreePaths)
 		},
 		StaleAfter: s.worktreeStaleAfter(),
+		Hold:       s.holdWorktree(ctx),
+	}
+}
+
+// holdWorktree holds a worktree for a prune to remove it, so that no sync is at
+// work in it. waiting is for the wait until another worktree of the repository
+// is done.
+func (s *Server) holdWorktree(waiting context.Context) func(repoPath, worktreePath string) (func(), error) {
+	return func(repoPath, worktreePath string) (func(), error) {
+		return s.locks.AcquireWorktree(waiting, repoPath, worktreePath)
 	}
 }
 

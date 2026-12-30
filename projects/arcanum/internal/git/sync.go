@@ -43,6 +43,9 @@ type SyncResult struct {
 	// is also the default branch after the clean-up of a merged branch. It is
 	// empty for every other result.
 	DivergedBranch string `json:"-"`
+	// DivergedFrom names the branch that DivergedBranch diverged from, such as
+	// "origin/main". It is empty when that is the upstream of DivergedBranch.
+	DivergedFrom string `json:"-"`
 }
 
 // GetDefaultBranch returns the default branch name (e.g. "main", "master",

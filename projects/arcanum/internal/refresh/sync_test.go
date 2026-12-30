@@ -193,7 +193,7 @@ func TestSummarizeSyncsNamesTheDivergedBranch(t *testing.T) {
 	}{
 		{
 			name:         "diverged",
-			result:       &git.SyncResult{Status: git.SyncStatusSkipped, DivergedBranch: "feature/x"},
+			result:       &git.SyncResult{Status: git.SyncStatusSkipped, DivergedBranch: "feature/x", DivergedFrom: "origin/main"},
 			wantName:     "feature/x",
 			wantDiverged: true,
 			wantStatus:   StatusSkipped,
@@ -215,7 +215,7 @@ func TestSummarizeSyncsNamesTheDivergedBranch(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			branch := SummarizeSyncs([]SyncedRepo{{Path: syncedPath, Result: tt.result}}).Repos[0].Branches[0]
-			if branch.Name != tt.wantName || branch.Diverged != tt.wantDiverged || branch.Status != tt.wantStatus {
+			if branch.Name != tt.wantName || branch.Diverged != tt.wantDiverged || branch.Status != tt.wantStatus || branch.DivergedFrom != tt.result.DivergedFrom {
 				t.Errorf("branch = %+v, want %q diverged=%v", branch, tt.wantName, tt.wantDiverged)
 			}
 		})

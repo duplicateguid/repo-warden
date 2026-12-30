@@ -36,6 +36,8 @@ type BranchResult struct {
 	// Diverged says that a sync left the branch Name alone because it has
 	// diverged. A refresh leaves it false.
 	Diverged bool `json:"-"`
+	// DivergedFrom is what it diverged from. See git.SyncResult.DivergedFrom.
+	DivergedFrom string `json:"-"`
 }
 
 // RepoResult holds the outcome of refreshing a single repository.

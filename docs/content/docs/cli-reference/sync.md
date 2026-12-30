@@ -33,14 +33,28 @@ One of `repo-name` or `--all` is required.
 | Situation | Action |
 |-----------|--------|
 | On the default branch | `fetch --all --prune`, then `merge --ff-only` |
-| On a task branch whose remote branch was deleted (merged) | Check out the default branch, delete the local branch, `merge --ff-only` |
+| On a task branch whose remote branch was deleted (merged) | Check out the default branch, delete the local branch, `merge --ff-only`; a branch that may have [unpushed commits](#merged-branches) is kept |
 | On a task branch with a remote branch | Fetch, rebase onto `origin/<branch>` if others pushed to it, rebase onto `origin/<default>`, or fast-forward when there is no commit of yours to replay, push with `--force-with-lease=<branch>:<fetched sha>` |
 
 The default branch is the one `origin/HEAD` points to, or `main` or `master` if that is not set.
 
 A remote with `skipFetchAll` set is fetched by name when it is `origin` or the one the branch tracks. `arc pull` and `arc refresh` do the same for the tracked one.
 
-A branch counts as merged when it was pushed before and its remote branch no longer exists after the fetch. A branch that was never pushed is left alone (`no upstream branch`). The clean-up deletes a merged branch even if it has commits that you never pushed: `git reflog` is then the way back to them. If the default branch has commits of its own, it is left as it is and the result says so.
+A branch counts as merged when it was pushed before and its remote branch no longer exists after the fetch. A branch that was never pushed is left alone (`no upstream branch`).
+
+## Merged branches
+
+The clean-up does not delete commits that you never pushed. It reads `origin/<branch>` before the fetch removes it, and keeps a merged branch checked out, with the result `skipped`, when:
+
+- The branch has commits that are neither in what `origin/<branch>` was nor in the default branch on `origin`. The result says how many.
+- `origin/<branch>` was gone before the sync, so there is nothing to compare with, even if nothing is unpushed. Your own `git fetch --prune` does that, as do [`arc pull`](../pull/), [`arc refresh`](../refresh/), **Pull** on the dashboard, and a sync made while another branch, or another worktree of the repository, was checked out.
+- The commits could not be counted.
+
+Committing on a merged branch therefore keeps it, also after a sync was blocked by [uncommitted changes](#uncommitted-changes) there. A kept branch counts as skipped, not as a success: a repository that was shown as blocked stays so until a later sync succeeds. To finish, check that nothing is missing, then check out the default branch and delete the branch with `git branch -D <branch>`. To keep working on it, push it again with `git push -u origin <branch>`.
+
+A sync that sees `origin/<branch>` removed notes where it was under `refs/arcanum/pruned/<branch>`, so that a clean-up that stopped can be finished by a later one.
+
+If the default branch has commits of its own, the clean-up leaves it as it is, the result says so, and a scheduled sync raises a `refresh.diverged` [notification](../../configuration/notifications/#categories).
 
 ## Submodules
 
@@ -60,11 +74,12 @@ With the setting off, which is git's default, submodules are not touched.
 - A remote commit that looks like an older version of your own work (once in this clone's history, or with the same author and author date as a local commit) is never rebased onto; the repository is skipped with the same message.
 - A local merge commit that carries its own changes (conflict resolution, `--no-commit` edits) is not rebased away; the repository is skipped.
 - A conflicting rebase is aborted and the branch put back. If git cannot abort it, for example because of a lock that another process left, the result says so and names the command that gets you back to the branch. A fast-forward to `origin/<branch>` that came before the rebase is kept. A failed push also reverts to the pre-rebase state, unless while the branch was pushed you committed, staged something, edited a file that the revert has to write, or wrote a new one that git does not track there (an ignored one included): the branch then stays rebased, and the result says so.
+- A rebase moves only the checked-out branch: `rebase.updateRefs` is not followed, so other local branches that point at a rebased commit stay where they are.
 - Every rebase uses git's `ort` strategy, whatever `pull.twohead` says: with `pull.twohead=ours`, git would drop your commits as already upstream. It also ignores a submodule's `ignore` setting, with which git can drop a commit that only moves a submodule.
 - A sync that is interrupted, or that meets a [time limit](../../cli-reference/#time-limits-and-interrupts), aborts its rebase like any other failure. The next sync starts over.
 - Nothing is pushed if the branch already matches the remote.
 - The daemon runs [one change at a time](../../api-reference/repositories/#one-change-at-a-time) on a repository. That does not reach this command, so a sync here can overlap one of the daemon's.
-- If a push times out after the remote accepted it, the next sync reports the branch as diverged. Once you have confirmed the remote tip is yours, reset the local branch to `origin/<branch>`.
+- A push that is still running when the daemon's wait for it [at a stop](../daemon/#arc-daemon-start-stop-restart) ends, when it meets the [time limit](../../cli-reference/#time-limits-and-interrupts) or when the command is interrupted is cancelled, and counts as failed. This holds for every push of a sync. If `origin` had already taken it, no commit is lost, but a branch that the sync had rebased is put back as described above, and the next sync reports it as diverged. Once you have confirmed that the remote tip is yours, run `git reset --keep origin/<branch>`.
 
 ## Uncommitted changes
 
@@ -76,13 +91,14 @@ A sync does not put your changes aside. It does what git can do with them in pla
 | Only commits to push | Pushed |
 | Can be fast-forwarded | Fast-forwarded, or blocked if the update changes the same files |
 | Has commits that must be rebased | Blocked |
-| Merged, its remote branch deleted | Blocked, since the changes belong to that branch |
+| Merged, its remote branch deleted | Blocked, since the changes belong to that branch. A branch that is [kept](#merged-branches) is `skipped` instead |
 
 A blocked sync pushes nothing, and leaves your files, the index and the branch as they were. The one exception is a task branch that was behind `origin/<branch>` and then needs a rebase onto the default branch: it keeps the fast-forward.
 
 A sync can also be blocked by other files that git could not bring back:
 
 - **Files that git does not track**, ignored ones such as a local `.env` included, where the update or a rebased commit writes. A plain `git pull` would replace an ignored file there. The same goes for a checked-out submodule that the update turns into something else.
+- **A file that git does not track, ignored or not, named `<path>~HEAD`**, where `<path>` is a file that a rebase writes or a directory above one. On a conflict between a file and a directory, git writes its own copy under that name, and the abort would delete it. It blocks whether or not the rebase would conflict.
 - **Files marked with `git update-index --assume-unchanged`**, edited or not, when the branch has to be rebased: git does not see their edits and would drop them. A fast-forward goes ahead unless it changes one that you edited. An edited file marked `--skip-worktree` blocks both only when they change it. Unmark them with `git update-index --no-assume-unchanged <file>`.
 - **Files that git had written**, when a fast-forward or the start of a rebase stopped part-way, for example on a full disk or because of a lock. The result names them and says how to put them back.
 
@@ -95,8 +111,7 @@ To unblock a repository, commit, stash, discard or move the files, then sync aga
 ## Known problems
 
 - **An edit made while a rebase runs can be lost.** If the rebase then conflicts, `git rebase --abort` puts the files back as they were committed. The window is the few moments of the rebase itself.
-- **The clean-up of a merged branch deletes commits that you never pushed to it.** `git reflog` still has them.
-- **An ignored file named like `x~HEAD` or `x~<commit> (<subject>)` can be lost** when a rebase meets a conflict between a file and a directory, since git writes its own copy there.
+- **An ignored file named like `x~<commit> (<subject>)` can be lost** when a rebase meets a conflict between a file and a directory, since git writes its own copy of a replayed commit's file there. That name cannot be told before the rebase, so nothing blocks it.
 - **A file that you put in the place of a submodule's directory can be lost**, when the update puts a file, a link or a directory there. A plain `git merge` does the same.
 - **A tracked file that you deleted, but did not stage as deleted, comes back** when a fast-forward changes it, as with a plain `git merge`.
 

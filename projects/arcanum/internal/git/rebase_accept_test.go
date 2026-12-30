@@ -107,7 +107,7 @@ func refusedCases() []refusedCase {
 					e.t.Fatalf("rebase --skip: %v\n%s", err, out)
 				}
 			},
-			want:     "0 commits on origin/main, and 1 were to be replayed",
+			want:     "is missing a commit that was to be replayed: 1 of 1",
 			discards: true,
 		},
 		{
@@ -115,7 +115,7 @@ func refusedCases() []refusedCase {
 			leave: func(e *sharedBranchEnv, kept *KeptRebase) {
 				e.resolve(kept, fileMine, upstreamEdit)
 			},
-			want:     "0 commits on origin/main",
+			want:     "is missing a commit",
 			discards: true,
 		},
 		{
@@ -467,12 +467,13 @@ func TestKeptRebase_GitFails(t *testing.T) {
 		{name: "files in conflict", end: accept, fails: starts("diff", "--name-only")},
 		{name: "head", end: accept, fails: starts(gitSubcmdRevParse, "HEAD")},
 		{name: "ancestor", end: accept, fails: starts(gitSubcmdMergeBase)},
-		{name: "count", end: accept, fails: starts(gitRevList, "--count")},
+		{name: "authors", end: accept, fails: starts("log", flagNoMerges)},
 		{name: "files of the commits", end: accept, fails: starts("diff", flagRaw)},
 		{name: "content", end: accept, fails: starts(gitSubcmdCatFile)},
 		{name: "git directory of a roll back", end: rollBack, fails: starts(gitSubcmdRevParse, "--git-dir")},
 		{name: "ancestor of a roll back", end: rollBack, fails: starts(gitSubcmdMergeBase)},
 		{name: "current branch of a roll back", end: rollBack, fails: starts("branch", flagShowCurrent)},
+		{name: "files that a roll back writes", end: rollBack, fails: starts("diff", flagRaw)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -521,15 +522,34 @@ func TestConflictMarker(t *testing.T) {
 		content string
 		want    int
 	}{
-		{content: markedContent, want: 3},
-		{content: "<<<<<<< ours\r\n||||||| base\r\n=======\r\n>>>>>>> theirs\r\n", want: 4},
+		{content: markedContent, want: 2},
+		{content: "<<<<<<< ours\r\n||||||| base\r\n=======\r\n>>>>>>> theirs\r\n", want: 3},
 		{content: "<<<<<<<<< long\n", want: 1},
-		{content: "a <<<<<<< b\n<<<<<<<x\n====== \n======== title\n", want: 0},
-		{content: "heading\n=======\n", want: 1},
+		{content: "a <<<<<<< b\n<<<<<<<x\n>>>>>> \n", want: 0},
+		{content: "heading\n=======\n", want: 0},
 	}
 	for _, tt := range tests {
 		if got := len(conflictMarker.FindAllString(tt.content, -1)); got != tt.want {
 			t.Errorf("markers in %q = %d, want %d", tt.content, got, tt.want)
+		}
+	}
+}
+
+func TestLacking(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name         string
+		wanted, have []string
+		want         int
+	}{
+		{name: "all there, and one more", wanted: []string{"a", "b"}, have: []string{"b", "c", "a"}},
+		{name: "one gone, one added", wanted: []string{"a", "b"}, have: []string{"b", "c"}, want: 1},
+		{name: "one of two alike", wanted: []string{"a", "a"}, have: []string{"a"}, want: 1},
+		{name: "nothing wanted", have: []string{"a"}},
+	}
+	for _, tt := range tests {
+		if got := lacking(tt.wanted, tt.have); got != tt.want {
+			t.Errorf("%s: lacking() = %d, want %d", tt.name, got, tt.want)
 		}
 	}
 }

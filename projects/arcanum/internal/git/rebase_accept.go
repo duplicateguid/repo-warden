@@ -16,8 +16,10 @@ import (
 // is not in a state that can be pushed.
 var ErrNotAccepted = errors.New("the result of the rebase is not accepted")
 
-// conflictMarker is a line that git writes around the sides of a conflict.
-var conflictMarker = regexp.MustCompile(`(?m)^(?:(?:<{7,}|>{7,}|\|{7,})(?: |\r?$)|={7,}\r?$)`)
+// conflictMarker is a line that git writes around the sides of a conflict, or
+// before the base between them. The line of "=" between the sides is not looked
+// for: a heading is underlined with the same.
+var conflictMarker = regexp.MustCompile(`(?m)^(<{7,}|>{7,}|\|{7,})(?: |\r?$)`)
 
 func notAccepted(format string, args ...any) error {
 	return fmt.Errorf("%w: "+format, append([]any{ErrNotAccepted}, args...)...)
@@ -25,11 +27,11 @@ func notAccepted(format string, args ...any) error {
 
 // Accept pushes the branch with the result of the rebase, with the same lease as
 // a sync. It takes the result only if the rebase has ended and rewrote the
-// branch, the branch is checked out, no file is in conflict or has a conflict
-// marker that neither side had, the new tip descends from Onto, and no commit
-// that was to be replayed is gone, which `git rebase --skip` and a resolution
-// that takes all of one side would do. Otherwise the error wraps ErrNotAccepted
-// and nothing is changed: call RollBack then.
+// branch, the branch is checked out, no file is in conflict or has more conflict
+// markers than either side had, the new tip descends from Onto and no longer has
+// the old commits, and no commit that was to be replayed is gone, which `git
+// rebase --skip` and a resolution that takes all of one side would do. Otherwise
+// the error wraps ErrNotAccepted and nothing is changed: call RollBack then.
 //
 // A push that fails is a result with SyncStatusFailed, and the branch is put
 // back, as for any sync. After a push the submodules are brought along as a
@@ -75,6 +77,25 @@ func (k *KeptRebase) check(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if err := k.checkRebased(ctx, tip); err != nil {
+		return err
+	}
+	if err := k.checkNothingLost(ctx, tip); err != nil {
+		return err
+	}
+	marked, err := k.markedFiles(ctx, tip)
+	if err != nil {
+		return err
+	}
+	if len(marked) > 0 {
+		return notAccepted("conflict markers are left in %s", listFiles(marked[:min(len(marked), MaxBlockedFiles)], len(marked)))
+	}
+	return nil
+}
+
+// checkRebased returns why tip is not what a rebase of the branch onto Onto
+// makes.
+func (k *KeptRebase) checkRebased(ctx context.Context, tip string) error {
 	if tip == k.Back || tip == k.OrigHead {
 		return notAccepted("%s is where it was before the rebase", k.Branch)
 	}
@@ -85,21 +106,50 @@ func (k *KeptRebase) check(ctx context.Context) error {
 	if !onTop {
 		return notAccepted("%s does not descend from %s", k.Branch, shortRef(k.ontoRef()))
 	}
-	commits, err := countCommits(ctx, k.RepoPath, k.Onto+".."+tip)
+	// A rebase makes new commits. A merge of Onto keeps the old ones.
+	merged, err := descendsFrom(ctx, k.RepoPath, tip, k.OrigHead)
 	if err != nil {
 		return err
 	}
-	if commits < k.Commits {
-		return notAccepted("%s has %d commits on %s, and %d were to be replayed", k.Branch, commits, shortRef(k.ontoRef()), k.Commits)
-	}
-	marked, err := k.markedFiles(ctx, tip)
-	if err != nil {
-		return err
-	}
-	if len(marked) > 0 {
-		return notAccepted("conflict markers are left in %s", listFiles(marked[:min(len(marked), MaxBlockedFiles)], len(marked)))
+	if merged {
+		return notAccepted("%s was not rebased: it still has the commits that it had", k.Branch)
 	}
 	return nil
+}
+
+// checkNothingLost returns why tip lacks a commit that the rebase was to make.
+// Git drops one by itself when its change is in Onto already, and a branch
+// stacked on one that was squash-merged is refused for that.
+func (k *KeptRebase) checkNothingLost(ctx context.Context, tip string) error {
+	made, err := authorIdentities(ctx, k.RepoPath, k.Onto+".."+tip)
+	if err != nil {
+		return err
+	}
+	if n := lacking(k.Authors, made); n > 0 {
+		return notAccepted("%s is missing a commit that was to be replayed: %d of %d are not on %s", k.Branch, n, len(k.Authors), shortRef(k.ontoRef()))
+	}
+	// As a sync does after a rebase onto the branch on the remote.
+	if !k.OntoDefault && !localCommitsSurvived(ctx, k.RepoPath, k.Branch, k.RemoteSHA, k.Start) {
+		return notAccepted("%s has diverged from %s%s: a commit of the branch is gone", k.Branch, remoteOriginPrefix, k.Branch)
+	}
+	return nil
+}
+
+// lacking counts those of wanted that are not in have, each as often as it is
+// there.
+func lacking(wanted, have []string) int {
+	left := map[string]int{}
+	for _, one := range have {
+		left[one]++
+	}
+	n := 0
+	for _, one := range wanted {
+		if left[one] == 0 {
+			n++
+		}
+		left[one]--
+	}
+	return n
 }
 
 // checkEnded returns why the rebase has not ended with the branch checked out
@@ -153,32 +203,48 @@ func (k *KeptRebase) markedFiles(ctx context.Context, tip string) ([]string, err
 	return marked, nil
 }
 
+// addsMarkers reports whether the file has more markers of one kind at tip than
+// it had on either side.
 func (k *KeptRebase) addsMarkers(ctx context.Context, tip, path string) (bool, error) {
 	after, err := markersAt(ctx, k.RepoPath, tip, path)
-	if err != nil || after == 0 {
+	if err != nil || len(after) == 0 {
 		return false, err
 	}
+	var sides []map[byte]int
 	for _, side := range []string{k.Back, k.Onto} {
 		// A side that does not have the file has no markers in it.
 		before, err := markersAt(ctx, k.RepoPath, side, path)
 		if err = onlyInterrupted(err); err != nil {
 			return false, err
 		}
-		if after <= before {
-			return false, nil
+		sides = append(sides, before)
+	}
+	for kind, n := range after {
+		if n > sides[0][kind] && n > sides[1][kind] {
+			return true, nil
 		}
 	}
-	return true, nil
+	return false, nil
 }
 
-// markersAt counts the conflict markers of a file in a commit.
-func markersAt(ctx context.Context, repoPath, commit, path string) (int, error) {
+// markersAt counts the conflict markers of a file in a commit, by their first
+// character.
+func markersAt(ctx context.Context, repoPath, commit, path string) (map[byte]int, error) {
 	out, err := answer(ctx, repoPath, gitSubcmdCatFile, "blob", commit+":"+path)
 	if err != nil {
-		return 0, fmt.Errorf("reading %s at %s: %w", path, commit, err)
+		return nil, fmt.Errorf("reading %s at %s: %w", path, commit, err)
 	}
-	return len(conflictMarker.FindAllString(out, -1)), nil
+	counts := map[byte]int{}
+	for _, marker := range conflictMarker.FindAllString(out, -1) {
+		counts[marker[0]]++
+	}
+	return counts, nil
 }
+
+// errOnOrigin says that the branch has been pushed since the sync.
+var errOnOrigin = errors.New("the branch is on origin")
+
+const detailOnOrigin = "%s has commits that are on origin now, so the rebase is not rolled back"
 
 // RollBack aborts the rebase, or takes back what was made of it, and returns the
 // branch to Back. The result is that of a sync which aborted the conflict
@@ -186,11 +252,18 @@ func markersAt(ctx context.Context, repoPath, commit, path string) (int, error) 
 // is lost with the abort, as with `git rebase --abort`. It runs also after ctx
 // has ended.
 //
-// It returns an error, and leaves the branch alone, when another rebase is under
-// way or git cannot do it without overwriting what is not committed.
+// A branch that has been pushed since the sync stays as it is, and the result is
+// SyncStatusSkipped. It returns an error, and leaves the branch alone, when
+// another rebase is under way, when going back would write over a file that git
+// does not track, or when git cannot do it without overwriting what is not
+// committed.
 func (k *KeptRebase) RollBack(ctx context.Context) (*SyncResult, error) {
 	ctx = context.WithoutCancel(ctx)
 	discarded, err := k.takeBack(ctx)
+	if errors.Is(err, errOnOrigin) {
+		deleteRef(ctx, k.RepoPath, uncheckedRef(k.Branch))
+		return &SyncResult{Status: SyncStatusSkipped, Detail: fmt.Sprintf(detailOnOrigin, k.Branch), Changed: true}, nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("rolling back the rebase of %s: %w", k.Branch, err)
 	}
@@ -208,11 +281,18 @@ func (k *KeptRebase) takeBack(ctx context.Context) (string, error) {
 	if holdsRebase(dir) {
 		return "", k.abort(ctx)
 	}
-	tip, err := commitAt(ctx, k.RepoPath, localRef(k.Branch))
+	tip, err := commitOf(ctx, k.RepoPath, localRef(k.Branch))
 	if tip == "" && err == nil {
 		err = fmt.Errorf("%s is gone", k.Branch)
 	}
 	if err != nil || tip == k.Back {
+		return "", err
+	}
+	published, err := k.published(ctx, tip)
+	if published {
+		return "", errOnOrigin
+	}
+	if err != nil {
 		return "", err
 	}
 	if tip == k.OrigHead {
@@ -231,10 +311,22 @@ func (k *KeptRebase) takeBack(ctx context.Context) (string, error) {
 // abort aborts the stopped rebase, unless it is not the one that was kept.
 func (k *KeptRebase) abort(ctx context.Context) error {
 	state, err := readRebaseState(ctx, k.RepoPath)
-	if err != nil || state.branch != k.Branch || state.onto != k.Onto {
+	if err != nil || state.branch != k.Branch || state.onto != k.Onto || state.origHead != k.OrigHead {
 		return errors.Join(errors.New("another rebase is in progress, which is left alone"), err)
 	}
-	err = abortAndRestore(ctx, k.RepoPath, k.Branch, k.ontoRef(), k.Back, true, errors.New(k.Conflict))
+	back := k.Back
+	published, err := k.published(ctx, k.OrigHead)
+	if err != nil {
+		return err
+	}
+	if published {
+		// The abort returns to what was pushed, and there it stays.
+		back = k.OrigHead
+	}
+	if err := k.clearToWrite(ctx, k.OrigHead, back); err != nil {
+		return err
+	}
+	err = abortAndRestore(ctx, k.RepoPath, k.Branch, k.ontoRef(), back, true, errors.New(k.Conflict))
 	if aborted := (*conflictError)(nil); errors.As(err, &aborted) {
 		return aborted.restore
 	}
@@ -248,12 +340,37 @@ func (k *KeptRebase) moveBack(ctx context.Context) error {
 		return err
 	}
 	if current == k.Branch {
+		if err := k.clearToWrite(ctx, k.Back); err != nil {
+			return err
+		}
 		return keepReset(ctx, k.RepoPath, k.Back)
 	}
 	// Git refuses while a worktree has the branch checked out.
 	out, err := run(ctx, k.RepoPath, "branch", "--force", k.Branch, k.Back)
 	if err != nil {
 		return fmt.Errorf("moving %s to %s: %w: %s", k.Branch, k.Back, err, out)
+	}
+	return nil
+}
+
+// clearToWrite returns an error that names the files that git does not track,
+// ignored or not, where going to one of the commits writes. Neither an abort nor
+// a reset keeps an ignored one.
+func (k *KeptRebase) clearToWrite(ctx context.Context, commits ...string) error {
+	var writes []write
+	for _, commit := range commits {
+		to, err := writesTo(ctx, k.RepoPath, commit)
+		if err != nil {
+			return err
+		}
+		writes = append(writes, added(to)...)
+	}
+	untracked, err := untrackedAtWrites(ctx, k.RepoPath, writes)
+	if err != nil {
+		return err
+	}
+	if len(untracked) > 0 {
+		return fmt.Errorf("files that git does not track are where going back writes; move them away: %s", listFiles(untracked[:min(len(untracked), MaxBlockedFiles)], len(untracked)))
 	}
 	return nil
 }

@@ -112,8 +112,8 @@ func TestSyncRepo_KeepConflict(t *testing.T) {
 			want := &KeptRebase{
 				RepoPath: e.mine, Branch: sharedBranch, DefaultBranch: "main", OntoDefault: tt.ontoDefault,
 				Onto: onto, Start: before, Back: before, OrigHead: before, RemoteSHA: remote,
-				Files: []string{fileMine}, Commits: 1, Conflict: kept.Conflict,
-				Settings: []string{configNoDirectoryRenames, configNoRecurse, configNoUpdateRefs},
+				Files: []string{fileMine}, Authors: []string{e.authorOf(before)}, Conflict: kept.Conflict,
+				Settings: []string{configNoDirectoryRenames, configNoRecurse, configNoUpdateRefs, configKeepMessages},
 			}
 			if !reflect.DeepEqual(kept, want) {
 				t.Errorf("kept = %+v, want %+v", kept, want)
@@ -176,8 +176,9 @@ func TestSyncRepo_KeepConflictCounts(t *testing.T) {
 
 	kept := e.keep()
 
-	if kept.Commits != 3 {
-		t.Errorf("Commits = %d, want 3", kept.Commits)
+	want := []string{e.authorOf("ORIG_HEAD~2"), e.authorOf("ORIG_HEAD~1"), e.authorOf("ORIG_HEAD")}
+	if !slices.Equal(kept.Authors, want) {
+		t.Errorf("Authors = %q, want %q", kept.Authors, want)
 	}
 }
 
@@ -287,6 +288,12 @@ func TestSyncRepo_KeepConflictStopped(t *testing.T) {
 			}
 		})
 	}
+}
+
+// authorOf is the identity of a commit as authorIdentities gives it.
+func (e *sharedBranchEnv) authorOf(commit string) string {
+	e.t.Helper()
+	return strings.ReplaceAll(gitRun(e.t, e.mine, "log", "-1", "--date=raw", "--format=%an|%ae|%ad", commit), " ", "_")
 }
 
 // TestKeptRebase_Saved rolls back with a handle that was saved and read again,
@@ -412,10 +419,30 @@ func TestRollBackInterrupted(t *testing.T) {
 	}
 }
 
+// TestKeptRebase_ContinueKeepsMessages has lines that start with the comment
+// character in the message of a commit that conflicts and of one that does not.
+func TestKeptRebase_ContinueKeepsMessages(t *testing.T) {
+	t.Parallel()
+	const message = "own change\n\n# Heading\n#123 was wrong\n\nbody"
+	e := newSharedBranchEnv(t)
+	writeAndCommit(t, e.mine, fileMine, ownEdit, message)
+	writeAndCommit(t, e.mine, fileTheirs, ownEdit, message)
+	e.pushToMain(fileMine, upstreamEdit)
+	kept := e.keep()
+
+	e.resolve(kept, fileMine, resolvedEdit)
+
+	for _, commit := range []string{"HEAD", "HEAD~1"} {
+		if got := gitRun(t, e.mine, "log", "-1", "--format=%B", commit); got != message {
+			t.Errorf("message of %s = %q, want %q", commit, got, message)
+		}
+	}
+}
+
 func TestPicks(t *testing.T) {
 	t.Parallel()
-	const todo = "pick a1 # one\np a2 # two\nmerge -C a3 side\nm -C a4 other\nlabel onto\nreset onto\n\n# pick in a comment\n"
-	if got := picks(todo); got != 4 {
-		t.Errorf("picks() = %d, want 4", got)
+	const todo = "pick a1 # one\np a2 # two\nmerge -C a3 side\nlabel onto\nreset onto\n\n# pick in a comment\n"
+	if got := picks(todo); !slices.Equal(got, []string{"a1", "a2"}) {
+		t.Errorf("picks() = %q, want a1 and a2", got)
 	}
 }

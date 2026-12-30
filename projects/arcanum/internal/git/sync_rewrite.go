@@ -70,11 +70,12 @@ func localCommitsSurvived(ctx context.Context, repoPath, branch, remoteSHA, save
 	return err == nil && after >= before
 }
 
-// authorIdentities lists "name|email|date" for the non-merge commits in a range.
-func authorIdentities(ctx context.Context, repoPath, revRange string) ([]string, error) {
-	out, err := run(ctx, repoPath, "log", flagNoMerges, "--date=raw", "--format=%an|%ae|%ad", revRange)
+// authorIdentities lists "name|email|date" for the non-merge commits that the
+// revisions, as `git log` takes them, name.
+func authorIdentities(ctx context.Context, repoPath string, revisions ...string) ([]string, error) {
+	out, err := run(ctx, repoPath, append([]string{"log", flagNoMerges, "--date=raw", "--format=%an|%ae|%ad"}, revisions...)...)
 	if err != nil {
-		return nil, fmt.Errorf("log %s: %w", revRange, err)
+		return nil, fmt.Errorf("log %s: %w", strings.Join(revisions, " "), err)
 	}
 	return strings.Fields(strings.ReplaceAll(strings.TrimSpace(out), " ", "_")), nil
 }

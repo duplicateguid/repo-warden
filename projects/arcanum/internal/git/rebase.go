@@ -88,9 +88,17 @@ func ignoredSubmodules(ctx context.Context, repoPath, onto string) ([]string, er
 // following no directory rename. It fails when there are uncommitted changes.
 // See readyToRebase for what it would overwrite.
 func Rebase(ctx context.Context, repoPath, onto string) error {
+	return rebaseWith(ctx, repoPath, onto)
+}
+
+// rebaseWith is Rebase with further settings, as name=value.
+func rebaseWith(ctx context.Context, repoPath, onto string, settings ...string) error {
 	command, err := rebaseCommand(ctx, repoPath, "rebase onto "+shortRef(onto), onto, onto)
 	if err != nil {
 		return err
+	}
+	for _, setting := range settings {
+		command = append([]string{"-c", setting}, command...)
 	}
 	out, err := run(ctx, repoPath, command...)
 	if err != nil {

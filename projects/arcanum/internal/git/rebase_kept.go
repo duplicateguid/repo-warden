@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -45,6 +46,12 @@ const (
 	rebaseHeadName = "head-name"
 	rebaseOrigHead = "orig-head"
 	rebaseTodoFile = "git-rebase-todo"
+	rebaseDoneFile = "done"
+
+	// configKeepMessages is for a rebase that is kept. `git rebase --continue`
+	// runs without an editor, and git would still take the lines that start with
+	// "#" out of the message, as if someone had edited it.
+	configKeepMessages = "commit.cleanup=scissors"
 
 	envConfigCount = "GIT_CONFIG_COUNT"
 	// envNoEditor has `git rebase --continue` keep the message of a commit
@@ -93,8 +100,9 @@ type KeptRebase struct {
 	// Files are those in conflict where the rebase stopped. A later commit can
 	// conflict in others.
 	Files []string `json:"files"`
-	// Commits is how many commits the result has at least, over Onto.
-	Commits int `json:"commits"`
+	// Authors has the author name, email and date of each commit that the
+	// rebase was still to make or had made. A rebase keeps them.
+	Authors []string `json:"authors"`
 	// Conflict is what git said when it stopped.
 	Conflict string `json:"conflict"`
 	// Settings are those, as name=value, that the rebase was started with.
@@ -181,14 +189,14 @@ func (b *taskBranch) rebase(ctx context.Context, onto string, ontoDefault bool) 
 	// is one of the rebase too, which reports it.
 	settings, settingsErr := rebaseSettings(ctx, b.repoPath, b.name, onto)
 	keep := settingsErr == nil && setRef(ctx, b.repoPath, preRebaseRef(b.name), b.back) == nil
-	err := Rebase(ctx, b.repoPath, onto)
+	err := rebaseWith(ctx, b.repoPath, onto, configKeepMessages)
 	if err == nil {
 		return nil, nil
 	}
 	if keep {
 		kept := &KeptRebase{
 			RepoPath: b.repoPath, Branch: b.name, DefaultBranch: b.defaultBranch, OntoDefault: ontoDefault,
-			Start: b.start, Back: b.back, RemoteSHA: b.remoteSHA, Conflict: err.Error(), Settings: settings,
+			Start: b.start, Back: b.back, RemoteSHA: b.remoteSHA, Conflict: err.Error(), Settings: append(settings, configKeepMessages),
 		}
 		if kept.keepStopped(ctx) {
 			return kept, nil
@@ -212,20 +220,20 @@ func (k *KeptRebase) keepStopped(ctx context.Context) bool {
 	if err != nil || len(files) == 0 {
 		return false
 	}
-	replayed, err := countCommits(ctx, k.RepoPath, state.onto+".."+gitRefHead)
+	authors, err := authorsOf(ctx, k.RepoPath, state.picked)
 	if err != nil {
 		return false
 	}
-	// The commit that stopped is neither replayed nor among those to come.
-	k.Onto, k.OrigHead, k.Files, k.Commits = state.onto, state.origHead, files, replayed+1+state.toCome
+	k.Onto, k.OrigHead, k.Files, k.Authors = state.onto, state.origHead, files, authors
 	return setRef(ctx, k.RepoPath, uncheckedRef(k.Branch), k.Onto) == nil
 }
 
 // rebaseState is what git keeps of a rebase that has stopped.
 type rebaseState struct {
 	branch, onto, origHead string
-	// toCome counts the commits that are still to be replayed.
-	toCome int
+	// picked are the commits that the rebase replays: those done, the one that
+	// stopped among them, and those to come.
+	picked []string
 }
 
 // readRebaseState reads the state of the rebase under way, and fails when there
@@ -237,7 +245,7 @@ func readRebaseState(ctx context.Context, repoPath string) (rebaseState, error) 
 		return state, err
 	}
 	contents := map[string]string{}
-	for _, name := range []string{rebaseHeadName, rebaseOntoFile, rebaseOrigHead, rebaseTodoFile} {
+	for _, name := range []string{rebaseHeadName, rebaseOntoFile, rebaseOrigHead, rebaseDoneFile, rebaseTodoFile} {
 		content, err := os.ReadFile(filepath.Join(dir, rebaseMergeDir, name)) //nolint:gosec // a file of git's own
 		if err != nil {
 			return state, fmt.Errorf("reading the state of the rebase: %w", err)
@@ -247,22 +255,33 @@ func readRebaseState(ctx context.Context, repoPath string) (rebaseState, error) 
 	state.branch = strings.TrimPrefix(strings.TrimSpace(contents[rebaseHeadName]), localRefsPrefix)
 	state.onto = strings.TrimSpace(contents[rebaseOntoFile])
 	state.origHead = strings.TrimSpace(contents[rebaseOrigHead])
-	state.toCome = picks(contents[rebaseTodoFile])
+	state.picked = append(picks(contents[rebaseDoneFile]), picks(contents[rebaseTodoFile])...)
 	return state, nil
 }
 
-// picks counts the commits that a todo list of a rebase makes: those it picks,
-// and the merges that it makes again with rebase.rebaseMerges.
-func picks(todo string) int {
-	n := 0
+// picks returns the commits that the pick lines of a todo list of a rebase
+// name. A merge that is made again has no author to keep.
+func picks(todo string) []string {
+	var commits []string
 	for _, line := range strings.Split(todo, "\n") {
-		command, _, _ := strings.Cut(line, " ")
-		switch command {
-		case "pick", "p", "merge", "m":
-			n++
+		fields := strings.Fields(line)
+		if len(fields) > 1 && (fields[0] == "pick" || fields[0] == "p") {
+			commits = append(commits, fields[1])
 		}
 	}
-	return n
+	return commits
+}
+
+// authorsOf is authorIdentities of just the commits, sorted: git lists them by
+// the time of the commit, which leaves those of one second in no fixed order.
+func authorsOf(ctx context.Context, repoPath string, commits []string) ([]string, error) {
+	if len(commits) == 0 {
+		// Git would take no commit at all for HEAD.
+		return nil, nil
+	}
+	authors, err := authorIdentities(ctx, repoPath, append([]string{"--no-walk"}, commits...)...)
+	slices.Sort(authors)
+	return authors, err
 }
 
 // unmergedFiles lists the files that are in conflict.
@@ -272,29 +291,6 @@ func unmergedFiles(ctx context.Context, repoPath string) ([]string, error) {
 		return nil, fmt.Errorf("listing the files in conflict: %w: %s", err, out)
 	}
 	return sortedOnce(nulSeparated(out)), nil
-}
-
-// countCommits counts the commits in a revision range, merges included.
-func countCommits(ctx context.Context, repoPath, revRange string) (int, error) {
-	out, err := run(ctx, repoPath, gitRevList, "--count", revRange, endOfOptions)
-	if err != nil {
-		return 0, fmt.Errorf("counting the commits of %s: %w: %s", revRange, err, out)
-	}
-	n, err := strconv.Atoi(strings.TrimSpace(out))
-	if err != nil {
-		return 0, fmt.Errorf("parsing commit count %q: %w", out, err)
-	}
-	return n, nil
-}
-
-// commitAt returns the commit that a ref is at, and "" when there is no such
-// ref. A git that was stopped before it answered is an error.
-func commitAt(ctx context.Context, repoPath, ref string) (string, error) {
-	out, err := run(ctx, repoPath, gitSubcmdRevParse, "--verify", "--quiet", ref)
-	if err != nil {
-		return "", onlyInterrupted(err)
-	}
-	return strings.TrimSpace(out), nil
 }
 
 func setRef(ctx context.Context, repoPath, ref, commit string) error {
@@ -319,7 +315,7 @@ func awaitingCheck(ctx context.Context, repoPath, branch string) (*SyncResult, e
 	if branch == detachedHead {
 		return nil, nil
 	}
-	onto, err := commitAt(ctx, repoPath, uncheckedRef(branch))
+	onto, err := commitOf(ctx, repoPath, uncheckedRef(branch))
 	if onto == "" || err != nil {
 		return nil, err
 	}
@@ -339,17 +335,47 @@ func awaitingCheck(ctx context.Context, repoPath, branch string) (*SyncResult, e
 func holdsRebased(ctx context.Context, repoPath, branch, onto string) (bool, error) {
 	var at [3]string
 	for i, ref := range []string{localRef(branch), preRebaseRef(branch), remoteRef(branch)} {
-		commit, err := commitAt(ctx, repoPath, ref)
+		commit, err := commitOf(ctx, repoPath, ref)
 		if err != nil {
 			return false, err
 		}
 		at[i] = commit
 	}
 	tip, back, pushed := at[0], at[1], at[2]
-	if tip == "" || tip == back || tip == pushed {
+	if tip == "" || tip == back {
 		return false, nil
 	}
+	if pushed != "" {
+		onOrigin, err := descendsFrom(ctx, repoPath, pushed, tip)
+		if onOrigin || err != nil {
+			return false, err
+		}
+	}
 	return descendsFrom(ctx, repoPath, tip, onto)
+}
+
+// published reports whether the branch at tip has been pushed since the sync:
+// origin/<Branch> has moved and holds the tip, or this clone pushed a result of
+// the rebase that the tip was then built on. Going back from there would leave
+// the pushed commits on origin only, where the next sync, which takes a push of
+// this clone for its own history, would push over them.
+func (k *KeptRebase) published(ctx context.Context, tip string) (bool, error) {
+	pushed, err := commitOf(ctx, k.RepoPath, remoteRef(k.Branch))
+	if pushed == "" || pushed == k.RemoteSHA || err != nil {
+		return false, err
+	}
+	onOrigin, err := descendsFrom(ctx, k.RepoPath, pushed, tip)
+	if onOrigin || err != nil {
+		return onOrigin, err
+	}
+	if !remotePushedByThisClone(ctx, k.RepoPath, k.Branch, pushed) {
+		return false, nil
+	}
+	rebased, err := descendsFrom(ctx, k.RepoPath, pushed, k.Onto)
+	if !rebased || err != nil {
+		return false, err
+	}
+	return descendsFrom(ctx, k.RepoPath, tip, pushed)
 }
 
 // descendsFrom reports whether commit has all of ancestor.

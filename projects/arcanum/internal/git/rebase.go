@@ -18,11 +18,17 @@ const (
 // not override it there.
 const flagStrategyORT = "--strategy=ort"
 
+// configNoUpdateRefs has a rebase move the checked-out branch alone. With
+// rebase.updateRefs, git also moves the other local branches that point at a
+// replayed commit, which a sync that fails would not move back.
+const configNoUpdateRefs = "rebase.updateRefs=false"
+
 // rebaseCommand returns a rebase with the given options, with what the user or
-// the repository has set that would make it lose commits turned off. onto is the
-// commit that the rebase goes to; it can bring a .gitmodules of its own.
+// the repository has set that would make it lose commits, or move another
+// branch, turned off. onto is the commit that the rebase goes to; it can bring a
+// .gitmodules of its own.
 func rebaseCommand(ctx context.Context, repoPath, branch, onto string, options ...string) ([]string, error) {
-	command := []string{"-c", configNoDirectoryRenames, "-c", configNoRecurse}
+	command := []string{"-c", configNoDirectoryRenames, "-c", configNoRecurse, "-c", configNoUpdateRefs}
 	ignored, err := ignoredSubmodules(ctx, repoPath, onto)
 	if err != nil {
 		return nil, err
@@ -129,7 +135,9 @@ func readyToRebase(ctx context.Context, repoPath, branch, onto string) error {
 // the commits of tip replayed, would write over something that git does not
 // track, ignored or not, or over a submodule with content. A rebase overwrites an
 // ignored file, and has no option to refuse. Whether a file is ignored now says
-// nothing: the new base can bring other rules.
+// nothing: the new base can bring other rules. It also writes its own copy of a
+// file that conflicts with a directory (see conflictCopies), and the abort then
+// deletes what it put there.
 func inTheWayOfRebase(ctx context.Context, repoPath, branch, onto, tip string) error {
 	update, err := writesTo(ctx, repoPath, onto)
 	if err != nil {
@@ -157,7 +165,11 @@ func inTheWayOfRebase(ctx context.Context, repoPath, branch, onto, tip string) e
 	if err != nil {
 		return err
 	}
-	if len(untracked) > 0 {
+	atCopies, err := untrackedAt(ctx, repoPath, conflictCopies(put))
+	if err != nil {
+		return err
+	}
+	if untracked = sortedOnce(append(untracked, atCopies...)); len(untracked) > 0 {
 		return blocked(SyncBlockInTheWay, branch, detailRebaseInTheWay, untracked)
 	}
 	return nil

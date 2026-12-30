@@ -5,10 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 	"time"
-
-	"udit.ca/arcanum/internal/boundedexec"
 )
 
 const (
@@ -26,6 +25,12 @@ const (
 	// porcelainWorktreePrefix starts the line of `git worktree list
 	// --porcelain` that names a worktree.
 	porcelainWorktreePrefix = "worktree "
+
+	// notARepository starts git's answer that a directory is in no repository.
+	notARepository = "fatal: not a git repository"
+	// untranslatedMessages keeps git's messages in English, where they can be
+	// told apart.
+	untranslatedMessages = "LC_ALL=C"
 )
 
 // worktreeCommandTimeout bounds a git command that reads or changes the list of
@@ -153,21 +158,39 @@ func isFixWorktree(ctx context.Context, repoPath, worktreePath string) (bool, er
 
 // hasFixCheckout reports whether the directory is itself checked out on a fix
 // branch. Git's worktree list is keyed by path, so it still names a worktree
-// whose directory has since been replaced by something else. A git that fails
-// says no; one that was stopped said nothing, which is an error.
+// whose directory has since been replaced by something else. Only git's answer
+// that the directory is in no repository says no; a git that failed otherwise,
+// or was stopped, said nothing, which is an error.
 func hasFixCheckout(ctx context.Context, dir string, target os.FileInfo) (bool, error) {
-	out, err := boundedCommand(ctx, dir, gitBinary, "rev-parse",
-		"--show-toplevel", "--symbolic-full-name", "HEAD").Output()
-	if boundedexec.Interrupted(err) {
-		return false, fmt.Errorf("checking the worktree's branch: %w", err)
-	}
-	if err != nil {
+	// A file is no checkout, and git cannot be run in one.
+	if !target.IsDir() {
 		return false, nil
+	}
+	cmd := boundedCommand(ctx, dir, gitBinary, "rev-parse",
+		"--show-toplevel", "--symbolic-full-name", "HEAD")
+	cmd.Env = append(os.Environ(), untranslatedMessages)
+	out, err := cmd.Output()
+	if err != nil {
+		return false, checkoutFailure(err)
 	}
 	top, branch, found := strings.Cut(strings.TrimSpace(string(out)), "\n")
 	info, err := os.Stat(strings.TrimRight(top, "\r"))
 	return found && err == nil && os.SameFile(info, target) &&
 		strings.HasPrefix(branch, fixBranchRef), nil
+}
+
+// checkoutFailure returns why a check of a checkout did not answer, or nil when
+// git answered that the directory is in no repository.
+func checkoutFailure(err error) error {
+	said := ""
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		said = strings.TrimSpace(string(exit.Stderr))
+	}
+	if strings.HasPrefix(said, notARepository) {
+		return nil
+	}
+	return fmt.Errorf("checking the worktree's branch: %s (%w)", said, err)
 }
 
 // fixWorktreePaths extracts from `git worktree list --porcelain` output the

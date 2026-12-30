@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 )
 
@@ -204,8 +203,5 @@ func fileExists(path string) bool {
 // immediately rather than block on a password prompt when there is no cached
 // credential.
 func runSudoImpl(args ...string) error {
-	cmd := exec.Command("sudo", append([]string{"-n"}, args...)...)
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	return cmd.Run()
+	return runBounded(jobTimeout, os.Stdout, os.Stderr, "sudo", append([]string{"-n"}, args...)...)
 }

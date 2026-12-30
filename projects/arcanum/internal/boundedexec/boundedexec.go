@@ -96,6 +96,36 @@ func (c *Cmd) Wait() error {
 	return c.finish(c.Cmd.Wait())
 }
 
+// abandonDelays is how many WaitDelays RunOrAbandon waits, after the end of the
+// context, for the command: more than it takes to end one that can be killed.
+const abandonDelays = 4
+
+// RunOrAbandon is Run for a command that this process may not be allowed to
+// kill, such as sudo, which runs as root. One that has not ended a while after
+// its context did is left behind, and the context's error is returned. Give it
+// files or nothing as output, since what runs on goes on writing.
+func (c *Cmd) RunOrAbandon() error {
+	return abandonAfter(c.ctx, abandonDelays*c.WaitDelay, c.Run)
+}
+
+// abandonAfter returns what run does, or the error of ctx if run has not
+// returned within grace of its end.
+func abandonAfter(ctx context.Context, grace time.Duration, run func() error) error {
+	ended := make(chan error, 1)
+	go func() { ended <- run() }()
+	select {
+	case err := <-ended:
+		return err
+	case <-ctx.Done():
+	}
+	select {
+	case err := <-ended:
+		return err
+	case <-time.After(grace):
+		return ctx.Err()
+	}
+}
+
 // interrupt is what exec.Cmd calls when the context ends.
 func (c *Cmd) interrupt() error {
 	signal := syscall.SIGKILL

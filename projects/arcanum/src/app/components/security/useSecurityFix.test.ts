@@ -268,6 +268,25 @@ describe('clearing a fix', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(CLEARING_POLL_MS); });
   }
 
+  it.each([
+    ['cleared', 'idle'],
+    ['clearing', 'clearing'],
+  ])('shows clearing while the request is held, and asks nothing until it answers %s', async (answer, shown) => {
+    let respond: (value: { status: string }) => void = () => {};
+    vi.mocked(api.clearSecurityFixState).mockReturnValue(new Promise((resolve) => { respond = resolve; }));
+    const { result } = await renderRunning();
+    vi.mocked(api.getSecurityFixState).mockClear();
+
+    act(() => { void result.current.clear(); });
+    expect(result.current.status).toBe('clearing');
+    expect(result.current.stalled).toBe(false);
+    await poll();
+    expect(api.getSecurityFixState).not.toHaveBeenCalled();
+
+    await act(async () => respond({ status: answer }));
+    expect(result.current.status).toBe(shown);
+  });
+
   it('shows nothing once it is cleared', async () => {
     const { result } = await renderAndClear();
 

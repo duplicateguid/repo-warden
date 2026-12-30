@@ -251,7 +251,7 @@ func TestSyncRepo_UnansweredQuestions(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			m := newMock(base)
 			useMock(t, m)
-			m.responses[testRepo+" rev-parse --abbrev-ref HEAD"] = resp{output: tt.branch}
+			m.responses[testRepo+" branch --show-current"] = resp{output: tt.branch}
 			m.responses[tt.command] = resp{err: errStopped}
 
 			res, err := SyncRepo(t.Context(), testRepo)
@@ -263,7 +263,7 @@ func TestSyncRepo_UnansweredQuestions(t *testing.T) {
 }
 
 func TestRealignDefaultBranchTimeout(t *testing.T) {
-	useMock(t, newMock(map[string]resp{testRepo + " rev-list --count origin/main..main": {err: errStopped}}))
+	useMock(t, newMock(map[string]resp{testRepo + " rev-list --count refs/remotes/origin/main..refs/heads/main": {err: errStopped}}))
 	if left, err := realignDefaultBranch(t.Context(), testRepo, "main"); !errors.Is(err, errStopped) {
 		t.Errorf("realignDefaultBranch() = %q, %v, want the timeout and not a claim about commits", left, err)
 	}

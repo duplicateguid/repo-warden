@@ -94,8 +94,9 @@ func ForcePush(ctx context.Context, repoPath string) error {
 // remote is fixed to origin, so callers must first confirm that the branch's
 // push target is origin (see pushTargetIsOrigin).
 func ForcePushWithLease(ctx context.Context, repoPath, branch, expectedSHA string) error {
-	lease := fmt.Sprintf("--force-with-lease=%s:%s", branch, expectedSHA)
-	out, err := run(ctx, repoPath, "push", "origin", lease, "HEAD:refs/heads/"+branch)
+	ref := localRef(branch) // the name of the branch on origin too
+	lease := fmt.Sprintf("--force-with-lease=%s:%s", ref, expectedSHA)
+	out, err := run(ctx, repoPath, "push", "origin", lease, "HEAD:"+ref)
 	if err != nil {
 		return fmt.Errorf("force push: %w: %s", err, out)
 	}

@@ -77,11 +77,11 @@ func TestSyncMergedBranch_CheckoutFails(t *testing.T) {
 
 func TestSyncMergedBranch_PullFails_RealignSucceeds(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
-		testRepo + " checkout --no-recurse-submodules --no-overwrite-ignore main":                  {output: ""},
-		testRepo + " branch -D feature":                                                            {output: ""},
-		testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore @{upstream}": {output: "fatal", err: fmt.Errorf("fail")},
-		testRepo + " rev-list --count origin/main..main":                                           {output: "0\n"},
-		testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore origin/main": {output: "Updating abc123..def456"},
+		testRepo + " checkout --no-recurse-submodules --no-overwrite-ignore main":                               {output: ""},
+		testRepo + " branch -D feature":                                                                         {output: ""},
+		testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore @{upstream}":              {output: "fatal", err: fmt.Errorf("fail")},
+		testRepo + " rev-list --count refs/remotes/origin/main..refs/heads/main":                                {output: "0\n"},
+		testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore refs/remotes/origin/main": {output: "Updating abc123..def456"},
 	}))
 	r, err := syncMergedBranch(t.Context(), testRepo, "feature", "main")
 	if err != nil {
@@ -97,11 +97,11 @@ func TestSyncMergedBranch_PullFails_RealignSucceeds(t *testing.T) {
 
 func TestSyncMergedBranch_PullFails_RealignFails(t *testing.T) {
 	useMock(t, newMock(map[string]resp{
-		testRepo + " checkout --no-recurse-submodules --no-overwrite-ignore main":                  {output: ""},
-		testRepo + " branch -D feature":                                                            {output: ""},
-		testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore @{upstream}": {output: "fatal", err: fmt.Errorf("fail")},
-		testRepo + " rev-list --count origin/main..main":                                           {output: "0\n"},
-		testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore origin/main": {output: "error", err: fmt.Errorf("fail")},
+		testRepo + " checkout --no-recurse-submodules --no-overwrite-ignore main":                               {output: ""},
+		testRepo + " branch -D feature":                                                                         {output: ""},
+		testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore @{upstream}":              {output: "fatal", err: fmt.Errorf("fail")},
+		testRepo + " rev-list --count refs/remotes/origin/main..refs/heads/main":                                {output: "0\n"},
+		testRepo + " merge --ff-only --no-autostash --no-squash --no-overwrite-ignore refs/remotes/origin/main": {output: "error", err: fmt.Errorf("fail")},
 	}))
 	r, err := syncMergedBranch(t.Context(), testRepo, "feature", "main")
 	if err != nil {

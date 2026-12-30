@@ -47,7 +47,7 @@ func (r *blockingRunner) Run(_ context.Context, repoPath string, args ...string)
 		return repoPath, nil
 	case slices.Contains(args, "--git-dir"):
 		return "/nonexistent", nil
-	case slices.Contains(args, "--abbrev-ref"):
+	case slices.Contains(args, "--show-current"):
 		return "main", nil
 	}
 	return "", nil

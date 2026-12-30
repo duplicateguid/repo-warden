@@ -15,7 +15,7 @@ func TestKindOf(t *testing.T) {
 			"-c a=b fetch", "-c a=b submodule update --recursive --",
 		},
 		localRead: {
-			"status --porcelain", "rev-parse --abbrev-ref HEAD", "rev-list --count a..b", "log -1 --format=%s",
+			"status --porcelain", "rev-parse --abbrev-ref HEAD", "branch --show-current", "rev-list --count a..b", "log -1 --format=%s",
 			"for-each-ref refs/heads/", "merge-base --is-ancestor a b", "merge-tree --write-tree a b",
 			"symbolic-ref refs/remotes/origin/HEAD", "remote get-url origin", "worktree list --porcelain",
 			"config --get branch.x.remote", "reflog show HEAD", "ls-files --others -z -- a", "-c a=b status",

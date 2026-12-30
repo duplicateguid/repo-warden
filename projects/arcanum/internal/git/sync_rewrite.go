@@ -24,7 +24,7 @@ const (
 // reflogs are deliberately not used: a reverted sync leaves collaborator
 // commits in them.
 func remotePushedByThisClone(ctx context.Context, repoPath, branch, remoteSHA string) bool {
-	out, err := run(ctx, repoPath, "reflog", "show", "--format=%H %gs", "-n", "1", remoteRefsOriginPrefix+branch)
+	out, err := run(ctx, repoPath, "reflog", "show", "--format=%H %gs", "-n", "1", remoteRef(branch))
 	if err != nil {
 		return false
 	}
@@ -36,7 +36,7 @@ func remotePushedByThisClone(ctx context.Context, repoPath, branch, remoteSHA st
 // origin/<branch>. A non-zero exit from merge-base --is-ancestor means HEAD is
 // behind or diverged from the remote branch.
 func containsRemoteCommits(ctx context.Context, repoPath, branch string) bool {
-	_, err := run(ctx, repoPath, gitSubcmdMergeBase, flagIsAncestor, remoteOriginPrefix+branch, "HEAD")
+	_, err := run(ctx, repoPath, gitSubcmdMergeBase, flagIsAncestor, remoteRef(branch), "HEAD")
 	return err == nil
 }
 
@@ -58,7 +58,7 @@ func commitCount(ctx context.Context, repoPath, revRange string) (int, error) {
 // earlier version of it (an amend the push heuristic missed), and carrying on
 // would silently discard the local rewrite.
 func localCommitsSurvived(ctx context.Context, repoPath, branch, remoteSHA, savedHead string) bool {
-	base, err := run(ctx, repoPath, gitSubcmdMergeBase, remoteOriginPrefix+branch, savedHead)
+	base, err := run(ctx, repoPath, gitSubcmdMergeBase, remoteRef(branch), savedHead)
 	if err != nil {
 		return false
 	}
@@ -115,15 +115,16 @@ func commitsSeenLocally(ctx context.Context, repoPath, remoteOnlyRange string) (
 // it, so the history check is the primary guard and any failure to run either
 // check is treated as a rewrite.
 func remoteHoldsRewrittenCommit(ctx context.Context, repoPath, branch, savedHead string) bool {
-	seen, err := commitsSeenLocally(ctx, repoPath, savedHead+".."+remoteOriginPrefix+branch)
+	remote := remoteRef(branch)
+	seen, err := commitsSeenLocally(ctx, repoPath, savedHead+".."+remote)
 	if err != nil || seen {
 		return true
 	}
-	remoteOnly, err := authorIdentities(ctx, repoPath, savedHead+".."+remoteOriginPrefix+branch)
+	remoteOnly, err := authorIdentities(ctx, repoPath, savedHead+".."+remote)
 	if err != nil {
 		return true
 	}
-	localOnly, err := authorIdentities(ctx, repoPath, remoteOriginPrefix+branch+".."+savedHead)
+	localOnly, err := authorIdentities(ctx, repoPath, remote+".."+savedHead)
 	if err != nil {
 		return true
 	}
@@ -143,7 +144,7 @@ func remoteHoldsRewrittenCommit(ctx context.Context, repoPath, branch, savedHead
 // include a merge whose content a plain rebase would not reproduce. A failed
 // lookup is treated as if they do.
 func hasLocalMergeCommits(ctx context.Context, repoPath, branch, savedHead string) bool {
-	merges, err := mergeCommits(ctx, repoPath, remoteOriginPrefix+branch+".."+savedHead)
+	merges, err := mergeCommits(ctx, repoPath, remoteRef(branch)+".."+savedHead)
 	return err != nil || !allReproducible(ctx, repoPath, merges)
 }
 

@@ -51,7 +51,7 @@ func GetDefaultBranch(ctx context.Context, repoPath string) (string, error) {
 	if err != nil {
 		// Fallback: try to detect from common names.
 		for _, branch := range []string{"main", "master"} {
-			_, e := run(ctx, repoPath, gitSubcmdRevParse, "--verify", remoteOriginPrefix+branch)
+			_, e := run(ctx, repoPath, gitSubcmdRevParse, "--verify", remoteRef(branch))
 			if e == nil {
 				return branch, nil
 			}
@@ -96,7 +96,7 @@ func operationInProgress(ctx context.Context, repoPath string) (bool, error) {
 // caller deletes the local branch of one that does not, so a git that was
 // stopped before it answered is an error, not a no.
 func remoteRefExists(ctx context.Context, repoPath, remoteBranch string) (bool, error) {
-	_, err := run(ctx, repoPath, gitSubcmdRevParse, "--verify", remoteRefsOriginPrefix+remoteBranch)
+	_, err := run(ctx, repoPath, gitSubcmdRevParse, "--verify", remoteRef(remoteBranch))
 	return err == nil, onlyInterrupted(err)
 }
 
@@ -140,11 +140,7 @@ func getCurrentHead(ctx context.Context, repoPath string) (string, error) {
 
 // GetCurrentBranch returns the checked-out branch, or "HEAD" when detached.
 func GetCurrentBranch(ctx context.Context, repoPath string) (string, error) {
-	out, err := run(ctx, repoPath, gitSubcmdRevParse, "--abbrev-ref", "HEAD")
-	if err != nil {
-		return "", fmt.Errorf("getting current branch: %w", err)
-	}
-	return strings.TrimSpace(out), nil
+	return checkedOutBranch(ctx, packageRunner{}, repoPath)
 }
 
 // keepReset resets HEAD, the index and the working tree to the given commit. It

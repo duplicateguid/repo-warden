@@ -89,7 +89,7 @@ func syncMergedBranch(ctx context.Context, repoPath, currentBranch, defaultBranc
 // checked out. The refs are named in full, since a prune, which the user may have
 // set, would otherwise not find the source and delete the branch.
 func advanceDefaultBranch(ctx context.Context, repoPath, defaultBranch string) (ref string, err error) {
-	local, remote := localRefsPrefix+defaultBranch, remoteRefsOriginPrefix+defaultBranch
+	local, remote := localRef(defaultBranch), remoteRef(defaultBranch)
 	if _, err := run(ctx, repoPath, gitSubcmdRevParse, "--verify", local); err != nil {
 		// The checkout makes it from the one on origin, and sets its upstream.
 		return remote, onlyInterrupted(err)
@@ -99,10 +99,7 @@ func advanceDefaultBranch(ctx context.Context, repoPath, defaultBranch string) (
 	return local, nil
 }
 
-const (
-	localRefsPrefix    = "refs/heads/"
-	detailMergedBranch = "the branch was merged and is to be removed, but has uncommitted changes, which belong to it. Commit, stash or discard them, then sync again"
-)
+const detailMergedBranch = "the branch was merged and is to be removed, but has uncommitted changes, which belong to it. Commit, stash or discard them, then sync again"
 
 // leaveMergedBranch checks out the default branch, unless there are uncommitted
 // changes. Git would carry some of those over to it.
@@ -135,14 +132,14 @@ func realignDefaultBranch(ctx context.Context, repoPath, defaultBranch string) (
 	if stopped := (*BlockedError)(nil); err == nil || errors.As(err, &stopped) || boundedexec.Interrupted(err) {
 		return "", err
 	}
-	remote := remoteOriginPrefix + defaultBranch
-	out, err := run(ctx, repoPath, gitRevList, "--count", remote+".."+defaultBranch)
+	remote := remoteRef(defaultBranch)
+	out, err := run(ctx, repoPath, gitRevList, "--count", remote+".."+localRef(defaultBranch))
 	if boundedexec.Interrupted(err) {
 		return "", err
 	}
 	unpushed, convErr := strconv.Atoi(strings.TrimSpace(out))
 	if err != nil || convErr != nil || unpushed > 0 {
-		return fmt.Sprintf("checked out %s, not updated: it has commits that are not on %s", defaultBranch, remote), nil
+		return fmt.Sprintf("checked out %s, not updated: it has commits that are not on %s", defaultBranch, shortRef(remote)), nil
 	}
 	return "", FastForward(ctx, repoPath, defaultBranch, remote)
 }

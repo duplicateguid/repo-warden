@@ -73,7 +73,7 @@ func TestHasUpstream(t *testing.T) {
 	}{
 		{
 			name: "has upstream",
-			mock: map[string]resp{testRepo + " rev-parse --abbrev-ref @{upstream}": {output: "origin/main"}},
+			mock: map[string]resp{testRepo + " rev-parse --abbrev-ref @{upstream}": {output: "refs/remotes/origin/main"}},
 			want: true,
 		},
 		{
@@ -240,7 +240,7 @@ func TestAmend(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestForcePushWithLease(t *testing.T) {
-	const key = testRepo + " push origin --force-with-lease=feature:abc123 HEAD:refs/heads/feature"
+	const key = testRepo + " push origin --force-with-lease=refs/heads/feature:abc123 HEAD:refs/heads/feature"
 	tests := []struct {
 		name    string
 		mock    map[string]resp
@@ -329,7 +329,7 @@ func TestAmendAndPush(t *testing.T) {
 			message: "fix: patch",
 			push:    true,
 			mock: map[string]resp{
-				testRepo + " rev-parse --abbrev-ref @{upstream}":  {output: "origin/feature"},
+				testRepo + " rev-parse --abbrev-ref @{upstream}":  {output: "refs/remotes/origin/feature"},
 				testRepo + " add -A":                              {output: ""},
 				testRepo + " commit --amend --message fix: patch": {output: ""},
 				testRepo + " push --force-with-lease":             {output: ""},
@@ -359,7 +359,7 @@ func TestAmendAndPush(t *testing.T) {
 			message: "",
 			push:    true,
 			mock: map[string]resp{
-				testRepo + " rev-parse --abbrev-ref @{upstream}": {output: "origin/feature"},
+				testRepo + " rev-parse --abbrev-ref @{upstream}": {output: "refs/remotes/origin/feature"},
 				testRepo + " add -A":                             {output: "error", err: fmt.Errorf("fail")},
 			},
 			wantErr:   true,
@@ -370,7 +370,7 @@ func TestAmendAndPush(t *testing.T) {
 			message: "",
 			push:    true,
 			mock: map[string]resp{
-				testRepo + " rev-parse --abbrev-ref @{upstream}": {output: "origin/feature"},
+				testRepo + " rev-parse --abbrev-ref @{upstream}": {output: "refs/remotes/origin/feature"},
 				testRepo + " add -A":                             {output: ""},
 				testRepo + " commit --amend --no-edit":           {output: ""},
 				testRepo + " push --force-with-lease":            {output: "rejected", err: fmt.Errorf("fail")},

@@ -65,17 +65,17 @@ func ignoredSubmodules(ctx context.Context, repoPath, onto string) ([]string, er
 	return sortedOnce(names), nil
 }
 
-// Rebase runs git rebase onto the given branch (e.g. "origin/main"), following
-// no directory rename. It fails when there are uncommitted changes. See
-// readyToRebase for what it would overwrite.
+// Rebase runs git rebase onto the given ref (e.g. "refs/remotes/origin/main"),
+// following no directory rename. It fails when there are uncommitted changes.
+// See readyToRebase for what it would overwrite.
 func Rebase(ctx context.Context, repoPath, onto string) error {
-	command, err := rebaseCommand(ctx, repoPath, "rebase onto "+onto, onto, onto)
+	command, err := rebaseCommand(ctx, repoPath, "rebase onto "+shortRef(onto), onto, onto)
 	if err != nil {
 		return err
 	}
 	out, err := run(ctx, repoPath, command...)
 	if err != nil {
-		return fmt.Errorf("rebase onto %s: %w: %s", onto, err, out)
+		return fmt.Errorf("rebase onto %s: %w: %s", shortRef(onto), err, out)
 	}
 	return nil
 }
@@ -201,13 +201,13 @@ func rebaseOrGoBack(ctx context.Context, repoPath, branch, onto, back string) er
 	case mayBeRebasing(ctx, repoPath):
 		return &notMovedError{
 			status: SyncStatusFailed,
-			detail: fmt.Sprintf("a rebase onto %s stopped and could not be aborted, so it is still in progress. Finish it with `git rebase --continue`, or abort it with `git rebase --abort`: %v", onto, errors.Join(abortErr, err)),
+			detail: fmt.Sprintf("a rebase onto %s stopped and could not be aborted, so it is still in progress. Finish it with `git rebase --continue`, or abort it with `git rebase --abort`: %v", shortRef(onto), errors.Join(abortErr, err)),
 		}
 	case started && (abortErr != nil || !isCheckedOut(ctx, repoPath, branch)):
 		// Git reports success when it could not go back to the branch.
 		return &notMovedError{
 			status: SyncStatusFailed,
-			detail: fmt.Sprintf("a rebase onto %s stopped, and aborting it failed part-way, which can leave no branch checked out. The branch is where it was before that rebase: go back to it with `git checkout %s`, then sync again: %v", onto, branch, errors.Join(abortErr, err)),
+			detail: fmt.Sprintf("a rebase onto %s stopped, and aborting it failed part-way, which can leave no branch checked out. The branch is where it was before that rebase: go back to it with `git checkout %s`, then sync again: %v", shortRef(onto), branch, errors.Join(abortErr, err)),
 		}
 	}
 	return &conflictError{err: err, restore: restoreHead(ctx, repoPath, back)}

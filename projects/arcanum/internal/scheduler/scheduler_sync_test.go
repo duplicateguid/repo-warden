@@ -34,6 +34,8 @@ func (r *syncFakeRunner) Run(_ context.Context, repoPath string, args ...string)
 	switch args[0] {
 	case "rev-parse":
 		return r.revParse(repoPath, args)
+	case "branch":
+		return "main", nil
 	case "symbolic-ref":
 		return "refs/remotes/origin/main", nil
 	case "rev-list":
@@ -49,15 +51,13 @@ func (r *syncFakeRunner) Run(_ context.Context, repoPath string, args ...string)
 }
 
 // revParse answers the handful of `git rev-parse` forms SyncRepo's helpers
-// issue: --abbrev-ref HEAD (current branch), --git-dir (rebase/merge-in-
-// progress checks), and --git-common-dir (git.CanonicalRepoKey's identity).
+// issue: --git-dir (rebase/merge-in-progress checks) and --git-common-dir
+// (git.CanonicalRepoKey's identity).
 func (r *syncFakeRunner) revParse(repoPath string, args []string) (string, error) {
 	if len(args) < 2 {
 		return "abc123", nil
 	}
 	switch args[1] {
-	case "--abbrev-ref":
-		return "main", nil
 	case "--git-dir":
 		// A path that will never exist, so the checks for a rebase or a merge
 		// (which os.Stat under this dir) always report false.

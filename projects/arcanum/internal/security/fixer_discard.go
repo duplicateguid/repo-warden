@@ -31,9 +31,9 @@ func (f *Fixer) RestartFixAsync(
 // state. A fix that is running is cancelled first.
 //
 // It returns once that is done. When ctx ends before, because the cancelled run
-// takes long to stop, the error says so, and the fix is discarded all the same
-// as soon as the run has ended. No fix can be started for the repository in
-// between.
+// takes long to stop, the error wraps that of ctx, and the fix is discarded all
+// the same as soon as the run has ended. No fix can be started for the
+// repository in between. Any other error is a refusal: nothing is discarded.
 func (f *Fixer) ClearFix(ctx context.Context, repoID string) error {
 	job := f.activeJob(repoID)
 	// A second request to clear waits for the first.
@@ -72,6 +72,13 @@ func (f *Fixer) startDiscarding(repoID string) (*FixJob, bool) {
 		f.removeActiveIfSame(repoID, job)
 	})
 	return job, true
+}
+
+// IsClearing reports whether the last fix of a repository is being discarded.
+// Only this process knows: a clear is never saved.
+func (f *Fixer) IsClearing(repoID string) bool {
+	job := f.activeJob(repoID)
+	return job != nil && job.isDiscarding()
 }
 
 // activeJob returns the job registered for a repository, or nil.

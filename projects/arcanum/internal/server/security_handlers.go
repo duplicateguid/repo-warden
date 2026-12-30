@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -298,6 +299,12 @@ func (s *Server) handleGetSecurityFixState(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	// A fix that is being cleared is neither a live job nor its saved state.
+	if s.securityFixer.IsClearing(id) {
+		writeJSON(w, http.StatusOK, map[string]string{jsonKeyStatus: string(security.FixClearing)})
+		return
+	}
+
 	// Check in-memory state first (live job).
 	if job := s.securityFixer.FixStatus(id); job != nil {
 		writeJSON(w, http.StatusOK, security.FixJobState{
@@ -358,11 +365,21 @@ func (s *Server) handleClearFixState(w http.ResponseWriter, r *http.Request) {
 	// now is waited for, since it still works there and saves its state.
 	ctx, cancel := context.WithTimeout(r.Context(), clearFixWait)
 	defer cancel()
-	if err := s.securityFixer.ClearFix(ctx, id); err != nil {
-		writeJSON(w, http.StatusAccepted, map[string]string{jsonKeyStatus: "clearing", "detail": err.Error()})
-		return
+	answerClearFix(w, s.securityFixer.ClearFix(ctx, id))
+}
+
+// answerClearFix answers a request to clear a fix with what ClearFix returned.
+// Only a clear that outlasted the wait is under way; any other error is a
+// refusal.
+func answerClearFix(w http.ResponseWriter, err error) {
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, map[string]string{jsonKeyStatus: "cleared"})
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
+		writeJSON(w, http.StatusAccepted, map[string]string{jsonKeyStatus: string(security.FixClearing), "detail": err.Error()})
+	default:
+		writeJSON(w, http.StatusConflict, errorBody(err.Error()))
 	}
-	writeJSON(w, http.StatusOK, map[string]string{jsonKeyStatus: "cleared"})
 }
 
 func (s *Server) handleCancelSecurityFix(w http.ResponseWriter, r *http.Request) {

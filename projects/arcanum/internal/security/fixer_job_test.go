@@ -31,6 +31,7 @@ func TestStepMessageStatuses(t *testing.T) {
 		{name: "creating pr", status: FixCreatingPR, want: stepCreatingPRMessage},
 		{name: "done", status: FixDone, want: "Fix complete"},
 		{name: "failed", status: FixFailed, want: "Fix failed"},
+		{name: "clearing", status: FixClearing, want: "Clearing the last fix"},
 		{name: "unknown", status: FixStatus("custom"), want: "custom"},
 	}
 

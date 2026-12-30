@@ -60,6 +60,9 @@ const (
 	FixCreatingPR       FixStatus = "creating_pr"
 	FixDone             FixStatus = "done"
 	FixFailed           FixStatus = "failed"
+	// FixClearing is what the API reports while the last fix is discarded. No
+	// job has it and none is saved with it.
+	FixClearing FixStatus = "clearing"
 )
 
 // Vulnerability represents a single security finding from grype.

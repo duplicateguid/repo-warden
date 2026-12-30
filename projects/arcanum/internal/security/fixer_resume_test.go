@@ -160,13 +160,15 @@ func TestClearAndRestartWaitForTheCancelledRun(t *testing.T) {
 			t.Fatal("no fix slot")
 		}
 		old.repoPath, old.worktree, old.branchName = repo, worktree, testFixBranch
-		stopping, released := make(chan struct{}), make(chan struct{})
+		running, stopping, released := make(chan struct{}), make(chan struct{}), make(chan struct{})
 		f.startRun(old, testResumeRepoID, "test", func(ctx context.Context) {
+			close(running)
 			<-ctx.Done()
 			close(stopping)
 			<-released
 			f.failJob(old, testResumeRepoID, failedStep, ctx.Err())
 		})
+		<-running
 		f.Cancel(testResumeRepoID)
 		<-stopping
 		return func() { close(released) }

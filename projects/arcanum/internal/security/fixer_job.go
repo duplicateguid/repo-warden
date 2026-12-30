@@ -33,6 +33,12 @@ type FixJob struct {
 	// discarding marks the job that holds the slot while the last fix is
 	// cleared. It is not a fix: nothing of it is saved.
 	discarding bool
+	// restarts marks a job that discards the last fix before it starts.
+	restarts bool
+	// waiting is set until the job's run takes over the repository's worktree
+	// and saved state. Until then both are of the run before it, and nothing of
+	// the job is saved.
+	waiting bool
 }
 
 // VerifyDelta holds the before/after CVE counts from a post-fix verification scan.
@@ -105,6 +111,26 @@ func (j *FixJob) isDiscarding() bool {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.discarding
+}
+
+// takeRecord ends the job's wait: from now on it is saved.
+func (j *FixJob) takeRecord() {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.waiting = false
+}
+
+// takeRecordIfWanted is takeRecord for a job that was not cancelled, and whose
+// run was not stopped. It reports false, and leaves the job waiting, otherwise.
+// A cancelled job has failed a moment before its context ends.
+func (j *FixJob) takeRecordIfWanted(ctx context.Context) bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if ctx.Err() != nil || j.status == FixFailed {
+		return false
+	}
+	j.waiting = false
+	return true
 }
 
 // startOver makes a job that was to resume one that starts from the first step:

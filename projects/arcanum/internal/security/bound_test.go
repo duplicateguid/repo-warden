@@ -316,13 +316,15 @@ func TestNewRunWaitsForTheCancelledOne(t *testing.T) {
 	if !ok {
 		t.Fatal("no fix slot")
 	}
-	stopping, stopped := make(chan struct{}), make(chan struct{})
+	running, stopping, stopped := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	fixer.startRun(first, testResumeRepoID, "test", func(ctx context.Context) {
+		close(running)
 		<-ctx.Done()
 		close(stopping)
 		<-stopped
 		panic("a run that panics has ended too")
 	})
+	<-running
 	fixer.Cancel(testResumeRepoID)
 	<-stopping
 

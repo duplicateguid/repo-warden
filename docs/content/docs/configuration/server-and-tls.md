@@ -89,7 +89,11 @@ When an update is applied while the dashboard is open, it shows a notification a
 | `zellij_reap_interval_minutes` | integer | `5` | How often abandoned Zellij sessions are removed; `0` or negative turns this off. On macOS only exited sessions are removed |
 | `zellij_reap_min_age_minutes` | integer | `2` | How old an abandoned session must be before it is removed; `0` means the default |
 
-A sweep of Zellij sessions is stopped after a minute, and each command in it after 10 seconds. Several sessions that do not answer can therefore keep a sweep from reaching the others.
+Each Zellij command of a sweep is stopped after 30 seconds, and a sweep goes on to every session. Only the last sweep, made as the daemon stops, has a limit on the whole, of 10 seconds.
+
+A sweep can therefore take minutes. A running session that a client has attached to by the time its turn comes is kept, and one that had exited is removed without `--force`, so Zellij refuses if it has been resurrected.
+
+Zellij 0.46 adds about 5 seconds to every command for each session that does not answer, so from six such sessions on no command ends in time. It also does not end the server of such a session: find its `zellij --server` process with `ps` and end it yourself.
 
 ## Logs
 

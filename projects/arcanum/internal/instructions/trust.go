@@ -9,8 +9,8 @@ import (
 )
 
 // trust is what the references in a file may reach. It starts as the rights of
-// the scope that was discovered, and every repository that holds a file on the
-// way adds its own rule. A file is served only if all of them allow it, so the
+// the scope that was discovered, and every repository that holds a file or a
+// symlink on the way adds its own rule. A file is served only if all of them allow it, so the
 // rights never widen down a chain of imports.
 type trust struct {
 	// user reports that the chain began with the user's files, whose references
@@ -46,12 +46,7 @@ func (c *collector) narrow(t trust, resolved string) trust {
 // none, and for a file of a tool's user directory, unless a repository inside
 // that directory holds it.
 func (c *collector) holder(resolved string) string {
-	held := c.gitRoot(filepath.Dir(resolved))
-	for _, root := range c.roots {
-		if _, ok := within(root, resolved); ok && len(root) > len(held) {
-			held = root
-		}
-	}
+	held := c.repoOf(resolved)
 	for _, dir := range []string{c.opts.ClaudeDir, c.opts.CopilotDir} {
 		dir = resolve(dir)
 		if _, ok := within(dir, resolved); !ok {
@@ -59,6 +54,18 @@ func (c *collector) holder(resolved string) string {
 		}
 		if _, inside := within(dir, held); !inside || held == dir {
 			return ""
+		}
+	}
+	return held
+}
+
+// repoOf is the root of the innermost repository the resolved file is in,
+// wherever that is, or empty.
+func (c *collector) repoOf(resolved string) string {
+	held := c.gitRoot(filepath.Dir(resolved))
+	for _, root := range c.roots {
+		if _, ok := within(root, resolved); ok && len(root) > len(held) {
+			held = root
 		}
 	}
 	return held
@@ -82,15 +89,24 @@ func (c *collector) gitRoot(dir string) string {
 // mayServe keeps links and imports from exposing other files. A repository
 // reads any file inside itself; everything else, and every file of the user's,
 // has to be a text file, which a repository reaches only under the home or the
-// tools' own directories. Nothing in a .git directory is read.
+// tools' own directories. The repositories that hold the links on the way to path
+// have to allow it too, save that a tool's own directory is not one of them: a
+// link there, as a rule in .claude/rules, may lead to text anywhere. A main user
+// file may lead to a file that is not text, only inside the repository of each of
+// those links. Nothing in a .git directory is read, or reached through one.
 func (c *collector) mayServe(t trust, path, resolved string) bool {
-	if resolved == "" || inGitDir(path) || inGitDir(resolved) {
+	if resolved == "" || inGitDir(path) || inGitDir(resolved) || slices.ContainsFunc(c.walkPath(path).links, inGitDir) {
 		return false
 	}
-	if t.user && !isText(resolved) && !c.isNamedUserFile(t, path) {
+	if t.user && !isText(resolved) && !(c.isNamedUserFile(t, path) && c.insideItsLinksRepos(path, resolved)) {
 		return false
 	}
-	return !slices.ContainsFunc(t.roots, func(root string) bool {
+	return c.allReach(c.narrowByLinks(t, path).roots, resolved)
+}
+
+// allReach reports whether the rule of every repository in roots allows the file.
+func (c *collector) allReach(roots []string, resolved string) bool {
+	return !slices.ContainsFunc(roots, func(root string) bool {
 		_, own := within(root, resolved)
 		return !own && !(isText(resolved) && c.reachable(root, resolved))
 	})

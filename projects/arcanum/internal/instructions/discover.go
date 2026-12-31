@@ -151,9 +151,5 @@ func fileID(path string) string {
 
 // resolve follows symlinks, giving an empty string where that fails.
 func resolve(path string) string {
-	resolved, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return ""
-	}
-	return resolved
+	return walkLinks(path).resolved
 }

@@ -48,7 +48,7 @@ func endsOf(pattern string) []string {
 // newGlob fails for a glob that is negated, oversized, malformed or costly to
 // match, of which it cannot be told that it matches nothing.
 func newGlob(pattern string) (glob, bool) {
-	if strings.HasPrefix(pattern, "!") || len(pattern) > maxGlobBytes {
+	if strings.HasPrefix(pattern, "!") || strings.HasSuffix(pattern, "/") || len(pattern) > maxGlobBytes {
 		return glob{}, false
 	}
 	pattern = strings.TrimPrefix(strings.TrimPrefix(pattern, "./"), "/")
@@ -81,7 +81,7 @@ func (e *evaluation) unmatchedPatterns(found *findings, f File) {
 		if e.stopped(found.s) {
 			return
 		}
-		if !matchesNothing(e.ctx, tree, f.BaseDir(), pattern) {
+		if holds(pattern, f.Name) || !matchesNothing(e.ctx, tree, f.BaseDir(), pattern) {
 			continue
 		}
 		text := fmt.Sprintf("%s applies to %q, which matches no file.", shownName(f), shorten(pattern))
@@ -89,6 +89,25 @@ func (e *evaluation) unmatchedPatterns(found *findings, f File) {
 			return
 		}
 	}
+}
+
+// holds reports that the pattern is for all of a directory that the file is
+// in, as that of a file placed in a subdirectory is. It is not read as a glob:
+// the directory may be named like one, "[slug]" for instance.
+func holds(pattern, name string) bool {
+	dir, all := strings.CutSuffix(pattern, matchAll)
+	return all && strings.HasSuffix(dir, "/") && strings.HasPrefix(name, dir)
+}
+
+// namesUnlisted reports whether a part of the path or glob is a directory that
+// is not looked in, where its files would be.
+func namesUnlisted(pattern string) bool {
+	for part := range strings.SplitSeq(pattern, "/") {
+		if unlistedDirs[part] {
+			return true
+		}
+	}
+	return false
 }
 
 // matchesNothing is false wherever that cannot be told: a glob that newGlob
@@ -99,7 +118,7 @@ func matchesNothing(ctx context.Context, tree *repoTree, baseDir, pattern string
 		return false
 	}
 	g, ok := newGlob(pattern)
-	if !ok {
+	if !ok || namesUnlisted(baseDir) || namesUnlisted(pattern) {
 		return false
 	}
 	tree.list(ctx)

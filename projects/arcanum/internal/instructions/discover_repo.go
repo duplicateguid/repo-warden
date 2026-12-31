@@ -68,7 +68,7 @@ func (c *collector) discoverRepo(input RepoInput, user *scope) Repo {
 		Tokens:      c.startTokens(user, s),
 		path:        input.Path,
 		automation:  c.hasAutomation(s),
-		partial:     c.m.over() || s.partial,
+		Partial:     c.stopped() || s.partial,
 	}
 	for id := range s.own {
 		repo.FileIDs = append(repo.FileIDs, id)
@@ -269,7 +269,7 @@ func (c *collector) startTokens(user, repo *scope) map[Tool]int {
 // is not looked into, so that the report does not tell what is there.
 func (c *collector) hasAutomation(s *scope) bool {
 	for _, name := range taskfiles {
-		if c.w.present(filepath.Join(s.root, name)) {
+		if c.w.presentIn(s.resolvedRoot, filepath.Join(s.root, name)) {
 			return true
 		}
 	}

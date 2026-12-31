@@ -95,11 +95,6 @@ func (r Report) File(id string) (File, bool) {
 // Path is the repository's absolute path.
 func (r Repo) Path() string { return r.path }
 
-// Partial reports that the repository was not looked through in full: its
-// budget of work or one of the limits ended the listing, so that it may hold
-// files that are not listed.
-func (r Repo) Partial() bool { return r.partial }
-
 // HasAutomation reports whether the repository has a Taskfile, a Makefile or a
 // CI workflow.
 func (r Repo) HasAutomation() bool { return r.automation }

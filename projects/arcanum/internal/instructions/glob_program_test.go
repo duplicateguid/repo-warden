@@ -55,7 +55,7 @@ func TestGlobProgramsAgreeWithTheExpressions(t *testing.T) {
 }
 
 func TestGlobProgramsRefuseWhatTheyCannotRead(t *testing.T) {
-	refused := []string{"a}b", "{a,b", "{a,{b}", "[!]a]", "[z-a]", "[a[b]", "a\xffb", "}"}
+	refused := []string{"a}b", "{a,b", "{a,{b}", "[!]a]", "[z-a]", "[a[b]", "a\xffb", "}", `a\[b`, "*.@(a|b).ts", "x+(a)", "a.{1..3}"}
 	for _, pattern := range refused {
 		if _, ok := compileGlob(pattern); ok {
 			t.Errorf("%q has a program", pattern)
@@ -63,7 +63,7 @@ func TestGlobProgramsRefuseWhatTheyCannotRead(t *testing.T) {
 	}
 	accepted := map[string]string{
 		"": "", "[": "[", "[]": "[]", "a,b": "a,b", "{a,b}": "b", "{,a}": "", "{a,{b,c}}d": "cd",
-		"[a-c]x": "bx", "[!a]": "/", "[^a]": "b", "**": "a/b/c", "**/x": "x", "a/**/b": "a/b", "***": "abc", "é?": "éé",
+		"[a-c]x": "bx", "app/(group)/*.tsx": "app/(group)/x.tsx", "a..b": "a..b", "[!a]": "/", "[^a]": "b", "**": "a/b/c", "**/x": "x", "a/**/b": "a/b", "***": "abc", "é?": "éé",
 	}
 	for pattern, path := range accepted {
 		program, ok := compileGlob(pattern)
@@ -92,6 +92,8 @@ func TestAGlobCostsItsSteps(t *testing.T) {
 		{"*" + strings.Repeat("?", 200) + "z", 250 * 100 / globStepShare, 250 * 4 * 202 / globStepShare},
 		{"*" + strings.Repeat("a", 200) + "z", 250 * 100 / globStepShare, 250 * 4 * 202 / globStepShare},
 		{"{" + strings.Repeat("a*b,", 15) + "b}", 250, 250 * 100 / globStepShare},
+		// A set is gone through for each character it is tried on.
+		{"*[" + strings.Repeat("Z", 1000) + "]", 250 * 1000 / globStepShare, 250 * 1010 / globStepShare * 2},
 	}
 	for _, tc := range cases {
 		program, ok := compileGlob(tc.pattern)

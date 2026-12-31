@@ -7,7 +7,6 @@ package server
 
 import (
 	"context"
-	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -142,8 +141,9 @@ func (s *Server) runInstructionsBuilds(ctx context.Context) {
 
 // buildInstructions lists the user's files and those of the repositories at
 // paths, and evaluates them. A repository whose directory is gone is left out:
-// it would be reported as one without instructions. It fails once ctx is done or
-// the build takes too long.
+// it would be reported as one without instructions. A build that takes too
+// long returns what it has, with the rest marked partial; it fails only once
+// ctx is done.
 func (s *Server) buildInstructions(ctx context.Context, paths []string) (instructions.Report, error) {
 	opts, err := s.instructions.options()
 	if err != nil {
@@ -154,16 +154,14 @@ func (s *Server) buildInstructions(ctx context.Context, paths []string) (instruc
 			opts.Repos = append(opts.Repos, instructions.RepoInput{ID: git.PathToID(path), Path: path})
 		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, s.instructions.timeout)
+	limited, cancel := context.WithTimeout(ctx, s.instructions.timeout)
 	defer cancel()
-	report := instructions.Discover(ctx, opts)
-	found, unchecked := instructions.Check(ctx, report)
-	report.Findings = found
+	report := instructions.Build(limited, opts)
 	if ctx.Err() != nil {
-		// The report may lack repositories or findings.
+		// Stopped from outside, and not by its own time: nobody waits for it.
 		return instructions.Report{}, context.Cause(ctx)
 	}
-	if cut := cutShort(report, unchecked); len(cut) > 0 {
+	if cut := cutShort(report); len(cut) > 0 {
 		s.logf("instructions: %d not looked through in full, and may lack files or findings: %s\n",
 			len(cut), strings.Join(cut[:min(len(cut), maxCutShortNamed)], ", "))
 	}
@@ -178,23 +176,18 @@ const (
 	usersFilesName = "the user's files"
 )
 
-// cutShort names what a limit kept the report from covering in full: the
-// repositories whose listing stopped at one, and those, given by unchecked, for
-// which a rule did. The report itself does not tell them apart from the others.
-func cutShort(report instructions.Report, unchecked []string) []string {
-	ids := map[string]bool{}
+// cutShort names what the report marks as not looked through in full.
+func cutShort(report instructions.Report) []string {
+	var names []string
+	if report.UserPartial {
+		names = append(names, usersFilesName)
+	}
 	for _, repo := range report.Repos {
-		if repo.Partial() {
-			ids[repo.RepoID] = true
+		if repo.Partial {
+			names = append(names, repo.RepoID)
 		}
 	}
-	for _, id := range unchecked {
-		if id == "" {
-			id = usersFilesName
-		}
-		ids[id] = true
-	}
-	return slices.Sorted(maps.Keys(ids))
+	return names
 }
 
 // currentInstructions is the last report, or a new one, which it waits for, when

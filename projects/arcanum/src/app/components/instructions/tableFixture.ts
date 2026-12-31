@@ -19,6 +19,7 @@ const repo = (repoId: string, sessions30d: number, fileIds: string[] = []) => ({
   fileIds,
   sessions30d,
   tokens: { claude: 2000, copilot: 0 },
+  partial: false,
 });
 
 export const TABLE_REPOS = [

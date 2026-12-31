@@ -23,12 +23,13 @@ export const FIXTURE_INSTRUCTIONS: InstructionsReport = {
     copilot: { found: false, dir: '~/.copilot' },
   },
   alwaysLoadedTokens: { claude: 1234, copilot: 0 },
+  userPartial: false,
   files: [
     userFile('file-main', 'CLAUDE.md', 1000),
     userFile('file-import', 'style.md', 234, { loads: 'import' }),
     userFile('file-go', 'rules/go.md', 500, { loads: 'paths', patterns: ['**/*.go'] }),
   ],
-  repos: [{ repoId: 'repo-kite', fileIds: [], sessions30d: 3, tokens: { claude: 1234, copilot: 0 } }],
+  repos: [{ repoId: 'repo-kite', fileIds: [], sessions30d: 3, tokens: { claude: 1234, copilot: 0 }, partial: false }],
   findings: [
     { id: 'finding-missing', kind: 'missing', fileId: '', repoId: 'repo-kite', text: 'This repository has no instruction file.' },
     { id: 'finding-broken', kind: 'broken', fileId: 'file-main', repoId: '', text: 'It imports a file that is not there.' },

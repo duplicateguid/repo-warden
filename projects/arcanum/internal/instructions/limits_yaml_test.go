@@ -100,7 +100,7 @@ func TestGlobsOfAFileAreBoundedInTheReport(t *testing.T) {
 			bytes += len(pattern)
 		}
 	}
-	if !m.over() || !report.Repos[0].partial || reportCost*bytes > scopeBudget/64 {
+	if !m.over() || !report.Repos[0].Partial || reportCost*bytes > scopeBudget/64 {
 		t.Errorf("a small budget: over %v, %d bytes of globs", m.over(), bytes)
 	}
 }
@@ -163,41 +163,44 @@ func TestTaskfilesCostWhatTheirBytesDo(t *testing.T) {
 		undefined bool
 		// over is whether the Taskfiles ask for more work than the budget gives.
 		over bool
+		// walks is whether each of many includes is looked for on its own, which
+		// costs more than the bytes of the Taskfile do.
+		walks bool
 	}{
-		{"a key repeated", map[string]string{"Taskfile.yml": fill("a: b\n") + known}, true, false},
-		{"a task repeated", map[string]string{"Taskfile.yml": "tasks:\n  x: y\n" + fill("  a: b\n")}, true, false},
-		{"a wildcard repeated", map[string]string{"Taskfile.yml": "tasks:\n  x: y\n" + fill("  a*: b\n")}, true, false},
+		{"a key repeated", map[string]string{"Taskfile.yml": fill("a: b\n") + known}, true, false, false},
+		{"a task repeated", map[string]string{"Taskfile.yml": "tasks:\n  x: y\n" + fill("  a: b\n")}, true, false, false},
+		{"a wildcard repeated", map[string]string{"Taskfile.yml": "tasks:\n  x: y\n" + fill("  a*: b\n")}, true, false, false},
 		{"aliases repeated", map[string]string{
 			"Taskfile.yml": "x: &x {aliases: [" + strings.Repeat("a,", 100) + "]}\ntasks:\n  x: y\n" + fill("  a: *x\n")[:4000],
-		}, true, false},
+		}, true, false, false},
 		{"many aliases repeated", map[string]string{
 			"Taskfile.yml": "x: &x {aliases: [" + strings.Repeat("a*,", 2000) + "]}\ntasks:\n" + fill("  a: *x\n"),
-		}, false, true},
+		}, false, true, false},
 		{"a long namespace over many tasks", map[string]string{
 			"Taskfile.yml": known + "includes:\n  " + long + ": sub.yml\n", "sub.yml": "tasks:\n" + fill("  t: x\n"),
-		}, true, false},
+		}, true, false, false},
 		{"namespaces over many tasks", map[string]string{
 			"Taskfile.yml": known + "includes:\n  n: {taskfile: sub.yml, aliases: [" + strings.Repeat("\""+long+"\",", maxIncludeAliases) + "]}\n",
 			"sub.yml":      "tasks:\n" + fill("  t: x\n"),
-		}, true, false},
+		}, true, false, false},
 		{"too many namespaces", map[string]string{
 			"Taskfile.yml": known + "includes:\n  n: {taskfile: sub.yml, aliases: [" + strings.Repeat("a,", maxIncludeAliases+1) + "]}\n",
 			"sub.yml":      known,
-		}, false, false},
+		}, false, false, false},
 		{"namespaces repeated", map[string]string{
-			"Taskfile.yml": "x: &x {taskfile: \"" + strings.Repeat("d/", maxPathBytes/2-8) + "\", aliases: [" + strings.Repeat("a,", maxIncludeAliases) + "]}\nincludes:\n" + fill("  n: *x\n"),
+			"Taskfile.yml": known + "x: &x {taskfile: \"" + strings.Repeat("d/", maxPathBytes/2-8) + "\", aliases: [" + strings.Repeat("a,", maxIncludeAliases) + "]}\nincludes:\n" + fill("  n: *x\n"),
 			"sub.yml":      known,
-		}, false, true},
+		}, true, false, true},
 		{"an include repeated", map[string]string{
 			"Taskfile.yml": known + "includes:\n" + fill("  m: sub.yml\n")[:20000], "sub.yml": "tasks: {a: b}\n",
-		}, true, false},
+		}, true, false, false},
 		{"a long path repeated", map[string]string{
-			"Taskfile.yml": "x: &x \"" + strings.Repeat("d/", maxPathBytes/2-8) + "t.yml\"\nincludes:\n" + fill("  n: *x\n"),
-		}, false, true},
-		{"includes of itself", map[string]string{"Taskfile.yml": known + "includes:\n  n: {taskfile: Taskfile.yml, flatten: true}\n"}, false, false},
-		{"merged tasks", map[string]string{"Taskfile.yml": "x: &x {a: b}\ntasks:\n  <<: *x\n"}, false, false},
-		{"merged aliases", map[string]string{"Taskfile.yml": "x: &x {aliases: [gone]}\ntasks:\n  x: y\n  a: {<<: *x}\n"}, false, false},
-		{"too large", map[string]string{"Taskfile.yml": known + strings.Repeat("# c\n", maxYAMLBytes/4)}, false, false},
+			"Taskfile.yml": known + "x: &x \"" + strings.Repeat("d/", maxPathBytes/2-8) + "t.yml\"\nincludes:\n" + fill("  n: *x\n"),
+		}, true, false, true},
+		{"includes of itself", map[string]string{"Taskfile.yml": known + "includes:\n  n: {taskfile: Taskfile.yml, flatten: true}\n"}, false, false, false},
+		{"merged tasks", map[string]string{"Taskfile.yml": "x: &x {a: b}\ntasks:\n  <<: *x\n"}, false, false, false},
+		{"merged aliases", map[string]string{"Taskfile.yml": "x: &x {aliases: [gone]}\ntasks:\n  x: y\n  a: {<<: *x}\n"}, false, false, false},
+		{"too large", map[string]string{"Taskfile.yml": known + strings.Repeat("# c\n", maxYAMLBytes/4)}, false, false, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -222,13 +225,13 @@ func TestTaskfilesCostWhatTheirBytesDo(t *testing.T) {
 			// Reading and parsing each Taskfile once, a few units for each node, the
 			// lookups of two names, and a sixteenth of the budget for the aliases
 			// and for finding the included files.
-			if limit := (yamlCost+8)*bytes + brokenBudget/16; !tc.over && m.spent > limit {
+			if limit := (yamlCost+8)*bytes + brokenBudget/16; !tc.over && !tc.walks && m.spent > limit {
 				t.Errorf("spent %d for %d bytes, want at most %d", m.spent, bytes, limit)
 			}
 			// What is not parsed is paid for before it takes memory: a unit pays for
 			// no more than two bytes.
 			limit := uint64(perByte*bytes) + 1<<20
-			if tc.over {
+			if tc.over || tc.walks {
 				limit += 2 * brokenBudget
 			}
 			if used > limit {

@@ -151,6 +151,8 @@ func (c *collector) mayServe(t trust, path string, at walk) bool {
 		return false
 	}
 	if at.barred {
+		// What is past the limit on repositories is not looked at.
+		c.cur.partial = true
 		return false
 	}
 	if t.user && !isText(resolved) && !(c.isNamedUserFile(t, path) && insideItsLinksRepos(at, resolved)) {

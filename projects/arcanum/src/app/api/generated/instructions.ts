@@ -44,6 +44,13 @@ export interface InstructionRepo {
   sessions30d: number;
   /** `tokens` estimates what a session there starts with, user files included. */
   tokens: Record<InstructionTool, number>;
+  /**
+   * `partial` reports that the repository was not looked through in full: a
+   * limit, its budget of work or the time for the whole report ended the
+   * listing or a rule. It may hold files that are not listed, and lack
+   * findings; the rules that would report something missing say nothing.
+   */
+  partial: boolean;
 }
 
 /** `InstructionFinding` is one thing wrong with a file or a repository. */
@@ -74,6 +81,8 @@ export interface InstructionsReport {
   files: InstructionFile[];
   repos: InstructionRepo[];
   findings: InstructionFinding[];
+  /** `userPartial` is Repo.Partial for the user's own files. */
+  userPartial: boolean;
 }
 
 /** `InstructionFileContent` is the content of one instruction file. */

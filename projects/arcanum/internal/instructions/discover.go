@@ -100,11 +100,19 @@ func (c *collector) discover() Report {
 		Findings: []Finding{},
 	}
 	user := c.discoverUser()
+	report.UserPartial = c.userPartial
 	for _, input := range c.opts.Repos {
 		if c.ctx.Err() != nil {
-			break
+			// Not reached in time: listed, as one that was not looked through.
+			report.Repos = append(report.Repos, unreached(input))
+			continue
 		}
 		report.Repos = append(report.Repos, c.discoverRepo(input, user))
+	}
+	for i, repo := range report.Repos {
+		// A file that the repository reached first, and that the one holding
+		// it has taken since, is no longer listed here.
+		report.Repos[i].FileIDs = slices.DeleteFunc(repo.FileIDs, func(id string) bool { return c.files[id].RepoID != repo.RepoID })
 	}
 	for _, file := range c.files {
 		report.Files = append(report.Files, *file)
@@ -113,6 +121,32 @@ func (c *collector) discover() Report {
 		return cmp.Or(strings.Compare(a.RepoID, b.RepoID), strings.Compare(a.path, b.path))
 	})
 	report.AlwaysLoadedTokens = alwaysLoadedTokens(report.Files)
+	return report
+}
+
+// unreached is a repository that the report's time ended before.
+func unreached(input RepoInput) Repo {
+	return Repo{
+		RepoID:  input.ID,
+		FileIDs: []string{},
+		Tokens:  map[Tool]int{ToolClaude: 0, ToolCopilot: 0},
+		Partial: true,
+		path:    input.Path,
+	}
+}
+
+// Build lists the files and runs every rule on them: Discover, then Check,
+// with the findings in the report and what was cut short marked partial. Once
+// ctx is done it returns what it has, with everything not finished marked.
+func Build(ctx context.Context, opts Options) Report {
+	report := Discover(ctx, opts)
+	found, unchecked := Check(ctx, report)
+	report.Findings = found
+	late := ctx.Err() != nil
+	report.UserPartial = report.UserPartial || late || slices.Contains(unchecked, "")
+	for i, repo := range report.Repos {
+		report.Repos[i].Partial = repo.Partial || late || slices.Contains(unchecked, repo.RepoID)
+	}
 	return report
 }
 

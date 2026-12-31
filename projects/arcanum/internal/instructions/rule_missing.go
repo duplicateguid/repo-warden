@@ -22,7 +22,7 @@ const (
 func missingRule(r Report) []Finding {
 	var bare []Repo
 	for _, repo := range r.Repos {
-		if len(repo.FileIDs) == 0 && !repo.partial {
+		if len(repo.FileIDs) == 0 && !repo.Partial {
 			bare = append(bare, repo)
 		}
 	}

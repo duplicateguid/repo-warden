@@ -49,6 +49,9 @@ func (w *ruleWalk) stopped(depth int) bool {
 // mayEnter reports whether the walk reads the directory that at is. The scope's
 // repository, and each that holds a link on the way, has to reach it.
 func (w *ruleWalk) mayEnter(at walk) bool {
+	if at.barred {
+		w.s.partial = true
+	}
 	if !at.dir || at.barred || w.seen[at.resolved] {
 		return false
 	}
@@ -84,6 +87,12 @@ func (w *ruleWalk) walk(dir string, depth int) {
 // visit walks the directory at path, or lists the file there.
 func (w *ruleWalk) visit(path string, e dirEntry, depth int) {
 	isDir := e.mode.IsDir()
+	if e.isLink() && depth >= maxRuleDepth && !strings.HasSuffix(e.name, w.suffix) {
+		// It is not followed to see whether it is one more directory, which
+		// would tell what it leads to.
+		w.s.partial = true
+		return
+	}
 	if e.isLink() {
 		isDir = w.c.w.walk(path).dir
 	}

@@ -118,7 +118,7 @@ func (l *taskLookup) taskfileIn(dir string) string {
 	}
 	file := ""
 	for _, name := range taskNames {
-		if p := filepath.Join(dir, name); l.scope.w.present(p) {
+		if p := filepath.Join(dir, name); l.scope.w.presentIn(l.tree.resolved(), p) {
 			file = p
 			break
 		}
@@ -424,7 +424,7 @@ func (l *taskLookup) includedFile(dir, ref string) string {
 	if l.scope.w.walk(ref).dir {
 		return l.taskfileIn(ref)
 	}
-	if !l.scope.w.present(ref) {
+	if !l.scope.w.presentIn(l.tree.resolved(), ref) {
 		return ""
 	}
 	return ref

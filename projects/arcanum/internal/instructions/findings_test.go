@@ -101,11 +101,12 @@ func TestEvaluateEmptyAndUnreadable(t *testing.T) {
 	if got := Evaluate(t.Context(), Report{}); got == nil || len(got) != 0 {
 		t.Errorf("Evaluate = %v, want an empty list", got)
 	}
-	e := newEvaluation(t.Context(), Report{}, scopeBudget)
-	if _, ok := e.text(File{}); ok {
+	e := newEvaluation(t.Context(), Report{}, ruleBudget)
+	scope := e.scope(KindRisk, "")
+	if _, ok := e.text(scope, File{}); ok {
 		t.Error("an unreadable file has no text")
 	}
-	if _, ok := e.text(File{readable: true}); ok {
+	if _, ok := e.text(scope, File{readable: true}); ok {
 		t.Error("a file that fails to read has no text")
 	}
 }

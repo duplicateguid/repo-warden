@@ -11,27 +11,56 @@ import (
 )
 
 const (
-	// scopeBudget is the work done for one tool's user files, or for one
-	// repository, when they are listed and again when they are evaluated. A unit
-	// is 50 to 100 ns: a byte read and parsed, or a byte of a path the system
-	// walks. A cloned repository so costs a second or two at most each time,
-	// whatever is in it, and takes nothing from the others.
+	// scopeBudget is the work done to list one tool's user files, or one
+	// repository. A unit is at most about 100 ns of work: a byte read, a byte of
+	// a path the system walks, or a share of a byte that is parsed (the rates
+	// below; BenchmarkUnit measures them on the costliest input known for each).
+	// A cloned repository so costs under two seconds to list, whatever is in it,
+	// and takes nothing from the others.
 	scopeBudget = 1 << 24
+	// brokenBudget, riskBudget and driftBudget are the work each rule that reads
+	// files does for one scope. Each rule has its own, so that one which runs
+	// out, as the globs of a very large repository can, costs the others no
+	// finding. The Broken rule has the most, as it tries every glob against
+	// every file of the repository: some 100,000 files are listed, and four
+	// globs with no fixed ending cost about 24 million units over them.
+	brokenBudget = 1 << 25
+	riskBudget   = 1 << 24
+	driftBudget  = 1 << 22
 	// callCost is what a call to the system costs besides the bytes of its path.
 	callCost = 32
 	// entryCost is what a directory entry costs besides the bytes of its name,
-	// and keepCost what a remembered path or reference costs besides its bytes.
-	entryCost = 8
-	keepCost  = 96
+	// and keepCost what a remembered path costs besides its bytes. Everything
+	// that stays in memory is paid for by its bytes, so that the budget bounds
+	// it too; what stays in the report, which is kept and sent to the dashboard,
+	// costs reportCost for each byte.
+	entryCost  = 8
+	keepCost   = 96
+	reportCost = 4
 	// partCost is what one part of a path costs to go through, and lookupShare
 	// how many bytes of a path cost a unit more when it is looked up among those
 	// remembered.
 	partCost    = 4
 	lookupShare = 64
+	// yamlCost is what a byte of YAML costs to parse, importScanCost and
+	// taskScanCost what a byte of text costs to search for imports and for task
+	// names, and riskScanCost what it costs to look for the marks of
+	// credentials. They come on top of reading the byte.
+	yamlCost       = 8
+	importScanCost = 3
+	taskScanCost   = 3
+	riskScanCost   = 2
+	// globCost is what a glob costs to prepare besides globCompileCost for each
+	// of its bytes.
+	globCost        = 32
+	globCompileCost = 4
 	// dirBatch is how many entries of a directory are read at a time, and
 	// maxDirEntries how many of one directory are read at all.
 	dirBatch      = 1024
 	maxDirEntries = 100000
+	// maxPathBytes is the longest path the system takes. A longer reference is
+	// not a path.
+	maxPathBytes = 4096
 )
 
 // errOverBudget reports a call that was not made, for want of budget.
@@ -69,6 +98,11 @@ func (m *meter) spend(n int) bool {
 	m.spent += n
 	return true
 }
+
+// keep pays for n bytes that stay in memory while a scope is looked at, and
+// report for n bytes that stay in the report.
+func (m *meter) keep(n int) bool   { return m.spend(keepCost + n) }
+func (m *meter) report(n int) bool { return m.spend(keepCost + reportCost*n) }
 
 // over reports that the budget ran out.
 func (m *meter) over() bool { return m != nil && m.out }

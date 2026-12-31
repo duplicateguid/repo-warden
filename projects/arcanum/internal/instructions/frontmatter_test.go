@@ -22,7 +22,7 @@ func TestParseFrontmatter(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			fm := parseFrontmatter([]byte(tc.text))
+			fm := parseFrontmatter(nil, []byte(tc.text))
 			if !slices.Equal(fm.Paths, tc.paths) || !slices.Equal(fm.ApplyTo, tc.apply) {
 				t.Errorf("got %q %q", fm.Paths, fm.ApplyTo)
 			}

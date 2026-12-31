@@ -194,7 +194,7 @@ func TestGlobMatcher(t *testing.T) {
 }
 
 func TestPartialTreeReportsNothing(t *testing.T) {
-	tree := newEvalScope(scopeBudget, newFixture(t).path("absent")).tree
+	tree := testScope(scopeBudget, newFixture(t).path("absent")).tree
 	if matchesNothing(t.Context(), tree, "", "*.go") {
 		t.Error("an unreadable repository cannot be said to lack a file")
 	}

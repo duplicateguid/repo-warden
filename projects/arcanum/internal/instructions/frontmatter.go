@@ -8,27 +8,63 @@ import (
 
 const frontmatterFence = "---"
 
+const (
+	// maxFrontmatterBytes is the largest frontmatter block that is read. A
+	// larger one is ignored, as one that does not parse is.
+	maxFrontmatterBytes = 16 << 10
+	// maxPatterns is how many globs of one file are kept. They are all that the
+	// report lists and the rules check.
+	maxPatterns = 100
+
+	pathsField   = "paths"
+	applyToField = "applyTo"
+)
+
 // frontmatter is the fields read from a rule or an instructions file.
 type frontmatter struct {
-	Paths   patternList `yaml:"paths"`
-	ApplyTo patternList `yaml:"applyTo"`
+	Paths   []string
+	ApplyTo []string
 }
 
-// patternList accepts a YAML list or a comma-separated string.
-type patternList []string
-
-// UnmarshalYAML implements yaml.Unmarshaler.
-func (p *patternList) UnmarshalYAML(node *yaml.Node) error {
-	var values []string
-	if node.Kind == yaml.ScalarNode {
-		values = []string{node.Value}
-	} else if err := node.Decode(&values); err != nil {
-		return err
+// patternsOf reads a field that is a YAML list or a comma-separated string. It
+// keeps at most maxPatterns globs, none longer than maxGlobBytes, and pays for
+// each text it splits and each glob it keeps. ok is false for a value of
+// another shape, and once the budget is used up.
+func patternsOf(m *meter, node *yaml.Node) (patterns []string, ok bool) {
+	values, ok := scalars(m, node, maxPatterns)
+	if !ok {
+		return nil, false
 	}
 	for _, value := range values {
-		*p = append(*p, splitPatterns(value)...)
+		if len(patterns) == maxPatterns {
+			break
+		}
+		if !m.spend(len(value)) {
+			return nil, false
+		}
+		if patterns, ok = keepPatterns(m, patterns, splitPatterns(value)); !ok {
+			return nil, false
+		}
 	}
-	return nil
+	return patterns, true
+}
+
+// keepPatterns adds the globs to patterns, up to maxPatterns, each paid for as
+// part of the report. One too long to be checked is left out.
+func keepPatterns(m *meter, patterns, globs []string) ([]string, bool) {
+	for _, pattern := range globs {
+		if len(patterns) == maxPatterns {
+			break
+		}
+		if len(pattern) > maxGlobBytes {
+			continue
+		}
+		if !m.report(len(pattern)) {
+			return nil, false
+		}
+		patterns = append(patterns, pattern)
+	}
+	return patterns, true
 }
 
 // splitPatterns splits at the commas that are not inside braces.
@@ -57,21 +93,45 @@ func splitPatterns(value string) []string {
 	return patterns
 }
 
-// parseFrontmatter reads the block between the "---" lines that open a file.
-// One that is missing or does not parse gives the zero value.
-func parseFrontmatter(data []byte) frontmatter {
+// parseFrontmatter reads the block between the "---" lines that open a file,
+// paid for by m. One that is missing, is over maxFrontmatterBytes, does not
+// parse or names a field twice gives the zero value.
+func parseFrontmatter(m *meter, data []byte) frontmatter {
 	text := strings.ReplaceAll(strings.TrimPrefix(string(data), "\ufeff"), "\r\n", "\n")
 	rest, ok := strings.CutPrefix(text, frontmatterFence+"\n")
 	if !ok {
 		return frontmatter{}
 	}
 	block, _, ok := strings.Cut("\n"+rest, "\n"+frontmatterFence)
+	if !ok || len(block) > maxFrontmatterBytes {
+		return frontmatter{}
+	}
+	root, ok := parseYAML(m, []byte(block))
+	if !ok {
+		return frontmatter{}
+	}
+	fields, ok := pairs(m, root)
 	if !ok {
 		return frontmatter{}
 	}
 	var fm frontmatter
-	if err := yaml.Unmarshal([]byte(block), &fm); err != nil {
-		return frontmatter{}
+	seen := map[string]bool{}
+	for _, field := range fields {
+		var into *[]string
+		switch field.key {
+		case pathsField:
+			into = &fm.Paths
+		case applyToField:
+			into = &fm.ApplyTo
+		default:
+			continue
+		}
+		patterns, ok := patternsOf(m, field.value)
+		if !ok || seen[field.key] {
+			return frontmatter{}
+		}
+		seen[field.key] = true
+		*into = patterns
 	}
 	return fm
 }
@@ -86,5 +146,5 @@ func (c *collector) readFrontmatter(s *scope, path string) frontmatter {
 	if err != nil {
 		return frontmatter{}
 	}
-	return parseFrontmatter(data)
+	return parseFrontmatter(c.m, data)
 }

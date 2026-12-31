@@ -8,12 +8,14 @@ import (
 )
 
 const (
-	// maxGlobsPerFile, maxGlobBytes and maxGlobWork bound what matching one
-	// file's globs against the repository's files can cost. Globs beyond them
-	// are not checked.
-	maxGlobsPerFile = 100
-	maxGlobBytes    = 1 << 10
-	maxGlobWork     = 16
+	// maxGlobBytes and maxGlobWork bound what matching one glob against the
+	// repository's files can cost. Globs beyond them are not checked; one over
+	// maxGlobBytes is not listed either (see maxPatterns).
+	maxGlobBytes = 1 << 10
+	maxGlobWork  = 16
+	// globShare is how many bytes of a path cost a unit to match with a glob
+	// of no work at all (see glob.cost).
+	globShare = 32
 	// globSpecials are the characters that are not themselves in a glob, and
 	// globEnds those after which the rest of it may not be either.
 	globSpecials = "*?[{}"
@@ -23,12 +25,28 @@ const (
 // glob is a pattern ready to be matched against the paths of a repository.
 type glob struct {
 	matcher *regexp.Regexp
-	// prefix and suffix are what every path it matches starts and ends with.
-	prefix, suffix string
-	// work is how much each byte of a path costs to match: one, and one more
-	// for each run of stars and each alternative, which the matcher follows
-	// side by side.
+	// prefix is what every path it matches starts with, and ends are the texts
+	// one of which every such path ends with: what follows the last special
+	// character, or each alternative of a "{a,b}" that the glob ends with.
+	prefix string
+	ends   []string
+	// work is one, and one more for each run of stars and each alternative,
+	// which the matcher follows side by side.
 	work int
+}
+
+// cost is what matching a path of n bytes costs: the matcher's time for a byte
+// grows with the square of the work.
+func (g glob) cost(n int) int { return n * (g.work*g.work + 8) / globShare }
+
+// endsOf lists the endings of the glob's matches.
+func endsOf(pattern string) []string {
+	if open := strings.LastIndexByte(pattern, '{'); open >= 0 && strings.HasSuffix(pattern, "}") {
+		if inner := pattern[open+1 : len(pattern)-1]; !strings.ContainsAny(inner, globSpecials) {
+			return strings.Split(inner, ",")
+		}
+	}
+	return []string{pattern[strings.LastIndexAny(pattern, globEnds)+1:]}
 }
 
 // newGlob fails for a glob that is negated, oversized, malformed or costly to
@@ -50,37 +68,40 @@ func newGlob(pattern string) (glob, bool) {
 	if i := strings.IndexAny(pattern, globSpecials); i >= 0 {
 		g.prefix = pattern[:i]
 	}
-	g.suffix = pattern[strings.LastIndexAny(pattern, globEnds)+1:]
+	g.ends = endsOf(pattern)
 	matcher, err := globMatcher(pattern)
 	g.matcher = matcher
 	return g, err == nil
 }
 
-// unmatchedPatterns reports the globs of a file that no file of its repository
+// unmatchedPatterns adds the globs of a file that no file of its repository
 // matches.
-func (e *evaluation) unmatchedPatterns(f File) []Finding {
-	tree := e.scope(f.RepoID).tree
+func (e *evaluation) unmatchedPatterns(found *findings, f File) {
+	tree := found.s.tree
 	if f.Loads != LoadsPaths || tree == nil {
-		return nil
+		return
 	}
-	var findings []Finding
-	for _, pattern := range f.Patterns[:min(len(f.Patterns), maxGlobsPerFile)] {
-		if e.ctx.Err() != nil {
-			break
+	for _, pattern := range f.Patterns[:min(len(f.Patterns), maxPatterns)] {
+		if e.stopped(found.s) {
+			return
 		}
 		if !matchesNothing(e.ctx, tree, f.BaseDir(), pattern) {
 			continue
 		}
-		text := fmt.Sprintf("%s applies to %q, which matches no file.", shownName(f), pattern)
-		findings = append(findings, fileFinding(KindBroken, f, "glob:"+pattern, text))
+		text := fmt.Sprintf("%s applies to %q, which matches no file.", shownName(f), shorten(pattern))
+		if !found.add(KindBroken, f, "glob:"+pattern, text) {
+			return
+		}
 	}
-	return findings
 }
 
 // matchesNothing is false wherever that cannot be told: a glob that newGlob
 // refuses, a repository that is not listed in full, a scope out of budget, or a
 // done ctx.
 func matchesNothing(ctx context.Context, tree *repoTree, baseDir, pattern string) bool {
+	if len(pattern) > maxGlobBytes || !tree.scope.m.spend(globCost+globCompileCost*len(pattern)) {
+		return false
+	}
 	g, ok := newGlob(pattern)
 	if !ok {
 		return false

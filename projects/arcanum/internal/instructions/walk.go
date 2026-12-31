@@ -36,8 +36,14 @@ func (c *collector) markdownFiles(s *scope, dir, suffix string) []string {
 	return w.files
 }
 
-func (w *ruleWalk) stopped() bool {
-	return w.c.stopped() || w.s.entries >= w.c.maxEntries
+// stopped reports that the walk ends here. A limit that ends it leaves the
+// scope partial.
+func (w *ruleWalk) stopped(depth int) bool {
+	if w.s.entries >= w.c.maxEntries || depth > maxRuleDepth {
+		w.s.partial = true
+		return true
+	}
+	return w.c.stopped()
 }
 
 // mayEnter reports whether the walk reads the directory that at is. The scope's
@@ -53,7 +59,7 @@ func (w *ruleWalk) mayEnter(at walk) bool {
 }
 
 func (w *ruleWalk) walk(dir string, depth int) {
-	if w.stopped() || depth > maxRuleDepth {
+	if w.stopped(depth) {
 		return
 	}
 	at := w.c.w.walk(dir)
@@ -61,9 +67,13 @@ func (w *ruleWalk) walk(dir string, depth int) {
 		return
 	}
 	w.seen[at.resolved] = true
-	entries, _ := w.c.m.readDir(at.resolved, w.c.maxEntries-w.s.entries)
+	entries, complete := w.c.m.readDir(at.resolved, w.c.maxEntries-w.s.entries)
+	if !complete {
+		// What was not listed may be a rule.
+		w.s.partial = true
+	}
 	for _, e := range entries {
-		if w.stopped() {
+		if w.stopped(depth) {
 			return
 		}
 		w.s.entries++

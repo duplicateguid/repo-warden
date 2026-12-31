@@ -143,6 +143,7 @@ var guarded = map[string][]string{
 var unmetered = map[string]string{
 	"meter.go":    "counts them",
 	"sessions.go": "lists only the user's own projects directory, by name and time",
+	"setup.go":    "looks only in the tools' own user directories, and reads one capped file there",
 }
 
 func TestTheFileSystemIsReachedThroughTheMeter(t *testing.T) {

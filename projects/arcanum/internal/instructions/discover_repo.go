@@ -68,7 +68,7 @@ func (c *collector) discoverRepo(input RepoInput, user *scope) Repo {
 		Tokens:      c.startTokens(user, s),
 		path:        input.Path,
 		automation:  c.hasAutomation(input.Path),
-		partial:     c.m.over(),
+		partial:     c.m.over() || s.partial,
 	}
 	for id := range s.own {
 		repo.FileIDs = append(repo.FileIDs, id)
@@ -127,14 +127,23 @@ func (c *collector) memoryAtOrAbove(root string) bool {
 
 // walk visits the directory at rel, a path with forward slashes from the root,
 // and those below it, leaving out other repositories and linked worktrees. It
-// stops once the scope is stopped. The directories are real ones, so that the
-// root with its links followed leads to them.
+// stops once the scope is stopped, and at the limit of directories, which
+// leaves the repository partial: it is then not said to have no instruction
+// file. The directories are real ones, so that the root with its links followed
+// leads to them.
 func (w *repoWalk) walk(rel string) {
 	w.dirs++
-	if w.dirs > maxRepoDirs || w.c.stopped() {
+	if w.dirs > w.c.maxDirs {
+		w.s.partial = true
+		return
+	}
+	if w.c.stopped() {
 		return
 	}
 	entries, complete := w.c.m.readDir(filepath.Join(w.s.resolvedRoot, filepath.FromSlash(rel)), maxDirEntries)
+	if len(entries) >= maxDirEntries {
+		w.s.partial = true
+	}
 	in := namesOf(entries)
 	if rel != "" && in.has(gitName) {
 		return

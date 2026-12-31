@@ -80,3 +80,24 @@ func (f fixture) absent(r Report, rel string) {
 		f.t.Errorf("%s should not be listed", rel)
 	}
 }
+
+// flat gives every rule the same budget of work.
+func flat(budget int) func(Kind) int { return func(Kind) int { return budget } }
+
+// testScope is a scope of the Broken rule, with the budget, for the repository
+// at root.
+func testScope(budget int, root string) *evalScope {
+	return newEvalScope(useKey{KindBroken, "app"}, &scopeUse{m: newMeter(budget)}, root)
+}
+
+// fileRules are the rules that read files.
+var fileRules = []Kind{KindBroken, KindDrift, KindRisk}
+
+// used adds up what the rules that read files used for the repository.
+func (e *evaluation) used(repoID string) (spent, calls int, over bool) {
+	for _, kind := range fileRules {
+		m := e.use(kind, repoID).m
+		spent, calls, over = spent+m.spent, calls+m.calls, over || m.over()
+	}
+	return spent, calls, over
+}

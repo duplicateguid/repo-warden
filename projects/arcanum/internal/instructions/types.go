@@ -133,8 +133,8 @@ type Repo struct {
 
 	path       string
 	automation bool
-	// partial reports that the budget of work ran out before every file of the
-	// repository was looked at.
+	// partial reports that the budget of work, or a limit on what is looked at,
+	// ended the listing before every file of the repository was looked at.
 	partial bool
 }
 

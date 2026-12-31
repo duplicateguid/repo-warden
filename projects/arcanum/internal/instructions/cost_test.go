@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -118,18 +119,30 @@ func TestNoBudgetServesOrReportsMore(t *testing.T) {
 func TestNoBudgetOfEvaluationReportsMore(t *testing.T) {
 	f := awkward(t)
 	report, _ := f.discoverWith(scopeBudget)
-	whole := newEvaluation(t.Context(), report, scopeBudget)
+	whole := newEvaluation(t.Context(), report, ruleBudget)
 	wholeFindings := findingIDs(whole.run())
-	spent := whole.scope("app").m
-	if spent.over() || spent.spent == 0 {
-		t.Fatalf("the whole evaluation spent %d", spent.spent)
+	most := 0
+	for _, kind := range fileRules {
+		m := whole.use(kind, "app").m
+		if m.over() || m.spent == 0 {
+			t.Fatalf("the whole %s rule spent %d, over %v", kind, m.spent, m.over())
+		}
+		most = max(most, m.spent)
+	}
+	if got := whole.unchecked(); len(got) != 0 {
+		t.Fatalf("unchecked = %v", got)
 	}
 	fewer := 0
-	for _, budget := range budgets(spent.spent) {
-		e := newEvaluation(t.Context(), report, budget)
+	for _, budget := range budgets(most) {
+		e := newEvaluation(t.Context(), report, flat(budget))
 		findings := e.run()
-		if m := e.scope("app").m; m.spent > budget || !m.over() {
-			t.Fatalf("budget %d: spent %d, over %v", budget, m.spent, m.over())
+		for _, kind := range fileRules {
+			if m := e.use(kind, "app").m; m.spent > budget {
+				t.Fatalf("budget %d: %s spent %d", budget, kind, m.spent)
+			}
+		}
+		if _, _, over := e.used("app"); !over || !slices.Contains(e.unchecked(), "app") {
+			t.Fatalf("budget %d: no rule ran out, unchecked %v", budget, e.unchecked())
 		}
 		for _, finding := range findings {
 			if !wholeFindings[finding.ID] {
@@ -164,9 +177,9 @@ func TestAScopeHasABudgetOfItsOwn(t *testing.T) {
 		if _, _, err := file.Read(); err != nil {
 			t.Errorf("the small repository's file: %v", err)
 		}
-		e := newEvaluation(t.Context(), report, budget)
+		e := newEvaluation(t.Context(), report, flat(budget))
 		e.run()
-		if e.scope("small").m.over() {
+		if _, _, over := e.used("small"); over {
 			t.Error("the small repository's rules ran out of budget")
 		}
 	}
@@ -209,10 +222,13 @@ func TestSharedPathsAreLookedAtOnce(t *testing.T) {
 			if limit := 2*depth + 8*links; m.calls > limit {
 				t.Errorf("%d calls for %d links, want at most %d", m.calls, links, limit)
 			}
-			e := newEvaluation(t.Context(), report, scopeBudget)
+			e := newEvaluation(t.Context(), report, ruleBudget)
 			e.run()
-			if em := e.scope("app").m; em.over() || em.calls > 3*depth+8*links {
-				t.Errorf("evaluation: over %v, %d calls", em.over(), em.calls)
+			// Each rule that reads the files follows the way once.
+			for _, kind := range fileRules {
+				if em := e.use(kind, "app").m; em.over() || em.calls > 3*depth+8*links {
+					t.Errorf("%s: over %v, %d calls", kind, em.over(), em.calls)
+				}
 			}
 		})
 	}
@@ -278,13 +294,14 @@ func TestEvaluationLooksUpNoImport(t *testing.T) {
 		f.write("code/app/CLAUDE.md", "x\n"+text.String())
 		f.write("code/app/AGENTS.md", "other")
 		report, _ := f.discoverWith(scopeBudget)
-		e := newEvaluation(t.Context(), report, scopeBudget)
+		e := newEvaluation(t.Context(), report, ruleBudget)
 		findings := e.run()
-		return e.scope("app").m.calls, len(findings)
+		_, calls, _ := e.used("app")
+		return calls, len(findings)
 	}
 	none, _ := calls(0)
 	many, findings := calls(300)
-	if many != none || findings < 300 {
+	if many != none || findings < maxFindingsPerFile {
 		t.Errorf("%d calls for 300 imports, %d for none; %d findings", many, none, findings)
 	}
 }
@@ -314,15 +331,19 @@ func TestTheLimitOfLinksIsTheSystems(t *testing.T) {
 
 func TestGlobsArePaidForByTheirWork(t *testing.T) {
 	cases := []struct {
-		pattern        string
-		ok             bool
-		work           int
-		prefix, suffix string
+		pattern string
+		ok      bool
+		work    int
+		prefix  string
+		ends    string
 	}{
 		{"src/**/*.go", true, 3, "src/", ".go"},
 		{"./docs/a.md", true, 1, "docs/a.md", "docs/a.md"},
 		{"/src/ab*", true, 2, "src/ab", ""},
-		{"*.{ts,tsx}", true, 3, "", ""},
+		{"*.{ts,tsx}", true, 3, "", "ts tsx"},
+		{"src/{a,b}/*.{js,}", true, 4, "src/", "js "},
+		{"*.{a*,b}", true, 4, "", ""},
+		{"{a,b}c", true, 2, "", "c"},
 		{"src/[ab]c/x?.md", true, 1, "src/", ".md"},
 		{"***", true, 2, "", ""},
 		{"!src/*.go", false, 0, "", ""},
@@ -337,8 +358,8 @@ func TestGlobsArePaidForByTheirWork(t *testing.T) {
 			t.Errorf("%.20q: ok = %v", tc.pattern, ok)
 			continue
 		}
-		if ok && (g.work != tc.work || g.prefix != tc.prefix || g.suffix != tc.suffix) {
-			t.Errorf("%q: work %d, prefix %q, suffix %q", tc.pattern, g.work, g.prefix, g.suffix)
+		if ok && (g.work != tc.work || g.prefix != tc.prefix || strings.Join(g.ends, " ") != tc.ends) {
+			t.Errorf("%q: work %d, prefix %q, ends %q", tc.pattern, g.work, g.prefix, g.ends)
 		}
 	}
 }
@@ -346,7 +367,8 @@ func TestGlobsArePaidForByTheirWork(t *testing.T) {
 // TestAGlobLooksOnlyWhereItCanMatch counts what matching costs.
 func TestAGlobLooksOnlyWhereItCanMatch(t *testing.T) {
 	f := newFixture(t)
-	const files = 300
+	// dirs is the root, src with its ten packages, and web.
+	const files, dirs = 300, 13
 	for i := range files {
 		f.write(fmt.Sprintf("code/app/src/pkg%d/file%03d.go", i%10, i), "")
 		f.write(fmt.Sprintf("code/app/web/file%03d.ts", i), "")
@@ -359,26 +381,28 @@ func TestAGlobLooksOnlyWhereItCanMatch(t *testing.T) {
 		atMost  int
 	}{
 		{"another directory", "docs/**/*.go", "", true, 0},
-		{"another ending", "**/*.rs", "", true, 2 * files},
-		{"a prefix", "web/*.go", "", true, files},
-		{"under a base", "pkg1/*.rs", "src", true, files / 10},
+		{"another ending", "**/*.rs", "", true, 2*files + dirs},
+		{"a prefix", "web/*.go", "", true, files + 1},
+		{"under a base", "pkg1/*.rs", "src", true, files/10 + 1},
 		{"found at once", "src/**/*.go", "", false, 100},
 		{"every byte", "**/nofile*", "", true, 2 * files * 40},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			scope := newEvalScope(scopeBudget, f.repo)
+			scope := testScope(scopeBudget, f.repo)
 			scope.tree.list(t.Context())
 			before := scope.m.spent
 			if got := matchesNothing(t.Context(), scope.tree, tc.base, tc.pattern); got != tc.nothing {
 				t.Errorf("matches nothing = %v", got)
 			}
-			if spent := scope.m.spent - before; spent > tc.atMost || tc.atMost > 0 && spent == 0 {
+			// Preparing the glob is paid for by its bytes, wherever it looks.
+			spent := scope.m.spent - before - globCost - globCompileCost*len(tc.pattern)
+			if spent > tc.atMost || tc.atMost > 0 && spent <= 0 {
 				t.Errorf("spent %d, want at most %d", spent, tc.atMost)
 			}
 		})
 	}
-	scope := newEvalScope(scopeBudget, f.repo)
+	scope := testScope(scopeBudget, f.repo)
 	scope.tree.list(t.Context())
 	scope.m.limit = scope.m.spent + files
 	if matchesNothing(t.Context(), scope.tree, "", "**/nofile*") || !scope.m.over() {

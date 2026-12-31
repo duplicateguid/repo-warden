@@ -51,17 +51,19 @@ func proseLines(text string) []string {
 }
 
 // parseImports lists the imports in text, as written in a file at from. A
-// reference with no file there and no extension is taken to be a mention. The
-// list ends where the scope is stopped.
+// reference with no file there and no extension is taken to be a mention, and
+// so is one longer than a path can be. The list ends where the scope is stopped.
 func (c *collector) parseImports(from, text string) []Import {
 	var imports []Import
 	seen := map[string]bool{}
 	for _, line := range proseLines(text) {
 		for _, match := range importPattern.FindAllStringSubmatch(line, -1) {
 			ref := strings.ReplaceAll(strings.TrimRight(match[1], trailingPunct), `\ `, " ")
-			if ref == "" || seen[ref] {
+			if ref == "" || len(ref) > maxPathBytes || seen[ref] {
 				continue
 			}
+			// A copy, so that the reference does not keep the whole text.
+			ref = strings.Clone(ref)
 			seen[ref] = true
 			imported, ok := c.importOf(from, ref)
 			if !ok {
@@ -83,7 +85,7 @@ func (c *collector) importOf(from, ref string) (Import, bool) {
 	}
 	path := c.importPath(from, ref)
 	at := c.w.walk(path)
-	if !c.m.spend(keepCost + len(ref) + len(path)) {
+	if !c.m.report(len(ref) + len(path)) {
 		return Import{}, false
 	}
 	return Import{Ref: ref, Path: path, Exists: at.regular, resolved: at.resolved}, true
@@ -115,7 +117,7 @@ func (c *collector) follow(s *scope, file *File, e entry, t trust, depth int, vi
 		return
 	}
 	data, _, err := c.m.readFile(file.resolved)
-	if err != nil {
+	if err != nil || !c.m.spend(importScanCost*len(data)) {
 		return
 	}
 	imports := c.parseImports(file.path, string(data))
@@ -125,21 +127,31 @@ func (c *collector) follow(s *scope, file *File, e entry, t trust, depth int, vi
 	file.imports = imports
 	t = c.narrow(narrowByLinks(t, c.w.walk(file.path)), file.resolved)
 	for _, imported := range imports {
-		if c.stopped() || s.imports >= c.maxImports {
+		if c.stopped() {
+			return
+		}
+		if s.imports >= c.maxImports {
+			s.partial = true
 			return
 		}
 		child := c.importEntry(s, file, imported, e, depth)
-		if !imported.Exists || len(child.tools) == 0 {
+		if !imported.Exists || len(child.tools) == 0 || revisited(visited, imported.Path, t, depth) {
 			continue
 		}
-		key := imported.Path + "\x00" + t.key()
-		if seen, ok := visited[key]; ok && seen <= depth {
-			continue
-		}
-		visited[key] = depth
 		s.imports++
 		c.follow(s, c.add(s, imported.Path, child, t), child, t, depth+1, visited)
 	}
+}
+
+// revisited reports whether the file at path was already followed with these
+// rights no deeper than depth, and notes that it now is.
+func revisited(visited map[string]int, path string, t trust, depth int) bool {
+	key := path + "\x00" + t.key()
+	if seen, ok := visited[key]; ok && seen <= depth {
+		return true
+	}
+	visited[key] = depth
+	return false
 }
 
 // importEntry is how a file reached from file loads. Copilot's own limits apply

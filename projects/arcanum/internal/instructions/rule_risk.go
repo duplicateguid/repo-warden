@@ -79,26 +79,40 @@ func isSecret(value string) bool {
 // riskFindings reports lines that seem to hold a credential. The text names the
 // line and never the value.
 func riskFindings(e *evaluation) []Finding {
-	var findings []Finding
+	var all []Finding
 	for _, f := range e.report.Files {
-		text, ok := e.text(f)
-		if !ok {
+		if e.ctx.Err() != nil {
+			break
+		}
+		found := &findings{s: e.scope(KindRisk, f.RepoID)}
+		e.riskLines(found, f)
+		all = append(all, found.list...)
+	}
+	return all
+}
+
+// riskLines adds the lines of one file that seem to hold a credential.
+func (e *evaluation) riskLines(found *findings, f File) {
+	text, ok := e.text(found.s, f)
+	// Splitting the text and looking for the marks is paid for here; matching a
+	// marked line against a pattern is paid for by secretIn.
+	if !ok || !found.s.m.spend(riskScanCost*len(text)) {
+		return
+	}
+	for i, line := range strings.Split(text, "\n") {
+		if e.ctx.Err() != nil {
+			return
+		}
+		what, told := secretIn(found.s.m, line)
+		if !told {
+			return
+		}
+		if what == "" {
 			continue
 		}
-		for i, line := range strings.Split(text, "\n") {
-			if e.ctx.Err() != nil {
-				return findings
-			}
-			what, told := secretIn(e.scope(f.RepoID).m, line)
-			if !told {
-				break
-			}
-			if what == "" {
-				continue
-			}
-			message := fmt.Sprintf("Line %d of %s looks like it holds %s.", i+1, shownName(f), what)
-			findings = append(findings, fileFinding(KindRisk, f, "line:"+strconv.Itoa(i+1), message))
+		message := fmt.Sprintf("Line %d of %s looks like it holds %s.", i+1, shownName(f), what)
+		if !found.add(KindRisk, f, "line:"+strconv.Itoa(i+1), message) {
+			return
 		}
 	}
-	return findings
 }

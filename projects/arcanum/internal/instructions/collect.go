@@ -6,6 +6,10 @@ import (
 	"slices"
 )
 
+// maxFilesPerScope bounds the files listed for the user's directories, or for
+// one repository.
+const maxFilesPerScope = 5000
+
 // textExtensions are the files whose content is served when they are the
 // user's, or a repository links or imports them from outside itself.
 var textExtensions = []string{markdownSuffix, ".markdown", ".mdc", ".txt"}
@@ -25,6 +29,11 @@ type scope struct {
 	entries int
 	// imports counts the imports that were followed.
 	imports int
+	// files counts the files recorded for the scope.
+	files int
+	// partial reports that a limit kept the scope from being looked through in
+	// full, so that it may hold files that are not listed.
+	partial bool
 	// meter counts the work done for the scope, once the collector begins it.
 	meter *meter
 }
@@ -62,12 +71,15 @@ type collector struct {
 	ctx   context.Context
 	opts  Options
 	files map[string]*File
-	// maxEntries caps the entries the rules walks of one scope visit, and
-	// maxImports the imports that are followed for one scope. budget is the work
-	// done for one scope.
+	// maxEntries caps the entries the rules walks of one scope visit,
+	// maxImports the imports that are followed for one scope, and maxFiles the
+	// files that are recorded for it. budget is the work done for one scope.
 	maxEntries int
 	maxImports int
-	budget     int
+	maxFiles   int
+	// maxDirs caps the directories of one repository that are looked in.
+	maxDirs int
+	budget  int
 	// roots are the tracked repositories, with symlinks followed.
 	roots []string
 	// configured holds the links on the way to the directories in opts.
@@ -93,6 +105,8 @@ func newCollector(ctx context.Context, opts Options) *collector {
 		files:        map[string]*File{},
 		maxEntries:   maxRuleEntries,
 		maxImports:   maxImportsPerScope,
+		maxFiles:     maxFilesPerScope,
+		maxDirs:      maxRepoDirs,
 		budget:       scopeBudget,
 		configured:   configuredLinks(opts),
 		resolvedHome: resolve(opts.Home),
@@ -127,7 +141,24 @@ func (c *collector) stopped() bool { return c.ctx.Err() != nil || c.m.over() }
 // file is served if the rights of any reference to it, t here, allow that.
 //
 // Once the scope's budget is used up nothing is recorded, and the file returned
-// is not one of the report's: what was found out about it may be wrong.
+// is not one of the report's: what was found out about it may be wrong. Nor is a
+// file recorded that would be one more than maxFiles for the scope.
+// record lists a file for the first time, unless the scope has its limit of
+// files or no budget for it: the report names the file by its path, and by
+// where that leads.
+func (c *collector) record(s *scope, id string, file *File) bool {
+	if s.files >= c.maxFiles {
+		s.partial = true
+		return false
+	}
+	if !c.m.report(len(file.path) + len(file.resolved)) {
+		return false
+	}
+	s.files++
+	c.files[id] = file
+	return true
+}
+
 func (c *collector) add(s *scope, path string, e entry, t trust) *File {
 	id := fileID(path)
 	at := c.w.walk(path)
@@ -139,10 +170,11 @@ func (c *collector) add(s *scope, path string, e entry, t trust) *File {
 	if c.m.over() {
 		return &File{}
 	}
-	if !listed {
-		c.files[id] = file
-	} else if c.claims(s, file) {
+	if listed && c.claims(s, file) {
 		c.assign(s, file)
+	}
+	if !listed && !c.record(s, id, file) {
+		return &File{}
 	}
 	file.readable = file.readable || serve
 	if file.Loads == "" || file.Loads == LoadsImport && e.loads != LoadsImport {

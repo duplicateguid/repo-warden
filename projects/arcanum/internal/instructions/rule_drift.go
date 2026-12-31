@@ -2,7 +2,6 @@ package instructions
 
 import (
 	"context"
-	"slices"
 	"strings"
 )
 
@@ -32,8 +31,12 @@ func driftFindings(e *evaluation) []Finding {
 			// Its imports may not all be known.
 			continue
 		}
-		sources, texts := e.sharedTexts(repo, files)
-		if len(texts) < 2 || e.stopped(repo.RepoID) || importsAnother(e.ctx, sources, files) {
+		scope := e.scope(KindDrift, repo.RepoID)
+		sources, texts := e.sharedTexts(scope, repo, files)
+		if len(texts) < 2 || e.stopped(scope) {
+			continue
+		}
+		if imports, told := importsAnother(e.ctx, scope.m, sources, files); imports || !told {
 			continue
 		}
 		names := make([]string, len(sources))
@@ -47,7 +50,7 @@ func driftFindings(e *evaluation) []Finding {
 
 // sharedTexts returns the repository's readable main files, in the order of
 // sharedSources, and their distinct texts.
-func (e *evaluation) sharedTexts(repo Repo, files map[string]File) ([]File, map[string]bool) {
+func (e *evaluation) sharedTexts(s *evalScope, repo Repo, files map[string]File) ([]File, map[string]bool) {
 	var sources []File
 	texts := map[string]bool{}
 	for _, name := range sharedSources {
@@ -56,7 +59,7 @@ func (e *evaluation) sharedTexts(repo Repo, files map[string]File) ([]File, map[
 			if !ok || f.Name != name {
 				continue
 			}
-			if text, readable := e.text(f); readable {
+			if text, readable := e.text(s, f); readable {
 				sources = append(sources, f)
 				texts[strings.TrimSpace(text)] = true
 			}
@@ -66,34 +69,49 @@ func (e *evaluation) sharedTexts(repo Repo, files map[string]File) ([]File, map[
 }
 
 // importsAnother reports whether one of the sources reaches another through its
-// imports, directly or by way of further files.
-func importsAnother(ctx context.Context, sources []File, files map[string]File) bool {
+// imports, directly or by way of further files. told is false once the budget,
+// which pays for each import gone through, is used up.
+func importsAnother(ctx context.Context, m *meter, sources []File, files map[string]File) (imports, told bool) {
 	others := map[string]bool{}
 	for _, f := range sources {
 		others[f.ResolvedPath()] = true
 	}
-	return slices.ContainsFunc(sources, func(from File) bool {
-		return reaches(ctx, from, files, others, map[string]bool{from.ID: true})
-	})
+	search := importSearch{ctx: ctx, m: m, files: files, targets: others}
+	for _, from := range sources {
+		search.visited = map[string]bool{from.ID: true}
+		if search.reaches(from) {
+			return true, true
+		}
+	}
+	return false, !m.over() && ctx.Err() == nil
+}
+
+// importSearch looks for a way from one file to any of the targets.
+type importSearch struct {
+	ctx     context.Context
+	m       *meter
+	files   map[string]File
+	targets map[string]bool
+	visited map[string]bool
 }
 
 // reaches reports whether an import of from, or of a file it imports, leads to
 // one of the targets. Where each import leads was found when the files were
 // listed, so that nothing is looked up here.
-func reaches(ctx context.Context, from File, files map[string]File, targets, visited map[string]bool) bool {
+func (s *importSearch) reaches(from File) bool {
 	for _, imported := range from.imports {
-		if ctx.Err() != nil {
+		if s.ctx.Err() != nil || !s.m.spend(partCost+len(imported.Path)/lookupShare) {
 			return false
 		}
-		if imported.resolved != from.ResolvedPath() && targets[imported.resolved] {
+		if imported.resolved != from.ResolvedPath() && s.targets[imported.resolved] {
 			return true
 		}
-		next, listed := files[fileID(imported.Path)]
-		if !listed || visited[next.ID] {
+		next, listed := s.files[fileID(imported.Path)]
+		if !listed || s.visited[next.ID] {
 			continue
 		}
-		visited[next.ID] = true
-		if reaches(ctx, next, files, targets, visited) {
+		s.visited[next.ID] = true
+		if s.reaches(next) {
 			return true
 		}
 	}

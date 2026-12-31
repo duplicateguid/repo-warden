@@ -14,13 +14,14 @@ const wrongToolText = "Only Copilot reads the %s here, but %s ran in the last 30
 //
 // The opposite case is not reported: Copilot sessions are not counted, and
 // Copilot reads CLAUDE.md too.
-func wrongToolRule(r Report) []Finding {
-	return wrongToolFindings(context.Background(), r, newFileIndex(r.Files))
+func wrongToolRule(e *evaluation) []Finding {
+	return wrongToolFindings(e.ctx, e.report, newFileIndex(e.report.Files))
 }
 
-// wrongToolFindings is wrongToolRule for a run that may be stopped. Once ctx is
-// done it lists no more repositories, and Build marks the ones left out partial.
-// ix is the index of the report's files, built once for the evaluation.
+// wrongToolFindings is wrongToolRule with its index and context given, so that
+// the tests can count the reads. Once ctx is done it lists no more repositories,
+// and Build marks the ones left out partial. ix is the report's files, built
+// once for the evaluation.
 func wrongToolFindings(ctx context.Context, r Report, ix *fileIndex) []Finding {
 	var findings []Finding
 	for _, repo := range r.Repos {

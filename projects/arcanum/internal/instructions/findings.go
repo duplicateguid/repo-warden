@@ -25,7 +25,7 @@ type rule func(*evaluation) []Finding
 
 // rules returns every rule, in the order their findings are listed.
 func rules() []rule {
-	return []rule{whole(missingRule), whole(wrongToolRule), whole(weightRule), brokenFindings, driftFindings, riskFindings}
+	return []rule{whole(missingRule), wrongToolRule, whole(weightRule), brokenFindings, driftFindings, riskFindings}
 }
 
 // whole is a rule that reads no files and so is not stopped part-way.

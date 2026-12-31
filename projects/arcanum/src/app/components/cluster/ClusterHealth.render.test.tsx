@@ -5,6 +5,8 @@ import { ClusterHealth } from './ClusterHealth';
 import type { ClusterDataCache, ClusterHealthResponse, NodeResource, ProblemPod, WarningEvent } from './types';
 
 const streamCommandMock = vi.fn();
+const refreshJobsMock = vi.hoisted(() => vi.fn());
+vi.mock('../jobs/jobStore', () => ({ refreshJobs: refreshJobsMock }));
 
 vi.mock('../../lib/command-stream', () => ({
   streamCommand: (...args: unknown[]) => streamCommandMock(...args),
@@ -155,7 +157,8 @@ describe('ClusterHealth render states', () => {
   });
 
   it('streams pod logs and shows inline output in expanded mode', async () => {
-    streamCommandMock.mockImplementation(async ({ onOutput, onDone }) => {
+    streamCommandMock.mockImplementation(async ({ onJob, onOutput, onDone }) => {
+      onJob();
       onOutput('log line', 'stdout');
       onDone(0, '1s');
       return { exitCode: 0, duration: '1s', output: [] };
@@ -175,6 +178,7 @@ describe('ClusterHealth render states', () => {
     expect(screen.getByTestId('session-output')).toHaveTextContent('$ kubectl logs api-7d9f -n default --tail=100');
     expect(screen.getByTestId('session-output')).toHaveTextContent('log line');
     expect(screen.getByTestId('session-output')).toHaveTextContent('exit 0 in 1s');
+    expect(refreshJobsMock).toHaveBeenCalledOnce();
   });
 
   it('streams describe output in narrow mode', async () => {

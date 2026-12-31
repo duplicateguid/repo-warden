@@ -1,11 +1,11 @@
-import { type OutputLine, formatExitLine } from './session-output';
+import { type OutputLine, formatExitLine, formatTime } from './session-output';
 import { authHeaders, fetchWithAuth } from './authToken';
+import { ApiError, api, type Job } from '../api/client';
 
-export interface StreamCommandOptions {
-  command: string;
-  repo: string;
-  tab?: string;
-  source?: string;
+/** What is told of a command while it runs. */
+export interface StreamCallbacks {
+  /** The command was started as a job; not called for one that is picked up later. */
+  onJob?: () => void;
   onOutput?: (text: string, stream: string) => void;
   onDone?: (exitCode: number, duration: string) => void;
   onError?: (message: string) => void;
@@ -13,8 +13,21 @@ export interface StreamCommandOptions {
   onSettled?: () => void;
 }
 
+export interface StreamCommandOptions extends StreamCallbacks {
+  command: string;
+  repo: string;
+  tab?: string;
+  source?: string;
+}
+
+export interface FollowCommandOptions extends StreamCallbacks {
+  /** The job that runs the command. */
+  job: Pick<Job, 'id' | 'label'>;
+  signal?: AbortSignal;
+}
+
 export interface StreamResult {
-  /** ID of the session entry the server recorded; absent if the command never finished. */
+  /** ID of the session entry the server recorded; absent if the command never ran to an end. */
   entryId?: string;
   exitCode: number;
   duration: string;
@@ -28,8 +41,9 @@ export type ParsedSseLine =
   | { kind: 'malformed-data' };
 
 export type CommandStreamEvent =
-  | { type: 'output'; line: string; stream: string }
-  | { type: 'done'; entryId: string; exitCode: number; duration: string }
+  | { type: 'job'; jobId: string }
+  | { type: 'output'; line: string; stream: string; offset?: number }
+  | { type: 'done'; entryId?: string; exitCode: number; duration: string }
   | { type: 'error'; message: string };
 
 export interface SseBufferSplit {
@@ -90,12 +104,32 @@ export function splitSseBuffer(buffer: string, decodedChunk: string): SseBufferS
   };
 }
 
+/** What the server reports for a command that did not end by itself. */
+const EXIT_CODE_STOPPED = -1;
+
+/** The end of a command as the stream of its job tells it, in the form of the command's own stream. */
+function doneEventOfJob(job: Job): CommandStreamEvent {
+  const ran = job.startedAt && job.finishedAt ? Date.parse(job.finishedAt) - Date.parse(job.startedAt) : 0;
+  return {
+    type: 'done',
+    // A command that never started is not in the history.
+    entryId: job.startedAt ? job.id : undefined,
+    exitCode: job.exitCode ?? EXIT_CODE_STOPPED,
+    duration: `${(ran / 1000).toFixed(1)}s`,
+  };
+}
+
+const isJob = (data: unknown): data is Job => typeof data === 'object' && data !== null && 'state' in data;
+
 export function commandStreamEventFromSse(eventType: string, data: unknown): CommandStreamEvent | null {
   try {
-    const payload = data as { line: string; stream: string; entryId: string; exitCode: number; duration: string; message: string };
+    if (eventType === 'done' && isJob(data)) return doneEventOfJob(data);
+    const payload = data as { id: string; line: string; stream?: string; offset?: number; entryId: string; exitCode: number; duration: string; message: string };
     switch (eventType) {
+      case 'job':
+        return { type: 'job', jobId: payload.id };
       case 'output':
-        return { type: 'output', line: payload.line, stream: payload.stream };
+        return { type: 'output', line: payload.line, stream: payload.stream ?? 'stdout', offset: payload.offset };
       case 'done':
         return { type: 'done', entryId: payload.entryId, exitCode: payload.exitCode, duration: payload.duration };
       case 'error':
@@ -132,23 +166,46 @@ export function commandStreamEventsFromSseLines(lines: string[]): CommandStreamE
   return events;
 }
 
-function handleCommandStreamEvent(
-  event: CommandStreamEvent,
-  result: StreamResult,
-  opts: StreamCommandOptions,
-): StreamResult {
+/** A command being followed, over as many streams as that takes. */
+interface FollowedCommand {
+  command: string;
+  callbacks: StreamCallbacks;
+  result: StreamResult;
+  /** The job that runs the command; without one, the command ends with its stream. */
+  jobId?: string;
+  /** How much of the job's output has arrived. */
+  offset: number;
+  /** A `done` or an `error` event has arrived. */
+  ended: boolean;
+}
+
+function followedCommand(command: string, callbacks: StreamCallbacks, jobId?: string): FollowedCommand {
+  return { command, callbacks, jobId, offset: 0, ended: false, result: { exitCode: 0, duration: '0s', output: [] } };
+}
+
+function handleCommandStreamEvent(event: CommandStreamEvent, followed: FollowedCommand): void {
+  const { callbacks, result } = followed;
   switch (event.type) {
+    case 'job':
+      followed.jobId = event.jobId;
+      callbacks.onJob?.();
+      return;
     case 'output':
-      opts.onOutput?.(event.line, event.stream);
+      callbacks.onOutput?.(event.line, event.stream);
       result.output.push({ text: event.line, stream: event.stream });
-      return result;
+      followed.offset = event.offset ?? followed.offset;
+      return;
     case 'done':
-      opts.onDone?.(event.exitCode, event.duration);
-      notifyIfHidden(opts.command, event.exitCode, event.duration);
-      return { ...result, entryId: event.entryId, exitCode: event.exitCode, duration: event.duration };
+      followed.ended = true;
+      callbacks.onDone?.(event.exitCode, event.duration);
+      notifyIfHidden(followed.command, event.exitCode, event.duration);
+      if (event.entryId) result.entryId = event.entryId;
+      result.exitCode = event.exitCode;
+      result.duration = event.duration;
+      return;
     case 'error':
-      opts.onError?.(event.message);
-      return result;
+      followed.ended = true;
+      callbacks.onError?.(event.message);
   }
 }
 
@@ -156,6 +213,9 @@ function handleCommandStreamEvent(
  * Stream a command execution via SSE.
  * Calls onOutput/onDone/onError during streaming for live UI updates.
  * Returns collected output, entryId, exitCode, and duration on completion.
+ *
+ * A command that the server runs as a job goes on when its stream is cut off, as
+ * by a restart of the daemon. It is then picked up again where it was.
  */
 export async function streamCommand(opts: StreamCommandOptions): Promise<StreamResult> {
   try {
@@ -165,9 +225,23 @@ export async function streamCommand(opts: StreamCommandOptions): Promise<StreamR
   }
 }
 
+/**
+ * Streams a command that already runs as a job, from the start of its output,
+ * with the callbacks and the result of streamCommand.
+ */
+export async function followCommand(opts: FollowCommandOptions): Promise<StreamResult> {
+  const followed = followedCommand(opts.job.label, opts, opts.job.id);
+  try {
+    await followJob(followed, opts.job.id, opts.signal);
+    return followed.result;
+  } finally {
+    opts.onSettled?.();
+  }
+}
+
 async function readCommandStream(opts: StreamCommandOptions): Promise<StreamResult> {
   ensureNotifPermission();
-  let result: StreamResult = { exitCode: 0, duration: '0s', output: [] };
+  const followed = followedCommand(opts.command, opts);
 
   const res = await fetchWithAuth('/api/command/run', {
     method: 'POST',
@@ -185,6 +259,20 @@ async function readCommandStream(opts: StreamCommandOptions): Promise<StreamResu
     throw new Error(err.error || 'Request failed');
   }
 
+  try {
+    await readEvents(res, followed);
+  } catch (err) {
+    if (!followed.jobId) throw err;
+  }
+  if (followed.jobId && !followed.ended) {
+    await pause(RECONNECT_BASE_MS);
+    await followJob(followed, followed.jobId);
+  }
+  return followed.result;
+}
+
+/** Handles the events of one stream until it ends. */
+async function readEvents(res: Response, followed: FollowedCommand): Promise<void> {
   const reader = res.body?.getReader();
   if (!reader) throw new Error('No response body');
 
@@ -193,17 +281,56 @@ async function readCommandStream(opts: StreamCommandOptions): Promise<StreamResu
 
   while (true) {
     const { done, value } = await reader.read();
-    if (done) break;
+    if (done) return;
 
-    const split = splitSseBuffer(buffer, decoder.decode(value, { stream: true }));
-    buffer = split.remainder;
+    const { lines, remainder } = splitSseBuffer(buffer, decoder.decode(value, { stream: true }));
+    // An event whose data has not arrived yet waits for it.
+    const cut = lines.at(-1)?.startsWith('event: ') ? lines.pop() : undefined;
+    buffer = cut === undefined ? remainder : `${cut}\n${remainder}`;
 
-    for (const event of commandStreamEventsFromSseLines(split.lines)) {
-      result = handleCommandStreamEvent(event, result, opts);
-    }
+    for (const event of commandStreamEventsFromSseLines(lines)) handleCommandStreamEvent(event, followed);
   }
+}
 
-  return result;
+/** Wait before a cut stream is opened again; each failure to do so doubles it. */
+const RECONNECT_BASE_MS = 1_000;
+const RECONNECT_MAX_MS = 10_000;
+/** Failures in a row, about two minutes of them, after which the command is given up on. */
+const RECONNECT_ATTEMPTS = 15;
+const SERVER_ERROR_STATUS = 500;
+/** A daemon that restarted has a new token, which the next attempt may get. */
+const UNAUTHORIZED_STATUS = 401;
+
+/** Reads the output of a job, over as many streams as it takes, until the job ends. */
+async function followJob(followed: FollowedCommand, jobId: string, signal?: AbortSignal): Promise<void> {
+  let failures = 0;
+  while (true) {
+    try {
+      const res = await api.openJobOutput(jobId, followed.offset, signal);
+      failures = 0;
+      await readEvents(res, followed);
+    } catch (err) {
+      failures += 1;
+      const refused = err instanceof ApiError && err.status < SERVER_ERROR_STATUS && err.status !== UNAUTHORIZED_STATUS;
+      if (refused || signal?.aborted) throw err;
+      if (failures >= RECONNECT_ATTEMPTS) {
+        throw new Error('Lost the connection to the command, which may still be running', { cause: err });
+      }
+    }
+    if (followed.ended) return;
+    await pause(Math.min(RECONNECT_BASE_MS * 2 ** failures, RECONNECT_MAX_MS), signal);
+  }
+}
+
+/** Waits, at most until `signal` is aborted. */
+function pause(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener('abort', () => {
+      clearTimeout(timer);
+      resolve();
+    }, { once: true });
+  });
 }
 
 /**
@@ -239,6 +366,11 @@ export function buildStreamCallbacks(
     onError: (message: string) => append({ text: `Error: ${message}`, stream: 'stderr' }),
     onSettled: () => append(),
   };
+}
+
+/** The line that shows a command that was started earlier and is picked up again. */
+export function resumedCommandLine(job: Job): OutputLine {
+  return { text: `$ ${job.label}`, stream: 'command', timestamp: formatTime(job.startedAt ?? job.createdAt) };
 }
 
 /** Create a timestamp string for the current time (HH:MM:SS). */

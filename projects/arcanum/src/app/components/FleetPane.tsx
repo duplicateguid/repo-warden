@@ -2,19 +2,24 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { X, Zap, Loader2 } from 'lucide-react';
 import { Sheet, SheetContent } from '@loom/ui/sheet';
 import { SessionOutputPane } from './SessionOutputPane';
+import { refreshJobs } from './jobs/jobStore';
 import { type OutputLine } from '../lib/session-output';
-import { streamCommand, buildStreamCallbacks, nowTimestamp } from '../lib/command-stream';
+import { useResumedCommand } from '../hooks/useResumedCommand';
+import { FLEET_RUN_PREFIX } from '../lib/cantripPalette';
+import { streamCommand, followCommand, buildStreamCallbacks, nowTimestamp, resumedCommandLine } from '../lib/command-stream';
 import { UNKNOWN_CAUSE, errorMessage } from '../lib/errorMessage';
 
 interface FleetPaneProps {
   open: boolean;
   onClose: () => void;
+  /** Called when a command from before the page was loaded is picked up again. */
+  onResume?: () => void;
   /** When set, auto-runs this command and then clears it. */
   pendingCommand?: string;
   onCommandConsumed?: () => void;
 }
 
-export function FleetPane({ open, onClose, pendingCommand, onCommandConsumed }: Readonly<FleetPaneProps>) {
+export function FleetPane({ open, onClose, onResume, pendingCommand, onCommandConsumed }: Readonly<FleetPaneProps>) {
   const [output, setOutput] = useState<OutputLine[]>([]);
   const [running, setRunning] = useState(false);
   const outputRef = useRef<HTMLDivElement>(null);
@@ -28,35 +33,52 @@ export function FleetPane({ open, onClose, pendingCommand, onCommandConsumed }: 
 
   const callbacks = buildStreamCallbacks(setOutput);
 
-  const runCommand = useCallback(async (cmd: string) => {
-    if (running) return;
+  // Read by the look for a command to resume, which outlasts a render.
+  const busy = useRef(false);
 
-    setOutput(prev => [
-      ...prev,
-      ...(prev.length > 0 ? [{ text: '', stream: 'separator' }] : []),
-      { text: `$ ${cmd}`, stream: 'command', timestamp: nowTimestamp() },
-    ]);
+  const show = async (line: OutputLine, stream: () => Promise<unknown>) => {
+    busy.current = true;
+    setOutput(prev => [...prev, ...(prev.length > 0 ? [{ text: '', stream: 'separator' }] : []), line]);
     setRunning(true);
-
     try {
-      await streamCommand({
-        command: cmd,
-        repo: '/tmp',
-        source: 'fleet',
-        ...callbacks,
-      });
+      await stream();
     } catch (err) {
       setOutput(prev => [...prev, { text: `Error: ${errorMessage(err, UNKNOWN_CAUSE)}`, stream: 'stderr' }]);
     } finally {
+      busy.current = false;
       setRunning(false);
     }
+  };
+
+  useResumedCommand({
+    // The clusters view runs commands without a repository too, and shows its own.
+    picks: job => !busy.current && job.label.startsWith(FLEET_RUN_PREFIX),
+    resume: (job, signal) => {
+      onResume?.();
+      return show(resumedCommandLine(job), () => followCommand({ job, signal, ...callbacks }));
+    },
+  });
+
+  const runCommand = useCallback(async (cmd: string) => {
+    if (running) return;
+
+    await show({ text: `$ ${cmd}`, stream: 'command', timestamp: nowTimestamp() }, () => streamCommand({
+      command: cmd,
+      repo: '/tmp',
+      source: 'fleet',
+      ...callbacks,
+      onJob: () => void refreshJobs(),
+    }));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running]);
 
   // Auto-run pending command when pane opens
   useEffect(() => {
-    if (open && pendingCommand && !running) {
-      runCommand(pendingCommand);
+    if (open && pendingCommand) {
+      // One picked while another runs is dropped, and said to be: starting it
+      // later would run it when nobody expects it.
+      if (busy.current) setOutput(prev => [...prev, { text: `Not started: ${pendingCommand} (a run is already in progress)`, stream: 'stderr' }]);
+      else runCommand(pendingCommand);
       onCommandConsumed?.();
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps

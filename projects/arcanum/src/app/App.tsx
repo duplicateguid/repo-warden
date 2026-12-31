@@ -241,6 +241,7 @@ function AppInner() {
       <FleetPane
         open={ws.fleetPaneOpen}
         onClose={() => ws.setFleetPaneOpen(false)}
+        onResume={() => ws.setFleetPaneOpen(true)}
         pendingCommand={ws.fleetCommand}
         onCommandConsumed={() => ws.setFleetCommand(undefined)}
       />

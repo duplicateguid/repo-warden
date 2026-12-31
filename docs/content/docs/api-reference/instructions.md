@@ -91,7 +91,7 @@ Only an `id` of the current report is accepted, never a path. `truncated` is tru
 
 | Status | Why |
 |--------|-----|
-| `403` | The link leads to no file or into a `.git` directory, or the file is not one whose content is read. A repository's own files are read whatever their name. Anything else, your own files included, must be Markdown or text (`.md`, `.markdown`, `.mdc`, `.txt`), and a repository reaches it only in your home or the tools' directories. `~/.claude/CLAUDE.md` and Copilot's `copilot-instructions.md` count as text whatever their links lead to. An imported file also has to satisfy every repository on the chain of imports |
+| `403` | The link leads to no file or into a `.git` directory, or the file is not one whose content is read. A repository's own files are read whatever their name. Anything else, your own files included, must be Markdown or text (`.md`, `.markdown`, `.mdc`, `.txt`), and a repository reaches it only in your home or the tools' directories. `~/.claude/CLAUDE.md` and Copilot's `copilot-instructions.md` count as text whatever their links lead to. An imported file also has to satisfy every repository on the chain of imports, and a file reached through symbolic links every repository that holds one of those links |
 | `404` | No such `id` in the report |
 | `409` | The file was removed, or its path leads to another file, since it was listed. Refresh the report |
 

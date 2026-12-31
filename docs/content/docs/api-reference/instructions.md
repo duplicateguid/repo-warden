@@ -59,9 +59,13 @@ GET /api/instructions
 
 Tokens are an estimate: the bytes divided by four. A repository whose directory is gone is left out.
 
+An imported file's own imports are read with no more rights than its importer had, and with no more than the repository that holds it gives its own files. Each repository further down a chain adds its limit, so a chain cannot reach a file that one of the repositories on it could not.
+
+At most 1,000 imports are followed for your own files and for each repository. Globs are checked for the first 100 patterns of a file, and not for a pattern over 1 KB. Where a repository links to a directory outside itself, the link is not followed and no glob of that repository is reported as matching nothing.
+
 A link from a repository's rules to a directory outside the repository, your home and the tools' directories is not followed, and at most 10,000 entries of one repository's rules directories are looked at. A repository's file that another one imports is listed as its own repository's.
 
-A report is made on the first request, after a [scan](../sync-and-scan/#scan), on a refresh, and when the tracked repositories have changed. A request waits only when there is no report for the repositories tracked now. `500` when the files cannot be listed.
+A report is made on the first request, after a [scan](../sync-and-scan/#scan), on a refresh, and when the tracked repositories have changed. A request waits only when there is no report for the repositories tracked now. `500` when the files cannot be listed, which includes a report that takes more than a minute to build.
 
 ## Refresh Instruction Files
 
@@ -85,7 +89,7 @@ Only an `id` of the current report is accepted, never a path. `truncated` is tru
 
 | Status | Why |
 |--------|-----|
-| `403` | The link leads to no file or into a `.git` directory, or the file is not one whose content is read. A repository's own files are read whatever their name. Anything else, your own files included, must be Markdown or text (`.md`, `.markdown`, `.mdc`, `.txt`), and a repository reaches it only in your home or the tools' directories |
+| `403` | The link leads to no file or into a `.git` directory, or the file is not one whose content is read. A repository's own files are read whatever their name. Anything else, your own files included, must be Markdown or text (`.md`, `.markdown`, `.mdc`, `.txt`), and a repository reaches it only in your home or the tools' directories. `~/.claude/CLAUDE.md` and Copilot's `copilot-instructions.md` count as text whatever their links lead to. An imported file also has to satisfy every repository on the chain of imports |
 | `404` | No such `id` in the report |
 | `409` | The file was removed, or its path leads to another file, since it was listed. Refresh the report |
 

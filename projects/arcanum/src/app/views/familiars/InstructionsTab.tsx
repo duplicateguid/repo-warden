@@ -88,6 +88,7 @@ export function InstructionsTab({
           <Headline
             tokens={data.alwaysLoadedTokens[headlineTool(data)].toLocaleString('en-US')}
             tool={headlineTool(data)}
+            budget={data.weightBudgetTokens}
           />
         </div>
         {error && (

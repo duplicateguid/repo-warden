@@ -64,6 +64,7 @@ describe('InstructionsTab', () => {
           ...FIXTURE_INSTRUCTIONS,
           homes: { claude: { found: claude, dir: 'a' }, copilot: { found: true, dir: 'b' } },
           alwaysLoadedTokens: { claude: 9100, copilot: 42 },
+          weightBudgetTokens: 8000,
         },
       }),
     );

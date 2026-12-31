@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func userFile(id string, tokens int, tools ...Tool) File {
@@ -43,7 +44,7 @@ func TestWeightRule(t *testing.T) {
 		want  []found
 	}{
 		{name: "no files"},
-		{name: "at the budget", files: even(1, weightBudgetTokens)},
+		{name: "at the budget", files: even(1, DefaultWeightBudgetTokens)},
 		{name: "uncounted files", files: []File{repoFile, onDemandFile, dangling}},
 		{name: "one file under two names", files: []File{userFile("a", 5000, ToolClaude), twin}},
 		{
@@ -120,10 +121,10 @@ func TestAlwaysLoadedTokens(t *testing.T) {
 // the Weight finding names.
 func TestReportAlwaysLoadedTokens(t *testing.T) {
 	f := newFixture(t)
-	f.write(".claude/CLAUDE.md", strings.Repeat("x", (weightBudgetTokens+1)*bytesPerToken))
+	f.write(".claude/CLAUDE.md", strings.Repeat("x", (DefaultWeightBudgetTokens+1)*bytesPerToken))
 	f.link(".claude/CLAUDE.md", ".claude/rules/again.md")
 	report := f.discover()
-	want := map[Tool]int{ToolClaude: weightBudgetTokens + 1, ToolCopilot: 0}
+	want := map[Tool]int{ToolClaude: DefaultWeightBudgetTokens + 1, ToolCopilot: 0}
 	if !maps.Equal(report.AlwaysLoadedTokens, want) {
 		t.Errorf("tokens = %v, want %v", report.AlwaysLoadedTokens, want)
 	}
@@ -150,7 +151,7 @@ func TestWeightRuleText(t *testing.T) {
 
 func TestWeightRuleOnDiscoveredFiles(t *testing.T) {
 	f := newFixture(t)
-	f.write(".claude/CLAUDE.md", strings.Repeat("x", (weightBudgetTokens+1)*bytesPerToken))
+	f.write(".claude/CLAUDE.md", strings.Repeat("x", (DefaultWeightBudgetTokens+1)*bytesPerToken))
 	if got := weightRule(f.discover()); len(got) != 2 {
 		t.Errorf("findings = %+v", got)
 	}
@@ -161,5 +162,35 @@ func TestGrouped(t *testing.T) {
 		if got := grouped(n); got != want {
 			t.Errorf("grouped(%d) = %q, want %q", n, got, want)
 		}
+	}
+}
+
+func TestWeightRuleUsesTheReportsBudget(t *testing.T) {
+	f := newFixture(t)
+	f.write(".claude/CLAUDE.md", strings.Repeat("x", 1500*bytesPerToken))
+	for _, test := range []struct {
+		name            string
+		budget, want    int
+		findsOverweight bool
+	}{
+		{name: "unset", budget: 0, want: DefaultWeightBudgetTokens},
+		{name: "lower", budget: 1000, want: 1000, findsOverweight: true},
+		{name: "higher", budget: 2000, want: 2000},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			opts := Options{Home: f.home, Now: func() time.Time { return testNow }}
+			opts.WeightBudgetTokens = test.budget
+			report := Build(t.Context(), opts)
+			if report.WeightBudgetTokens != test.want {
+				t.Errorf("report budget = %d, want %d", report.WeightBudgetTokens, test.want)
+			}
+			found := weightRule(report)
+			if (len(found) > 0) != test.findsOverweight {
+				t.Fatalf("findings = %+v", found)
+			}
+			if test.findsOverweight && !strings.Contains(found[0].Text, "over the budget of 1,000") {
+				t.Errorf("text = %q", found[0].Text)
+			}
+		})
 	}
 }

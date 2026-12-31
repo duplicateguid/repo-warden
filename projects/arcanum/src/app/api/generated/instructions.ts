@@ -88,6 +88,11 @@ export interface InstructionsReport {
    * sessions start with, a file reached by two names counted once.
    */
   alwaysLoadedTokens: Record<InstructionTool, number>;
+  /**
+   * `weightBudgetTokens` is the budget that the Weight rule held that text
+   * against: instructions.weight_budget_tokens.
+   */
+  weightBudgetTokens: number;
   files: InstructionFile[];
   repos: InstructionRepo[];
   findings: InstructionFinding[];

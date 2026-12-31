@@ -51,6 +51,9 @@ type Options struct {
 	Repos      []RepoInput
 	// Now is the time of the check; nil means time.Now.
 	Now func() time.Time
+	// WeightBudgetTokens is the budget of the Weight rule; zero means
+	// DefaultWeightBudgetTokens.
+	WeightBudgetTokens int
 }
 
 // DefaultOptions returns the options for this user, honouring
@@ -89,7 +92,8 @@ func Discover(ctx context.Context, opts Options) Report {
 
 func (c *collector) discover() Report {
 	report := Report{
-		CheckedAt: c.opts.Now(),
+		CheckedAt:          c.opts.Now(),
+		WeightBudgetTokens: cmp.Or(c.opts.WeightBudgetTokens, DefaultWeightBudgetTokens),
 		Homes: map[Tool]ToolHome{
 			ToolClaude:  c.home(c.opts.ClaudeDir),
 			ToolCopilot: c.home(c.opts.CopilotDir),

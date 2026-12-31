@@ -6,9 +6,21 @@ import { NUMERALS } from './tableCells';
 const SMALL = 'text-xs font-normal text-[var(--arc-text-muted)]';
 
 /** The large figure beside the filters: what every session of a tool starts with. */
-export function Headline({ tokens, tool, className }: Readonly<{ tokens: string; tool: InstructionTool; className?: string }>) {
+export function Headline({
+  tokens,
+  tool,
+  budget,
+  className,
+}: Readonly<{
+  tokens: string;
+  tool: InstructionTool;
+  /** The weight budget of the report, named in the title. */
+  budget?: number;
+  className?: string;
+}>) {
+  const title = budget === undefined ? undefined : `Weight budget: ${budget.toLocaleString('en-US')} tokens`;
   return (
-    <p className={cn('ml-auto text-right text-[var(--arc-text-primary)]', className)}>
+    <p title={title} className={cn('ml-auto text-right text-[var(--arc-text-primary)]', className)}>
       <span className="block text-xl font-semibold leading-tight">
         <span className={SMALL}>about </span>
         <span className={NUMERALS}>{tokens}</span>

@@ -62,7 +62,7 @@ The files are read when the tab is first opened, after a scan of your repositori
 | Wrong tool | Claude Code ran there in the last 30 days, but only Copilot reads the repository's files | Add a `CLAUDE.md` that imports them, such as `@.github/copilot-instructions.md`. Where no `CLAUDE.md` or `CLAUDE.local.md` is in a directory above, you can move the text to `AGENTS.md` instead |
 | Broken | A file points at something that is not there | Fix or remove the reference |
 | Drift | The repository's main files differ and none imports another | Keep the shared text in one file, and have the others import it or be symbolic links to it |
-| Weight | More than 8,000 tokens of your own instructions start every session of a tool | Move text that applies to some files only into a rule with `paths` or a file with a narrower `applyTo`, or cut it |
+| Weight | More of your own instructions start every session of a tool than your [weight budget](#weight-budget), 8,000 tokens unless you change it | Move text that applies to some files only into a rule with `paths` or a file with a narrower `applyTo`, or cut it |
 | Risk | A line looks like it holds a key or token | Remove it, and replace the credential: it may already be in the repository's history |
 
 **Broken** covers:
@@ -77,6 +77,10 @@ A very large or unusual repository can reach one of the report's [limits](../../
 **Drift** compares `CLAUDE.md`, `.claude/CLAUDE.md`, `AGENTS.md`, `.claude/AGENTS.md` and `.github/copilot-instructions.md` at the root of a repository. One import between any two of them clears the finding, so with three or more files, check the rest yourself. So does an import that leads back to the file it starts from by way of another file.
 
 **Weight** counts Claude and Copilot separately. When one file makes up over a quarter of the total, a second finding names it.
+
+### Weight budget
+
+Set it in **Settings → General → Instruction weight budget**, or as `instructions.weight_budget_tokens` in the configuration file. It is at least 1,000. Saving it in Settings reads the list again; after an edit of the file, select the refresh button. Hover over the large figure to see the budget in use.
 
 **Risk** looks for the well-known shapes of AWS, GitHub, GitLab, Anthropic, Slack, Google and npm credentials, other `sk-` keys and private keys. The finding names the line, never the value. It does not find every secret.
 

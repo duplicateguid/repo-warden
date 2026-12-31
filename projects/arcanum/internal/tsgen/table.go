@@ -158,6 +158,7 @@ var typeFiles = []outputFile{
 		{"agentcli.CLI", "AgentCli"},
 		{"config.ClaudeConfig", "ClaudeConfig"},
 		{"config.CopilotConfig", "CopilotConfig"},
+		{"config.InstructionsConfig", "InstructionsConfig"},
 		{"copilotmodels.Model", "CopilotModel"},
 		{"server.copilotModelsResponse", "CopilotModels"},
 		{"config.AppearanceConfig", "AppearanceConfig"},

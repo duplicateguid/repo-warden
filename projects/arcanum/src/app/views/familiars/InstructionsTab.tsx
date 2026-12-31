@@ -132,7 +132,7 @@ export function InstructionsTab({
           />
         </div>
       </div>
-      <SetupStrip checkedAt={data.checkedAt} />
+      <SetupStrip checkedAt={data.checkedAt} onInstalled={reload} />
       <FileDialog files={data.files} fileId={file} onClose={() => set({ file: null })} />
     </div>
   );

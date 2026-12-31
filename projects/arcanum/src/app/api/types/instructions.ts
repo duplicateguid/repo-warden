@@ -5,6 +5,8 @@ export type {
   InstructionFindingKind,
   InstructionLoads,
   InstructionRepo,
+  InstructionSetupRow,
+  InstructionSetupState,
   InstructionTool,
   InstructionToolHome,
   InstructionsReport,

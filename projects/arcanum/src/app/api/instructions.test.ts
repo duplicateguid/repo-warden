@@ -10,6 +10,7 @@ describe('instructionsApi', () => {
   it.each([
     { call: () => instructionsApi.getInstructions(), want: ['/instructions'] },
     { call: () => instructionsApi.refreshInstructions(), want: ['/instructions/refresh', { method: 'POST' }] },
+    { call: () => instructionsApi.getInstructionsSetup(), want: ['/instructions/setup'] },
   ])('requests $want.0', async ({ call, want }) => {
     await call();
     expect(mocks.request).toHaveBeenCalledWith(...want);

@@ -7,6 +7,9 @@ import { InstructionsTab, type InstructionsPaneProps, type InstructionsTablesPro
 import { headlineTool, noToolHome } from './instructionsSummary';
 import type { InstructionsState } from './useInstructions';
 
+vi.mock('../../components/instructions/SetupStrip', () => ({
+  SetupStrip: ({ checkedAt }: { checkedAt: string }) => <output data-testid="setup">{checkedAt}</output>,
+}));
 vi.mock('../../components/instructions/KindFilter', () => ({
   KindFilter: ({ onSelect }: { onSelect: (kind: 'drift') => void }) => <button onClick={() => onSelect('drift')}>choose drift</button>,
 }));

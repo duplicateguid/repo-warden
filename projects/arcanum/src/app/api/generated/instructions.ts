@@ -85,3 +85,20 @@ export interface InstructionFileContent {
    */
   truncated: boolean;
 }
+
+/** `InstructionSetupState` says whether a part of the setup is there. */
+export type InstructionSetupState = 'present' | 'missing';
+
+/** `InstructionSetupRow` is one part of the setup. */
+export interface InstructionSetupRow {
+  id: string;
+  name: string;
+  state: InstructionSetupState;
+  /** `detail` is the version found, or what is missing. */
+  detail: string;
+  /**
+   * `command` installs a missing part; empty for one that is present. The user
+   * runs it: nothing here does.
+   */
+  command: string;
+}

@@ -7,7 +7,8 @@
 // commit co-author trailer) lives here so callers never branch on the CLI
 // themselves.
 //
-// Entry points: Parse, Normalize, CLI.Command and CLI.PromptCommand.
+// Entry points: Parse, Normalize, CLI.Command, CLI.PromptCommand and
+// CLI.SessionArgv.
 package agentcli
 
 import (
@@ -146,6 +147,17 @@ func (c CLI) PromptCommand(model string) string {
 		return "claude -p \"$1\" " + claudePromptFlags
 	}
 	return fmt.Sprintf("claude -p \"$1\" --model %s %s", model, claudePromptFlags)
+}
+
+// SessionArgv is the command line of an interactive session that the user takes
+// over, with prompt as its first message. It is no shell command: the prompt is
+// an argument of its own. No flag is passed besides, so the model, the settings
+// and the permission prompts are the user's own, unlike with Command.
+func (c CLI) SessionArgv(prompt string) []string {
+	if c == Copilot {
+		return []string{string(Copilot), "-i", prompt}
+	}
+	return []string{string(Claude), prompt}
 }
 
 // ClaudeModels returns the model choices offered for the Claude CLI.

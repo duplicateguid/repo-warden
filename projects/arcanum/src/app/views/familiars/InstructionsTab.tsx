@@ -1,6 +1,7 @@
 import { useCallback, useState, type ComponentType } from 'react';
 import { RefreshCw } from 'lucide-react';
 import type { InstructionFindingKind, InstructionsReport } from '../../api/client';
+import { FileDialog } from '../../components/instructions/FileDialog';
 import { InstructionsDetails } from '../../components/instructions/InstructionsDetails';
 import { InstructionsTables } from '../../components/instructions/InstructionsTables';
 import { shownSelection, type RepoNames } from '../../components/instructions/instructionRows';
@@ -100,7 +101,7 @@ export function InstructionsTab({
   Pane?: ComponentType<InstructionsPaneProps>;
 }>) {
   const { data, loading, error, refreshing, reload, refresh } = instructions;
-  const { kind, sel, set } = useFamiliarsParams();
+  const { kind, sel, file, set } = useFamiliarsParams();
   const openFile = useCallback((id: string) => set({ file: id }), [set]);
 
   if (!data) return <NoReport loading={loading} error={error} onRetry={reload} />;
@@ -149,6 +150,7 @@ export function InstructionsTab({
         </div>
       </div>
       <SetupStrip checkedAt={data.checkedAt} />
+      <FileDialog files={data.files} fileId={file} onClose={() => set({ file: null })} />
     </div>
   );
 }

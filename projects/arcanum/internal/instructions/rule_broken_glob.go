@@ -3,6 +3,8 @@ package instructions
 import (
 	"context"
 	"fmt"
+	"path"
+	"slices"
 	"strings"
 )
 
@@ -38,7 +40,8 @@ type glob struct {
 func endsOf(pattern string) []string {
 	// A brace inside a set is a character, and not the start of alternatives.
 	if open := strings.LastIndexByte(pattern, '{'); open >= 0 && strings.HasSuffix(pattern, "}") && !strings.Contains(pattern, "[") {
-		if inner := pattern[open+1 : len(pattern)-1]; !strings.ContainsAny(inner, globSpecials) {
+		// Without a comma the braces are characters of the name.
+		if inner := pattern[open+1 : len(pattern)-1]; !strings.ContainsAny(inner, globSpecials) && strings.Contains(inner, ",") {
 			return strings.Split(inner, ",")
 		}
 	}
@@ -102,26 +105,86 @@ func holds(pattern, name string) bool {
 // namesUnlisted reports whether a part of the path or glob is a directory that
 // is not looked in, where its files would be.
 func namesUnlisted(pattern string) bool {
+	parent := ""
 	for part := range strings.SplitSeq(pattern, "/") {
-		if unlistedDirs[part] {
+		if unlisted(parent, part) {
 			return true
 		}
+		parent = part
 	}
 	return false
 }
 
 // matchesNothing is false wherever that cannot be told: a glob that newGlob
-// refuses, a repository that is not listed in full, a scope out of budget, or a
-// done ctx.
+// refuses, a repository that is not listed in full, a glob that could match in a
+// directory that was not looked in, a scope out of budget, or a done ctx. It is
+// false too for a glob with a "[...]" that is also the name of something there.
 func matchesNothing(ctx context.Context, tree *repoTree, baseDir, pattern string) bool {
 	if len(pattern) > maxGlobBytes || !tree.scope.m.spend(globCost+globCompileCost*len(pattern)+len(baseDir)) {
 		return false
 	}
 	g, ok := newGlob(pattern)
-	if !ok || namesUnlisted(baseDir) || namesUnlisted(pattern) {
+	if !ok || namesUnlisted(dirPrefix(baseDir)+pattern) {
 		return false
 	}
 	tree.list(ctx)
 	found, told := tree.match(ctx, g, baseDir)
-	return told && !found && !tree.partial
+	return told && !found && !tree.partial && tree.ruledOut(g, dirPrefix(baseDir), pattern)
+}
+
+// ruledOut reports that a glob which matches no listed file is not for files
+// that were not looked at, or for a name that it spells literally.
+func (t *repoTree) ruledOut(g glob, base, pattern string) bool {
+	if reached, told := t.reachesSkipped(g.program, base); reached || !told {
+		return false
+	}
+	named, told := t.holdsName(base, setParts(pattern))
+	return told && !named
+}
+
+// reachesSkipped reports whether the glob could match a file in a directory
+// that was not looked in.
+func (t *repoTree) reachesSkipped(p *globProgram, base string) (reached, told bool) {
+	for _, rel := range t.skipped {
+		rest, under := strings.CutPrefix(rel, base)
+		if !under {
+			continue
+		}
+		if reached, told = p.reaches(t.scope.m, rest); reached || !told {
+			return reached, told
+		}
+	}
+	return false, true
+}
+
+// setParts are the parts of the glob that have a "[...]" in them. A directory
+// or a file may be named just so, "[slug]" for instance, and the glob then
+// means that name, whatever a tool makes of the brackets.
+func setParts(pattern string) map[string]bool {
+	parts := map[string]bool{}
+	for part := range strings.SplitSeq(pattern, "/") {
+		open := strings.IndexByte(part, '[')
+		if open >= 0 && strings.IndexByte(part[open:], ']') > 1 {
+			parts[part] = true
+		}
+	}
+	return parts
+}
+
+// holdsName reports whether a directory or a file under base has one of the
+// names.
+func (t *repoTree) holdsName(base string, names map[string]bool) (held, told bool) {
+	if len(names) == 0 {
+		return false, true
+	}
+	for _, dir := range t.dirs {
+		rest, under := strings.CutPrefix(dir.rel, base)
+		if !t.scope.m.spend(1 + len(dir.files) + len(rest)/lookupShare) {
+			return false, false
+		}
+		if under && (names[path.Base(rest)] || slices.ContainsFunc(dir.files, func(name string) bool { return names[name] })) {
+			return true, true
+		}
+	}
+	return false, true
 }

@@ -157,6 +157,9 @@ func (s *Server) registerAPIRoutes(r chi.Router) {
 			// Command runner (for detail pane terminal)
 			r.Post("/command/run", s.handleCommandRun)
 
+			// Background jobs
+			r.Post("/jobs/{id}/changed", s.handleJobChanged)
+
 			// Session persistence (repo terminal/golem history)
 			r.Get("/repos/{id}/session", s.handleGetSession)
 			r.Get("/repos/{id}/session/recent", s.handleGetRecentSession)

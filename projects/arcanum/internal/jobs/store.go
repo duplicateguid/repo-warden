@@ -1,10 +1,14 @@
-// Package jobs keeps the records of background jobs, one JSON file each.
+// Package jobs runs background jobs, each in a process of its own that a restart
+// of the daemon leaves alone, and keeps their records, one JSON file each.
 //
 // A job's file is the truth about it, and the daemon and the process that runs
 // the job both write it. So a file is only ever replaced whole, and every change
-// is made by Store.Update, which holds a lock that other processes see.
+// is made by Store.Update, which holds a lock that other processes see. The job
+// may have ended by then: a change of its state has to check that first.
 //
-// Entry points: NewStore, then Create, Get, Update, List, Delete and Prune.
+// Entry points: NewManager is the daemon's side, which starts, cancels and
+// watches jobs. NewRunner is that of `arc job run`, which does the work of one.
+// Both use a Store.
 package jobs
 
 import (
@@ -30,8 +34,12 @@ const (
 	dirPerm  = 0o700
 )
 
-// ErrNotFound says that there is no job with the id asked for.
-var ErrNotFound = errors.New("no such job")
+var (
+	// ErrNotFound says that there is no job with the id asked for.
+	ErrNotFound = errors.New("no such job")
+	// ErrFinished says that a job has ended already.
+	ErrFinished = errors.New("the job has ended")
+)
 
 // Store reads and writes the job files of one directory. It holds no state, so
 // any number of stores, in any number of processes, may share a directory.
@@ -53,6 +61,12 @@ func NewStoreWithDir(dir string) *Store {
 // Create saves rec as a new job and returns it as saved: with a new id, the
 // time it was made, and queued if it names no state. An id in rec is ignored.
 func (s *Store) Create(rec Record) (*Record, error) {
+	return s.createIf(rec, func([]*Record) error { return nil })
+}
+
+// createIf is Create if admit, which is given every job there is, does not fail.
+// No job is made in between.
+func (s *Store) createIf(rec Record, admit func([]*Record) error) (*Record, error) {
 	rec.ID = newID()
 	rec.CreatedAt = s.now().UTC()
 	if rec.State == "" {
@@ -62,7 +76,17 @@ func (s *Store) Create(rec Record) (*Record, error) {
 	if err != nil {
 		return nil, err
 	}
-	err = s.locked(func() error { return write(path, &rec) })
+	err = s.locked(func() error {
+		// List takes no lock.
+		existing, err := s.List(Filter{})
+		if err != nil {
+			return err
+		}
+		if err := admit(existing); err != nil {
+			return err
+		}
+		return write(path, &rec)
+	})
 	if err != nil {
 		return nil, err
 	}

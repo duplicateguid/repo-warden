@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+
+	"udit.ca/arcanum/internal/auth"
 )
 
 // serveFrontend serves the embedded frontend assets or falls back to a message.
@@ -62,7 +64,7 @@ func (s *Server) serveIndexWithToken(w http.ResponseWriter) {
 
 	html := string(data)
 	if s.authToken != "" {
-		tokenMeta := fmt.Sprintf(`<meta name="arc-auth-token" content="%s"></head>`, s.authToken)
+		tokenMeta := fmt.Sprintf(`<meta name="%s" content="%s"></head>`, auth.TokenMetaName, s.authToken)
 		html = strings.Replace(html, "</head>", tokenMeta, 1)
 	}
 

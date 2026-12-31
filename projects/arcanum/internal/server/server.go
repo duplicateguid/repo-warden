@@ -91,6 +91,9 @@ type Server struct {
 	// copilotModels discovers the model catalogue of the installed Copilot CLI.
 	copilotModels *copilotmodels.Lister
 
+	// jobs starts and watches background jobs, which run outside this process.
+	jobs *jobs.Manager
+
 	// Event bus for notifications
 	eventBus      *notification.EventBus
 	notifStore    *notification.Store
@@ -165,6 +168,9 @@ type serverDeps struct {
 	// securityScanLog and securityFixLog may be nil to log nothing.
 	securityScanLog func(format string, args ...any)
 	securityFixLog  func(format string, args ...any)
+
+	jobStore *jobs.Store
+	jobQueue jobs.Queue
 }
 
 // newServer does the wiring shared by New and NewWithDeps. The caller still has
@@ -199,6 +205,7 @@ func newServer(d serverDeps) *Server {
 	s.securityFixer.RecoverStaleFixes()
 	s.notifStore.SetLogger(prefixedLog(d.logWriter, "notifications: "))
 	s.syncStates.SetLogger(prefixedLog(d.logWriter, "sync state: "))
+	s.jobs = jobs.NewManager(d.jobStore, d.jobQueue, s.tracksRepo, prefixedLog(d.logWriter, "jobs: "))
 
 	// Notification system: event bus → store (persistence) + hub (push)
 	bus := s.startNotifications()
@@ -253,6 +260,8 @@ func New(cfg *config.Config, logWriter io.Writer, version string, opts ...Server
 		syncStates:       syncstate.NewStore(),
 		securityScanLog:  prefixedLog(logWriter, "security: "),
 		securityFixLog:   prefixedLog(logWriter, "security-fix: "),
+		jobStore:         jobs.NewStore(),
+		jobQueue:         defaultJobQueue(),
 	})
 	s.copilotModels = copilotmodels.NewLister()
 	s.securityFixer.SetAgentProvider(s.resolveFixAgent)
@@ -293,6 +302,13 @@ func NewWithDeps(cfg *config.Config, gitSvc GitService, scanSvc Scanner, saver C
 	if to.syncStateDir != "" {
 		syncStates = syncstate.NewStoreWithDir(to.syncStateDir)
 	}
+	if to.jobQueue == nil {
+		to.jobQueue = defaultJobQueue()
+	}
+	jobStore := jobs.NewStore()
+	if to.jobsDir != "" {
+		jobStore = jobs.NewStoreWithDir(to.jobsDir)
+	}
 	s := newServer(serverDeps{
 		cfg:              cfg,
 		git:              gitSvc,
@@ -308,6 +324,8 @@ func NewWithDeps(cfg *config.Config, gitSvc GitService, scanSvc Scanner, saver C
 		terminals:        to.terminals,
 		securityStore:    secStore,
 		syncStates:       syncStates,
+		jobStore:         jobStore,
+		jobQueue:         to.jobQueue,
 	})
 	s.authToken = to.authToken
 	if to.sessionSource == nil {

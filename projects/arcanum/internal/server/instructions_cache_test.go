@@ -203,15 +203,30 @@ func TestInstructionsConcurrentUse(t *testing.T) {
 	wg.Wait()
 }
 
-func TestInstructionsBuildHasADeadline(t *testing.T) {
+// TestABuildOutOfTimeReturnsWhatItHas: a build whose time is over does not
+// fail, which would leave every repository without a report. It marks what it
+// did not look through.
+func TestABuildOutOfTimeReturnsWhatItHas(t *testing.T) {
 	f := newInstructionsFixture(t)
+	var log bytes.Buffer
+	f.server.logWriter = &log
 	f.server.instructions.timeout = -1
 	paths := []string{f.repo}
-	if _, err := waitBuild(t, f.server.requestInstructions(paths)); !errors.Is(err, context.DeadlineExceeded) {
-		t.Errorf("err = %v, want %v", err, context.DeadlineExceeded)
+	report, err := waitBuild(t, f.server.requestInstructions(paths))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if f.server.instructions.covering(paths) != nil {
-		t.Error("a report that was cut short must not be kept")
+	if !report.UserPartial || len(report.Repos) != 1 || !report.Repos[0].Partial {
+		t.Errorf("user partial %v, repositories %+v", report.UserPartial, report.Repos)
+	}
+	if len(report.Findings) != 0 {
+		t.Errorf("findings %v for what was not looked at", report.Findings)
+	}
+	if !strings.Contains(log.String(), usersFilesName) || !strings.Contains(log.String(), git.PathToID(f.repo)) {
+		t.Errorf("log = %q", log.String())
+	}
+	if f.server.instructions.covering(paths) == nil {
+		t.Error("the report is not kept")
 	}
 }
 
@@ -264,10 +279,9 @@ func TestABuildLogsWhatItDidNotCover(t *testing.T) {
 	}
 }
 
-func TestCutShortNamesEachOnce(t *testing.T) {
-	report := instructions.Report{Repos: []instructions.Repo{{RepoID: "a"}}}
-	got := cutShort(report, []string{"b", "", "b"})
-	if want := []string{"b", usersFilesName}; !slices.Equal(got, want) {
+func TestCutShortNamesWhatIsPartial(t *testing.T) {
+	report := instructions.Report{UserPartial: true, Repos: []instructions.Repo{{RepoID: "a"}, {RepoID: "b", Partial: true}}}
+	if got, want := cutShort(report), []string{usersFilesName, "b"}; !slices.Equal(got, want) {
 		t.Errorf("cut short = %v, want %v", got, want)
 	}
 }

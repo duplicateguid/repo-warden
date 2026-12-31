@@ -76,7 +76,7 @@ func budgets(whole int) []int {
 func TestNoBudgetServesOrReportsMore(t *testing.T) {
 	f := awkward(t)
 	whole, spent := f.discoverWith(scopeBudget)
-	if spent.over() || whole.Repos[0].partial || len(whole.Files) < 10 {
+	if spent.over() || whole.Repos[0].Partial || len(whole.Files) < 10 {
 		t.Fatalf("the whole report: over %v, %d files", spent.over(), len(whole.Files))
 	}
 	listed := map[string]File{}
@@ -90,8 +90,8 @@ func TestNoBudgetServesOrReportsMore(t *testing.T) {
 	fewer := 0
 	for _, budget := range budgets(spent.spent) {
 		report, m := f.discoverWith(budget)
-		if m.spent > budget || !m.over() || !report.Repos[0].partial {
-			t.Fatalf("budget %d: spent %d, over %v, partial %v", budget, m.spent, m.over(), report.Repos[0].partial)
+		if m.spent > budget || !m.over() || !report.Repos[0].Partial {
+			t.Fatalf("budget %d: spent %d, over %v, partial %v", budget, m.spent, m.over(), report.Repos[0].Partial)
 		}
 		if len(report.Files) < len(whole.Files) {
 			fewer++
@@ -169,8 +169,8 @@ func TestAScopeHasABudgetOfItsOwn(t *testing.T) {
 	for _, repos := range [][]RepoInput{{{ID: "app", Path: f.repo}, small}, {small, {ID: "app", Path: f.repo}}} {
 		report, _ := f.discoverWith(budget, repos...)
 		for _, repo := range report.Repos {
-			if repo.partial != (repo.RepoID == "app") {
-				t.Errorf("%s: partial %v", repo.RepoID, repo.partial)
+			if repo.Partial != (repo.RepoID == "app") {
+				t.Errorf("%s: partial %v", repo.RepoID, repo.Partial)
 			}
 		}
 		file := f.file(report, "code/small/CLAUDE.md")

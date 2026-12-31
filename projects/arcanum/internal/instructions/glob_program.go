@@ -71,7 +71,7 @@ type globCompiler struct {
 // compileGlob fails for a glob that is malformed, or that it cannot be sure to
 // read as the tools do.
 func compileGlob(pattern string) (*globProgram, bool) {
-	if !utf8.ValidString(pattern) {
+	if !utf8.ValidString(pattern) || !plainGlob(pattern) {
 		return nil, false
 	}
 	c := &globCompiler{pattern: pattern}
@@ -81,6 +81,22 @@ func compileGlob(pattern string) (*globProgram, bool) {
 	c.emit(globInst{op: opMatch})
 	n := len(c.insts)
 	return &globProgram{insts: c.insts, now: make([]int, 0, n), next: make([]int, 0, n), on: make([]int, n)}, true
+}
+
+// plainGlob reports that the glob has none of the syntax that some tools read
+// and this program does not: an escape with a backslash, a group like "@(a|b)",
+// and a range in braces like "{1..3}".
+func plainGlob(pattern string) bool {
+	if strings.Contains(pattern, `\`) {
+		return false
+	}
+	for i := 1; i < len(pattern); i++ {
+		if pattern[i] == '(' && strings.IndexByte("@+!?*", pattern[i-1]) >= 0 {
+			return false
+		}
+	}
+	open := strings.IndexByte(pattern, '{')
+	return open < 0 || !strings.Contains(pattern[open:], "..")
 }
 
 func (c *globCompiler) emit(inst globInst) int {
@@ -245,6 +261,24 @@ func (inst globInst) accepts(r rune) bool {
 	return false
 }
 
+// take gives the character to the current instructions, and makes those
+// reached from the ones that take it the current ones. It returns how many
+// instructions and members of sets it went through.
+func (p *globProgram) take(r rune) (steps int) {
+	for _, pc := range p.now {
+		inst := p.insts[pc]
+		if inst.op == opSet {
+			// A set is gone through to see whether it has the character.
+			steps += len(inst.set.ranges)
+		}
+		if inst.accepts(r) {
+			steps += p.add(pc + 1)
+		}
+	}
+	p.swap()
+	return steps
+}
+
 // match reports whether the glob matches the whole of path. m pays for every
 // instruction gone through, a character at a time; told is false once it
 // cannot, when the answer is not known.
@@ -257,13 +291,7 @@ func (p *globProgram) match(m *meter, path string) (matched, told bool) {
 		if !m.spend(1 + (steps+len(p.now))/globStepShare) {
 			return false, false
 		}
-		steps = 0
-		for _, pc := range p.now {
-			if p.insts[pc].accepts(r) {
-				steps += p.add(pc + 1)
-			}
-		}
-		p.swap()
+		steps = p.take(r)
 		if len(p.now) == 0 {
 			return false, true
 		}

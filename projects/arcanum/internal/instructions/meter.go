@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 )
 
 const (
@@ -61,9 +62,21 @@ const (
 	// maxDirEntries how many of one directory are read at all.
 	dirBatch      = 1024
 	maxDirEntries = 100000
-	// maxPathBytes is the longest path the system takes. A longer reference is
-	// not a path.
-	maxPathBytes = 4096
+	// maxPathBytes is the longest path that is looked at. The system takes
+	// longer ones, and real files do not have them: what a path costs to walk,
+	// join and compare grows with its length, and with this limit stays small.
+	// A scope that has a longer one is not looked through in full.
+	maxPathBytes = 1024
+	// unitTime is the most a unit of work may take on average. The units are
+	// rated to take less (BenchmarkUnit), and a clock holds them to it where a
+	// rate is wrong, so that a budget is also a bound on time: a scope whose
+	// work runs slower than this is stopped when its budget's time is over.
+	unitTime = 100 * time.Nanosecond
+	// clockEvery is how many units are spent between two looks at the clock,
+	// and spendUnits the least that one charge counts towards them, so that
+	// many small charges come to a look as well.
+	clockEvery = 4096
+	spendUnits = 16
 )
 
 // errOverBudget reports a call that was not made, for want of budget.
@@ -85,11 +98,19 @@ type meter struct {
 	out bool
 	// calls counts the calls made to the system.
 	calls int
+	// clock tells the time, and until is when the budget's time is over, set
+	// at the first charge. sinceClock counts the units since the clock was
+	// last looked at. late reports that it was the time that ran out.
+	clock      func() time.Time
+	until      time.Time
+	sinceClock int
+	late       bool
 }
 
-func newMeter(limit int) *meter { return &meter{limit: limit} }
+func newMeter(limit int) *meter { return &meter{limit: limit, clock: time.Now} }
 
-// spend takes n units, or refuses once they are not there.
+// spend takes n units, or refuses once they are not there, or once the time
+// that the whole budget may take is over.
 func (m *meter) spend(n int) bool {
 	if m == nil {
 		return true
@@ -99,7 +120,25 @@ func (m *meter) spend(n int) bool {
 		return false
 	}
 	m.spent += n
+	if m.sinceClock += max(n, spendUnits); m.sinceClock >= clockEvery || m.until.IsZero() {
+		return m.inTime()
+	}
 	return true
+}
+
+// inTime looks at the clock, and ends the budget if its time is over.
+func (m *meter) inTime() bool {
+	m.sinceClock = 0
+	now := m.clock()
+	if m.until.IsZero() {
+		m.until = now.Add(time.Duration(m.limit) * unitTime)
+		return true
+	}
+	if now.Before(m.until) {
+		return true
+	}
+	m.out, m.late = true, true
+	return false
 }
 
 // keep pays for n bytes that stay in memory while a scope is looked at, and
@@ -112,6 +151,11 @@ func (m *meter) over() bool { return m != nil && m.out }
 
 // call pays for a call to the system on path.
 func (m *meter) call(path string) bool {
+	if m != nil && len(path) > maxPathBytes {
+		// Not looked at, and the scope is told so: see maxPathBytes.
+		m.out = true
+		return false
+	}
 	if !m.spend(callCost + len(path)) {
 		return false
 	}

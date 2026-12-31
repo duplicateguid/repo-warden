@@ -16,7 +16,7 @@ const wrongToolText = "Only Copilot reads the %s here, but %s ran in the last 30
 func wrongToolRule(r Report) []Finding {
 	var findings []Finding
 	for _, repo := range r.Repos {
-		if repo.partial || repo.Sessions30d == 0 || len(repo.FileIDs) == 0 || claudeReadsAny(r, repo.FileIDs) {
+		if repo.Partial || repo.Sessions30d == 0 || len(repo.FileIDs) == 0 || claudeReadsAny(r, repo.FileIDs) {
 			continue
 		}
 		findings = append(findings, Finding{

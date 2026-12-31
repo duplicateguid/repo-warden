@@ -88,12 +88,19 @@ func (c *collector) parseImports(from, text string) []Import {
 			if !ok {
 				return imports
 			}
-			if imported.Exists || filepath.Ext(ref) != "" {
+			if imported.meant() {
 				imports = append(imports, imported)
 			}
 		}
 	}
 	return imports
+}
+
+// meant reports whether the reference is taken for an import: it names a
+// file, or looks like the name of one that is missing. A word with a dot in it
+// that names a directory is no import.
+func (i Import) meant() bool {
+	return i.Exists || filepath.Ext(i.Ref) != "" && !i.dir
 }
 
 // importOf is the import that ref makes in a file at from. It fails once the
@@ -107,7 +114,7 @@ func (c *collector) importOf(from, ref string) (Import, bool) {
 	if !c.m.report(len(ref) + len(path)) {
 		return Import{}, false
 	}
-	return Import{Ref: ref, Path: path, Exists: at.regular, resolved: at.resolved}, true
+	return Import{Ref: ref, Path: path, Exists: at.regular, resolved: at.resolved, dir: at.dir}, true
 }
 
 func (c *collector) importPath(from, ref string) string {
@@ -137,7 +144,11 @@ func (c *collector) importsOf(file *File) ([]Import, bool) {
 	if c.m.over() {
 		return nil, false
 	}
-	file.imports = imports
+	// The record is its owner's: another scope that reads the file follows
+	// its imports, and leaves what the report says of it alone.
+	if c.owns(file) {
+		file.imports = imports
+	}
 	return imports, true
 }
 

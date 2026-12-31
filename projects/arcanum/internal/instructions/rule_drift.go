@@ -27,7 +27,7 @@ func driftFindings(e *evaluation) []Finding {
 		if e.ctx.Err() != nil {
 			break
 		}
-		if repo.partial {
+		if repo.Partial {
 			// Its imports may not all be known.
 			continue
 		}
@@ -56,7 +56,7 @@ func (e *evaluation) sharedTexts(s *evalScope, repo Repo, files map[string]File)
 	for _, name := range sharedSources {
 		for _, id := range repo.FileIDs {
 			f, ok := files[id]
-			if !ok || f.Name != name {
+			if !ok || f.Name != name || f.RepoID != repo.RepoID {
 				continue
 			}
 			text, cut, readable := e.textCut(s, f)

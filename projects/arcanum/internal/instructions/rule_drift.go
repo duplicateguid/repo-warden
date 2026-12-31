@@ -78,12 +78,16 @@ func reaches(ctx context.Context, from File, files map[string]File, targets, vis
 		if ctx.Err() != nil {
 			return false
 		}
-		resolved := resolve(imported.Path)
+		id := fileID(imported.Path)
+		next, ok := files[id]
+		// A listed file is resolved already, and resolving can cost much.
+		resolved := next.ResolvedPath()
+		if !ok {
+			resolved = resolve(imported.Path)
+		}
 		if resolved != "" && resolved != from.ResolvedPath() && targets[resolved] {
 			return true
 		}
-		id := fileID(imported.Path)
-		next, ok := files[id]
 		if ok && !visited[id] {
 			visited[id] = true
 			if reaches(ctx, next, files, targets, visited) {

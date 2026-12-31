@@ -33,41 +33,53 @@ func (t trust) key() string { return fmt.Sprintf("%t%q", t.user, t.roots) }
 
 // narrow adds to t the rule of the repository that holds the resolved file.
 func (c *collector) narrow(t trust, resolved string) trust {
-	root := c.holder(resolved)
-	if root == "" || slices.Contains(t.roots, root) {
-		return t
-	}
-	t.roots = append(slices.Clip(t.roots), root)
+	t.roots = appendRoot(t.roots, c.holder(resolved))
 	return t
 }
 
 // holder is the root of the innermost repository the resolved file is in: a
 // tracked one, or else one with a .git above the file. It is empty for a file in
 // none, and for a file of a tool's user directory, unless a repository inside
-// that directory holds it.
+// that directory holds it. It depends only on the file's directory.
 func (c *collector) holder(resolved string) string {
-	held := c.repoOf(resolved)
-	for _, dir := range []string{c.opts.ClaudeDir, c.opts.CopilotDir} {
-		dir = resolve(dir)
-		if _, ok := within(dir, resolved); !ok {
-			continue
-		}
-		if _, inside := within(dir, held); !inside || held == dir {
-			return ""
-		}
+	dir := filepath.Dir(resolved)
+	if root, ok := c.holders[dir]; ok {
+		return root
 	}
-	return held
+	root := c.repoOf(resolved)
+	if c.isToolFile(resolved, root) {
+		root = ""
+	}
+	c.holders[dir] = root
+	return root
+}
+
+// isToolFile reports whether resolved is a file of a tool's user directory that
+// no repository inside that directory holds; held is the repository it is in.
+func (c *collector) isToolFile(resolved, held string) bool {
+	return slices.ContainsFunc(c.toolDirs, func(dir string) bool {
+		if _, ok := within(dir, resolved); !ok {
+			return false
+		}
+		_, inside := within(dir, held)
+		return !inside || held == dir
+	})
 }
 
 // repoOf is the root of the innermost repository the resolved file is in,
 // wherever that is, or empty.
 func (c *collector) repoOf(resolved string) string {
-	held := c.gitRoot(filepath.Dir(resolved))
+	dir := filepath.Dir(resolved)
+	if root, ok := c.repos[dir]; ok {
+		return root
+	}
+	held := c.gitRoot(dir)
 	for _, root := range c.roots {
-		if _, ok := within(root, resolved); ok && len(root) > len(held) {
+		if _, ok := within(root, dir); ok && len(root) > len(held) {
 			held = root
 		}
 	}
+	c.repos[dir] = held
 	return held
 }
 
@@ -94,14 +106,15 @@ func (c *collector) gitRoot(dir string) string {
 // link there, as a rule in .claude/rules, may lead to text anywhere. A main user
 // file may lead to a file that is not text, only inside the repository of each of
 // those links. Nothing in a .git directory is read, or reached through one.
-func (c *collector) mayServe(t trust, path, resolved string) bool {
-	if resolved == "" || inGitDir(path) || inGitDir(resolved) || slices.ContainsFunc(c.walkPath(path).links, inGitDir) {
+func (c *collector) mayServe(s *scope, t trust, path, resolved string) bool {
+	p := c.walkPath(s, path)
+	if resolved == "" || p.resolved == "" || p.inGit || inGitDir(path) || inGitDir(resolved) {
 		return false
 	}
-	if t.user && !isText(resolved) && !(c.isNamedUserFile(t, path) && c.insideItsLinksRepos(path, resolved)) {
+	if t.user && !isText(resolved) && !(c.isNamedUserFile(t, path) && insideItsLinksRepos(p, resolved)) {
 		return false
 	}
-	return c.allReach(c.narrowByLinks(t, path).roots, resolved)
+	return c.allReach(narrowByLinks(t, p).roots, resolved)
 }
 
 // allReach reports whether the rule of every repository in roots allows the file.
@@ -133,8 +146,11 @@ func (c *collector) reachable(root, resolved string) bool {
 	if _, ok := within(root, resolved); ok {
 		return true
 	}
-	return slices.ContainsFunc([]string{c.opts.Home, c.opts.ClaudeDir, c.opts.CopilotDir}, func(dir string) bool {
-		_, ok := within(resolve(dir), resolved)
+	if _, ok := within(c.resolvedHome, resolved); ok {
+		return true
+	}
+	return slices.ContainsFunc(c.toolDirs, func(dir string) bool {
+		_, ok := within(dir, resolved)
 		return ok
 	})
 }

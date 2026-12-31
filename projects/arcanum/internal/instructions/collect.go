@@ -26,6 +26,8 @@ type scope struct {
 	entries int
 	// imports counts the imports that were followed.
 	imports int
+	// parts counts the path components walked to judge paths.
+	parts int
 }
 
 func newScope(root, repoID string) *scope {
@@ -62,9 +64,11 @@ type collector struct {
 	opts  Options
 	files map[string]*File
 	// maxEntries caps the entries the rules walks of one scope visit, and
-	// maxImports the imports that are followed for one scope.
+	// maxImports the imports that are followed for one scope. maxParts caps the
+	// path components walked for one scope.
 	maxEntries int
 	maxImports int
+	maxParts   int
 	// roots are the tracked repositories, with symlinks followed.
 	roots []string
 	// gitRoots remembers what gitRoot found.
@@ -73,8 +77,13 @@ type collector struct {
 	configured map[string]bool
 	// resolvedHome is the home with symlinks followed.
 	resolvedHome string
-	// walks remembers what walkLinks found.
-	walks map[string]walked
+	// toolDirs are the tools' user directories with symlinks followed.
+	toolDirs []string
+	// walks remembers what walkPath found, by path; repos and holders what
+	// repoOf and holder found, by directory.
+	walks   map[string]pathLinks
+	repos   map[string]string
+	holders map[string]string
 }
 
 func newCollector(ctx context.Context, opts Options) *collector {
@@ -84,10 +93,14 @@ func newCollector(ctx context.Context, opts Options) *collector {
 		files:        map[string]*File{},
 		maxEntries:   maxRuleEntries,
 		maxImports:   maxImportsPerScope,
+		maxParts:     maxScopeParts,
 		gitRoots:     map[string]string{},
 		configured:   configuredLinks(opts),
 		resolvedHome: resolve(opts.Home),
-		walks:        map[string]walked{},
+		toolDirs:     []string{resolve(opts.ClaudeDir), resolve(opts.CopilotDir)},
+		walks:        map[string]pathLinks{},
+		repos:        map[string]string{},
+		holders:      map[string]string{},
 	}
 	for _, repo := range opts.Repos {
 		if root := resolve(repo.Path); root != "" {
@@ -121,10 +134,13 @@ func (c *collector) add(s *scope, path string, e entry, t trust) *File {
 	if !ok {
 		file = c.newFile(s, path)
 		c.files[id] = file
-	} else if c.claims(s, file) {
-		c.assign(s, file)
+	} else {
+		c.retry(s, file)
+		if c.claims(s, file) {
+			c.assign(s, file)
+		}
 	}
-	file.readable = file.readable || file.regular && c.mayServe(t, file.path, file.resolved)
+	file.readable = file.readable || file.regular && c.mayServe(s, t, file.path, file.resolved)
 	if file.Loads == "" || file.Loads == LoadsImport && e.loads != LoadsImport {
 		file.Loads = e.loads
 		file.Patterns = append([]string{}, e.patterns...)
@@ -139,6 +155,17 @@ func (c *collector) add(s *scope, path string, e entry, t trust) *File {
 		s.own[id] = true
 	}
 	return file
+}
+
+// retry resolves a file that another scope recorded without being able to, as
+// one over its budget is.
+func (c *collector) retry(s *scope, file *File) {
+	if file.resolved != "" {
+		return
+	}
+	if file.resolved = c.walkPath(s, file.path).resolved; file.resolved != "" {
+		file.LinkTarget = linkTarget(&scope{root: file.ownerRoot, resolvedRoot: resolve(file.ownerRoot)}, file)
+	}
 }
 
 func union(have, more []Tool) []Tool {
@@ -176,7 +203,7 @@ func (c *collector) newFile(s *scope, path string) *File {
 		Tools:    []Tool{},
 		Patterns: []string{},
 		path:     path,
-		resolved: c.walkPath(path).resolved,
+		resolved: c.walkPath(s, path).resolved,
 	}
 	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
 		file.Bytes = info.Size()

@@ -48,13 +48,13 @@ func (w *ruleWalk) mayEnter(dir, resolved string) bool {
 	if resolved == "" || w.seen[resolved] {
 		return false
 	}
-	return !slices.ContainsFunc(w.c.narrowByLinks(w.s.trust(), dir).roots, func(root string) bool {
+	return !slices.ContainsFunc(narrowByLinks(w.s.trust(), w.c.walkPath(w.s, dir)).roots, func(root string) bool {
 		return !w.c.reachable(root, resolved)
 	})
 }
 
 func (w *ruleWalk) walk(dir string, depth int) {
-	resolved := w.c.walkPath(dir).resolved
+	resolved := w.c.walkPath(w.s, dir).resolved
 	if w.stopped() || depth > maxRuleDepth || !w.mayEnter(dir, resolved) {
 		return
 	}

@@ -1,0 +1,49 @@
+---
+date: '2026-12-30'
+title: 'Instruction File Findings and Writes'
+draft: false
+icon: "description"
+description: 'Findings come from rules, a model only proposes, nothing is written without approval, and file contents are served by id only.'
+weight: 29
+tags: ["architecture", "ai", "security"]
+params:
+  status: "Accepted"
+  deciders: "udit"
+---
+
+| Status | Deciders | Date |
+|--------|----------|------|
+| Accepted | udit | 2026-12-30 |
+
+## Context and Problem Statement
+
+The dashboard shows the instruction files that Claude Code and GitHub Copilot read, in the home directory and in every tracked repository, and what is wrong with them. The text of a repository's files is not to be trusted, the files steer agents that can run commands, and serving or changing files of the home directory over HTTP is a risk. What decides that something is wrong, and what may reach a file?
+
+## Considered Options
+
+1. **An agent reviews the files** and reports problems, and edits them itself
+2. **Fixed rules find problems**, an agent may propose changes, and the user approves every write
+3. **An editor in the page**, with a route that reads and writes a path
+
+## Decision Outcome
+
+Chosen option: **rules find, a model only proposes, the user writes**.
+
+- **Findings come from rules** in `internal/instructions`, so the same files give the same findings, at no cost and with no text of a repository given to a model.
+- **A model only proposes.** An agent never changes a file itself. What it suggests is data until the user approves it. There is no model in the first version.
+- **Nothing is written without approval.** Arcanum writes no instruction file and installs no tool. The user edits in their own editor, or runs a setup command that is shown as text.
+- **File contents are served by id only.** A request names an id of the current report, never a path. The file is checked again when it is read, and what may be served depends on where it was found and how it was reached ([API](../../api-reference/instructions/)).
+
+### Positive Consequences
+
+- The tab works without an AI CLI, and its findings can be tested on fixed files.
+- No request to the instructions API can read an arbitrary path, or change an instruction file.
+
+### Negative Consequences
+
+- Rules find only what they are written for, and cannot judge whether an instruction is good.
+- Editing needs an editor on the machine that runs Arcanum.
+
+## Links
+
+- Builds on [ADR 007](../007-pty-terminal-and-command-allowlist/) and [ADR 019](../019-bounded-subprocesses/)

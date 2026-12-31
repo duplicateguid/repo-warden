@@ -88,6 +88,7 @@ func (s *Server) registerAPIRoutes(r chi.Router) {
 			r.Get("/repos/{id}/worktrees", s.handleListWorktrees)
 			r.Delete("/repos/{id}/worktrees", s.refreshingWorktrees(s.handleRemoveWorktree))
 			r.Post("/repos/{id}/worktrees/prune", s.refreshingWorktrees(s.handlePruneWorktrees))
+			r.Post("/repos/{id}/worktrees/open-in-editor", s.handleWorktreeOpenInEditor)
 			r.Get(routeFamiliars, s.handleListFamiliars)
 			r.Post(routeFamiliars+"/refresh", s.handleRefreshFamiliars)
 			r.Post(routeFamiliars+"/{sessionId}/resume", s.handleResumeFamiliar)

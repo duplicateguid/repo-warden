@@ -47,12 +47,14 @@ func (w *ruleWalk) stopped(depth int) bool {
 }
 
 // mayEnter reports whether the walk reads the directory that at is. The scope's
-// repository, and each that holds a link on the way, has to reach it.
+// repository, and each that holds a link on the way, has to reach it. Nothing in
+// a .git directory is listed, whoever leads there, as nothing in one is read: its
+// names, those of branches among them, are not the repository's to show.
 func (w *ruleWalk) mayEnter(at walk) bool {
 	if at.barred {
 		w.s.partial = true
 	}
-	if !at.dir || at.barred || w.seen[at.resolved] {
+	if !at.dir || at.barred || at.inGit || inGitDir(at.resolved) || w.seen[at.resolved] {
 		return false
 	}
 	refused := slices.ContainsFunc(narrowByLinks(w.s.trust(), at).roots, func(root string) bool {

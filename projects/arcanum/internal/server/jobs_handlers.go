@@ -127,7 +127,10 @@ func (s *Server) handleJobOutput(w http.ResponseWriter, r *http.Request) {
 	}
 	// The headers go now: a job may be quiet, or wait, for long.
 	flusher.Flush()
-	streamJobOutput(r.Context(), w, flusher, output)
+	streamJobOutput(r.Context(), w, flusher, output, jobEvents{
+		output: func(line jobs.OutputLine) any { return line },
+		done:   func(job *jobs.Job) any { return job },
+	})
 }
 
 // outputStart reads ?from=, zero if it is not there.
@@ -144,25 +147,33 @@ type jobOutput interface {
 	Read(ctx context.Context) ([]jobs.OutputLine, *jobs.Job, error)
 }
 
+// jobEvents makes the data of the events of an output stream.
+type jobEvents struct {
+	output func(jobs.OutputLine) any
+	done   func(*jobs.Job) any
+}
+
 // streamJobOutput sends an event for each line of output, and one when the job
 // has ended. It runs in the handler's goroutine and returns when ctx ends: with
 // a client that leaves, and with the server, in which case the stream has no
 // last event and the client can go on from the last offset it has.
-func streamJobOutput(ctx context.Context, w http.ResponseWriter, flusher http.Flusher, output jobOutput) {
+func streamJobOutput(ctx context.Context, w http.ResponseWriter, flusher http.Flusher, output jobOutput, events jobEvents) {
 	ticker := time.NewTicker(jobOutputPoll)
 	defer ticker.Stop()
 	sent := time.Now()
 	for ctx.Err() == nil {
 		lines, ended, err := output.Read(ctx)
 		for _, line := range lines {
-			writeSSEEvent(w, sseOutput, line)
+			writeSSEEvent(w, sseOutput, events.output(line))
 		}
 		switch {
+		case err != nil && ctx.Err() != nil:
+			return // whatever failed with it, the job goes on
 		case err != nil:
 			sendSSEEvent(w, flusher, sseError, map[string]string{jsonKeyMessage: err.Error()})
 			return
 		case ended != nil:
-			sendSSEEvent(w, flusher, sseDone, ended)
+			sendSSEEvent(w, flusher, sseDone, events.done(ended))
 			return
 		case len(lines) > 0:
 			flusher.Flush()

@@ -10,6 +10,8 @@ const (
 	jsonKeyError        = "error"
 	jsonKeyEvents       = "events"
 	jsonKeyMessage      = "message"
+	jsonKeyLine         = "line"
+	jsonKeyStream       = "stream"
 	jsonKeyNodes        = "nodes"
 	jsonKeyStatus       = "status"
 	cmdKubectl          = "kubectl"

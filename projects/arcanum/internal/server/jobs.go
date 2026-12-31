@@ -88,11 +88,7 @@ func (s *Server) publishJobEnded(job jobs.Job) {
 	switch event := jobEndEvent(job.Kind, job.State, ran); event {
 	case notification.EventCommandComplete:
 		// The label of a command job is the command.
-		exitCode := exitCodeStopped
-		if job.ExitCode != nil {
-			exitCode = *job.ExitCode
-		}
-		s.emitCommandCompleteEvent(job.Label, job.RepoID, exitCode, ran)
+		s.emitCommandCompleteEvent(job.Label, job.RepoID, jobExitCode(&job), ran)
 	case notification.EventJobEnded:
 		s.publishJobEndedEvent(job)
 	}

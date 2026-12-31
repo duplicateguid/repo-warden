@@ -12,7 +12,11 @@ A background job is work that runs outside the daemon. It goes on when you reloa
 
 ## What Runs as a Job
 
-A silent [cantrip](../cantrip-palette/) run from the dashboard is a job, one for each repository. A detached cantrip is not.
+The commands that you start with a button: build, deploy and validate on a repository's [Golem tab](../repository-detail/), runs across all repositories in the **Fleet Operations** pane, and those of the [clusters](../clusters/) page. Reload the page while one runs, and the Golem tab and the Fleet Operations pane show it again, with all of its output. The clusters page does not, but the command goes on.
+
+If the daemon restarts, the output pauses and then goes on where it was. The command is in the repository's history once it has ended, whether or not a page was open. A repository can have 3 commands that run or wait, and a fourth is refused. In total 10 run at once, and the others wait their turn.
+
+A silent [cantrip](../cantrip-palette/) run from the dashboard on a repository is a job. A detached cantrip is not. One run on **All repositories** is a command of the Fleet Operations pane, so it is one job for them all.
 
 ## What You Need
 

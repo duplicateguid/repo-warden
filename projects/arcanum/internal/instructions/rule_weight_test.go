@@ -1,0 +1,106 @@
+package instructions
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+func userFile(id string, tokens int, tools ...Tool) File {
+	return File{ID: id, Tokens: tokens, Tools: tools, start: tools, resolved: "/" + id}
+}
+
+func TestWeightRule(t *testing.T) {
+	repoFile := userFile("repo", 50000, ToolClaude)
+	repoFile.RepoID = "app"
+	onDemandFile := userFile("lazy", 50000)
+	dangling := userFile("gone", 50000, ToolClaude)
+	dangling.resolved = ""
+	twin := userFile("twin", 5000, ToolClaude)
+	twin.resolved = "/a"
+
+	type found struct{ id, file string }
+	total := func(tool Tool, file string) found {
+		return found{findingID(KindWeight, weightTotalKey, string(tool)), file}
+	}
+	largest := func(tool Tool, file string) found {
+		return found{findingID(KindWeight, weightLargestKey, string(tool), file), file}
+	}
+	even := func(n, tokens int) []File {
+		var files []File
+		for i := range n {
+			files = append(files, userFile(string(rune('a'+i)), tokens, ToolClaude))
+		}
+		return files
+	}
+
+	tests := []struct {
+		name  string
+		files []File
+		want  []found
+	}{
+		{name: "no files"},
+		{name: "at the budget", files: even(1, weightBudgetTokens)},
+		{name: "uncounted files", files: []File{repoFile, onDemandFile, dangling}},
+		{name: "one file under two names", files: []File{userFile("a", 5000, ToolClaude), twin}},
+		{
+			name:  "over, largest above a quarter",
+			files: []File{userFile("a", 2000, ToolClaude), userFile("b", 7000, ToolClaude)},
+			want:  []found{total(ToolClaude, "b"), largest(ToolClaude, "b")},
+		},
+		{name: "over, every file a quarter or less", files: even(4, 2500), want: []found{total(ToolClaude, "a")}},
+		{
+			name:  "each tool apart",
+			files: []File{userFile("a", 9000, ToolClaude), userFile("b", 8500, ToolCopilot)},
+			want: []found{
+				total(ToolClaude, "a"), largest(ToolClaude, "a"),
+				total(ToolCopilot, "b"), largest(ToolCopilot, "b"),
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got []found
+			for _, f := range weightRule(Report{Files: tt.files}) {
+				got = append(got, found{f.ID, f.FileID})
+				if f.Kind != KindWeight || f.RepoID != "" || !strings.HasSuffix(f.Text, ".") {
+					t.Errorf("finding = %+v", f)
+				}
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("findings = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestWeightRuleText(t *testing.T) {
+	findings := weightRule(Report{Files: []File{userFile("a", 2100, ToolClaude), userFile("b", 7000, ToolClaude)}})
+	want := []string{
+		"About 9,100 tokens of your instructions start every Claude session, over the budget of 8,000.",
+		"This file is about 7,000 of the 9,100 tokens of your instructions that start every Claude session.",
+	}
+	var got []string
+	for _, f := range findings {
+		got = append(got, f.Text)
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("texts = %q", got)
+	}
+}
+
+func TestWeightRuleOnDiscoveredFiles(t *testing.T) {
+	f := newFixture(t)
+	f.write(".claude/CLAUDE.md", strings.Repeat("x", (weightBudgetTokens+1)*bytesPerToken))
+	if got := weightRule(f.discover()); len(got) != 2 {
+		t.Errorf("findings = %+v", got)
+	}
+}
+
+func TestGrouped(t *testing.T) {
+	for n, want := range map[int]string{0: "0", 999: "999", 1000: "1,000", 123456: "123,456", 1234567: "1,234,567"} {
+		if got := grouped(n); got != want {
+			t.Errorf("grouped(%d) = %q, want %q", n, got, want)
+		}
+	}
+}

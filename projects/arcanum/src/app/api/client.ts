@@ -6,6 +6,7 @@ export { SESSION_LIVE_CODE } from './familiars';
 export { ApiError, reportUsage, request } from './request';
 export { isSSEHeartbeat, parseSSEFrame } from './security';
 
+export type * from './types/editor';
 export type * from './types/familiars';
 export type * from './types/golem';
 export type * from './types/plugins';

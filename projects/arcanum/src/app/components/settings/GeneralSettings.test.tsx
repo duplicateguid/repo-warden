@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { baseConfig, copilotModelsResponse, findCopilotModelSelect, renderSettings, setupMocks } from './settingsFixture';
 import { apiMock } from './settingsMocks';
@@ -337,5 +337,34 @@ describe('SettingsContent — assisted rebase', () => {
 
     await waitFor(() => expect(apiMock.updateConfig).toHaveBeenCalledWith({ assisted_rebase: !shown }));
     await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', String(!shown)));
+  });
+});
+
+describe('SettingsContent — editor setting', () => {
+  const EDITOR_LABEL = 'Editor';
+
+  it.each([
+    { name: 'saves a typed command', saved: '', typed: 'zed --wait' },
+    { name: 'clears the command', saved: 'code', typed: '' },
+  ])('$name', async ({ saved, typed }) => {
+    setupMocks({ ...baseConfig, editor: saved });
+    renderSettings();
+
+    const field = await screen.findByLabelText(EDITOR_LABEL);
+    await waitFor(() => expect(field).toHaveValue(saved));
+    // Let the loaded value pass the save debounce, as it has before anyone types.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 900)));
+    fireEvent.change(field, { target: { value: typed } });
+
+    await waitFor(() => expect(apiMock.updateConfig).toHaveBeenCalledWith({ editor: typed }), { timeout: 2000 });
+  });
+
+  it('names the fallback', async () => {
+    setupMocks();
+    renderSettings();
+
+    expect(await screen.findByText(/The command used by Open in editor/)).toHaveTextContent(
+      'Leave empty to use $VISUAL, then $EDITOR; under the background service these are the values saved by arc daemon install.',
+    );
   });
 });

@@ -11,6 +11,7 @@ import { RepoLabelsProvider } from '../context/RepoLabelsContext';
 
 vi.mock('../api/client', () => ({
   api: {
+    openRepoInEditor: vi.fn().mockResolvedValue({ editor: 'code' }),
     getConfig: vi.fn().mockResolvedValue({}),
     updateConfig: vi.fn().mockResolvedValue(undefined),
     getRepoLabels: vi.fn().mockResolvedValue({ labelled: { custom: '', suggested: 'the builder' } }),

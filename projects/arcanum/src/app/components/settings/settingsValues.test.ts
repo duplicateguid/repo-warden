@@ -17,6 +17,7 @@ describe('changesRepoList', () => {
     [{ cluster_poll_interval: 0 }, false],
     [{ max_session_size_mb: 0 }, false],
     [{ terminal_emulator: 'kitty' }, false],
+    [{ editor: 'zed' }, false],
     [{ worktree_auto_prune: true }, false],
     [{ auto_update: false }, false],
     [{ agent_cli: 'claude' }, false],
@@ -88,6 +89,7 @@ describe('deriveSettingsState', () => {
       name: 'uses configured terminal, polling, and pull-request settings',
       cfg: makeAppConfig({
         terminal_emulator: 'ghostty',
+        editor: 'zed',
         refresh_interval: 45,
         cluster_poll_interval: 60,
         server_port: 9000,
@@ -99,6 +101,7 @@ describe('deriveSettingsState', () => {
       }),
       expected: {
         terminalEmulator: 'ghostty',
+        editor: 'zed',
         copilotModel: 'claude-opus-5',
         refreshInterval: 45,
         clusterPollInterval: 60,
@@ -108,13 +111,14 @@ describe('deriveSettingsState', () => {
         prLayout: 'b',
         prCacheTTL: 15,
         prExpanded: true,
-        prevConfig: { terminal: 'ghostty', port: 9000 },
+        prevConfig: { terminal: 'ghostty', editor: 'zed', port: 9000 },
       },
     },
     {
       name: 'falls back when optional settings are absent',
       cfg: makeAppConfig({
         terminal_emulator: undefined,
+        editor: undefined,
         refresh_interval: undefined,
         cluster_poll_interval: undefined,
         server_port: 0,
@@ -126,6 +130,7 @@ describe('deriveSettingsState', () => {
       } as Partial<AppConfig>),
       expected: {
         terminalEmulator: '',
+        editor: '',
         copilotModel: 'claude-opus-5',
         refreshInterval: 30,
         clusterPollInterval: 300,
@@ -135,7 +140,7 @@ describe('deriveSettingsState', () => {
         prLayout: 'current',
         prCacheTTL: 120,
         prExpanded: false,
-        prevConfig: { terminal: '', port: 8420 },
+        prevConfig: { terminal: '', editor: '', port: 8420 },
       },
     },
   ])('$name', ({ cfg, expected }) => {

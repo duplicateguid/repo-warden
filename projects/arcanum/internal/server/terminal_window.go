@@ -118,7 +118,7 @@ func (s *Server) handleRepoTerminal(w http.ResponseWriter, r *http.Request) {
 	}
 	// From here on repoPath is the directory to open: the repository, or a
 	// worktree out of its own list.
-	repoPath, status, msg := s.terminalDir(repo, r)
+	repoPath, status, msg := s.worktreeDir(repo, r)
 	if msg != "" {
 		writeJSON(w, status, errorBody(msg))
 		return

@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { Terminal, Clock, Monitor, AlertTriangle, HardDrive, Globe } from 'lucide-react';
+import { Terminal, Clock, Monitor, AlertTriangle, HardDrive, Globe, SquarePen } from 'lucide-react';
 import { Switch } from '@loom/ui/switch';
 import { Label } from '@loom/ui/label';
 import type { AgentCli, AppConfig, CopilotModels } from '../../api/client';
@@ -14,6 +14,7 @@ import type { SaveConfig, Setter } from './useSettingsConfig';
 const AUTO_PRUNE_LABEL = 'Remove stale worktrees automatically';
 const DAILY_SCAN_LABEL = 'Daily security scan';
 const ASSISTED_REBASE_LABEL = 'Assisted rebase';
+const TEXT_INPUT_CLASS = 'w-full px-3 py-2 rounded-md bg-[var(--arc-bg-surface)] border border-[var(--arc-border)] text-[var(--arc-text-primary)] placeholder-[var(--arc-text-muted)] focus:outline-none focus:border-[var(--arc-accent-cyan)] focus:ring-1 focus:ring-[var(--arc-accent-cyan)]/30 transition-colors text-sm';
 
 /** A setting that is on or off, saved as soon as it is flipped. */
 function SwitchRow({ label, checked, onCheckedChange, children }: Readonly<{
@@ -41,6 +42,8 @@ export function GeneralSettings({
   clustersEnabled,
   terminalEmulator,
   setTerminalEmulator,
+  editor,
+  setEditor,
   agentCli,
   copilotModel,
   setCopilotModel,
@@ -59,6 +62,8 @@ export function GeneralSettings({
   clustersEnabled: boolean;
   terminalEmulator: string;
   setTerminalEmulator: Setter<string>;
+  editor: string;
+  setEditor: Setter<string>;
   agentCli: AgentCli;
   copilotModel: string;
   setCopilotModel: React.Dispatch<React.SetStateAction<string>>;
@@ -120,9 +125,29 @@ export function GeneralSettings({
           value={terminalEmulator}
           onChange={(e) => setTerminalEmulator(e.target.value)}
           placeholder="e.g. ghostty, kitty, alacritty"
-          className="w-full px-3 py-2 rounded-md bg-[var(--arc-bg-surface)] border border-[var(--arc-border)] text-[var(--arc-text-primary)] placeholder-[var(--arc-text-muted)] focus:outline-none focus:border-[var(--arc-accent-cyan)] focus:ring-1 focus:ring-[var(--arc-accent-cyan)]/30 transition-colors text-sm"
+          className={TEXT_INPUT_CLASS}
         />
         <p className="text-xs text-[var(--arc-text-muted)]">The terminal emulator used when opening a repository</p>
+      </Surface>
+
+      {/* The command behind "Open in editor" */}
+      <Surface as="div" {...searchable()} className={`${BLOCK_PANEL_CLASS} space-y-2`}>
+        <label htmlFor="settings-editor" className="flex items-center gap-2 text-sm font-medium text-[var(--arc-text-secondary)]">
+          <SquarePen className="w-4 h-4 text-[var(--arc-accent-cyan)]" />
+          Editor
+        </label>
+        <input
+          id="settings-editor"
+          type="text"
+          value={editor}
+          onChange={(e) => setEditor(e.target.value)}
+          placeholder="e.g. code, zed, nvim"
+          className={TEXT_INPUT_CLASS}
+        />
+        <p className="text-xs text-[var(--arc-text-muted)]">
+          The command used by Open in editor. Leave empty to use <code>$VISUAL</code>, then <code>$EDITOR</code>; under
+          the background service these are the values saved by <code>arc daemon install</code>.
+        </p>
       </Surface>
 
       {/* AI CLI + its model */}

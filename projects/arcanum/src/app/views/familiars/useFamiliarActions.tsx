@@ -56,6 +56,11 @@ export async function openTerminal({ repoId, worktree }: TerminalTarget): Promis
   });
 }
 
+/** Asks for the row's worktree in the editor; the main checkout is the repository. */
+export function openInEditor(repoId: string, worktree: TerminalTarget['worktree']) {
+  return worktree && !worktree.isMain ? api.openWorktreeInEditor(repoId, worktree.path) : api.openRepoInEditor(repoId);
+}
+
 async function reportResume({ method, terminal, command }: ResumeResponse): Promise<void> {
   if (method === 'terminal-emulator') {
     toast.success(openedWindow(terminal));

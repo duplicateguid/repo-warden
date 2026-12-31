@@ -58,10 +58,13 @@ var terminalEditors = map[string][]string{
 	"emacsclient": {flagNoWindow, "-t", "--tty"},
 }
 
-// openInEditorRequest is the optional body of POST /api/repos/{id}/open-in-editor.
+// openInEditorRequest is the optional body of POST /api/repos/{id}/open-in-editor
+// and of POST /api/repos/{id}/worktrees/open-in-editor.
 type openInEditorRequest struct {
-	// Path is a file or directory in the repository, relative to it or
-	// absolute. Without one the repository itself opens.
+	// Path is, for the repository route, a file or directory in the repository,
+	// relative to it or absolute. For the worktree route it is the path of a
+	// worktree of the repository, wherever that is, as the worktree list gives
+	// it. Without one the repository itself opens.
 	Path string `json:"path,omitempty"`
 }
 
@@ -201,6 +204,24 @@ func (s *Server) handleRepoOpenInEditor(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	s.respondOpenInEditor(w, r, path)
+}
+
+// handleWorktreeOpenInEditor opens a worktree of a repository in the user's
+// editor. A worktree may lie outside the repository's directory, so the path is
+// not confined to that: it must be one of the repository's own worktrees, as
+// for a terminal (see worktreeDir).
+func (s *Server) handleWorktreeOpenInEditor(w http.ResponseWriter, r *http.Request) {
+	repoPath := s.findRepoByID(chi.URLParam(r, "id"))
+	if repoPath == "" {
+		writeJSON(w, http.StatusNotFound, errorBody(errRepoNotFound))
+		return
+	}
+	dir, status, msg := s.worktreeDir(repoPath, r)
+	if msg != "" {
+		writeJSON(w, status, errorBody(msg))
+		return
+	}
+	s.respondOpenInEditor(w, r, dir)
 }
 
 // respondOpenInEditor opens path, which has been vetted, and writes the outcome.

@@ -17,6 +17,7 @@ The **Search settings** box in the top bar lists matches from every section toge
 | Setting | What it does | Key |
 |---------|--------------|-----|
 | Terminal Emulator | The program **Open in terminal** starts, such as `ghostty`, `kitty` or `alacritty` | `terminal_emulator` |
+| Editor | The command **Open in editor** starts, such as `code`, `zed` or `nvim`. Empty uses `$VISUAL`, then `$EDITOR`; under the background service these are the values saved by [`arc daemon install`](../../getting-started/service/#environment-variables) | [`editor`](../../configuration/repositories-and-sync/#editor) |
 | AI CLI | Claude (default) or GitHub Copilot, used to fix CVEs and suggest labels | `agent_cli` |
 | Claude Model / Copilot Model | The model that CLI uses | `claude.model`, `copilot.model` |
 | Auto-Refresh Interval | How often the daemon [syncs](../repositories/#syncing) every repository that is not frozen, 0 (off) to 120 minutes. Default 30. A change applies without a restart | `refresh_interval` |

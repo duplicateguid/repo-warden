@@ -5,9 +5,11 @@ import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { RepoCard, type Repository, type WorktreeInfo } from './RepoCard';
 import { AppearanceProvider } from '../context/AppearanceContext';
+import { api } from '../api/client';
 
 vi.mock('../api/client', () => ({
   api: {
+    openRepoInEditor: vi.fn().mockResolvedValue({ editor: 'code' }),
     getConfig: vi.fn().mockResolvedValue({}),
     updateConfig: vi.fn().mockResolvedValue(undefined),
   },
@@ -265,5 +267,21 @@ describe('RepoCard for a repository that cannot be read', () => {
   it('has no note when nothing is wrong', () => {
     renderCard(makeRepo());
     expect(screen.queryByText('cannot be read')).not.toBeInTheDocument();
+  });
+});
+
+describe('RepoCard editor', () => {
+  it('opens the repository in the editor without opening the card', async () => {
+    const onAction = vi.fn();
+    render(
+      <AppearanceProvider>
+        <DndProvider backend={HTML5Backend}>
+          <RepoCard repo={makeRepo()} ordinal={1} index={0} moveRepo={vi.fn()} onAction={onAction} onPRLoaded={vi.fn()} />
+        </DndProvider>
+      </AppearanceProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Open in editor' }));
+    expect(api.openRepoInEditor).toHaveBeenCalledWith('r1');
+    expect(onAction).not.toHaveBeenCalled();
   });
 });

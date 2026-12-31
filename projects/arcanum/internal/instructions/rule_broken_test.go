@@ -194,8 +194,33 @@ func TestGlobMatcher(t *testing.T) {
 }
 
 func TestPartialTreeReportsNothing(t *testing.T) {
-	tree := &repoTree{root: newFixture(t).path("absent")}
+	tree := testScope(scopeBudget, newFixture(t).path("absent")).tree
 	if matchesNothing(t.Context(), tree, "", "*.go") {
 		t.Error("an unreadable repository cannot be said to lack a file")
+	}
+}
+
+func TestTaskWildcards(t *testing.T) {
+	cases := []struct {
+		pattern, name string
+		want          bool
+	}{
+		{"build", "build", true},
+		{"build", "builds", false},
+		{"lint-*", "lint-go", true},
+		{"lint-*", "lint-", true},
+		{"lint-*", "lint", false},
+		{"*", "anything", true},
+		{"a*b*c", "a1b2c", true},
+		{"a*b*c", "abc", true},
+		{"a*b*c", "a1c", false},
+		{"a*b*c", "a1b2", false},
+		{"*:test", "go:test", true},
+		{"*:test", "go:tests", false},
+	}
+	for _, tc := range cases {
+		if got := matchesWildcard(tc.pattern, tc.name); got != tc.want {
+			t.Errorf("%q matches %q = %v", tc.pattern, tc.name, got)
+		}
 	}
 }

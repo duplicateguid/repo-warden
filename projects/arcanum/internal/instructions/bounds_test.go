@@ -55,7 +55,7 @@ func TestImportsAreBounded(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c := f.collector(tc.ctx)
 			c.maxImports = tc.max
-			s := newScope(f.repo, "app")
+			s := c.scoped(f.repo, "app")
 			c.addInstructions(s, f.path("code/app/CLAUDE.md"), always(ToolClaude))
 			if len(c.files) != tc.want {
 				t.Errorf("files = %d, want %d", len(c.files), tc.want)
@@ -76,9 +76,9 @@ func TestPerFileLoopsStop(t *testing.T) {
 	cancel()
 	c := f.collector(done)
 	c.discoverUser()
-	w := &repoWalk{c: c, s: newScope(f.repo, "app")}
-	w.addClaude(f.repo, "")
-	w.addCopilot(f.repo, "")
+	w := &repoWalk{c: c, s: c.scoped(f.repo, "app")}
+	w.addClaude(f.repo, "", nil)
+	w.addCopilot(f.repo, "", nil)
 	if len(c.files) != 0 || c.sessions30d(f.repo) != 0 {
 		t.Errorf("files = %v", c.files)
 	}

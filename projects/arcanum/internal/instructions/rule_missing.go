@@ -17,11 +17,12 @@ const (
 )
 
 // missingRule reports each repository that has no instruction file of its own,
-// the most used first, then those with automation.
+// the most used first, then those with automation. One that was not looked
+// through in full is left out.
 func missingRule(r Report) []Finding {
 	var bare []Repo
 	for _, repo := range r.Repos {
-		if len(repo.FileIDs) == 0 {
+		if len(repo.FileIDs) == 0 && !repo.partial {
 			bare = append(bare, repo)
 		}
 	}

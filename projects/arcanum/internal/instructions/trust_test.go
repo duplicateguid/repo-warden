@@ -149,6 +149,7 @@ func TestHolder(t *testing.T) {
 	f.mkdir(".claude")
 	opts := Options{Home: f.home, Repos: []RepoInput{{ID: "d", Path: f.path("data")}}}
 	c := newCollector(t.Context(), opts.withDefaults())
+	c.scoped(f.home, "")
 	cases := map[string]string{
 		"code/app/a.md":             ".",
 		"code/app/sub/a.md":         "code/app/sub",

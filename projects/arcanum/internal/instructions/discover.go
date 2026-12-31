@@ -80,8 +80,15 @@ func (o Options) withDefaults() Options {
 // Discover lists the homes, files and repositories. Findings are left empty.
 // It stops walking directories and looking in further repositories once ctx is
 // done, and the report is then incomplete.
+//
+// The work done for each tool's user files, and for each repository, has a
+// budget (see meter), so that no repository can make the report slow or large.
+// Where it runs out, the files found until then are listed and the rest are not.
 func Discover(ctx context.Context, opts Options) Report {
-	c := newCollector(ctx, opts.withDefaults())
+	return newCollector(ctx, opts.withDefaults()).discover()
+}
+
+func (c *collector) discover() Report {
 	report := Report{
 		CheckedAt: c.opts.Now(),
 		Homes: map[Tool]ToolHome{
@@ -94,7 +101,7 @@ func Discover(ctx context.Context, opts Options) Report {
 	}
 	user := c.discoverUser()
 	for _, input := range c.opts.Repos {
-		if ctx.Err() != nil {
+		if c.ctx.Err() != nil {
 			break
 		}
 		report.Repos = append(report.Repos, c.discoverRepo(input, user))
@@ -117,7 +124,7 @@ func AnyToolHome(opts Options) bool {
 }
 
 func (c *collector) home(dir string) ToolHome {
-	return ToolHome{Found: isDir(dir), Dir: c.display(dir)}
+	return ToolHome{Found: newWalker(nil).walk(dir).dir, Dir: c.display(dir)}
 }
 
 // display shortens a path under the home directory to start with "~".
@@ -147,9 +154,4 @@ func within(root, path string) (string, bool) {
 func fileID(path string) string {
 	sum := sha256.Sum256([]byte(path))
 	return hex.EncodeToString(sum[:])[:idLength]
-}
-
-// resolve follows symlinks, giving an empty string where that fails.
-func resolve(path string) string {
-	return walkLinks(path).resolved
 }

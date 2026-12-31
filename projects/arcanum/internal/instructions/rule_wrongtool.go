@@ -8,14 +8,15 @@ import (
 const wrongToolText = "Only Copilot reads the %s here, but %s ran in the last 30 days."
 
 // wrongToolRule reports each repository with Claude sessions and instruction
-// files of its own that only Copilot reads.
+// files of its own that only Copilot reads. One that was not looked through in
+// full is left out, since Claude may read a file that is not listed.
 //
 // The opposite case is not reported: Copilot sessions are not counted, and
 // Copilot reads CLAUDE.md too.
 func wrongToolRule(r Report) []Finding {
 	var findings []Finding
 	for _, repo := range r.Repos {
-		if repo.Sessions30d == 0 || len(repo.FileIDs) == 0 || claudeReadsAny(r, repo.FileIDs) {
+		if repo.partial || repo.Sessions30d == 0 || len(repo.FileIDs) == 0 || claudeReadsAny(r, repo.FileIDs) {
 			continue
 		}
 		findings = append(findings, Finding{

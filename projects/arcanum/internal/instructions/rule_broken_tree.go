@@ -1,0 +1,197 @@
+package instructions
+
+import (
+	"context"
+	"path"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+)
+
+const (
+	// maxTreeEntries bounds the listing of one repository's files, and
+	// maxTreeDepth how far below the root it goes, links included.
+	maxTreeEntries = 100000
+	maxTreeDepth   = 128
+)
+
+// unlistedDirs are not looked in for the files a glob matches.
+var unlistedDirs = map[string]bool{gitName: true, "node_modules": true, "worktrees": true}
+
+// treeDir is one directory of a repository and the files in it.
+type treeDir struct {
+	// rel is its path from the root, with forward slashes and one at the end,
+	// or empty for the root.
+	rel   string
+	files []string
+}
+
+// repoTree lists a repository's files, once and only when asked.
+type repoTree struct {
+	root string
+	// scope pays for the listing, and for matching against it.
+	scope *evalScope
+	// resolvedRoot is root with symlinks followed, once walked says it is.
+	resolvedRoot string
+	walked       bool
+	listed       bool
+	// dirs are the directories, in the order of their paths.
+	dirs []treeDir
+	// partial reports that not every file is listed, so that no glob can be
+	// said to match nothing.
+	partial bool
+	entries int
+}
+
+// resolved is the root with symlinks followed, looked up once.
+func (t *repoTree) resolved() string {
+	if !t.walked {
+		t.walked = true
+		t.resolvedRoot = t.scope.w.walk(t.root).resolved
+	}
+	return t.resolvedRoot
+}
+
+func (t *repoTree) list(ctx context.Context) {
+	if t.listed {
+		return
+	}
+	t.listed = true
+	t.walk(ctx, t.resolved(), "", nil)
+	slices.SortFunc(t.dirs, func(a, b treeDir) int { return strings.Compare(a.rel, b.rel) })
+}
+
+// stopped reports that the listing ends here, and so is partial.
+func (t *repoTree) stopped(ctx context.Context) bool {
+	return t.entries >= maxTreeEntries || ctx.Err() != nil || t.scope.m.over()
+}
+
+// walk lists the files under dir, a path with its links followed, following
+// symlinked directories that stay in the repository. rel is the way there from
+// the root, at most maxPathBytes long. above holds the directories being
+// walked, which ends a loop of links.
+func (t *repoTree) walk(ctx context.Context, dir, rel string, above []string) {
+	if slices.Contains(above, dir) {
+		return
+	}
+	// The directory is paid for before it is read, and before anything of it
+	// stays in memory.
+	_, inside := within(t.resolvedRoot, dir)
+	if !inside || len(above) >= maxTreeDepth || !t.scope.m.keep(len(rel)+len(above)) {
+		t.partial = true
+		return
+	}
+	entries, complete := t.scope.m.readDir(dir, maxTreeEntries-t.entries)
+	t.partial = t.partial || !complete
+	above = append(above, dir)
+	listing := treeDir{rel: rel}
+	for _, e := range entries {
+		if t.stopped(ctx) {
+			t.partial = true
+			break
+		}
+		t.entries++
+		if !e.mode.IsDir() && !e.isLink() {
+			listing.files = append(listing.files, e.name)
+			continue
+		}
+		t.enter(ctx, &listing, filepath.Join(dir, e.name), e, above)
+	}
+	t.dirs = append(t.dirs, listing)
+}
+
+// enter lists what the directory or the link at path, an entry of the
+// directory being listed, leads to.
+func (t *repoTree) enter(ctx context.Context, listing *treeDir, path string, e dirEntry, above []string) {
+	at := walk{resolved: path, dir: true}
+	if e.isLink() {
+		at = t.scope.w.walk(path)
+		// A link that leads out of the repository, or nowhere, makes the
+		// listing partial whatever is at its end: what the report says must
+		// not tell whether a path outside the repository exists.
+		if _, inside := within(t.resolved(), at.resolved); !inside {
+			t.partial = true
+			return
+		}
+	}
+	switch {
+	case !at.dir:
+		listing.files = append(listing.files, e.name)
+	case unlistedDirs[e.name]:
+	case len(listing.rel)+len(e.name) >= maxPathBytes:
+		t.partial = true
+	default:
+		t.walk(ctx, at.resolved, listing.rel+e.name+"/", above)
+	}
+}
+
+// match reports whether a file matches the glob, which is relative to baseDir.
+// told is false if the scope's budget or ctx ended the search.
+func (t *repoTree) match(ctx context.Context, g glob, baseDir string) (found, told bool) {
+	base := ""
+	if baseDir != "" {
+		base = baseDir + "/"
+	}
+	// Every match is in a directory whose path starts with that of the prefix.
+	within := path.Dir(base+g.prefix+"x") + "/"
+	if within == "./" {
+		within = ""
+	}
+	first := sort.Search(len(t.dirs), func(i int) bool { return t.dirs[i].rel >= within })
+	for _, dir := range t.dirs[first:] {
+		if !strings.HasPrefix(dir.rel, within) {
+			break
+		}
+		if found, told = t.matchIn(ctx, g, base, dir); found || !told {
+			return found, told
+		}
+	}
+	return false, true
+}
+
+// matchIn looks for a match among the files of one directory.
+func (t *repoTree) matchIn(ctx context.Context, g glob, base string, dir treeDir) (found, told bool) {
+	if !t.scope.m.spend(1) {
+		return false, false
+	}
+	for _, name := range dir.files {
+		if ctx.Err() != nil {
+			return false, false
+		}
+		if found, told = t.matches(g, base, dir.rel, name); found || !told {
+			return found, told
+		}
+	}
+	return false, true
+}
+
+// matches reports whether the file called name in the directory at rel matches
+// the glob under base. A file with another ending costs a unit or so, and its
+// path is not put together; any other costs its bytes times the glob's work.
+func (t *repoTree) matches(g glob, base, rel, name string) (matched, paid bool) {
+	if !t.scope.m.spend(1 + len(g.ends)/4) {
+		return false, false
+	}
+	if !slices.ContainsFunc(g.ends, func(end string) bool { return endsWith(rel, name, end) }) {
+		return false, true
+	}
+	if !t.scope.m.spend(partCost + (len(rel)+len(name))/lookupShare) {
+		return false, false
+	}
+	rest, under := strings.CutPrefix(rel+name, base)
+	if !under {
+		return false, true
+	}
+	return g.program.match(t.scope.m, rest)
+}
+
+// endsWith reports whether dir followed by name ends with suffix, without
+// putting them together.
+func endsWith(dir, name, suffix string) bool {
+	if len(suffix) <= len(name) {
+		return strings.HasSuffix(name, suffix)
+	}
+	cut := len(suffix) - len(name)
+	return suffix[cut:] == name && strings.HasSuffix(dir, suffix[:cut])
+}

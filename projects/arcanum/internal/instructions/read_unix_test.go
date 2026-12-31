@@ -22,7 +22,7 @@ func TestReadFIFODoesNotBlock(t *testing.T) {
 	if _, _, err := file.Read(); !errors.Is(err, ErrNotReadable) {
 		t.Errorf("Read error = %v", err)
 	}
-	if _, _, err := readCapped(file.Path()); !errors.Is(err, ErrNotReadable) {
-		t.Errorf("readCapped error = %v", err)
+	if _, _, err := newMeter(scopeBudget).readFile(file.Path()); !errors.Is(err, ErrNotReadable) {
+		t.Errorf("readFile error = %v", err)
 	}
 }

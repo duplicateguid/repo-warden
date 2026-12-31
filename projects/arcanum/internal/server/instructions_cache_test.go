@@ -1,11 +1,14 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -229,5 +232,42 @@ func TestCloseDuringAnInstructionsBuild(t *testing.T) {
 	report, err := waitBuild(t, build)
 	if !errors.Is(err, errStopping) || len(report.Files) != 0 {
 		t.Errorf("files %d, err = %v", len(report.Files), err)
+	}
+}
+
+// TestABuildLogsWhatItDidNotCover: a repository with more findings than the
+// report takes for one file is named in the log, since the report itself does
+// not say that some were left out.
+func TestABuildLogsWhatItDidNotCover(t *testing.T) {
+	f := newInstructionsFixture(t)
+	var log bytes.Buffer
+	f.server.logWriter = &log
+	paths := []string{f.repo}
+	if _, err := waitBuild(t, f.server.requestInstructions(paths)); err != nil {
+		t.Fatal(err)
+	}
+	if log.Len() != 0 {
+		t.Errorf("log = %q for a repository that was covered", log.String())
+	}
+	var imports strings.Builder
+	for i := range 200 {
+		_, _ = fmt.Fprintf(&imports, "@gone%d.md\n", i)
+	}
+	writeInstruction(t, filepath.Join(f.repo, "CLAUDE.md"), imports.String())
+	report, err := waitBuild(t, f.server.requestInstructions(paths))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := git.PathToID(f.repo)
+	if len(report.Findings) == 0 || len(report.Findings) >= 200 || !strings.Contains(log.String(), id) {
+		t.Errorf("%d findings, log = %q", len(report.Findings), log.String())
+	}
+}
+
+func TestCutShortNamesEachOnce(t *testing.T) {
+	report := instructions.Report{Repos: []instructions.Repo{{RepoID: "a"}}}
+	got := cutShort(report, []string{"b", "", "b"})
+	if want := []string{"b", usersFilesName}; !slices.Equal(got, want) {
+		t.Errorf("cut short = %v, want %v", got, want)
 	}
 }

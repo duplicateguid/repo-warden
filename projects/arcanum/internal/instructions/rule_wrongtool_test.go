@@ -54,7 +54,7 @@ func TestWrongToolRule(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			tt.repo.RepoID = wrongToolRepo
-			findings := wrongToolRule(Report{Files: files, Repos: []Repo{tt.repo}})
+			findings := wrongToolFindings(t.Context(), Report{Files: files, Repos: []Repo{tt.repo}}, newFileIndex(files))
 			if tt.want == "" {
 				if len(findings) != 0 {
 					t.Fatalf("findings = %+v", findings)
@@ -175,7 +175,49 @@ func TestWrongToolRuleOnDiscoveredRepo(t *testing.T) {
 	f.write("code/app/.github/copilot-instructions.md", "rules")
 	f.write(".claude/projects/"+projectSlug(f.repo)+"/s.jsonl", "")
 	report := Discover(t.Context(), Options{Home: f.home, Repos: []RepoInput{{ID: wrongToolRepo, Path: f.repo}}})
-	if got := wrongToolRule(report); len(got) != 1 {
+	if got := wrongToolRule(newEvaluation(t.Context(), report, ruleBudget)); len(got) != 1 {
 		t.Errorf("findings = %+v", got)
+	}
+}
+
+// TestWrongToolRuleHonoursEvaluationCtx runs the rule as rules() wires it, from
+// an evaluation: a done context stops it before the next repository.
+func TestWrongToolRuleHonoursEvaluationCtx(t *testing.T) {
+	files, ids := copilotFiles(1)
+	repos := []Repo{
+		{RepoID: "a", Sessions30d: 1, FileIDs: ids},
+		{RepoID: "b", Sessions30d: 1, FileIDs: ids},
+	}
+	report := Report{Files: files, Repos: repos}
+	tests := []struct {
+		name   string
+		budget int
+		want   int
+	}{
+		{name: "not done", budget: 2, want: 2},
+		{name: "done after the first repository", budget: 1, want: 1},
+		{name: "done before the first repository", budget: 0, want: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newEvaluation(&countingCtx{Context: t.Context(), budget: tt.budget}, report, ruleBudget)
+			if got := wrongToolRule(e); len(got) != tt.want {
+				t.Errorf("findings = %+v, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestRulesWireWrongToolRule checks the rule list holds this rule, so that a
+// done context stops it in an evaluation run.
+func TestRulesWireWrongToolRule(t *testing.T) {
+	files, ids := copilotFiles(1)
+	report := Report{Files: files, Repos: []Repo{{RepoID: "a", Sessions30d: 1, FileIDs: ids}}}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	for _, find := range rules() {
+		if got := find(newEvaluation(ctx, report, ruleBudget)); len(got) != 0 {
+			t.Errorf("rule found %+v with a done context", got)
+		}
 	}
 }

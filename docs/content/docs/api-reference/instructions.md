@@ -59,6 +59,8 @@ GET /api/instructions
 
 Tokens are an estimate: the bytes divided by four. A repository whose directory is gone is left out.
 
+A link from a repository's rules to a directory outside the repository, your home and the tools' directories is not followed, and at most 10,000 entries of one repository's rules directories are looked at. A repository's file that another one imports is listed as its own repository's.
+
 A report is made on the first request, after a [scan](../sync-and-scan/#scan), on a refresh, and when the tracked repositories have changed. A request waits only when there is no report for the repositories tracked now. `500` when the files cannot be listed.
 
 ## Refresh Instruction Files
@@ -83,7 +85,7 @@ Only an `id` of the current report is accepted, never a path. `truncated` is tru
 
 | Status | Why |
 |--------|-----|
-| `403` | The link leads to no file, or a repository links or imports the file from where it may not reach: outside itself, only Markdown and text files in your home or the tools' directories are read |
+| `403` | The link leads to no file or into a `.git` directory, or the file is not one whose content is read. A repository's own files are read whatever their name. Anything else, your own files included, must be Markdown or text (`.md`, `.markdown`, `.mdc`, `.txt`), and a repository reaches it only in your home or the tools' directories |
 | `404` | No such `id` in the report |
 | `409` | The file was removed, or its path leads to another file, since it was listed. Refresh the report |
 

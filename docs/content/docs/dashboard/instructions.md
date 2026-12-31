@@ -70,7 +70,7 @@ The files are read when the tab is first opened, after a scan of your repositori
 - a symbolic link whose target does not exist;
 - an `@path` import of a file that does not exist;
 - in a repository, a `paths` or `applyTo` pattern that matches no file;
-- in a repository with a Taskfile, a `task <name>` in a code block or code span that it does not define. Commands that change directory first, with `cd`, are not checked.
+- in a repository with a Taskfile, a `task <name>` in a code span, or in a code block of shell commands or without a language, that it does not define. A code span that changes directory with `cd` is not checked, nor is anything in a code block from the line with a `cd` to its end.
 
 A very large or unusual repository can reach one of the report's [limits](../../api-reference/instructions/#limits). It then gets fewer findings, never wrong ones: at most 50 of one kind for a file and 500 for a repository are shown. A repository that was not looked through in full says so under its name. Each repository has a few seconds at most, and the whole report a minute, so a repository cannot hold up the tab: when the time is over the report shows what was finished.
 

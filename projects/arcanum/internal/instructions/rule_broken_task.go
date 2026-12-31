@@ -34,13 +34,21 @@ type taskSet struct {
 	// unknown are the namespaces whose tasks could not be listed; "" is every
 	// name.
 	unknown []string
+	// size is the bytes of wildcards and unknown, which a lookup goes through.
+	size int
 }
 
 func (s *taskSet) add(name string) {
 	if strings.Contains(name, "*") {
 		s.wildcards = append(s.wildcards, name)
+		s.size += len(name)
 	}
 	s.names[name] = true
+}
+
+func (s *taskSet) addUnknown(prefix string) {
+	s.unknown = append(s.unknown, prefix)
+	s.size += len(prefix)
 }
 
 func (s *taskSet) has(name string) bool {
@@ -51,11 +59,24 @@ func (s *taskSet) has(name string) bool {
 	if slices.ContainsFunc(s.unknown, func(prefix string) bool { return strings.HasPrefix(name, prefix) }) {
 		return true
 	}
-	return slices.ContainsFunc(s.wildcards, func(wildcard string) bool {
-		expr := "^" + strings.ReplaceAll(regexp.QuoteMeta(wildcard), `\*`, ".*") + "$"
-		matched, err := regexp.MatchString(expr, name)
-		return err == nil && matched
-	})
+	return slices.ContainsFunc(s.wildcards, func(wildcard string) bool { return matchesWildcard(wildcard, name) })
+}
+
+// matchesWildcard reports whether name is pattern, in which each "*" stands
+// for any text.
+func matchesWildcard(pattern, name string) bool {
+	parts := strings.Split(pattern, "*")
+	last := len(parts) - 1
+	rest, ok := strings.CutPrefix(name, parts[0])
+	if !ok || last == 0 {
+		return ok && rest == ""
+	}
+	for _, part := range parts[1:last] {
+		if _, rest, ok = strings.Cut(rest, part); !ok {
+			return false
+		}
+	}
+	return strings.HasSuffix(rest, parts[last])
 }
 
 type taskfile struct {
@@ -69,23 +90,25 @@ type taskInclude struct {
 	Aliases  []string `yaml:"aliases"`
 }
 
-// taskLookup reads the Taskfiles of each directory once.
-type taskLookup map[string]*taskSet
-
-func newTaskLookup() taskLookup { return taskLookup{} }
+// taskLookup reads the Taskfiles of each directory of one repository once.
+type taskLookup struct {
+	sets map[string]*taskSet
+	// scope pays for looking for the Taskfiles and for reading them.
+	scope *evalScope
+}
 
 // at returns the tasks that can be run from dir in the repository at root, which
 // include those of the directories above it, or nil if there is no Taskfile.
-func (l taskLookup) at(ctx context.Context, root, dir string) *taskSet {
-	if set, ok := l[dir]; ok {
+func (l *taskLookup) at(ctx context.Context, root, dir string) *taskSet {
+	if set, ok := l.sets[dir]; ok {
 		return set
 	}
 	set := &taskSet{names: map[string]bool{}}
 	found := false
 	for at := dir; ; at = filepath.Dir(at) {
-		if file := taskfileIn(at); file != "" {
+		if file := l.taskfileIn(at); file != "" {
 			found = true
-			set.load(ctx, file, "", 0)
+			l.load(ctx, set, file, "", 0)
 		}
 		if _, ok := within(root, filepath.Dir(at)); !ok || at == root {
 			break
@@ -94,25 +117,36 @@ func (l taskLookup) at(ctx context.Context, root, dir string) *taskSet {
 	if !found {
 		set = nil
 	}
-	l[dir] = set
+	l.sets[dir] = set
 	return set
 }
 
-func taskfileIn(dir string) string {
+func (l *taskLookup) taskfileIn(dir string) string {
 	for _, name := range taskNames {
-		if p := filepath.Join(dir, name); present(p) {
+		if p := filepath.Join(dir, name); l.scope.w.present(p) {
 			return p
 		}
 	}
 	return ""
 }
 
-// load adds the tasks of the Taskfile at file under the namespace prefix.
-func (s *taskSet) load(ctx context.Context, file, prefix string, depth int) {
-	data, truncated, err := readCapped(file)
+// read returns the Taskfile at file, or false for one that cannot be read in
+// full.
+func (l *taskLookup) read(file string) (taskfile, bool) {
 	var parsed taskfile
-	if ctx.Err() != nil || err != nil || truncated || depth > maxIncludeDepth || yaml.Unmarshal(data, &parsed) != nil {
-		s.unknown = append(s.unknown, prefix)
+	at := l.scope.w.walk(file)
+	if !at.regular {
+		return parsed, false
+	}
+	data, truncated, err := l.scope.m.readFile(at.resolved)
+	return parsed, err == nil && !truncated && yaml.Unmarshal(data, &parsed) == nil
+}
+
+// load adds to s the tasks of the Taskfile at file under the namespace prefix.
+func (l *taskLookup) load(ctx context.Context, s *taskSet, file, prefix string, depth int) {
+	parsed, ok := l.read(file)
+	if ctx.Err() != nil || !ok || depth > maxIncludeDepth {
+		s.addUnknown(prefix)
 		return
 	}
 	for name, node := range parsed.Tasks {
@@ -128,11 +162,11 @@ func (s *taskSet) load(ctx context.Context, file, prefix string, depth int) {
 		}
 	}
 	for namespace, node := range parsed.Includes {
-		s.include(ctx, filepath.Dir(file), prefix, namespace, node, depth)
+		l.include(ctx, s, filepath.Dir(file), prefix, namespace, node, depth)
 	}
 }
 
-func (s *taskSet) include(ctx context.Context, dir, prefix, namespace string, node yaml.Node, depth int) {
+func (l *taskLookup) include(ctx context.Context, s *taskSet, dir, prefix, namespace string, node yaml.Node, depth int) {
 	var inc taskInclude
 	var err error
 	if node.Kind == yaml.ScalarNode {
@@ -148,30 +182,31 @@ func (s *taskSet) include(ctx context.Context, dir, prefix, namespace string, no
 		}
 		prefixes = append(prefixes, prefix+name+":")
 	}
-	file := includedFile(dir, inc.Taskfile)
+	file := l.includedFile(dir, inc.Taskfile)
 	for _, p := range prefixes {
 		if err != nil || file == "" {
-			s.unknown = append(s.unknown, p)
+			s.addUnknown(p)
 			continue
 		}
 		s.add(strings.TrimSuffix(p, ":"))
-		s.load(ctx, file, p, depth+1)
+		l.load(ctx, s, file, p, depth+1)
 	}
 }
 
 // includedFile is the local Taskfile an include names, or empty for one that
 // cannot be found: remote, templated or absent.
-func includedFile(dir, ref string) string {
+func (l *taskLookup) includedFile(dir, ref string) string {
 	if ref == "" || strings.Contains(ref, "{{") || strings.Contains(ref, "://") {
 		return ""
 	}
 	if !filepath.IsAbs(ref) {
 		ref = filepath.Join(dir, ref)
 	}
-	if isDir(ref) {
-		return taskfileIn(ref)
+	ref = filepath.Clean(ref)
+	if l.scope.w.walk(ref).dir {
+		return l.taskfileIn(ref)
 	}
-	if !present(ref) {
+	if !l.scope.w.present(ref) {
 		return ""
 	}
 	return ref
@@ -224,9 +259,9 @@ func namedTasks(text string) []string {
 }
 
 // undefinedTasks reports the tasks a file names that no Taskfile of its
-// repository defines. A repository without one gives nothing.
-func undefinedTasks(ctx context.Context, f File, root string, lookup taskLookup) []Finding {
-	text, ok := readText(f)
+// repository, which is at root, defines. A repository without one gives nothing.
+func (e *evaluation) undefinedTasks(f File, root string) []Finding {
+	text, ok := e.text(f)
 	if !ok {
 		return nil
 	}
@@ -238,13 +273,15 @@ func undefinedTasks(ctx context.Context, f File, root string, lookup taskLookup)
 	if f.BaseDir() != "" {
 		dir = filepath.Join(root, filepath.FromSlash(path.Clean(f.BaseDir())))
 	}
-	tasks := lookup.at(ctx, filepath.Clean(root), dir)
+	scope := e.scope(f.RepoID)
+	tasks := scope.tasks.at(e.ctx, filepath.Clean(root), dir)
 	if tasks == nil {
 		return nil
 	}
 	var findings []Finding
 	for _, name := range names {
-		if ctx.Err() != nil {
+		// A lookup goes through the wildcards, so it is paid for by their size.
+		if e.ctx.Err() != nil || !scope.m.spend(1+tasks.size) {
 			break
 		}
 		if tasks.has(name) {

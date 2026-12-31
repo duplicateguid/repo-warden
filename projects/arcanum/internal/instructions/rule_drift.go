@@ -18,18 +18,22 @@ var sharedSources = []string{
 
 // driftFindings reports repositories whose main instruction files say different
 // things and have no import between them to share any of it.
-func driftFindings(ctx context.Context, r Report) []Finding {
+func driftFindings(e *evaluation) []Finding {
 	files := map[string]File{}
-	for _, f := range r.Files {
+	for _, f := range e.report.Files {
 		files[f.ID] = f
 	}
 	var findings []Finding
-	for _, repo := range r.Repos {
-		if ctx.Err() != nil {
+	for _, repo := range e.report.Repos {
+		if e.ctx.Err() != nil {
 			break
 		}
-		sources, texts := sharedTexts(repo, files)
-		if len(texts) < 2 || importsAnother(ctx, sources, files) {
+		if repo.partial {
+			// Its imports may not all be known.
+			continue
+		}
+		sources, texts := e.sharedTexts(repo, files)
+		if len(texts) < 2 || e.stopped(repo.RepoID) || importsAnother(e.ctx, sources, files) {
 			continue
 		}
 		names := make([]string, len(sources))
@@ -43,7 +47,7 @@ func driftFindings(ctx context.Context, r Report) []Finding {
 
 // sharedTexts returns the repository's readable main files, in the order of
 // sharedSources, and their distinct texts.
-func sharedTexts(repo Repo, files map[string]File) ([]File, map[string]bool) {
+func (e *evaluation) sharedTexts(repo Repo, files map[string]File) ([]File, map[string]bool) {
 	var sources []File
 	texts := map[string]bool{}
 	for _, name := range sharedSources {
@@ -52,7 +56,7 @@ func sharedTexts(repo Repo, files map[string]File) ([]File, map[string]bool) {
 			if !ok || f.Name != name {
 				continue
 			}
-			if text, readable := readText(f); readable {
+			if text, readable := e.text(f); readable {
 				sources = append(sources, f)
 				texts[strings.TrimSpace(text)] = true
 			}
@@ -73,26 +77,24 @@ func importsAnother(ctx context.Context, sources []File, files map[string]File) 
 	})
 }
 
+// reaches reports whether an import of from, or of a file it imports, leads to
+// one of the targets. Where each import leads was found when the files were
+// listed, so that nothing is looked up here.
 func reaches(ctx context.Context, from File, files map[string]File, targets, visited map[string]bool) bool {
-	for _, imported := range from.Imports() {
+	for _, imported := range from.imports {
 		if ctx.Err() != nil {
 			return false
 		}
-		id := fileID(imported.Path)
-		next, ok := files[id]
-		// A listed file is resolved already, and resolving can cost much.
-		resolved := next.ResolvedPath()
-		if !ok {
-			resolved = resolve(imported.Path)
-		}
-		if resolved != "" && resolved != from.ResolvedPath() && targets[resolved] {
+		if imported.resolved != from.ResolvedPath() && targets[imported.resolved] {
 			return true
 		}
-		if ok && !visited[id] {
-			visited[id] = true
-			if reaches(ctx, next, files, targets, visited) {
-				return true
-			}
+		next, listed := files[fileID(imported.Path)]
+		if !listed || visited[next.ID] {
+			continue
+		}
+		visited[next.ID] = true
+		if reaches(ctx, next, files, targets, visited) {
+			return true
 		}
 	}
 	return false

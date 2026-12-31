@@ -11,6 +11,13 @@ func (f fixture) collector(ctx context.Context) *collector {
 	return newCollector(ctx, Options{Home: f.home}.withDefaults())
 }
 
+// scoped begins a new scope, as discovery does before it looks at its files.
+func (c *collector) scoped(root, repoID string) *scope {
+	s := newScope(root, repoID)
+	c.begin(s)
+	return s
+}
+
 func TestRuleWalkStops(t *testing.T) {
 	f := newFixture(t)
 	for i := range 5 {
@@ -32,7 +39,7 @@ func TestRuleWalkStops(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			c := f.collector(tc.ctx)
 			c.maxEntries = tc.max
-			s := newScope(f.repo, "app")
+			s := c.scoped(f.repo, "app")
 			dir := f.path("code/app/.claude/rules")
 			if got := c.markdownFiles(s, dir, markdownSuffix); len(got) != tc.want {
 				t.Errorf("files = %v, want %d", got, tc.want)
@@ -50,8 +57,8 @@ func TestRepoWalkCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	c := f.collector(ctx)
-	w := &repoWalk{c: c, s: newScope(f.repo, "app")}
-	w.walk(f.repo, "")
+	w := &repoWalk{c: c, s: c.scoped(f.repo, "app")}
+	w.walk("")
 	if len(c.files) != 0 {
 		t.Errorf("files = %v", c.files)
 	}
@@ -83,7 +90,8 @@ func TestRuleWalkLinkedDirectories(t *testing.T) {
 			for _, name := range tc.want {
 				want = append(want, f.path(rel+"/"+name))
 			}
-			got := f.collector(t.Context()).markdownFiles(newScope(f.repo, tc.repoID), f.path(rel), markdownSuffix)
+			c := f.collector(t.Context())
+			got := c.markdownFiles(c.scoped(f.repo, tc.repoID), f.path(rel), markdownSuffix)
 			if !slices.Equal(got, want) {
 				t.Errorf("files = %v, want %v", got, want)
 			}

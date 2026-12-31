@@ -2,11 +2,8 @@ package instructions
 
 import (
 	"errors"
-	"io"
 	"os"
-	"path/filepath"
 	"slices"
-	"syscall"
 )
 
 // MaxReadBytes is how much of a file is read to find imports and frontmatter,
@@ -44,77 +41,46 @@ func (f File) Imports() []Import { return slices.Clone(f.imports) }
 
 // Read returns up to MaxReadBytes of the file, and whether it was cut. It fails
 // with ErrNotReadable, or with ErrChanged when the path now leads elsewhere.
-func (f File) Read() (content []byte, truncated bool, err error) {
+func (f File) Read() (content []byte, truncated bool, err error) { return f.read(newWalker(nil)) }
+
+// read is Read with the path followed by w, whose meter pays.
+func (f File) read(w *walker) (content []byte, truncated bool, err error) {
 	if !f.readable {
 		return nil, false, ErrNotReadable
 	}
-	file, err := f.open()
+	file, info, err := f.open(w)
 	if err != nil {
 		return nil, false, err
 	}
 	defer func() { _ = file.Close() }()
-	return readLimited(file)
+	return w.m.content(file, info)
 }
 
 // open opens the inventoried file. The checks come after the opening, so that
-// what is read is the file they were made on.
-func (f File) open() (*os.File, error) {
-	file, info, err := openRegular(f.resolved)
-	now, evalErr := filepath.EvalSymlinks(f.path)
+// what is read is the file they were made on. The path is followed again by w,
+// the way it was when the file was listed.
+func (f File) open(w *walker) (*os.File, os.FileInfo, error) {
+	file, info, err := w.m.open(f.resolved)
 	switch {
-	case evalErr != nil || now != f.resolved:
+	case w.walk(f.path).resolved != f.resolved:
 		err = ErrChanged
-	case err == nil && !isSameFile(info, f.resolved):
+	case err == nil && !isSameFile(w.m, info, f.resolved):
 		err = ErrChanged
 	}
 	if err != nil {
 		if file != nil {
 			_ = file.Close()
 		}
-		return nil, err
-	}
-	return file, nil
-}
-
-// isSameFile reports whether path itself, not what a link there leads to, is the
-// file info describes.
-func isSameFile(info os.FileInfo, path string) bool {
-	current, err := os.Lstat(path)
-	return err == nil && os.SameFile(info, current)
-}
-
-// openRegular opens path if it is a regular file. It does not block on a FIFO.
-func openRegular(path string) (*os.File, os.FileInfo, error) {
-	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
-	if err != nil {
 		return nil, nil, err
-	}
-	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		_ = file.Close()
-		return nil, nil, ErrNotReadable
 	}
 	return file, info, nil
 }
 
-func readCapped(path string) ([]byte, bool, error) {
-	file, _, err := openRegular(path)
-	if err != nil {
-		return nil, false, err
-	}
-	defer func() { _ = file.Close() }()
-	return readLimited(file)
-}
-
-func readLimited(r io.Reader) ([]byte, bool, error) {
-	data, err := io.ReadAll(io.LimitReader(r, MaxReadBytes+1))
-	if err != nil {
-		return nil, false, err
-	}
-	if len(data) > MaxReadBytes {
-		return data[:MaxReadBytes], true, nil
-	}
-	return data, false, nil
+// isSameFile reports whether path itself, not what a link there leads to, is the
+// file info describes.
+func isSameFile(m *meter, info os.FileInfo, path string) bool {
+	current, err := m.lstat(path)
+	return err == nil && os.SameFile(info, current)
 }
 
 // File returns the file with the ID.

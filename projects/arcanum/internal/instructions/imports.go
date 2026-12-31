@@ -1,7 +1,6 @@
 package instructions
 
 import (
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -52,29 +51,42 @@ func proseLines(text string) []string {
 }
 
 // parseImports lists the imports in text, as written in a file at from. A
-// reference with no file there and no extension is taken to be a mention.
+// reference with no file there and no extension is taken to be a mention. The
+// list ends where the scope is stopped.
 func (c *collector) parseImports(from, text string) []Import {
 	var imports []Import
 	seen := map[string]bool{}
 	for _, line := range proseLines(text) {
 		for _, match := range importPattern.FindAllStringSubmatch(line, -1) {
-			if c.ctx.Err() != nil {
-				return imports
-			}
 			ref := strings.ReplaceAll(strings.TrimRight(match[1], trailingPunct), `\ `, " ")
 			if ref == "" || seen[ref] {
 				continue
 			}
 			seen[ref] = true
-			path := c.importPath(from, ref)
-			info, err := os.Stat(path)
-			exists := err == nil && info.Mode().IsRegular()
-			if exists || filepath.Ext(ref) != "" {
-				imports = append(imports, Import{Ref: ref, Path: path, Exists: exists})
+			imported, ok := c.importOf(from, ref)
+			if !ok {
+				return imports
+			}
+			if imported.Exists || filepath.Ext(ref) != "" {
+				imports = append(imports, imported)
 			}
 		}
 	}
 	return imports
+}
+
+// importOf is the import that ref makes in a file at from. It fails once the
+// scope is stopped, when whether the file exists cannot be told.
+func (c *collector) importOf(from, ref string) (Import, bool) {
+	if c.stopped() {
+		return Import{}, false
+	}
+	path := c.importPath(from, ref)
+	at := c.w.walk(path)
+	if !c.m.spend(keepCost + len(ref) + len(path)) {
+		return Import{}, false
+	}
+	return Import{Ref: ref, Path: path, Exists: at.regular, resolved: at.resolved}, true
 }
 
 func (c *collector) importPath(from, ref string) string {
@@ -95,19 +107,25 @@ func (c *collector) expand(s *scope, file *File, e entry) {
 
 // follow records what file imports. t is the rights of the reference that led to
 // it; what it imports gets those, narrowed to the repository that holds it and to
-// each that holds a link on the way to it.
+// each that holds a link on the way to it. A list of imports that the scope's
+// budget cut short is not kept, since its last entries would be reported as
+// missing.
 func (c *collector) follow(s *scope, file *File, e entry, t trust, depth int, visited map[string]int) {
-	if depth > maxImportDepth || !file.readable || c.ctx.Err() != nil {
+	if depth > maxImportDepth || !file.readable || c.stopped() {
 		return
 	}
-	data, _, err := readCapped(file.resolved)
+	data, _, err := c.m.readFile(file.resolved)
 	if err != nil {
 		return
 	}
-	file.imports = c.parseImports(file.path, string(data))
-	t = c.narrow(narrowByLinks(t, c.walkPath(s, file.path)), file.resolved)
-	for _, imported := range file.imports {
-		if c.ctx.Err() != nil || s.imports >= c.maxImports {
+	imports := c.parseImports(file.path, string(data))
+	if c.m.over() {
+		return
+	}
+	file.imports = imports
+	t = c.narrow(narrowByLinks(t, c.w.walk(file.path)), file.resolved)
+	for _, imported := range imports {
+		if c.stopped() || s.imports >= c.maxImports {
 			return
 		}
 		child := c.importEntry(s, file, imported, e, depth)

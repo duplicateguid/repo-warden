@@ -1,7 +1,6 @@
 package instructions
 
 import (
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -26,8 +25,23 @@ var (
 		"Taskfile.yml", "Taskfile.yaml", "Taskfile.dist.yml", "Taskfile.dist.yaml",
 		"Makefile", "makefile", "GNUmakefile", ".gitlab-ci.yml",
 	}
-	workflowPatterns = []string{"*.yml", "*.yaml"}
+	workflowSuffixes = []string{".yml", ".yaml"}
 )
+
+// names are the entries of a directory, in lower case, since some file systems
+// ignore case. They save looking for files that cannot be there.
+type names map[string]bool
+
+func namesOf(entries []dirEntry) names {
+	n := names{}
+	for _, e := range entries {
+		n[strings.ToLower(e.name)] = true
+	}
+	return n
+}
+
+// has reports whether the directory may hold name. Nil holds anything.
+func (n names) has(name string) bool { return n == nil || n[strings.ToLower(name)] }
 
 // repoWalk is the state of looking through one repository.
 type repoWalk struct {
@@ -41,8 +55,11 @@ type repoWalk struct {
 
 func (c *collector) discoverRepo(input RepoInput, user *scope) Repo {
 	s := newScope(input.Path, input.ID)
-	w := &repoWalk{c: c, s: s, hasMemory: c.memoryAtOrAbove(input.Path)}
-	w.walk(input.Path, "")
+	c.begin(s)
+	if s.resolvedRoot != "" {
+		w := &repoWalk{c: c, s: s, hasMemory: c.memoryAtOrAbove(input.Path)}
+		w.walk("")
+	}
 	c.shareLinked(s)
 	repo := Repo{
 		RepoID:      input.ID,
@@ -50,7 +67,8 @@ func (c *collector) discoverRepo(input RepoInput, user *scope) Repo {
 		Sessions30d: c.sessions30d(input.Path),
 		Tokens:      c.startTokens(user, s),
 		path:        input.Path,
-		automation:  hasAutomation(input.Path),
+		automation:  c.hasAutomation(input.Path),
+		partial:     c.m.over(),
 	}
 	for id := range s.own {
 		repo.FileIDs = append(repo.FileIDs, id)
@@ -70,16 +88,29 @@ func claudeMemory(dir string) []string {
 	}
 }
 
-func (c *collector) hasMemory(dir string) bool {
+// hasMemory reports whether dir has a CLAUDE.md of its own. in is what dir
+// holds, if that is known.
+func (c *collector) hasMemory(dir string, in names) bool {
 	userFile := filepath.Join(c.opts.ClaudeDir, claudeFileName)
 	return slices.ContainsFunc(claudeMemory(dir), func(p string) bool {
-		return p != userFile && present(p)
+		return p != userFile && c.holdsFile(dir, p, in)
 	})
+}
+
+// holdsFile reports whether there is a file at path, which is under dir. It
+// looks only if the first part of the way there is among what dir holds.
+func (c *collector) holdsFile(dir, path string, in names) bool {
+	rel, err := filepath.Rel(dir, path)
+	if err != nil {
+		return false
+	}
+	first, _, _ := strings.Cut(rel, separator)
+	return in.has(first) && c.w.present(path)
 }
 
 // memoryAtOrAbove looks at root and its ancestors up to the home directory.
 func (c *collector) memoryAtOrAbove(root string) bool {
-	if c.hasMemory(root) {
+	if c.hasMemory(root, nil) {
 		return true
 	}
 	if _, ok := within(c.opts.Home, root); !ok {
@@ -87,51 +118,52 @@ func (c *collector) memoryAtOrAbove(root string) bool {
 	}
 	for dir := root; dir != filepath.Clean(c.opts.Home); {
 		dir = filepath.Dir(dir)
-		if c.hasMemory(dir) {
+		if c.hasMemory(dir, nil) {
 			return true
 		}
 	}
 	return false
 }
 
-// walk visits dir, whose path relative to the root is rel, and those below it,
-// leaving out other repositories and linked worktrees. It stops once the
-// collector's context is done.
-func (w *repoWalk) walk(dir, rel string) {
+// walk visits the directory at rel, a path with forward slashes from the root,
+// and those below it, leaving out other repositories and linked worktrees. It
+// stops once the scope is stopped. The directories are real ones, so that the
+// root with its links followed leads to them.
+func (w *repoWalk) walk(rel string) {
 	w.dirs++
-	if w.dirs > maxRepoDirs || w.c.ctx.Err() != nil {
+	if w.dirs > maxRepoDirs || w.c.stopped() {
 		return
 	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
+	entries, complete := w.c.m.readDir(filepath.Join(w.s.resolvedRoot, filepath.FromSlash(rel)), maxDirEntries)
+	in := namesOf(entries)
+	if rel != "" && in.has(gitName) {
 		return
 	}
-	w.visit(dir, rel)
+	if !complete {
+		// What was not listed may be there.
+		in = nil
+	}
+	w.visit(filepath.Join(w.s.root, filepath.FromSlash(rel)), rel, in)
 	for _, e := range entries {
-		name := e.Name()
-		if !e.IsDir() || strings.HasPrefix(name, ".") || skippedDirs[name] {
+		if !e.mode.IsDir() || strings.HasPrefix(e.name, ".") || skippedDirs[e.name] {
 			continue
 		}
-		sub := filepath.Join(dir, name)
-		if _, err := os.Lstat(filepath.Join(sub, gitName)); err == nil {
-			continue
-		}
-		w.walk(sub, path.Join(rel, name))
+		w.walk(path.Join(rel, e.name))
 	}
 }
 
-// visit records the files of one directory. Claude's come first, so that what
-// they import is known before AGENTS.md is placed.
-func (w *repoWalk) visit(dir, rel string) {
-	w.addClaude(dir, rel)
-	w.addAgents(dir, rel)
-	w.addCopilot(dir, rel)
+// visit records the files of one directory, which holds in. Claude's come
+// first, so that what they import is known before AGENTS.md is placed.
+func (w *repoWalk) visit(dir, rel string, in names) {
+	w.addClaude(dir, rel, in)
+	w.addAgents(dir, rel, in)
+	w.addCopilot(dir, rel, in)
 }
 
-func (w *repoWalk) addClaude(dir, rel string) {
+func (w *repoWalk) addClaude(dir, rel string, in names) {
 	claudeDir := filepath.Join(dir, claudeDirName)
 	for _, p := range []string{filepath.Join(dir, claudeFileName), filepath.Join(claudeDir, claudeFileName)} {
-		if p != filepath.Join(w.c.opts.ClaudeDir, claudeFileName) {
+		if p != filepath.Join(w.c.opts.ClaudeDir, claudeFileName) && w.c.holdsFile(dir, p, in) {
 			w.c.addInstructions(w.s, p, placed(always(ToolClaude, ToolCopilot), rel))
 		}
 	}
@@ -139,12 +171,14 @@ func (w *repoWalk) addClaude(dir, rel string) {
 	if rel == "" {
 		local.loads = LoadsLocal
 	}
-	w.c.addInstructions(w.s, filepath.Join(dir, localFileName), local)
-	if claudeDir == filepath.Clean(w.c.opts.ClaudeDir) {
+	if in.has(localFileName) {
+		w.c.addInstructions(w.s, filepath.Join(dir, localFileName), local)
+	}
+	if claudeDir == filepath.Clean(w.c.opts.ClaudeDir) || !in.has(claudeDirName) {
 		return
 	}
 	for _, p := range w.c.markdownFiles(w.s, filepath.Join(claudeDir, rulesDirName), markdownSuffix) {
-		if w.c.ctx.Err() != nil {
+		if w.c.stopped() {
 			return
 		}
 		w.c.addInstructions(w.s, p, w.c.ruleEntry(w.s, p, rel))
@@ -153,25 +187,30 @@ func (w *repoWalk) addClaude(dir, rel string) {
 
 // addAgents records AGENTS.md files. Claude reads one only where no CLAUDE.md
 // takes its place.
-func (w *repoWalk) addAgents(dir, rel string) {
+func (w *repoWalk) addAgents(dir, rel string, in names) {
 	tools := []Tool{ToolCopilot}
-	if !w.hasMemory && (rel == "" || !w.c.hasMemory(dir)) {
+	if !w.hasMemory && (rel == "" || !w.c.hasMemory(dir, in)) {
 		tools = []Tool{ToolClaude, ToolCopilot}
 	}
-	w.c.addInstructions(w.s, filepath.Join(dir, agentsFileName), placed(always(tools...), rel))
-	if len(tools) > 1 {
+	if in.has(agentsFileName) {
+		w.c.addInstructions(w.s, filepath.Join(dir, agentsFileName), placed(always(tools...), rel))
+	}
+	if len(tools) > 1 && in.has(claudeDirName) {
 		claudeOnly := placed(always(ToolClaude), rel)
 		w.c.addInstructions(w.s, filepath.Join(dir, claudeDirName, agentsFileName), claudeOnly)
 	}
 }
 
-func (w *repoWalk) addCopilot(dir, rel string) {
+func (w *repoWalk) addCopilot(dir, rel string, in names) {
+	if !in.has(githubDirName) {
+		return
+	}
 	github := filepath.Join(dir, githubDirName)
 	if rel == "" {
 		w.c.addInstructions(w.s, filepath.Join(github, copilotFileName), always(ToolCopilot))
 	}
 	for _, p := range w.c.markdownFiles(w.s, filepath.Join(github, instructionsDirName), instructionsSuffix) {
-		if w.c.ctx.Err() != nil {
+		if w.c.stopped() {
 			return
 		}
 		w.c.add(w.s, p, w.c.applyToEntry(w.s, p, rel), w.s.trust())
@@ -216,17 +255,19 @@ func (c *collector) startTokens(user, repo *scope) map[Tool]int {
 	return tokens
 }
 
-func hasAutomation(root string) bool {
+// hasAutomation reports a Taskfile, a Makefile or a CI workflow at root.
+func (c *collector) hasAutomation(root string) bool {
 	for _, name := range taskfiles {
-		if present(filepath.Join(root, name)) {
+		if c.w.present(filepath.Join(root, name)) {
 			return true
 		}
 	}
-	for _, pattern := range workflowPatterns {
-		matches, err := filepath.Glob(filepath.Join(root, githubDirName, "workflows", pattern))
-		if err == nil && len(matches) > 0 {
-			return true
-		}
+	workflows := c.w.walk(filepath.Join(root, githubDirName, "workflows"))
+	if !workflows.dir {
+		return false
 	}
-	return false
+	entries, _ := c.m.readDir(workflows.resolved, maxDirEntries)
+	return slices.ContainsFunc(entries, func(e dirEntry) bool {
+		return slices.Contains(workflowSuffixes, filepath.Ext(e.name))
+	})
 }

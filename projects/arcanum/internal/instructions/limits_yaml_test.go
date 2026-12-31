@@ -142,13 +142,20 @@ func taskRepo(t *testing.T, names string, taskfiles map[string]string) (fixture,
 	for rel, text := range taskfiles {
 		f.write("code/app/"+rel, text)
 	}
-	return f, f.discover()
+	return f, f.untimed()
+}
+
+// untimed is discover with a clock that stands still, so that only the work
+// counts, however slow the machine.
+func (f fixture) untimed() Report {
+	return f.capped(func(c *collector) { c.clock = tickingClock(0) })
 }
 
 // brokenRun runs the Broken rule alone, and gives its findings and its meter.
 func brokenRun(t *testing.T, report Report, budget int) ([]Finding, *evaluation) {
 	t.Helper()
 	e := newEvaluation(t.Context(), report, flat(budget))
+	e.clock = tickingClock(0)
 	return brokenFindings(e), e
 }
 
@@ -276,7 +283,7 @@ func TestATaskfileIsReadOnce(t *testing.T) {
 		for i := range dirs {
 			f.write(fmt.Sprintf("code/app/pkg%03d/AGENTS.md", i), "`task build` `task gone`\n")
 		}
-		found, e := brokenRun(t, f.discover(), brokenBudget)
+		found, e := brokenRun(t, f.untimed(), brokenBudget)
 		if len(found) != dirs {
 			t.Fatalf("%d findings for %d directories", len(found), dirs)
 		}

@@ -3,6 +3,7 @@ package instructions
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -24,8 +25,9 @@ type ruleWalk struct {
 }
 
 // markdownFiles lists the files with the suffix under dir, following symlinked
-// directories once each. A repository's links are followed only inside it, the
-// home and the tools' directories. It lists nothing once the collector's context
+// directories once each. A repository's links, those the user's directories lead
+// through included, are followed only inside it, the home and the tools'
+// directories. It lists nothing once the collector's context
 // is done.
 func (c *collector) markdownFiles(s *scope, dir, suffix string) []string {
 	w := &ruleWalk{c: c, s: s, suffix: suffix, seen: map[string]bool{}}
@@ -40,17 +42,20 @@ func (w *ruleWalk) stopped() bool {
 	return w.c.ctx.Err() != nil || w.s.entries >= w.c.maxEntries
 }
 
-// mayEnter reports whether the walk reads the directory that resolves so.
-func (w *ruleWalk) mayEnter(resolved string) bool {
+// mayEnter reports whether the walk reads dir, which resolves so. The scope's
+// repository, and each that holds a link on the way, has to reach it.
+func (w *ruleWalk) mayEnter(dir, resolved string) bool {
 	if resolved == "" || w.seen[resolved] {
 		return false
 	}
-	return w.s.repoID == "" || w.c.reachable(w.s.resolvedRoot, resolved)
+	return !slices.ContainsFunc(w.c.narrowByLinks(w.s.trust(), dir).roots, func(root string) bool {
+		return !w.c.reachable(root, resolved)
+	})
 }
 
 func (w *ruleWalk) walk(dir string, depth int) {
-	resolved := resolve(dir)
-	if w.stopped() || depth > maxRuleDepth || !w.mayEnter(resolved) {
+	resolved := w.c.walkPath(dir).resolved
+	if w.stopped() || depth > maxRuleDepth || !w.mayEnter(dir, resolved) {
 		return
 	}
 	w.seen[resolved] = true

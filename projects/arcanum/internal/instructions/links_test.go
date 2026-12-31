@@ -2,6 +2,7 @@ package instructions
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 )
@@ -107,6 +108,14 @@ func TestLinksThatStayServed(t *testing.T) {
 		f.link(f.path("dotfiles/claude"), ".claude")
 		f.assertServed(f.discover(), userMain, true)
 	})
+	t.Run("a rule of the tools' directory links to text anywhere", func(t *testing.T) {
+		outside := newFixture(t)
+		outside.write("notes.md", "x")
+		f := newFixture(t)
+		f.write(".claude/.git/HEAD", "ref")
+		f.link(outside.path("notes.md"), ".claude/rules/a.md")
+		f.assertServed(f.discover(), ".claude/rules/a.md", true)
+	})
 	t.Run("a repository links to text in another", func(t *testing.T) {
 		f := newFixture(t)
 		f.write(hostileGit, "ref")
@@ -126,6 +135,16 @@ func TestLinksThatStayServed(t *testing.T) {
 	})
 }
 
+func TestLinksThroughAHomeThatIsARepository(t *testing.T) {
+	disk := newFixture(t)
+	disk.write("d/CLAUDE.md", "x")
+	f := newFixture(t)
+	f.write(".git/HEAD", "ref")
+	f.link(disk.path("d"), "dotfiles")
+	f.link(f.path("dotfiles/CLAUDE.md"), userMain)
+	f.assertServed(f.discover(), userMain, true)
+}
+
 func TestLinksOnTheWay(t *testing.T) {
 	f := newFixture(t)
 	f.write("real/sub/a.md", "x")
@@ -143,14 +162,42 @@ func TestLinksOnTheWay(t *testing.T) {
 		for _, link := range want {
 			paths = append(paths, f.path(link))
 		}
-		if got := linksOnTheWay(f.path(rel)); !slices.Equal(got, paths) {
-			t.Errorf("linksOnTheWay(%s) = %v, want %v", rel, got, paths)
+		if got := walkLinks(f.path(rel)).links; !slices.Equal(got, paths) {
+			t.Errorf("walkLinks(%s).links = %v, want %v", rel, got, paths)
 		}
 	}
-	if got := linksOnTheWay(f.path("loop.md")); len(got) != maxLinks {
-		t.Errorf("a loop gives %d links, want the limit of %d", len(got), maxLinks)
+	if got := walkLinks(f.path("loop.md")); got.resolved != "" || got.links != nil {
+		t.Errorf("a loop gives %+v, want nothing", got)
 	}
 	if _, err := os.Stat(f.path("real/up.md")); err != nil {
 		t.Errorf("the system does not follow the same links: %v", err)
+	}
+}
+
+// TestWalkLinksResolvesAsTheSystemDoes compares with filepath.EvalSymlinks,
+// which File.open checks the resolved path against.
+func TestWalkLinksResolvesAsTheSystemDoes(t *testing.T) {
+	f := newFixture(t)
+	f.write("real/sub/a.md", "x")
+	f.link("real/sub", "dir")
+	f.link(f.path("real/sub/a.md"), "file.md")
+	f.link("file.md/", "slash.md")
+	f.link("dir/", "todir")
+	f.link("nowhere", "dangling")
+	for _, rel := range []string{
+		"real/sub/a.md", "dir/a.md", "dir/../sub/./a.md", "file.md", "todir/a.md",
+		"slash.md", "file.md/..", "real/sub/a.md/", "dangling", "missing/../file.md", ".",
+	} {
+		path := f.home + "/" + rel
+		want, err := filepath.EvalSymlinks(path)
+		if err != nil {
+			want = ""
+		}
+		if got := resolve(path); got != want {
+			t.Errorf("resolve(%s) = %q, want %q", rel, got, want)
+		}
+	}
+	if got := resolve(""); got != "" {
+		t.Errorf("resolve of nothing = %q", got)
 	}
 }

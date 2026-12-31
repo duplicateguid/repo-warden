@@ -68,7 +68,7 @@ The files are read when the tab is first opened, after a scan of your repositori
 **Broken** covers:
 
 - a symbolic link whose target does not exist;
-- an `@path` import of a file that does not exist, where the reference reads as a file rather than a handle, a package or a version ([how that is told](../../api-reference/instructions/#limits));
+- an `@path` import of a file that does not exist, where the reference reads as a file rather than a handle, a package or a version, and has no emphasis or HTML attached to it ([how that is told](../../api-reference/instructions/#limits));
 - in a repository, a `paths` or `applyTo` pattern that matches no file. Here `*` stays within one directory, while Claude Code lets `*.md` match at any depth: write `**/*.md` for that;
 - in a repository with a Taskfile, a `task <name>` in a code span, or in a code block of shell commands or without a language, that it does not define. A code span that changes directory with `cd` is not checked, nor is anything in a code block from the line with a `cd` to its end.
 

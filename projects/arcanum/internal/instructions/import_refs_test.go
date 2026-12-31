@@ -48,6 +48,9 @@ func TestImportsAreReadAsMarkdown(t *testing.T) {
 	f := newFixture(t)
 	f.write("code/app/a.md", "a")
 	f.write("code/app/john.smith", "j")
+	f.write("code/app/AGENTS.md", "rules")
+	const bare, path = "AGENTS.md", "./AGENTS.md"
+	named, explicit := []string{bare}, []string{path}
 	cases := []struct {
 		name string
 		text string
@@ -89,6 +92,32 @@ func TestImportsAreReadAsMarkdown(t *testing.T) {
 		{"missing text file", "@docs/x.md @x.json", []string{"docs/x.md", "x.json"}},
 		{"fragment", "See @a.md#part, and @a.md.", []string{"a.md"}},
 		{"fragment alone", "@#123", nil},
+		{"strong emphasis", "**See @./AGENTS.md**", explicit},
+		{"emphasis", "*see @./AGENTS.md*", explicit},
+		{"underscore emphasis", "_see @./AGENTS.md_", explicit},
+		{"strikethrough", "~~see @./AGENTS.md~~", explicit},
+		{"line break tag", "@./AGENTS.md<br>", explicit},
+		{"cell without a space", "| see @./AGENTS.md|", explicit},
+		{"ellipsis", "@./AGENTS.md…", explicit},
+		{"entity", "@./AGENTS.md&nbsp;x", explicit},
+		{"hard line break", "see @./AGENTS.md\\\nx", explicit},
+		{"emphasis and a full stop", "**See @./AGENTS.md**.", explicit},
+		{"name in strong emphasis", "**See @AGENTS.md**", named},
+		{"emphasis before the sign", "**@AGENTS.md**", named},
+		{"other marks before the sign", "_@AGENTS.md_ ~~@a.md~~", []string{bare, "a.md"}},
+		{"brackets before the sign", "(@AGENTS.md) [@a.md]", []string{bare, "a.md"}},
+		{"cell and tag before the sign", "|@AGENTS.md|\n<br>@a.md</br>", []string{bare, "a.md"}},
+		{"link text", "[see @AGENTS.md](x)", named},
+		{"reference link text", "[see @AGENTS.md][x]", named},
+		{"tail after the plain one", "@AGENTS.md **@AGENTS.md**", named},
+		{"plain one after the tail", "**@AGENTS.md** @AGENTS.md", named},
+		{"missing with a tail", "**@./x.md** @docs/y.md<br>", nil},
+		{"missing with a tail and without", "**@./x.md** @./x.md", []string{"./x.md"}},
+		{"comment opened in a code span", "Use `<!--` to open.\n@AGENTS.md\nand `-->` to close.", named},
+		{"backtick in a comment", "<!-- ` -->\n@a.md `", []string{"a.md"}},
+		{"comment opened in a span, then a comment", "`<!--` <!-- @x.md --> @a.md", []string{"a.md"}},
+		{"span closed inside a comment", "` <!-- ` @a.md -->", []string{"a.md"}},
+		{"unclosed comment", "<!-- @a.md", []string{"a.md"}},
 	}
 	c := f.collector(t.Context())
 	c.scoped(f.repo, "app")

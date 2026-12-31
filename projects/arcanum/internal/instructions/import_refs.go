@@ -8,18 +8,23 @@ import (
 )
 
 var (
-	// importPattern matches an "@path" at the start of a line or after a space;
-	// a backslash escapes a space in the path.
-	importPattern = regexp.MustCompile(`(?:^|\s)@((?:\\ |[^\s"'` + "`" + `])+)`)
+	// importPattern matches an "@path" at the start of a line, after a space, a
+	// "|" of a table or an HTML tag, with any emphasis or brackets that open
+	// there; a backslash escapes a space in the path.
+	importPattern = regexp.MustCompile(`(?:^|\s|\||<[^<>]*>)[*_~(\[{]*@((?:\\ |[^\s"'` + "`" + `])+)`)
 	// codeSpan is a code span within one line, as the task rule reads one.
 	codeSpan    = regexp.MustCompile("`[^`\n]*`")
-	htmlComment = regexp.MustCompile(`(?s)<!--.*?-->`)
 	listMarker  = regexp.MustCompile(`^[ \t]*(?:[-+*]|\d{1,9}[.)])(?:[ \t]+|$)`)
 	fenceOpener = regexp.MustCompile("^[ \t]*(`{3,}|~{3,})(.*)$")
 	// blockStart matches a line that no code span reaches into from above.
 	blockStart    = regexp.MustCompile(`^[ \t]*(?:#{1,6}(?:[ \t]|$)|\||(?:[-+*]|\d{1,9}[.)])[ \t])`)
 	heading       = regexp.MustCompile(`^ {0,3}#{1,6}(?:[ \t]|$)`)
 	trailingPunct = ".,;:!?)]}>"
+	// tailMarks are what emphasis, a table cell, a hard line break and an
+	// ellipsis put right after a reference.
+	tailMarks = trailingPunct + `*_~|\…`
+	// markupStarts begin what HTML or a Markdown link puts right after one.
+	markupStarts  = []string{"<", "&", "](", "]["}
 	homeRefPrefix = "~/"
 	// pathPrefixes start a reference that can only be meant as a path.
 	pathPrefixes = []string{homeRefPrefix, "./", "../", "/"}
@@ -151,58 +156,115 @@ func proseLines(text string) []string {
 	for i, line := range lines {
 		lines[i] = b.prose(line)
 	}
-	lines = strings.Split(htmlComment.ReplaceAllString(strings.Join(lines, "\n"), ""), "\n")
-	return withoutSpans(lines)
+	prose := strings.Join(lines, "\n")
+	return strings.Split(withoutInline(prose, codeSpans(prose, lines)), "\n")
 }
 
-// withoutSpans removes code spans, which may run over several lines of one
-// block but not from one block into another.
-func withoutSpans(lines []string) []string {
-	var out []string
-	start := 0
+// codeSpans lists where a code span of text, which lines make up, would start
+// and end for each string of backticks that would open one, in order. A span may
+// run over several lines of one block but not from one block into another.
+func codeSpans(text string, lines []string) [][2]int {
+	var spans [][2]int
+	// from is where the open block starts in text, and at where the line does.
+	from, at := 0, 0
 	flush := func(end int) {
-		if end > start {
-			block := stripSpans(strings.Join(lines[start:end], "\n"))
-			out = append(out, strings.Split(block, "\n")...)
+		if end > from {
+			spans, from = appendSpans(spans, text[from:end], from), end
 		}
-		start = end
 	}
-	for i, line := range lines {
-		text := strings.TrimLeft(line, " \t")
+	for _, line := range lines {
+		next := at + len(line) + 1
+		body := strings.TrimLeft(line, " \t")
 		switch {
-		case strings.TrimSpace(text) == "":
-			flush(i)
-			start = i + 1
-		case (text[0] == '#' || text[0] == '|' || strings.IndexByte(listStarts, text[0]) >= 0) && blockStart.MatchString(line):
-			flush(i)
-			if text[0] == '#' && heading.MatchString(line) {
-				flush(i + 1)
+		case strings.TrimSpace(body) == "":
+			flush(at)
+			from = next
+		case (body[0] == '#' || body[0] == '|' || strings.IndexByte(listStarts, body[0]) >= 0) && blockStart.MatchString(line):
+			flush(at)
+			if body[0] == '#' && heading.MatchString(line) {
+				flush(at + len(line))
 			}
 		}
+		at = next
 	}
-	flush(len(lines))
-	return out
+	flush(len(text))
+	return spans
 }
 
-// stripSpans replaces each code span of block with a space. A span runs from a
-// string of backticks to the next one of the same length; a string with no such
-// partner is text. The work is linear in the length of block.
-func stripSpans(block string) string {
+// appendSpans adds the spans of block, which is at offset of its text. A span
+// runs from a string of backticks to the next one of the same length; a string
+// with no such partner is text. The work is linear in the length of block.
+func appendSpans(spans [][2]int, block string, offset int) [][2]int {
 	runs := backtickRuns(block)
-	closer := closers(block, runs)
-	var out strings.Builder
-	kept := 0
-	for i := 0; i < len(runs); i++ {
-		end := closer[i]
-		if end < 0 {
-			continue
+	for i, end := range closers(block, runs) {
+		if end >= 0 {
+			spans = append(spans, [2]int{offset + opening(block, runs[i]), offset + runs[end][1]})
 		}
-		_, _ = out.WriteString(block[kept:opening(block, runs[i])])
-		_ = out.WriteByte(' ')
-		kept, i = runs[end][1], end
 	}
-	_, _ = out.WriteString(block[kept:])
-	return out.String()
+	return spans
+}
+
+// withoutInline removes comments from text, and puts a space for each code span,
+// in one pass from the left, so that the one that starts first wins, as Markdown
+// has it: a "<!--" in a span opens no comment, and a backtick in a comment opens
+// no span.
+func withoutInline(text string, spans [][2]int) string {
+	var out strings.Builder
+	comments := commentFinder{opens: finder{text, commentOpen, -1}, closes: finder{text, commentClose, -1}}
+	kept := 0
+	for {
+		for len(spans) > 0 && spans[0][0] < kept {
+			spans = spans[1:]
+		}
+		start, end, found := comments.from(kept)
+		switch {
+		case found && (len(spans) == 0 || start < spans[0][0]):
+			_, _ = out.WriteString(text[kept:start])
+			kept = end
+		case len(spans) > 0:
+			_, _ = out.WriteString(text[kept:spans[0][0]])
+			_ = out.WriteByte(' ')
+			kept = spans[0][1]
+		default:
+			_, _ = out.WriteString(text[kept:])
+			return out.String()
+		}
+	}
+}
+
+// commentFinder finds the comments of a text from the left.
+type commentFinder struct{ opens, closes finder }
+
+// from is where the first comment at or after pos starts and ends. A "<!--"
+// with no "-->" after it is text.
+func (c *commentFinder) from(pos int) (start, end int, found bool) {
+	size := len(c.opens.text)
+	if start = c.opens.from(pos); start == size {
+		return 0, 0, false
+	}
+	if end = c.closes.from(start + len(commentOpen)); end == size {
+		return 0, 0, false
+	}
+	return start, end + len(commentClose), true
+}
+
+// finder finds a string at or after positions that never go back, so that the
+// text is gone through once.
+type finder struct {
+	text, sought string
+	// at is the last place found, the length of text for none and -1 before
+	// the first search.
+	at int
+}
+
+func (f *finder) from(pos int) int {
+	if f.at < pos {
+		f.at = len(f.text)
+		if i := strings.Index(f.text[pos:], f.sought); i >= 0 {
+			f.at = pos + i
+		}
+	}
+	return f.at
 }
 
 // backtickRuns is where each string of backticks in block starts and ends.
@@ -277,14 +339,7 @@ func (c *collector) parseImports(from, text string) []Import {
 			continue
 		}
 		for _, match := range importPattern.FindAllStringSubmatch(line, -1) {
-			ref := refOf(match[1])
-			if ref == "" || len(ref) > maxPathBytes || seen[ref] {
-				continue
-			}
-			// A copy, so that the reference does not keep the whole text.
-			ref = strings.Clone(ref)
-			seen[ref] = true
-			imported, ok := c.importOf(from, ref)
+			imported, ok := c.matchedImport(from, match[1], seen)
 			if !ok {
 				return imports
 			}
@@ -296,11 +351,54 @@ func (c *collector) parseImports(from, text string) []Import {
 	return imports
 }
 
-// refOf is the path that a matched reference names: without the punctuation
-// that follows it and without a "#" part, which points inside the file.
-func refOf(match string) string {
-	path, _, _ := strings.Cut(strings.TrimRight(match, trailingPunct), "#")
-	return strings.ReplaceAll(strings.TrimRight(path, trailingPunct), `\ `, " ")
+// matchedImport is the import that a match of importPattern makes in a file at
+// from, or none for one in seen or one that is a mention. A reference that leads
+// nowhere is looked up again without what Markdown or HTML may have put after
+// it, and is a mention if that is no file either: the report cannot tell which
+// of the two was meant. It fails once the scope is stopped.
+func (c *collector) matchedImport(from, match string, seen map[string]bool) (Import, bool) {
+	ref := refOf(match, trailingPunct)
+	if !unseen(ref, seen) {
+		return Import{}, true
+	}
+	// A copy, so that the reference does not keep the whole text.
+	ref = strings.Clone(ref)
+	seen[ref] = true
+	imported, ok := c.importOf(from, ref)
+	bare := refOf(withoutMarkup(match), tailMarks)
+	if !ok || imported.Exists || imported.dir || bare == ref {
+		return imported, ok
+	}
+	if !unseen(bare, seen) {
+		return Import{}, true
+	}
+	found, ok := c.importOf(from, strings.Clone(bare))
+	if !ok || !found.Exists {
+		// Not noted in seen: the same path with nothing after it is judged by
+		// itself.
+		return Import{}, ok
+	}
+	seen[found.Ref] = true
+	return found, true
+}
+
+func unseen(ref string, seen map[string]bool) bool {
+	return ref != "" && len(ref) <= maxPathBytes && !seen[ref]
+}
+
+// withoutMarkup is match up to the first thing that HTML or a link starts with.
+func withoutMarkup(match string) string {
+	for _, start := range markupStarts {
+		match, _, _ = strings.Cut(match, start)
+	}
+	return match
+}
+
+// refOf is the path that a matched reference names: without the characters of
+// tail that follow it and without a "#" part, which points inside the file.
+func refOf(match, tail string) string {
+	path, _, _ := strings.Cut(strings.TrimRight(match, tail), "#")
+	return strings.ReplaceAll(strings.TrimRight(path, tail), `\ `, " ")
 }
 
 // meant reports whether the reference is taken for an import: it names a

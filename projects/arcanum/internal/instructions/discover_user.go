@@ -13,12 +13,18 @@ func (c *collector) discoverUser() *scope {
 	claude := newScope(c.opts.ClaudeDir, "")
 	c.addInstructions(claude, filepath.Join(c.opts.ClaudeDir, claudeFileName), always(ToolClaude))
 	for _, path := range c.markdownFiles(claude, filepath.Join(c.opts.ClaudeDir, rulesDirName), markdownSuffix) {
+		if c.ctx.Err() != nil {
+			break
+		}
 		c.addInstructions(claude, path, c.ruleEntry(claude, path, ""))
 	}
 	copilot := newScope(c.opts.CopilotDir, "")
 	c.addInstructions(copilot, filepath.Join(c.opts.CopilotDir, copilotFileName), always(ToolCopilot))
 	for _, path := range c.markdownFiles(copilot, filepath.Join(c.opts.CopilotDir, instructionsDirName), instructionsSuffix) {
-		c.add(copilot, path, c.applyToEntry(copilot, path, ""))
+		if c.ctx.Err() != nil {
+			break
+		}
+		c.add(copilot, path, c.applyToEntry(copilot, path, ""), copilot.trust())
 	}
 	for tool, ids := range copilot.start {
 		for id := range ids {
@@ -33,7 +39,7 @@ func (c *collector) addInstructions(s *scope, path string, e entry) {
 	if !present(path) {
 		return
 	}
-	c.expand(s, c.add(s, path, e), e)
+	c.expand(s, c.add(s, path, e, s.trust()), e)
 }
 
 // ruleEntry is how a .claude rule loads: at launch, or for its paths. A rule of

@@ -144,6 +144,9 @@ func (w *repoWalk) addClaude(dir, rel string) {
 		return
 	}
 	for _, p := range w.c.markdownFiles(w.s, filepath.Join(claudeDir, rulesDirName), markdownSuffix) {
+		if w.c.ctx.Err() != nil {
+			return
+		}
 		w.c.addInstructions(w.s, p, w.c.ruleEntry(w.s, p, rel))
 	}
 }
@@ -168,7 +171,10 @@ func (w *repoWalk) addCopilot(dir, rel string) {
 		w.c.addInstructions(w.s, filepath.Join(github, copilotFileName), always(ToolCopilot))
 	}
 	for _, p := range w.c.markdownFiles(w.s, filepath.Join(github, instructionsDirName), instructionsSuffix) {
-		w.c.add(w.s, p, w.c.applyToEntry(w.s, p, rel))
+		if w.c.ctx.Err() != nil {
+			return
+		}
+		w.c.add(w.s, p, w.c.applyToEntry(w.s, p, rel), w.s.trust())
 	}
 }
 

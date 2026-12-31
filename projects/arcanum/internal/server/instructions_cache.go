@@ -3,7 +3,8 @@ package server
 // The instruction files that the coding agents read are listed in the
 // background, and requests are answered from the last report. A report is built
 // when one is first asked for, after a repository scan, after an install, on a
-// refresh, and when the tracked repositories are no longer those it covers.
+// refresh, after an agent session in the terminal, and when the tracked
+// repositories are no longer those it covers.
 
 import (
 	"context"

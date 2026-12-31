@@ -1,0 +1,175 @@
+package server
+
+// An agent session in the browser terminal: the user's own agent CLI, started in
+// a repository with a first prompt, for work on its instruction files that needs
+// judgement. The rules it keeps:
+//
+//   - T-1: the server chooses the program. A request names a tracked repository
+//     and a kind, never a command.
+//   - T-2: the first prompt is fixed text for the kind. Nothing from the request
+//     or the repository is put in it. Nor is it a command that the repository
+//     can define: both CLIs were seen to take a command or skill of a repository
+//     over a plugin's of the same name, so no plugin command is used.
+//   - T-3: the user drives. No permission is added and no prompt skipped, and
+//     Arcanum makes no proposal and keeps no copy of what the agent changes.
+//   - T-4: it ends with the page, as the shell of the browser terminal does.
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"udit.ca/arcanum/internal/agentcli"
+	"udit.ca/arcanum/internal/background"
+	"udit.ca/arcanum/internal/instructions"
+	"udit.ca/arcanum/internal/shellenv"
+	"udit.ca/arcanum/internal/terminal"
+)
+
+// agentSessionKind is what an agent session is started for.
+type agentSessionKind string
+
+const (
+	// agentSessionDraft writes instructions where there are none.
+	agentSessionDraft agentSessionKind = "draft"
+	// agentSessionSharedSource brings more than one main file into one.
+	agentSessionSharedSource agentSessionKind = "shared_source"
+	// agentSessionWork is any other work on the instruction files.
+	agentSessionWork agentSessionKind = "work"
+)
+
+const (
+	paramAgentRepoID = "repoId"
+	paramAgentKind   = "kind"
+
+	errAgentSessionKind = "unknown kind of agent session"
+	errAgentCLIFmt      = "%s was not found: install its CLI, or choose another AI CLI in Settings"
+
+	// agentEndGrace is how long an agent whose terminal was closed is waited for
+	// before the instruction files are read again. One that takes longer has
+	// them read once more when it ends.
+	agentEndGrace = 3 * time.Second
+)
+
+// newFileRule ends every prompt. The user's choice: a new file is one that both
+// tools read.
+const newFileRule = `
+
+If a new instruction file is needed, it is an AGENTS.md at the root of the repository. Never create a CLAUDE.md or a Copilot instruction file; an existing one may be changed. Ask me before you remove a file, and leave the changes uncommitted.`
+
+// The first prompts. Claude Code expands an at sign and a path into the file's
+// content, so they hold none.
+const (
+	draftPrompt = `Arcanum, which checks the instruction files of coding agents, found none in this repository. Help me write them.
+
+Check first that there are none. Then look at how the project is built, tested and laid out, and draft what an agent would not quickly find out by itself: the commands to use, the structure, and the conventions and pitfalls that matter. Keep it short, since every session starts with it, and leave out what you have not verified. Show me the outline before you write the file.` + newFileRule
+
+	sharedSourcePrompt = `Arcanum, which checks the instruction files of coding agents, found that this repository has more than one main instruction file. Help me give them one shared source: an AGENTS.md at the root of the repository.
+
+The main files are CLAUDE.md and AGENTS.md, each at the root or in .claude, and .github/copilot-instructions.md. Read those that are there, and tell me what they share, where they differ and where they contradict each other. Then propose how to bring their text into the one AGENTS.md, and what becomes of the others.
+
+Do not settle on an AGENTS.md plus a CLAUDE.md that imports it: GitHub Copilot CLI reads CLAUDE.md too and expands its imports, so it would load the text twice. Claude Code reads AGENTS.md by itself only where no CLAUDE.md or CLAUDE.local.md is in the same directory or above it, so tell me if one would remain.` + newFileRule
+
+	workPrompt = `Help me improve the instruction files that coding agents read in this repository, such as AGENTS.md, CLAUDE.md, .claude/rules and .github/copilot-instructions.md. Arcanum, which checks such files, sent me here.
+
+Read those that are there. Look for references to files or commands that do not exist, text that is out of date or contradicts other text, text that only some of the agents read, and text that every session loads without needing it. Tell me what you found, and wait for me to choose what to change.` + newFileRule
+)
+
+// agentPrompts has the first prompt of every kind, and is what makes a kind known.
+var agentPrompts = map[agentSessionKind]string{
+	agentSessionDraft:        draftPrompt,
+	agentSessionSharedSource: sharedSourcePrompt,
+	agentSessionWork:         workPrompt,
+}
+
+// handleAgentTerminalWS starts an agent session in a terminal. Once it is over,
+// the instruction files are read again: the agent may have changed them.
+func (s *Server) handleAgentTerminalWS(w http.ResponseWriter, r *http.Request) {
+	if s.terminals == nil {
+		http.Error(w, errNoTerminals, http.StatusServiceUnavailable)
+		return
+	}
+	query := r.URL.Query()
+	kind := agentSessionKind(query.Get(paramAgentKind))
+	if _, known := agentPrompts[kind]; !known {
+		http.Error(w, errAgentSessionKind, http.StatusBadRequest)
+		return
+	}
+	repo := s.findRepoByID(query.Get(paramAgentRepoID))
+	if repo == "" {
+		http.Error(w, errRepoNotFound, http.StatusNotFound)
+		return
+	}
+
+	sess := s.serveTerminal(w, r, func() (*terminal.Session, error) {
+		command, err := s.agentCommand(kind)
+		if err != nil {
+			return nil, err
+		}
+		return s.terminals.CreateCommand(command, repo, terminalCols, terminalRows)
+	})
+	if sess == nil {
+		return
+	}
+	s.readInstructionsAfter(sess.Ended(), agentEndGrace)
+}
+
+// readInstructionsAfter reads the instruction files again once the agent, whose
+// terminal is closed, has ended. One that outlives the grace, by ignoring the
+// hangup, may still change them: they are then read now and again when it ends,
+// if the server still runs.
+func (s *Server) readInstructionsAfter(ended <-chan struct{}, grace time.Duration) {
+	ctx, cancel := context.WithTimeout(context.Background(), grace)
+	defer cancel()
+	over := background.Wait(ctx, ended)
+	s.requestInstructions(s.RepoPaths())
+	if over {
+		return
+	}
+	s.startBG(func(ctx context.Context) {
+		if background.Wait(ctx, ended) {
+			s.requestInstructions(s.RepoPaths())
+		}
+	})
+}
+
+// activeAgentCLI is the AI CLI of the tool that the report names as active: the
+// one that is set, or the other one where only that one has a user directory.
+func (s *Server) activeAgentCLI() (agentcli.CLI, error) {
+	opts, err := s.instructions.options()
+	if err != nil {
+		return "", err
+	}
+	opts.AgentTool = s.agentTool()
+	return agentcli.CLI(instructions.ActiveTool(opts)), nil
+}
+
+// agentCommand is the command of a session of the kind, for the active AI CLI.
+// kind must be known.
+func (s *Server) agentCommand(kind agentSessionKind) (terminal.Command, error) {
+	cli, err := s.activeAgentCLI()
+	if err != nil {
+		return terminal.Command{}, err
+	}
+	argv := cli.SessionArgv(agentPrompts[kind])
+	// The program, and what it starts, run in the repository.
+	searchPath := absoluteDirs(shellenv.ExpandedPath())
+	program, err := lookPathFn(argv[0], searchPath)
+	if err != nil {
+		return terminal.Command{}, fmt.Errorf(errAgentCLIFmt, cli.Label())
+	}
+	return terminal.Command{Path: program, Args: argv[1:], Env: shellenv.CommandEnv(searchPath)}, nil
+}
+
+// absoluteDirs is the search path without its empty and relative entries, which
+// are looked up from the working directory. In a repository they would find the
+// repository's programs, for a CLI that is a script as `#!/usr/bin/env node` is.
+func absoluteDirs(searchPath string) string {
+	dirs := slices.DeleteFunc(filepath.SplitList(searchPath), func(dir string) bool { return !filepath.IsAbs(dir) })
+	return strings.Join(dirs, string(os.PathListSeparator))
+}

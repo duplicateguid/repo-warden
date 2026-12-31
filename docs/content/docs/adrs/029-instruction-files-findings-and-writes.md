@@ -30,7 +30,7 @@ The dashboard shows the instruction files that Claude Code and GitHub Copilot re
 Chosen option: **rules find, a model only proposes, the user writes**.
 
 - **Findings come from rules** in `internal/instructions`, so the same files give the same findings, at no cost and with no text of a repository given to a model.
-- **A model only proposes.** An agent never changes a file itself. What it suggests is data until the user approves it. There is no model in the first version.
+- **A model only proposes.** An agent never changes a file itself. What it suggests is data until the user approves it. There is no model in the first version. The exception is an agent session that the user starts in a terminal and steers: it is the user's own, and changes files as the user and the agent's permission prompts allow ([ADR 007](../007-pty-terminal-and-command-allowlist/)).
 - **Nothing is written without approval.** Arcanum writes no instruction file. The user edits in their own editor. Most of the setup is a command shown as text for the user to run; three parts can be installed by Arcanum once the user confirms a preview ([ADR 033](../033-setup-installs-from-the-daemon/)).
 - **File contents are served by id only.** A request names an id of the current report, never a path. The file is checked again when it is read, and what may be served depends on where it was found and how it was reached ([API](../../api-reference/instructions/)).
 

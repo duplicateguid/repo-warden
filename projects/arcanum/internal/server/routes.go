@@ -215,6 +215,12 @@ func (s *Server) registerWebSocketRoutes(r chi.Router) {
 		}
 		s.handleTerminalWS(w, r)
 	})
+	r.Get("/ws/terminal/agent", func(w http.ResponseWriter, r *http.Request) {
+		if !s.wsAuthorized(w, r) {
+			return
+		}
+		s.handleAgentTerminalWS(w, r)
+	})
 
 	// Notification WebSocket — auth via query param
 	r.Get("/ws/notifications", func(w http.ResponseWriter, r *http.Request) {

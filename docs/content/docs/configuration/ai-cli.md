@@ -42,3 +42,14 @@ The CLI has 15 minutes. If it takes longer, or you cancel the fix, it is asked t
 ## What the assisted rebase runs
 
 With [`assisted_rebase`](../repositories-and-sync/#assisted_rebase) on, the same commands as for Fix CVEs run, with the same model settings, **unattended with every tool pre-approved**, but in your own checkout, where the rebase is stopped. The prompt tells the agent to resolve the conflicts and continue the rebase, and not to push, abort, skip or touch another ref. Nothing enforces that. It has 15 minutes, one agent runs at a time, and it is stopped as above. What it leaves running in its process group is stopped also when it ends by itself.
+
+## What an agent session in the terminal runs
+
+| Active tool | Command |
+|-------------|---------|
+| `claude` | `claude "<prompt>"` |
+| `copilot` | `copilot -i "<prompt>"` |
+
+The active tool is `agent_cli`, or the other CLI where only that one has a user directory (`~/.claude`, `~/.copilot`), as the instruction files view shows it. The session does not go through a login shell, so what only your shell's profile sets is not seen.
+
+This is an interactive session in a repository, for work on its instruction files. No tool is pre-approved and no model is passed: the CLI uses your own settings and asks you as usual. It ends when its terminal is closed. The [API reference](../../api-reference/websockets/#agent-session) lists the kinds of session.

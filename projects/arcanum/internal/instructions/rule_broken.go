@@ -10,6 +10,10 @@ func brokenFindings(e *evaluation) []Finding {
 		if e.ctx.Err() != nil {
 			break
 		}
+		if f.unowned {
+			// Its owner is not told of a file that only others make use of.
+			continue
+		}
 		found := &findings{s: e.scope(KindBroken, f.RepoID)}
 		danglingLink(found, f)
 		missingImports(found, f)

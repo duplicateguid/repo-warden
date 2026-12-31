@@ -23,6 +23,8 @@ func (f fixture) discoverWith(budget int, repos ...RepoInput) (Report, *meter) {
 	opts := Options{Home: f.home, Repos: repos, Now: func() time.Time { return testNow }}
 	c := newCollector(context.Background(), opts.withDefaults())
 	c.budget = budget
+	// A small budget is little time too, which a busy machine can use up.
+	c.clock = tickingClock(0)
 	return c.discover(), c.m
 }
 
@@ -178,6 +180,7 @@ func TestAScopeHasABudgetOfItsOwn(t *testing.T) {
 			t.Errorf("the small repository's file: %v", err)
 		}
 		e := newEvaluation(t.Context(), report, flat(budget))
+		e.clock = tickingClock(0)
 		e.run()
 		if _, _, over := e.used("small"); over {
 			t.Error("the small repository's rules ran out of budget")

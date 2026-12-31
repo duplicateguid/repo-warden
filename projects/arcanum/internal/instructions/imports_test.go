@@ -68,7 +68,7 @@ func TestImportCopilotLimits(t *testing.T) {
 		"code/app/ruled.md": {ToolClaude},
 	}
 	for rel, want := range cases {
-		if got := f.file(r, rel).Tools; !slices.Equal(got, want) {
+		if got := r.scopeViews["app"][f.file(r, rel).ID].tools; !slices.Equal(got, want) {
 			t.Errorf("%s tools = %v, want %v", rel, got, want)
 		}
 	}

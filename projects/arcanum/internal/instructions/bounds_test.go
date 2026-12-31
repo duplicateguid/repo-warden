@@ -53,10 +53,11 @@ func TestImportsAreBounded(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			c := f.collector(tc.ctx)
+			c := newCollector(tc.ctx, Options{Home: f.home, Repos: []RepoInput{{ID: "app", Path: f.repo}}}.withDefaults())
 			c.maxImports = tc.max
 			s := c.scoped(f.repo, "app")
 			c.addInstructions(s, f.path("code/app/CLAUDE.md"), always(ToolClaude))
+			c.followImports(s)
 			if len(c.files) != tc.want {
 				t.Errorf("files = %d, want %d", len(c.files), tc.want)
 			}

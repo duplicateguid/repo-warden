@@ -82,7 +82,8 @@ type File struct {
 	// ID is a hash of the absolute path, and the only handle the API accepts.
 	ID    string `json:"id"`
 	Tools []Tool `json:"tools"`
-	// RepoID is empty for a user-level file.
+	// RepoID is the repository whose directory the file is in, and empty for
+	// any other file, which is the user's.
 	RepoID string `json:"repoId"`
 	Name   string `json:"name"`
 	Dir    string `json:"dir"`
@@ -101,11 +102,15 @@ type File struct {
 	resolved string
 	regular  bool
 	readable bool
-	// ownerRoot is the root of the scope the file belongs to.
-	ownerRoot string
-	baseDir   string
-	start     []Tool
-	imports   []Import
+	baseDir  string
+	start    []Tool
+	imports  []Import
+	// userStart are the tools whose sessions start with the file in every
+	// directory, by way of the user's own files, whoever owns it.
+	userStart []Tool
+	// unowned reports that the file's owner does not reach it: it is listed
+	// because the files of another one import it.
+	unowned bool
 }
 
 // Import is one "@path" reference in a file.
@@ -126,11 +131,14 @@ type Import struct {
 // Repo is what one repository has.
 type Repo struct {
 	RepoID string `json:"repoId"`
-	// FileIDs are the files that belong to the repository, not the user's.
+	// FileIDs are the files of the repository that it reaches itself. One that
+	// it imports from elsewhere is not among them, and neither is one of its
+	// own that only others import.
 	FileIDs []string `json:"fileIds"`
 	// Sessions30d counts Claude transcripts changed in the last 30 days.
 	Sessions30d int `json:"sessions30d"`
-	// Tokens estimates what a session there starts with, user files included.
+	// Tokens estimates what a session there starts with, user files and
+	// imports from elsewhere included.
 	Tokens map[Tool]int `json:"tokens"`
 
 	// Partial reports that the repository was not looked through in full: a
@@ -171,4 +179,8 @@ type Report struct {
 	Findings           []Finding    `json:"findings"`
 	// UserPartial is Repo.Partial for the user's own files.
 	UserPartial bool `json:"userPartial"`
+
+	// scopeViews is how each repository, or the user for an empty ID, reaches the
+	// files, those of others included.
+	scopeViews map[string]views
 }

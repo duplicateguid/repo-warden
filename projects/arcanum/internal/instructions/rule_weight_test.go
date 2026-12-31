@@ -8,12 +8,14 @@ import (
 )
 
 func userFile(id string, tokens int, tools ...Tool) File {
-	return File{ID: id, Tokens: tokens, Tools: tools, start: tools, resolved: "/" + id}
+	return File{ID: id, Tokens: tokens, Tools: tools, userStart: tools, resolved: "/" + id}
 }
 
 func TestWeightRule(t *testing.T) {
-	repoFile := userFile("repo", 50000, ToolClaude)
-	repoFile.RepoID = "app"
+	repoFile := userFile("repo", 50000)
+	repoFile.RepoID, repoFile.start = "app", []Tool{ToolClaude}
+	imported := userFile("imported", 9000, ToolClaude)
+	imported.RepoID = "app"
 	onDemandFile := userFile("lazy", 50000)
 	dangling := userFile("gone", 50000, ToolClaude)
 	dangling.resolved = ""
@@ -44,6 +46,11 @@ func TestWeightRule(t *testing.T) {
 		{name: "at the budget", files: even(1, weightBudgetTokens)},
 		{name: "uncounted files", files: []File{repoFile, onDemandFile, dangling}},
 		{name: "one file under two names", files: []File{userFile("a", 5000, ToolClaude), twin}},
+		{
+			name:  "a repository's file that the user imports",
+			files: []File{imported},
+			want:  []found{total(ToolClaude, "imported"), largest(ToolClaude, "imported")},
+		},
 		{
 			name:  "over, largest above a quarter",
 			files: []File{userFile("a", 2000, ToolClaude), userFile("b", 7000, ToolClaude)},
@@ -78,8 +85,10 @@ func TestWeightRule(t *testing.T) {
 func TestAlwaysLoadedTokens(t *testing.T) {
 	linked := userFile("link", 300, ToolClaude)
 	linked.resolved = "/a"
-	repoFile := userFile("repo", 50000, ToolClaude)
-	repoFile.RepoID = "app"
+	repoFile := userFile("repo", 50000)
+	repoFile.RepoID, repoFile.start = "app", []Tool{ToolClaude}
+	imported := userFile("imported", 300, ToolClaude)
+	imported.RepoID = "app"
 
 	tests := []struct {
 		name            string
@@ -88,6 +97,7 @@ func TestAlwaysLoadedTokens(t *testing.T) {
 	}{
 		{name: "no files"},
 		{name: "a repository file and one not loaded at start", files: []File{repoFile, userFile("lazy", 700)}},
+		{name: "a repository's file that the user imports", files: []File{imported}, claude: 300},
 		{name: "one file listed and linked", files: []File{userFile("a", 300, ToolClaude), linked}, claude: 300},
 		{
 			name:    "each tool apart",

@@ -99,6 +99,22 @@ The emulator must accept `--working-directory=<directory>`, and `-e <command> <a
 
 When Arcanum runs as a systemd service, the window is started with `systemd-run --user --scope`, so restarting or updating Arcanum leaves it open. Without `systemd-run`, the windows close with the service.
 
+With arguments after `-e`, the emulator must run them as they are. Ghostty does since version 1.2; older versions pass them through a shell, which would act on special characters in a file name.
+
+### `editor`
+
+| Type | Default |
+|------|---------|
+| string | empty, which means `$VISUAL`, then `$EDITOR` |
+
+The command that opens a repository, or a file in it, in your editor. It may have arguments, such as `code --new-window`, and the path is added as the last one. Put quotes around a part that contains spaces: `"/opt/My Editor/bin/edit" --wait`. No shell reads the command, so `~`, variables and backslash escapes are not expanded. A command without a slash must be on your `PATH`.
+
+While the setting is empty, Arcanum looks for `$VISUAL` and `$EDITOR` in its own environment, then asks your login shell. If neither has one, opening a file fails with a message that says to set `editor`.
+
+Editors that run in a terminal open in a window of your [`terminal_emulator`](#terminal_emulator): `vi`, `vim`, `nvim`, `nano`, `hx`, `helix`, `micro`, `kak`, `emacs -nw` and `emacsclient -t` or `-nw`. Any other command is started on its own and must open its own window. To use another terminal editor, set a command that starts your terminal with it, such as `alacritty -e joe`. As with terminal windows, a systemd service starts it with `systemd-run --user --scope`.
+
+A change applies without a restart.
+
 ### `max_session_size_mb`
 
 | Type | Default |

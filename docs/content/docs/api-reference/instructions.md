@@ -63,9 +63,30 @@ Tokens are an estimate: the bytes divided by four. A repository whose directory 
 
 An imported file's own imports are read with no more rights than its importer had, and with no more than the repository that holds it gives its own files. Each repository further down a chain adds its limit, so a chain cannot reach a file that one of the repositories on it could not.
 
-At most 1,000 imports are followed for your own files and for each repository. Globs are checked for the first 100 patterns of a file, and not for a pattern over 1 KB or one with more than 15 wildcards and alternatives together, which would be slow to match. Where a repository links to a directory outside itself, the link is not followed and no glob of that repository is reported as matching nothing.
+### Limits
 
-A link from a repository's rules, or one a repository holds on the way to your own rules, to a directory outside the repository, your home and the tools' directories is not followed, and at most 10,000 entries of one repository's rules directories are looked at. The work done for one repository, and for each tool's user files, has a budget: every file-system call, every directory entry and every byte read counts against it, a second or two's worth when the files are listed and as much again when they are checked. A repository that uses up its budget is listed as far as it got: the files found until then are complete, the rest are missing, and nothing is reported about what could not be checked. It takes nothing from the budget of another repository. A repository's file that another one imports is listed as its own repository's.
+A repository's files decide how much work a report takes, so every part of that work is bounded. The limits apply to your own files and to each repository separately: one repository takes nothing from another.
+
+| Limit | Value |
+|---|---|
+| Files listed | 5,000 |
+| Directories of a repository looked in | 20,000, and 100,000 entries of one directory |
+| Entries of the rules directories looked at | 10,000, to a depth of 8 |
+| Imports followed | 1,000 |
+| Frontmatter read | 16 KB, and the first 100 patterns of a file; a pattern over 1 KB is left out |
+| Taskfile read | 128 KB, with those it includes to a depth of 5, and 32 other namespaces of an include |
+| Files and directories listed to check globs | 100,000, to a depth of 128 |
+| Findings of one rule | 50 for a file and 500 in all; a name that a finding quotes is cut at 160 bytes |
+
+A pattern with more than 15 wildcards and alternatives together is not checked, as it would be slow to match. An import or an include whose path is over 4,096 bytes is ignored.
+
+The work itself has a budget, counted in units: every file-system call, every directory entry, every byte read, parsed or searched, and every byte kept for the report costs some, at a rate that makes a unit take about 100 nanoseconds at most. Listing the files has a budget of about 16 million units, a second or two's worth. Each of the Broken, Drift and Risk rules, which read the files, then has a budget of its own, of 4 to 32 million units, so that a repository that uses up what one rule may spend loses no finding of another.
+
+A repository that reaches a limit or uses up a budget is listed as far as it got. The files found until then are complete and the rest are missing. It is not reported as having no instruction file, the Drift rule says nothing about it, and a rule that could not finish reports what it found until then and nothing about the rest. The report does not mark such a repository; the server's log names it.
+
+Frontmatter and Taskfiles are YAML from the repository. A field named twice in the frontmatter is ignored. A Taskfile is read only when it is inside the repository and outside `.git`; one that is too large, does not parse, merges mappings with `<<`, or is included from elsewhere may define any task, so no task is reported as undefined against it.
+
+Where a repository links to a directory outside itself, the link is not followed and no glob of that repository is reported as matching nothing. A link from a repository's rules, or one a repository holds on the way to your own rules, to a directory outside the repository, your home and the tools' directories is not followed. A repository's file that another one imports is listed as its own repository's.
 
 A report is made on the first request, after a [scan](../sync-and-scan/#scan), on a refresh, and when the tracked repositories have changed. A request waits only when there is no report for the repositories tracked now. `500` when the files cannot be listed, which includes a report that takes more than a minute to build.
 

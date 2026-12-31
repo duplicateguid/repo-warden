@@ -20,15 +20,18 @@ Jobs run in [pueue](https://github.com/Nukesor/pueue) 4.0, so `pueue` and `pueue
 
 ## When a Job Ends
 
+A job that you cancelled is not reported.
+
 A command that ran as a job is reported like any other command: in the **Commands** category, and only if it ran for 30 seconds or more.
 
-Every other kind of job is reported when it ends, in the **Jobs** category:
+A cantrip is reported in the **Jobs** category if it failed, was interrupted, or ran for 30 seconds or more. A quick one that succeeds says nothing more.
+
+Every other kind of job is reported in the **Jobs** category however it ended:
 
 | Notification | Meaning |
 |--------------|---------|
 | Job done | It succeeded |
 | Job failed | It ended with an error |
-| Job cancelled | You cancelled it |
 | Job interrupted | It was stopped, or vanished, without anyone asking, as by a logout or a reboot |
 
 A job that ended while the daemon was not running is reported when it starts again, once. To hear less, change the category in [Settings → Notifications](../settings/) or see [Notifications](../../configuration/notifications/).

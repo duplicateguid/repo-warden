@@ -12,12 +12,19 @@ import (
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/jobs"
 	"udit.ca/arcanum/internal/jobs/pueue"
+	"udit.ca/arcanum/internal/notification"
 )
 
-// startQueue is a pueue that takes tasks.
-type startQueue struct{ apiQueue }
+// startQueue is a pueue that takes tasks, and notes how many run at once.
+type startQueue struct {
+	apiQueue
+	parallel int
+}
 
-func (q *startQueue) EnsureGroup(context.Context, pueue.Group, int) error { return nil }
+func (q *startQueue) EnsureGroup(_ context.Context, _ pueue.Group, parallel int) error {
+	q.parallel = parallel
+	return nil
+}
 
 func (q *startQueue) Add(context.Context, pueue.Group, string) (int, error) { return 1, nil }
 
@@ -78,7 +85,7 @@ func TestRunCantripAsJobs(t *testing.T) {
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			queue := &startQueue{apiQueue{broken: tt.broken}}
+			queue := &startQueue{apiQueue: apiQueue{broken: tt.broken}}
 			srv := newCantripServer(t, queue, first, second)
 
 			got := runCantripRequest(t, srv, tt.cantrip, tt.repo)
@@ -109,6 +116,66 @@ func TestRunCantripOverTheJobLimit(t *testing.T) {
 
 	if len(got.Jobs) != 0 || len(got.Results) != 1 || got.Results[0].ExitCode != -1 || got.Results[0].Error == "" {
 		t.Errorf("response = %+v", got)
+	}
+}
+
+// The total is the queue's to hold back: more repositories than run at once all
+// get a job, which waits.
+func TestRunFleetCantripOverMoreRepositoriesThanRunAtOnce(t *testing.T) {
+	repos := make([]string, jobs.MaxCommands+2)
+	for i := range repos {
+		repos[i] = t.TempDir()
+	}
+	queue := &startQueue{}
+	srv := newCantripServer(t, queue, repos...)
+
+	got := runCantripRequest(t, srv, "fleet", "")
+
+	if len(got.Jobs) != len(repos) || len(got.Results) != 0 {
+		t.Fatalf("%d jobs, results = %+v", len(got.Jobs), got.Results)
+	}
+	for _, job := range got.Jobs {
+		if job.State != jobs.StateQueued {
+			t.Errorf("job = %+v", job)
+		}
+	}
+	if queue.parallel != jobs.MaxCommands {
+		t.Errorf("parallel = %d, want %d", queue.parallel, jobs.MaxCommands)
+	}
+}
+
+func TestJobEndEvent(t *testing.T) {
+	const short, long = longCommandThreshold - time.Second, longCommandThreshold
+	const none = notification.EventType("")
+	const command, ended = notification.EventCommandComplete, notification.EventJobEnded
+	for name, tt := range map[string]struct {
+		kind  jobs.Kind
+		state jobs.State
+		ran   time.Duration
+		want  notification.EventType
+	}{
+		"short command":             {jobs.KindCommand, jobs.StateDone, short, none},
+		"short failed command":      {jobs.KindCommand, jobs.StateFailed, short, none},
+		"short interrupted command": {jobs.KindCommand, jobs.StateInterrupted, short, none},
+		"long command":              {jobs.KindCommand, jobs.StateDone, long, command},
+		"long failed command":       {jobs.KindCommand, jobs.StateFailed, long, command},
+		"long interrupted command":  {jobs.KindCommand, jobs.StateInterrupted, long, command},
+		"long cancelled command":    {jobs.KindCommand, jobs.StateCancelled, long, none},
+		"short cantrip":             {jobs.KindCantrip, jobs.StateDone, short, none},
+		"long cantrip":              {jobs.KindCantrip, jobs.StateDone, long, ended},
+		"short failed cantrip":      {jobs.KindCantrip, jobs.StateFailed, short, ended},
+		"interrupted cantrip":       {jobs.KindCantrip, jobs.StateInterrupted, 0, ended},
+		"long cancelled cantrip":    {jobs.KindCantrip, jobs.StateCancelled, long, none},
+		"short job of another kind": {otherKind, jobs.StateDone, 0, ended},
+		"failed job of another":     {otherKind, jobs.StateFailed, short, ended},
+		"interrupted job of other":  {otherKind, jobs.StateInterrupted, short, ended},
+		"cancelled job of another":  {otherKind, jobs.StateCancelled, long, none},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := jobEndEvent(tt.kind, tt.state, tt.ran); got != tt.want {
+				t.Errorf("jobEndEvent() = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 

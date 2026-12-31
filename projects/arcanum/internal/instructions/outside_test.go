@@ -1,6 +1,8 @@
 package instructions
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -51,6 +53,99 @@ func TestNothingInAGitDirectoryIsListed(t *testing.T) {
 		}
 		if report.Repos[0].Partial || report.UserPartial {
 			t.Errorf("%s: partial, which tells that something is there", name)
+		}
+	}
+}
+
+// TestALinkThatLeavesAndReturnsGivesOneAnswer: a link of a repository that goes
+// out of it and comes back arrives only if what it goes through outside is there.
+// The report is the same whether it does or not.
+func TestALinkThatLeavesAndReturnsGivesOneAnswer(t *testing.T) {
+	cases := map[string]func(f fixture){
+		"through a directory outside": func(f fixture) {
+			f.link("../../probe/../code/app/src", "code/app/back")
+		},
+		"through a link outside": func(f fixture) {
+			f.link("../../probe/link", "code/app/back")
+		},
+		"by an absolute path": func(f fixture) {
+			f.link(f.path("probe")+"/../code/app/src", "code/app/back")
+		},
+		"by way of another link inside": func(f fixture) {
+			f.link("../../probe", "code/app/.x/out")
+			f.link(".x/out/../code/app/src", "code/app/back")
+		},
+		"to a file": func(f fixture) {
+			f.link("../../probe/../code/app/src/a.zz", "code/app/back")
+		},
+		"through a directory with names too long for a path": func(f fixture) {
+			f.link("../../probe/"+strings.Repeat("n", maxPathBytes), "code/app/back")
+		},
+	}
+	for name, build := range cases {
+		var seen []string
+		for _, exists := range []bool{false, true} {
+			f := newFixture(t)
+			f.write("code/app/src/a.zz", "")
+			f.write(appRule, rulePaths("back/*.zz, gone/*.zz, back"))
+			if exists {
+				f.mkdir("probe")
+				f.link("../code/app/src", "probe/link")
+			}
+			build(f)
+			report := f.build()
+			seen = append(seen, fmt.Sprintf("partial %v, findings %q", report.Repos[0].Partial, findingTexts(report, KindBroken)))
+			if s := testScope(scopeBudget, f.repo); len(listed(t.Context(), s.tree)) != 2 || !s.tree.partial {
+				t.Errorf("%s, there %v: partial %v, %d directories", name, exists, s.tree.partial, len(s.tree.dirs))
+			}
+		}
+		if seen[0] != seen[1] {
+			t.Errorf("%s: %s with nothing there, and %s with something", name, seen[0], seen[1])
+		}
+	}
+}
+
+// TestALinkThatStaysIsFollowed: links that keep to the repository all the way are
+// listed through, up and down, and one that goes round in a circle ends.
+func TestALinkThatStaysIsFollowed(t *testing.T) {
+	f := newFixture(t)
+	f.write("code/app/src/deep/a.zz", "")
+	f.link("deep/../deep", "code/app/src/again")
+	f.link("../src/again/", "code/app/docs/up")
+	f.link(".", "code/app/self")
+	s := testScope(scopeBudget, f.repo)
+	got := listed(t.Context(), s.tree)
+	want := []string{"docs/up/a.zz", "src/again/a.zz", "src/deep/a.zz"}
+	if s.tree.partial || s.use.treeCut || !slices.Equal(got, want) {
+		t.Errorf("partial %v, cut %v, files %q", s.tree.partial, s.use.treeCut, got)
+	}
+	if !matchesNothing(t.Context(), s.tree, "", "**/*.yy") {
+		t.Error("a circle of links keeps a glob from being told to match nothing")
+	}
+	f.link("..", "code/app/above")
+	if at := s.tree.links.entry(f.repo, "above"); at.resolved != "" {
+		t.Errorf("a link that ends above the repository leads to %q", at.resolved)
+	}
+}
+
+func TestStrays(t *testing.T) {
+	cases := []struct {
+		root, path string
+		want       bool
+	}{
+		{"", "/a", false},
+		{"/", "/a", false},
+		{"/a/b", "/a/b", false},
+		{"/a/b", "/a/b/c", false},
+		{"/a/b", "/a/bc", true},
+		{"/a/b", "/a", true},
+		{"/a/b", "/", true},
+		{"/a/b", "", true},
+	}
+	for _, tc := range cases {
+		w := walker{root: tc.root}
+		if got := w.strays(tc.path); got != tc.want {
+			t.Errorf("%q from %q: %v", tc.path, tc.root, got)
 		}
 	}
 }

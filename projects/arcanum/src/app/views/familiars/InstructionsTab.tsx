@@ -1,6 +1,9 @@
 import { useCallback, useState, type ComponentType } from 'react';
 import { RefreshCw } from 'lucide-react';
 import type { InstructionFindingKind, InstructionsReport } from '../../api/client';
+import { InstructionsDetails } from '../../components/instructions/InstructionsDetails';
+import { InstructionsTables } from '../../components/instructions/InstructionsTables';
+import { shownSelection, type RepoNames } from '../../components/instructions/instructionRows';
 import { KindFilter } from '../../components/instructions/KindFilter';
 import { useVisibleInterval } from '../../hooks/useVisibleInterval';
 import { TOOLBAR_ICON, TOOLBAR_SECONDARY, toolbarIconButton } from '../../lib/controls';
@@ -19,6 +22,8 @@ const MUTED_TEXT = 'px-4 py-3 text-sm text-[var(--arc-text-secondary)]';
 /** What the tables beside the pane are drawn from. */
 export interface InstructionsTablesProps {
   report: InstructionsReport;
+  /** Names the repositories of the report. */
+  repos: RepoNames;
   /** Only findings of this kind, and the rows that have them; null shows all. */
   kind: InstructionFindingKind | null;
   /** The selected row: a file id or a repository id. */
@@ -31,6 +36,7 @@ export interface InstructionsTablesProps {
 /** What the pane beside the tables is drawn from. */
 export interface InstructionsPaneProps {
   report: InstructionsReport;
+  repos: RepoNames;
   selected: string | null;
   onOpenFile: (id: string) => void;
   /** Sticks the pane beside the tables and gives it its width. */
@@ -39,7 +45,7 @@ export interface InstructionsPaneProps {
 
 const PANE_CLASS = 'sticky top-0 max-h-[100cqh] w-[340px] shrink-0 overflow-y-auto';
 
-const Nothing = () => null;
+const NO_REPOS: RepoNames = [];
 
 /** "Checked 2m ago", kept current while the app is visible. */
 function CheckedAt({ at }: Readonly<{ at: string }>) {
@@ -77,11 +83,18 @@ function NoReport({ loading, error, onRetry }: Readonly<{ loading: boolean; erro
 
 /**
  * The Familiars page's instruction files: the filter by finding over the tables
- * and the details pane, which are given as `Tables` and `Pane`. The filter, the
- * selected row and the open file are the URL's (see `familiarsLink`).
+ * and the details pane, which `Tables` and `Pane` replace. The filter, the
+ * selected row and the open file are the URL's (see `familiarsLink`); while the
+ * URL names no row the tables show, the one with the most findings is selected.
  */
-export function InstructionsTab({ instructions, Tables = Nothing, Pane = Nothing }: Readonly<{
+export function InstructionsTab({
+  instructions,
+  repos = NO_REPOS,
+  Tables = InstructionsTables,
+  Pane = InstructionsDetails,
+}: Readonly<{
   instructions: InstructionsState;
+  repos?: RepoNames;
   Tables?: ComponentType<InstructionsTablesProps>;
   Pane?: ComponentType<InstructionsPaneProps>;
 }>) {
@@ -90,6 +103,7 @@ export function InstructionsTab({ instructions, Tables = Nothing, Pane = Nothing
   const openFile = useCallback((id: string) => set({ file: id }), [set]);
 
   if (!data) return <NoReport loading={loading} error={error} onRetry={reload} />;
+  const selected = shownSelection(data, repos, kind, sel);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -121,9 +135,16 @@ export function InstructionsTab({ instructions, Tables = Nothing, Pane = Nothing
       <div className="flex-1 overflow-y-auto px-4 py-3 [container-type:size]">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <Tables report={data} kind={kind} selected={sel} onSelect={(id) => set({ sel: id })} onOpenFile={openFile} />
+            <Tables
+              report={data}
+              repos={repos}
+              kind={kind}
+              selected={selected}
+              onSelect={(id) => set({ sel: id })}
+              onOpenFile={openFile}
+            />
           </div>
-          <Pane report={data} selected={sel} onOpenFile={openFile} className={PANE_CLASS} />
+          <Pane report={data} repos={repos} selected={selected} onOpenFile={openFile} className={PANE_CLASS} />
         </div>
       </div>
     </div>

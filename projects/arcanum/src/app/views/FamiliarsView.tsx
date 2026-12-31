@@ -23,7 +23,7 @@ const countSessions = ({ rows, unattached }: FamiliarsResponse) =>
 /**
  * Familiars destination: the page's heading and its tabs. The open tab is the
  * URL's, and only that one is mounted: the other keeps its filters in the URL.
- * `repos` names the repository of the `repo` filter. With neither tool set up on
+ * `repos` names the repositories of both tabs. With neither tool set up on
  * this machine, both tabs show that instead.
  */
 export function FamiliarsView({ familiars, repos }: Readonly<{
@@ -64,7 +64,7 @@ export function FamiliarsView({ familiars, repos }: Readonly<{
         {greyed || <SessionsTab familiars={familiars} repos={repos} />}
       </TabsContent>
       <TabsContent value="instructions" className={PANEL_CLASS}>
-        {greyed || <InstructionsTab instructions={instructions} />}
+        {greyed || <InstructionsTab instructions={instructions} repos={repos} />}
       </TabsContent>
     </Tabs>
   );

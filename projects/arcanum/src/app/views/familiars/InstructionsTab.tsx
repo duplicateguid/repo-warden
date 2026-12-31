@@ -5,6 +5,7 @@ import { InstructionsDetails } from '../../components/instructions/InstructionsD
 import { InstructionsTables } from '../../components/instructions/InstructionsTables';
 import { shownSelection, type RepoNames } from '../../components/instructions/instructionRows';
 import { KindFilter } from '../../components/instructions/KindFilter';
+import { SetupStrip } from '../../components/instructions/SetupStrip';
 import { useVisibleInterval } from '../../hooks/useVisibleInterval';
 import { TOOLBAR_ICON, TOOLBAR_SECONDARY, toolbarIconButton } from '../../lib/controls';
 import { formatRelativeTime } from '../../lib/relativeTime';
@@ -147,6 +148,7 @@ export function InstructionsTab({
           <Pane report={data} repos={repos} selected={selected} onOpenFile={openFile} className={PANE_CLASS} />
         </div>
       </div>
+      <SetupStrip checkedAt={data.checkedAt} />
     </div>
   );
 }

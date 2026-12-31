@@ -3,10 +3,13 @@ import { Tabs, TabsContent } from '@loom/ui/tabs';
 import type { FamiliarsResponse, Repository } from '../api/client';
 import type { FamiliarsTab } from '../components/familiar/familiarsLink';
 import { useTopbar } from '../shell/ShellContext';
+import { EmptyState } from '../components/instructions/EmptyState';
 import { FamiliarsTabList } from './familiars/FamiliarsTabList';
 import { InstructionsTab } from './familiars/InstructionsTab';
+import { noToolHome } from './familiars/instructionsSummary';
 import { SessionsTab } from './familiars/SessionsTab';
 import { useFamiliarsParams } from './familiars/useFamiliarsParams';
+import { useInstructions } from './familiars/useInstructions';
 import type { FamiliarsState } from './useFamiliars';
 
 const sessionCount = (count: number) => `${count} agent ${count === 1 ? 'session' : 'sessions'}`;
@@ -20,7 +23,8 @@ const countSessions = ({ rows, unattached }: FamiliarsResponse) =>
 /**
  * Familiars destination: the page's heading and its tabs. The open tab is the
  * URL's, and only that one is mounted: the other keeps its filters in the URL.
- * `repos` names the repository of the `repo` filter.
+ * `repos` names the repository of the `repo` filter. With neither tool set up on
+ * this machine, both tabs show that instead.
  */
 export function FamiliarsView({ familiars, repos }: Readonly<{
   familiars: FamiliarsState;
@@ -29,27 +33,38 @@ export function FamiliarsView({ familiars, repos }: Readonly<{
   const { data } = familiars;
   const { tab, set } = useFamiliarsParams();
   const sessions = data ? countSessions(data) : undefined;
+  const instructions = useInstructions();
+  const report = instructions.data;
+  const unavailable = noToolHome(report);
 
   useTopbar(
     useMemo(
       () => ({
         subtitle: sessions === undefined ? undefined : sessionCount(sessions),
         // The search is over the sessions.
-        showSearch: tab === 'sessions',
+        showSearch: tab === 'sessions' && !unavailable,
         searchPlaceholder: 'Filter familiars…',
       }),
-      [sessions, tab],
+      [sessions, tab, unavailable],
     ),
+  );
+
+  const greyed = report && unavailable && (
+    <EmptyState
+      homes={Object.values(report.homes)}
+      onRetry={() => void instructions.refresh()}
+      busy={instructions.refreshing}
+    />
   );
 
   return (
     <Tabs value={tab} onValueChange={(next) => set({ tab: next as FamiliarsTab })} className="h-full min-h-0 gap-0">
-      <FamiliarsTabList counts={{ sessions }} />
+      <FamiliarsTabList counts={unavailable ? {} : { sessions, instructions: report?.files.length }} />
       <TabsContent value="sessions" className={PANEL_CLASS}>
-        <SessionsTab familiars={familiars} repos={repos} />
+        {greyed || <SessionsTab familiars={familiars} repos={repos} />}
       </TabsContent>
       <TabsContent value="instructions" className={PANEL_CLASS}>
-        <InstructionsTab />
+        {greyed || <InstructionsTab instructions={instructions} />}
       </TabsContent>
     </Tabs>
   );

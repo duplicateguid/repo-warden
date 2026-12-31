@@ -10,6 +10,7 @@ import { THEME_IDS } from '../lib/themes';
 import { DEFAULT_DISPLAY_FIELDS } from '../components/pr/PRRows';
 import { EMPTY_CACHE } from '../components/cluster/types';
 import { FIXTURE_FAMILIARS } from './fixtureFamiliars';
+import { FIXTURE_INSTRUCTIONS } from './fixtureInstructions';
 import { LAZY_LOAD_TEST_MS, LAZY_LOAD_WAIT } from './lazyLoadWait';
 import { FIXTURE_PR } from './fixturePR';
 import { FIXTURE_REPO as REPO } from './fixtureRepo';
@@ -69,6 +70,7 @@ const FIXTURES: SlotProps = {
     wide: false,
   },
   familiarStateFilter: { rows: FIXTURE_FAMILIARS.rows, selected: null, onSelect: () => {} },
+  instructionKindFilter: { findings: FIXTURE_INSTRUCTIONS.findings, selected: null, onSelect: () => {} },
   clusterOverview: {
     cache: EMPTY_CACHE,
     onNavigate: () => {},
@@ -114,6 +116,7 @@ const EXPECTED: Record<SlotName, string | RegExp> = {
   deckSummary: 'Repositories',
   familiarList: 'Choose a default theme',
   familiarStateFilter: /^Needs you/,
+  instructionKindFilter: /^Broken/,
   clusterOverview: FIXTURE_CLUSTER.name,
   codexCatalog: REPO.name,
   golemStats: '1 of 1 earned',

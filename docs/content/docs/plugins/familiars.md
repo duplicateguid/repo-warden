@@ -53,6 +53,8 @@ The daemon stops polling the session registry, and nothing is resumed. **Remove 
 
 ## The Familiars page
 
+The page has two tabs. **Sessions** is described below. **Instructions/rules** is about the instruction files that Claude Code and GitHub Copilot read: it says about how many tokens of your own instructions start every Claude session, and filters what is wrong with the files by [finding](../../api-reference/instructions/). When neither `~/.claude` nor `~/.copilot` exists, both tabs are greyed out and say so.
+
 The page is one table of every session and every linked worktree across the tracked repositories, with the details of the selected row always shown beside it. Sessions that share a worktree have one row each. Unattached sessions form the last group, except when the rows are grouped by lineage.
 
 ![The Familiars page grouped by lineage: the table on the left and the details of the selected row on the right](../../../screenshots/familiars.jpg)

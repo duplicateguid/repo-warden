@@ -3,7 +3,6 @@ package instructions
 import (
 	"context"
 	"path/filepath"
-	"slices"
 	"time"
 )
 
@@ -22,16 +21,19 @@ type scope struct {
 	// resolvedRoot is root with symlinks followed.
 	resolvedRoot string
 	repoID       string
-	// ids collects the files a session of this scope starts with, per tool.
-	start map[Tool]map[string]bool
-	// own lists the IDs of the files that belong to the repository.
-	own map[string]bool
-	// entries counts what the walks of rules directories have visited.
+	// views are the files the scope reaches, and how.
+	views views
+	// placed are the files whose imports are followed once all placements are
+	// listed, and later the imports of other owners' files, which come last.
+	placed []placement
+	later  []reference
+	// entries counts what the walks of rules directories have visited, except in
+	// the directories outside the scope, which outside is for.
 	entries int
-	// imports counts the imports that were followed.
-	imports int
-	// files counts the files recorded for the scope.
-	files int
+	outside outside
+	// imports counts the imports that were followed, foreignImports those of
+	// them that lead to files of other owners, and foreignFiles such files.
+	imports, foreignImports, foreignFiles int
 	// partial reports that a limit kept the scope from being looked through in
 	// full, so that it may hold files that are not listed.
 	partial bool
@@ -44,8 +46,7 @@ func newScope(root, repoID string) *scope {
 		root:         root,
 		resolvedRoot: resolve(root),
 		repoID:       repoID,
-		start:        map[Tool]map[string]bool{ToolClaude: {}, ToolCopilot: {}},
-		own:          map[string]bool{},
+		views:        views{},
 	}
 }
 
@@ -69,34 +70,36 @@ func onDemand(patterns []string, tools ...Tool) entry {
 
 type collector struct {
 	// ctx ends the walks of one Discover call, which the collector lives for.
-	ctx   context.Context
-	opts  Options
+	ctx  context.Context
+	opts Options
+	// files are the files found, each once whoever reaches it, with what does
+	// not depend on that.
 	files map[string]*File
-	// maxEntries caps the entries the rules walks of one scope visit,
+	// maxEntries caps the entries the rules walks of one scope visit, and again
+	// those they visit outside it,
 	// maxImports the imports that are followed for one scope, and maxFiles the
 	// files that are recorded for it. budget is the work done for one scope.
 	maxEntries int
 	maxImports int
 	maxFiles   int
-	// maxDirs caps the directories of one repository that are looked in.
-	maxDirs int
-	budget  int
+	// maxDirs caps the directories of one repository that are looked in, and
+	// maxListed the entries of one of them that are read.
+	maxDirs   int
+	maxListed int
+	budget    int
 	// roots are the tracked repositories, with symlinks followed.
 	roots []string
+	// owners says whose the files below a directory are; see ownerOf.
+	owners map[string]owner
 	// configured holds the links on the way to the directories in opts.
 	configured map[string]bool
 	// resolvedHome is the home with symlinks followed.
 	resolvedHome string
 	// toolDirs are the tools' user directories with symlinks followed.
 	toolDirs []string
-	// m is the meter of the scope whose files are being looked at, and w follows
-	// its paths. gitRoots, repos and holders remember what gitRoot, repoOf and
-	// holder found, by directory. All of them start anew with each scope.
-	m        *meter
-	w        *walker
-	gitRoots map[string]string
-	repos    map[string]string
-	holders  map[string]string
+	// lookups are those of the scope whose files are being looked at. They start
+	// anew with each scope.
+	lookups
 	// trusts numbers the rights met in the scope: see trustID.
 	trusts map[trustStep]int
 	// clock replaces the clock of the scopes' meters, in tests.
@@ -106,6 +109,8 @@ type collector struct {
 	// userPartial reports that the user's own files were not looked through
 	// in full.
 	userPartial bool
+	// reached is what each owner reaches, by its repository's ID.
+	reached map[string]views
 }
 
 func newCollector(ctx context.Context, opts Options) *collector {
@@ -117,10 +122,13 @@ func newCollector(ctx context.Context, opts Options) *collector {
 		maxImports:   maxImportsPerScope,
 		maxFiles:     maxFilesPerScope,
 		maxDirs:      maxRepoDirs,
+		maxListed:    maxDirEntries,
 		budget:       scopeBudget,
 		configured:   configuredLinks(opts),
 		resolvedHome: resolve(opts.Home),
 		toolDirs:     []string{resolve(opts.ClaudeDir), resolve(opts.CopilotDir)},
+		owners:       ownersOf(opts),
+		reached:      map[string]views{},
 	}
 	for _, repo := range opts.Repos {
 		if root := resolve(repo.Path); root != "" {
@@ -135,14 +143,9 @@ func newCollector(ctx context.Context, opts Options) *collector {
 // out of budget may have remembered wrongly.
 func (c *collector) begin(s *scope) {
 	c.cur = s
-	s.meter = newMeter(c.budget)
-	if c.clock != nil {
-		s.meter.clock = c.clock
-	}
-	c.m = s.meter
-	c.w = newWalker(c.m)
-	c.w.note = c.noteLink
-	c.gitRoots, c.repos, c.holders = map[string]string{}, map[string]string{}, map[string]string{}
+	c.lookups = c.newLookups(c.budget)
+	s.meter = c.m
+	s.outside = outside{lookups: c.newLookups(c.budget / outsideShare)}
 	c.trusts = map[trustStep]int{}
 }
 
@@ -150,147 +153,93 @@ func (c *collector) begin(s *scope) {
 // context is done, or the scope's budget is used up.
 func (c *collector) stopped() bool { return c.ctx.Err() != nil || c.m.over() }
 
-// record lists a file for the first time, unless the scope has its limit of
-// files or no budget for it: the report names the file by its path, and by
-// where that leads.
-func (c *collector) record(s *scope, id string, file *File) bool {
-	if s.files >= c.maxFiles {
+// admit pays for one more file that the scope reaches, unless the scope has its
+// limit of files, or of those of other owners, or no budget for it: the report
+// names the file by its path, and by where that leads. It costs the same whether
+// or not another scope has reached the file before.
+func (c *collector) admit(s *scope, file *File) bool {
+	foreign := file.RepoID != s.repoID
+	if len(s.views) >= c.maxFiles || foreign && s.foreignFiles >= c.maxFiles/foreignShare {
 		s.partial = true
 		return false
 	}
 	if !c.m.report(len(file.path) + len(file.resolved) + len(file.LinkTarget)) {
 		return false
 	}
-	s.files++
-	c.files[id] = file
+	if foreign {
+		s.foreignFiles++
+	}
 	return true
 }
 
-// add records the file at path, or merges how e loads it into the record there
-// is. A placement of its own takes precedence over having been imported, and a
-// repository takes over a file of its own that was reached by import before. The
-// file is served if the rights of any reference to it, t here, allow that.
+// add lists the file at path for the scope, or adds e to how the scope reaches it.
+// It returns the scope's view of the file, and whether the rights of this
+// reference, t, allow reading it.
 //
-// Once the scope's budget is used up nothing is recorded, and the file returned
-// is not one of the report's: what was found out about it may be wrong. Nor is a
-// file recorded that would be one more than maxFiles for the scope.
-func (c *collector) add(s *scope, path string, e entry, t trust) *File {
+// Once the scope's budget is used up nothing is listed, and there is no view: what
+// was found out about the file may be wrong. Nor is there one for a file past a
+// limit of the scope.
+func (c *collector) add(s *scope, path string, e entry, t trust) (*view, bool) {
 	id := fileID(path)
 	at := c.w.walk(path)
 	file, listed := c.files[id]
 	if !listed {
-		file = c.newFile(s, path, at)
+		file = c.newFile(path, at)
 	}
-	serve := file.regular && at.resolved == file.resolved && c.mayServe(t, path, at)
+	readable := file.regular && at.resolved == file.resolved && c.mayServe(t, path, at)
 	if c.m.over() {
-		return &File{}
+		return nil, false
 	}
-	if listed && c.claims(s, file) {
-		c.assign(s, file)
-		// What the scope that imported it said of the file goes with it.
-		file.Tools, file.start, file.imports = nil, nil, nil
-	}
-	if !listed && !c.record(s, id, file) {
-		return &File{}
-	}
-	file.readable = file.readable || serve
-	if c.owns(file) {
-		c.describe(file, e)
-	}
-	// What another scope's file is said to be stays with its owner: a
-	// repository that imports the file changes only what its own sessions
-	// start with.
-	for _, tool := range e.start {
-		s.start[tool][id] = true
-	}
-	// A repository lists the files it holds. One it only imports from another
-	// is listed there, and is the user's own otherwise.
-	if s.repoID != "" && file.ownerRoot == s.root {
-		s.own[id] = true
-	}
-	return file
-}
-
-// owns reports whether the file belongs to the scope being looked at, which
-// alone may change what the report says of it.
-func (c *collector) owns(file *File) bool { return file.ownerRoot == c.cur.root }
-
-// describe adds to a file how its own scope reaches it: how it loads, and
-// which tools read it and start with it.
-func (c *collector) describe(file *File, e entry) {
-	if file.Loads == "" || file.Loads == LoadsImport && e.loads != LoadsImport {
-		file.Loads = e.loads
-		file.Patterns = append([]string{}, e.patterns...)
-		file.baseDir = e.baseDir
-	}
-	file.Tools = union(file.Tools, e.tools)
-	file.start = union(file.start, e.start)
-}
-
-func union(have, more []Tool) []Tool {
-	for _, tool := range more {
-		if !slices.Contains(have, tool) {
-			have = append(have, tool)
+	v, reached := s.views[id]
+	if !reached {
+		if !c.admit(s, file) {
+			return nil, false
 		}
+		v = &view{file: file}
+		s.views[id], c.files[id] = v, file
 	}
-	slices.Sort(have)
-	return have
+	v.describe(e)
+	v.readable = v.readable || readable
+	return v, readable
 }
 
-// claims reports whether the scope's repository takes file from whoever reached
-// it first by import: it holds the file, and the owner either does not or is a
-// repository around it. The tools' user directories stay the user's.
-func (c *collector) claims(s *scope, file *File) bool {
-	if s.repoID == "" || s.repoID == file.RepoID || file.Loads != LoadsImport {
-		return false
-	}
-	if _, ok := within(s.root, file.path); !ok {
-		return false
-	}
-	for _, dir := range []string{c.opts.ClaudeDir, c.opts.CopilotDir} {
-		if _, ok := within(dir, file.path); ok {
-			return false
-		}
-	}
-	_, held := within(file.ownerRoot, file.path)
-	return !held || len(s.root) > len(file.ownerRoot)
-}
-
-// newFile describes the file at path, which leads to at.
-func (c *collector) newFile(s *scope, path string, at walk) *File {
+// newFile describes the file at path, which leads to at. Its names are those its
+// owner has for it.
+func (c *collector) newFile(path string, at walk) *File {
+	of := c.ownerOf(path)
 	file := &File{
 		ID:       fileID(path),
+		RepoID:   of.repoID,
 		Tools:    []Tool{},
 		Patterns: []string{},
 		path:     path,
 		resolved: at.resolved,
 	}
-	if !at.regular {
-		c.assign(s, file)
-		return file
+	if at.regular {
+		c.measure(file)
 	}
-	if info, err := c.m.lstat(at.resolved); err == nil && info.Mode().IsRegular() {
-		file.Bytes = info.Size()
-		file.Tokens = int(info.Size() / bytesPerToken)
-		file.ModifiedAt = info.ModTime()
-		file.regular = true
-	}
-	c.assign(s, file)
+	c.name(of, file)
+	file.LinkTarget = c.display(c.linkTarget(of, file))
 	return file
 }
 
-// assign makes file the scope's: its repository and names.
-func (c *collector) assign(s *scope, file *File) {
-	file.RepoID, file.ownerRoot = s.repoID, s.root
-	c.name(s, file)
-	file.LinkTarget = c.display(c.linkTarget(s, file))
+// measure looks at the size and time of the file.
+func (c *collector) measure(file *File) {
+	info, err := c.m.lstat(file.resolved)
+	if err != nil || !info.Mode().IsRegular() {
+		return
+	}
+	file.Bytes = info.Size()
+	file.Tokens = int(info.Size() / bytesPerToken)
+	file.ModifiedAt = info.ModTime()
+	file.regular = true
 }
 
-// name sets the display name and directory: relative to the scope's root, or
+// name sets the display name and directory: relative to the owner's root, or
 // the file's own directory for one outside it.
-func (c *collector) name(s *scope, file *File) {
-	if rel, ok := within(s.root, file.path); ok {
-		file.Name, file.Dir = filepath.ToSlash(rel), c.display(s.root)
+func (c *collector) name(of owner, file *File) {
+	if rel, ok := within(of.root, file.path); ok {
+		file.Name, file.Dir = filepath.ToSlash(rel), c.display(of.root)
 		return
 	}
 	file.Name, file.Dir = filepath.Base(file.path), c.display(filepath.Dir(file.path))
@@ -298,10 +247,10 @@ func (c *collector) name(s *scope, file *File) {
 
 // linkTarget is where path really leads, if a symlink below the root (not one
 // in the way to the root) takes it elsewhere.
-func (c *collector) linkTarget(s *scope, file *File) string {
+func (c *collector) linkTarget(of owner, file *File) string {
 	expected := file.path
-	if rel, ok := within(s.root, file.path); ok && s.resolvedRoot != "" {
-		expected = filepath.Join(s.resolvedRoot, rel)
+	if rel, ok := within(of.root, file.path); ok && of.resolvedRoot != "" {
+		expected = filepath.Join(of.resolvedRoot, rel)
 	}
 	if file.resolved == expected {
 		return ""

@@ -23,7 +23,7 @@ If you open the page's address when neither directory exists, both tabs are grey
 | Your own | `~/.claude/CLAUDE.md`, `~/.claude/rules/**/*.md` | `~/.copilot/copilot-instructions.md`, `~/.copilot/instructions/**/*.instructions.md` |
 | A repository | `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `.claude/rules/**/*.md` | `CLAUDE.md`, `.claude/CLAUDE.md`, `.github/copilot-instructions.md`, `.github/instructions/**/*.instructions.md`, `AGENTS.md` |
 
-Claude Code also reads `AGENTS.md` and `.claude/AGENTS.md`, but only where no `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` is in that directory or above it, or when a `CLAUDE.md` imports it or is a symbolic link to it. Files reached by an `@path` import are listed too. `CLAUDE_CONFIG_DIR` and `COPILOT_HOME` move your two directories; under the background service, [capture the environment again](../../getting-started/service/#environment-variables) after setting them.
+Claude Code also reads `AGENTS.md` and `.claude/AGENTS.md`, but only where no `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` is in that directory or above it, or when a `CLAUDE.md` imports it or is a symbolic link to it. Files reached by an `@path` import are listed too, each under the repository its path is in, or under your own: one that a repository imports from elsewhere is not among that repository's files, though its **Tokens** count it. `CLAUDE_CONFIG_DIR` and `COPILOT_HOME` move your two directories; under the background service, [capture the environment again](../../getting-started/service/#environment-variables) after setting them.
 
 Files in subdirectories of a repository are included. Hidden directories, other repositories, linked worktrees, and dependency and build folders such as `node_modules`, `vendor`, `target`, `dist` and `build` are not looked in. Skills, agents, hooks, MCP servers and memory files are not listed.
 
@@ -68,13 +68,13 @@ The files are read when the tab is first opened, after a scan of your repositori
 **Broken** covers:
 
 - a symbolic link whose target does not exist;
-- an `@path` import of a file that does not exist;
-- in a repository, a `paths` or `applyTo` pattern that matches no file;
-- in a repository with a Taskfile, a `task <name>` in a code block or code span that it does not define. Commands that change directory first, with `cd`, are not checked.
+- an `@path` import of a file that does not exist, where the reference reads as a file rather than a handle, a package or a version, and has no emphasis or HTML attached to it ([how that is told](../../api-reference/instructions/#limits));
+- in a repository, a `paths` or `applyTo` pattern that matches no file and is not the path of a directory. Here `*` stays within one directory, while Claude Code lets `*.md` match at any depth: write `**/*.md` for that;
+- in a repository with a Taskfile, a `task <name>` in a code span, or in a code block of shell commands or without a language, that it does not define. A code span that changes directory with `cd`, `pushd` or `popd` is not checked, nor is anything in a code block from the line with one of those to its end.
 
-A very large or unusual repository can reach one of the report's [limits](../../api-reference/instructions/#limits). It then gets fewer findings, never wrong ones: at most 50 of one kind for a file and 500 for a repository are shown. A repository that was not looked through in full says so under its name. Each repository has a few seconds at most, and the whole report a minute, so a repository cannot hold up the tab: when the time is over the report shows what was finished.
+A very large or unusual repository can reach one of the report's [limits](../../api-reference/instructions/#limits). It then gets fewer findings, and not wrong ones, with the one exception below: at most 50 broken references or risks for a file and 500 of each for a repository are shown. A repository that was not looked through in full says so under its name, except for a few limits, such as a Taskfile too large or a pattern too involved to check, an import more than four steps down, or a directory of rules outside the repository, reached by a link, with more than 10,000 entries. Rules missed in such a directory can make a repository show as **Missing** or **Wrong tool** ([why](../../api-reference/instructions/#rules-in-a-directory-outside)). Each repository has a few seconds at most, and the whole report a minute, so a repository cannot hold up the tab: when the minute is over the report shows what was finished, and every repository says that it was not looked through in full.
 
-**Drift** compares `CLAUDE.md`, `.claude/CLAUDE.md`, `AGENTS.md`, `.claude/AGENTS.md` and `.github/copilot-instructions.md` at the root of a repository. One import between any two of them clears the finding, so with three or more files, check the rest yourself.
+**Drift** compares `CLAUDE.md`, `.claude/CLAUDE.md`, `AGENTS.md`, `.claude/AGENTS.md` and `.github/copilot-instructions.md` at the root of a repository. One import between any two of them clears the finding, so with three or more files, check the rest yourself. So does an import that leads back to the file it starts from by way of another file.
 
 **Weight** counts Claude and Copilot separately. When one file makes up over a quarter of the total, a second finding names it.
 

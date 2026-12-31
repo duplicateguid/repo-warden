@@ -53,29 +53,36 @@ type repoWalk struct {
 	dirs      int
 }
 
-func (c *collector) discoverRepo(input RepoInput, user *scope) Repo {
+func (c *collector) discoverRepo(input RepoInput, user views) Repo {
 	s := newScope(input.Path, input.ID)
 	c.begin(s)
 	if s.resolvedRoot != "" {
 		w := &repoWalk{c: c, s: s, hasMemory: c.memoryAtOrAbove(input.Path)}
 		w.walk("")
 	}
-	c.shareLinked(s)
+	// What the repository itself holds is looked for before its imports, which
+	// may use up its budget.
+	automation := c.hasAutomation(s)
+	c.followImports(s)
+	s.shareLinked()
 	repo := Repo{
 		RepoID:      input.ID,
 		FileIDs:     []string{},
 		Sessions30d: c.sessions30d(input.Path),
-		Tokens:      c.startTokens(user, s),
+		Tokens:      startTokens(user, s.views),
 		path:        input.Path,
-		automation:  c.hasAutomation(s),
+		automation:  automation,
 		Partial:     c.stopped() || s.partial,
 	}
-	for id := range s.own {
-		repo.FileIDs = append(repo.FileIDs, id)
+	for id, v := range s.views {
+		if v.file.RepoID == s.repoID {
+			repo.FileIDs = append(repo.FileIDs, id)
+		}
 	}
 	slices.SortFunc(repo.FileIDs, func(a, b string) int {
 		return strings.Compare(c.files[a].path, c.files[b].path)
 	})
+	c.reached[input.ID] = c.reached[input.ID].merge(s.views)
 	return repo
 }
 
@@ -140,8 +147,8 @@ func (w *repoWalk) walk(rel string) {
 	if w.c.stopped() {
 		return
 	}
-	entries, complete := w.c.m.readDir(filepath.Join(w.s.resolvedRoot, filepath.FromSlash(rel)), maxDirEntries)
-	if len(entries) >= maxDirEntries {
+	entries, complete := w.c.m.readDir(filepath.Join(w.s.resolvedRoot, filepath.FromSlash(rel)), w.c.maxListed)
+	if len(entries) >= w.c.maxListed {
 		w.s.partial = true
 	}
 	in := namesOf(entries)
@@ -161,8 +168,7 @@ func (w *repoWalk) walk(rel string) {
 	}
 }
 
-// visit records the files of one directory, which holds in. Claude's come
-// first, so that what they import is known before AGENTS.md is placed.
+// visit records the files of one directory, which holds in.
 func (w *repoWalk) visit(dir, rel string, in names) {
 	w.addClaude(dir, rel, in)
 	w.addAgents(dir, rel, in)
@@ -228,45 +234,25 @@ func (w *repoWalk) addCopilot(dir, rel string, in names) {
 
 // shareLinked adds Claude to a file that is the same one as a file Claude
 // reads, as with a CLAUDE.md that is a symlink to AGENTS.md.
-func (c *collector) shareLinked(s *scope) {
+func (s *scope) shareLinked() {
 	read := map[string]bool{}
-	for id := range s.own {
-		if f := c.files[id]; f.resolved != "" && slices.Contains(f.Tools, ToolClaude) {
-			read[f.resolved] = true
+	for _, v := range s.views {
+		if v.file.resolved != "" && slices.Contains(v.tools, ToolClaude) {
+			read[v.file.resolved] = true
 		}
 	}
-	for id := range s.own {
-		if f := c.files[id]; read[f.resolved] {
-			f.Tools = union(f.Tools, []Tool{ToolClaude})
+	for _, v := range s.views {
+		if read[v.file.resolved] {
+			v.tools = union(v.tools, []Tool{ToolClaude})
 		}
 	}
-}
-
-// startTokens adds up what a session in the repository starts with, counting a
-// file reached by two names once.
-func (c *collector) startTokens(user, repo *scope) map[Tool]int {
-	tokens := map[Tool]int{}
-	for _, tool := range []Tool{ToolClaude, ToolCopilot} {
-		counted := map[string]bool{}
-		tokens[tool] = 0
-		for _, ids := range []map[string]bool{user.start[tool], repo.start[tool]} {
-			for id := range ids {
-				f := c.files[id]
-				key := f.resolved
-				if key == "" || counted[key] {
-					continue
-				}
-				counted[key] = true
-				tokens[tool] += f.Tokens
-			}
-		}
-	}
-	return tokens
 }
 
 // hasAutomation reports a Taskfile, a Makefile or a CI workflow in the scope's
 // repository. A workflows directory that a link takes out of the repository
-// is not looked into, so that the report does not tell what is there.
+// is not looked into, so that the report does not tell what is there. One that
+// is inside, but has more entries than are read, leaves the repository partial:
+// a workflow may be among those not read.
 func (c *collector) hasAutomation(s *scope) bool {
 	for _, name := range taskfiles {
 		if c.w.presentIn(s.resolvedRoot, filepath.Join(s.root, name)) {
@@ -277,7 +263,10 @@ func (c *collector) hasAutomation(s *scope) bool {
 	if _, inside := within(s.resolvedRoot, workflows.resolved); !workflows.dir || !inside {
 		return false
 	}
-	entries, _ := c.m.readDir(workflows.resolved, maxDirEntries)
+	entries, complete := c.m.readDir(workflows.resolved, c.maxListed)
+	if !complete {
+		s.partial = true
+	}
 	return slices.ContainsFunc(entries, func(e dirEntry) bool {
 		return slices.Contains(workflowSuffixes, filepath.Ext(e.name))
 	})

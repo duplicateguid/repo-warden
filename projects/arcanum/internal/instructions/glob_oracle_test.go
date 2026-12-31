@@ -2,6 +2,7 @@ package instructions
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -9,12 +10,13 @@ import (
 // before they had a program of their own. The tests hold the program to it.
 
 // globMatcher turns a glob into an expression over a slash-separated relative
-// path: "**" spans directories, "*" and "?" stay within one, "{a,b}" is either
-// and "[...]" is one of a set.
+// path: "**" spans directories, "*" and "?" stay within one, "{a,b}" is either,
+// braces without a comma are themselves and "[...]" is one of a set.
 func globMatcher(pattern string) (*regexp.Regexp, error) {
 	var out strings.Builder
 	out.WriteString("^")
-	braces := 0
+	// groups holds, for each brace that is open, whether it began alternatives.
+	var groups []bool
 	for i := 0; i < len(pattern); i++ {
 		switch c := pattern[i]; c {
 		case '*':
@@ -28,13 +30,17 @@ func globMatcher(pattern string) (*regexp.Regexp, error) {
 			out.WriteString(expr)
 			i += used - 1
 		case '{':
-			braces++
-			out.WriteString("(?:")
+			groups = append(groups, hasAlternatives(pattern[i:]))
+			out.WriteString(map[bool]string{true: "(?:", false: `\{`}[groups[len(groups)-1]])
 		case '}':
-			braces--
+			if n := len(groups); n > 0 {
+				out.WriteString(map[bool]string{true: ")", false: `\}`}[groups[n-1]])
+				groups = groups[:n-1]
+				continue
+			}
 			out.WriteString(")")
 		case ',':
-			if braces > 0 {
+			if slices.Contains(groups, true) {
 				out.WriteString("|")
 				continue
 			}
@@ -45,6 +51,28 @@ func globMatcher(pattern string) (*regexp.Regexp, error) {
 	}
 	out.WriteString("$")
 	return regexp.Compile(out.String())
+}
+
+// hasAlternatives reports whether the brace that opens rest is closed, with a
+// comma of its own before that.
+func hasAlternatives(rest string) bool {
+	depth, comma := 0, false
+	for i := 0; i < len(rest); i++ {
+		switch rest[i] {
+		case '[':
+			_, used := classExpr(rest[i:])
+			i += used - 1
+		case '{':
+			depth++
+		case ',':
+			comma = comma || depth == 1
+		case '}':
+			if depth--; depth == 0 {
+				return comma
+			}
+		}
+	}
+	return false
 }
 
 // starExpr translates the stars at i, and says how many bytes it used.

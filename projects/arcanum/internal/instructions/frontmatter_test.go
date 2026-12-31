@@ -14,6 +14,7 @@ func TestParseFrontmatter(t *testing.T) {
 	}{
 		{"list", "---\npaths:\n  - a/**\n  - \"b/*.{x,y}\"\n---\n", []string{"a/**", "b/*.{x,y}"}, nil},
 		{"string with BOM and CRLF", "\ufeff---\r\napplyTo: \"a, b,\"\r\n---\r\n", nil, []string{"a", "b"}},
+		{"commas in an item of a list", "---\npaths:\n  - \"a/b,c.ts\"\n  - ' d '\n  - ''\napplyTo: [\"e, f\"]\n---\n", []string{"a/b,c.ts", "d"}, []string{"e, f"}},
 		{"none", "# title", nil, nil},
 		{"unclosed", "---\npaths: a", nil, nil},
 		{"bad yaml", "---\npaths: [\n---\n", nil, nil},

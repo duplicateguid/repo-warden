@@ -3,7 +3,6 @@ package instructions
 import (
 	"context"
 	"path"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -16,8 +15,17 @@ const (
 	maxTreeDepth   = 128
 )
 
-// unlistedDirs are not looked in for the files a glob matches.
-var unlistedDirs = map[string]bool{gitName: true, "node_modules": true, "worktrees": true}
+// unlistedDirs are not looked in for the files a glob matches, wherever they
+// are. See unlisted.
+var unlistedDirs = map[string]bool{gitName: true, "node_modules": true}
+
+// unlisted reports whether the directory called name, in the one at parent, is
+// not looked in. Besides unlistedDirs, that is where Claude Code keeps the
+// linked worktrees of a repository; a "worktrees" directory anywhere else is
+// the repository's own.
+func unlisted(parent, name string) bool {
+	return unlistedDirs[name] || name == "worktrees" && path.Base(parent) == claudeDirName
+}
 
 // treeDir is one directory of a repository and the files in it.
 type treeDir struct {
@@ -36,8 +44,13 @@ type repoTree struct {
 	resolvedRoot string
 	walked       bool
 	listed       bool
+	// links follows the links met in the listing, and does not leave the root.
+	links *walker
 	// dirs are the directories, in the order of their paths.
 	dirs []treeDir
+	// skipped are the paths, ending like treeDir.rel, of the directories that
+	// were met and not looked in, except those of Git.
+	skipped []string
 	// partial reports that not every file is listed, so that no glob can be
 	// said to match nothing.
 	partial bool
@@ -58,8 +71,24 @@ func (t *repoTree) list(ctx context.Context) {
 		return
 	}
 	t.listed = true
+	t.links = newWalker(t.scope.m)
+	t.links.root = t.resolved()
 	t.walk(ctx, t.resolved(), "", nil)
 	slices.SortFunc(t.dirs, func(a, b treeDir) int { return strings.Compare(a.rel, b.rel) })
+}
+
+// listsDir reports whether the directory at rel, as treeDir.rel, is listed.
+func (t *repoTree) listsDir(rel string) bool {
+	_, listed := slices.BinarySearchFunc(t.dirs, rel, func(d treeDir, rel string) int { return strings.Compare(d.rel, rel) })
+	return listed
+}
+
+// cutShort marks the listing as partial for a limit that it reached, which also
+// leaves the repository not checked in full. A link that leads out of the
+// repository only sets partial: see enter.
+func (t *repoTree) cutShort() {
+	t.partial = true
+	t.scope.use.treeCut = true
 }
 
 // stopped reports that the listing ends here, and so is partial.
@@ -75,20 +104,27 @@ func (t *repoTree) walk(ctx context.Context, dir, rel string, above []string) {
 	if slices.Contains(above, dir) {
 		return
 	}
-	// The directory is paid for before it is read, and before anything of it
-	// stays in memory.
-	_, inside := within(t.resolvedRoot, dir)
-	if !inside || len(above) >= maxTreeDepth || !t.scope.m.keep(len(rel)+len(above)) {
+	if _, inside := within(t.resolvedRoot, dir); !inside {
 		t.partial = true
 		return
 	}
-	entries, complete := t.scope.m.readDir(dir, maxTreeEntries-t.entries)
+	// The directory is paid for before it is read, and before anything of it
+	// stays in memory.
+	if len(above) >= maxTreeDepth || !t.scope.m.keep(len(rel)+len(above)) {
+		t.cutShort()
+		return
+	}
+	left := maxTreeEntries - t.entries
+	entries, complete := t.scope.m.readDir(dir, left)
 	t.partial = t.partial || !complete
+	if !complete && len(entries) >= left {
+		t.cutShort()
+	}
 	above = append(above, dir)
 	listing := treeDir{rel: rel}
 	for _, e := range entries {
 		if t.stopped(ctx) {
-			t.partial = true
+			t.cutShort()
 			break
 		}
 		t.entries++
@@ -96,21 +132,23 @@ func (t *repoTree) walk(ctx context.Context, dir, rel string, above []string) {
 			listing.files = append(listing.files, e.name)
 			continue
 		}
-		t.enter(ctx, &listing, filepath.Join(dir, e.name), e, above)
+		t.enter(ctx, &listing, dir, e, above)
 	}
 	t.dirs = append(t.dirs, listing)
 }
 
-// enter lists what the directory or the link at path, an entry of the
-// directory being listed, leads to.
-func (t *repoTree) enter(ctx context.Context, listing *treeDir, path string, e dirEntry, above []string) {
-	at := walk{resolved: path, dir: true}
+// enter lists what the directory or the link e, an entry of dir, leads to. dir is
+// the directory being listed, with its links followed.
+func (t *repoTree) enter(ctx context.Context, listing *treeDir, dir string, e dirEntry, above []string) {
+	at := walk{resolved: joinPart(dir, e.name), dir: true}
 	if e.isLink() {
-		at = t.scope.w.walk(path)
 		// A link that leads out of the repository, or nowhere, makes the
 		// listing partial whatever is at its end: what the report says must
-		// not tell whether a path outside the repository exists.
-		if _, inside := within(t.resolved(), at.resolved); !inside {
+		// not tell whether a path outside the repository exists. One that goes
+		// out and comes back would tell it too, by whether it arrives, and is
+		// not followed either; an absolute target starts outside.
+		at = t.links.entry(dir, e.name)
+		if at.resolved == "" {
 			t.partial = true
 			return
 		}
@@ -118,21 +156,42 @@ func (t *repoTree) enter(ctx context.Context, listing *treeDir, path string, e d
 	switch {
 	case !at.dir:
 		listing.files = append(listing.files, e.name)
-	case unlistedDirs[e.name]:
+	case unlisted(listing.rel, e.name):
+		t.skip(listing.rel, e.name)
 	case len(listing.rel)+len(e.name) >= maxPathBytes:
-		t.partial = true
+		t.cutShort()
 	default:
 		t.walk(ctx, at.resolved, listing.rel+e.name+"/", above)
 	}
 }
 
+// skip notes a directory that is not looked in, since a glob may be for files
+// in it. Git's own holds none that an agent works on, and every repository has
+// one, so it is left out.
+func (t *repoTree) skip(parent, name string) {
+	if name == gitName {
+		return
+	}
+	rel := parent + name + "/"
+	if !t.scope.m.keep(len(rel)) {
+		t.cutShort()
+		return
+	}
+	t.skipped = append(t.skipped, rel)
+}
+
+// dirPrefix is what the paths under baseDir start with.
+func dirPrefix(baseDir string) string {
+	if baseDir == "" {
+		return ""
+	}
+	return baseDir + "/"
+}
+
 // match reports whether a file matches the glob, which is relative to baseDir.
 // told is false if the scope's budget or ctx ended the search.
 func (t *repoTree) match(ctx context.Context, g glob, baseDir string) (found, told bool) {
-	base := ""
-	if baseDir != "" {
-		base = baseDir + "/"
-	}
+	base := dirPrefix(baseDir)
 	// Every match is in a directory whose path starts with that of the prefix.
 	within := path.Dir(base+g.prefix+"x") + "/"
 	if within == "./" {

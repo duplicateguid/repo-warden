@@ -15,7 +15,10 @@ export interface InstructionFile {
   /** `id` is a hash of the absolute `path`, and the only handle the API accepts. */
   id: string;
   tools: InstructionTool[];
-  /** `repoId` is empty for a user-level file. */
+  /**
+   * `repoId` is the repository whose directory the file is in, and empty for
+   * any other file, which is the user's.
+   */
   repoId: string;
   name: string;
   dir: string;
@@ -38,11 +41,18 @@ export interface InstructionFile {
 /** `InstructionRepo` is what one repository has. */
 export interface InstructionRepo {
   repoId: string;
-  /** `fileIds` are the files that belong to the repository, not the user's. */
+  /**
+   * `fileIds` are the files of the repository that it reaches itself. One that
+   * it imports from elsewhere is not among them, and neither is one of its
+   * own that only others import.
+   */
   fileIds: string[];
   /** `sessions30d` counts Claude transcripts changed in the last 30 days. */
   sessions30d: number;
-  /** `tokens` estimates what a session there starts with, user files included. */
+  /**
+   * `tokens` estimates what a session there starts with, user files and
+   * imports from elsewhere included.
+   */
   tokens: Record<InstructionTool, number>;
   /**
    * `partial` reports that the repository was not looked through in full: a

@@ -57,7 +57,7 @@ func TestFileRulesStop(t *testing.T) {
 	e := newEvaluation(done, report, ruleBudget)
 	scope := e.scope(KindDrift, "app")
 	sources, _ := e.sharedTexts(scope, report.Repos[0], files)
-	if imports, told := importsAnother(done, scope.m, sources, files); imports || told {
+	if imports, told := importsAnother(done, scope.m, sources, report.scopeViews["app"]); imports || told {
 		t.Error("imports are followed after the end")
 	}
 }
@@ -117,7 +117,8 @@ func TestTreeStaysInTheRepository(t *testing.T) {
 		partial bool
 		found   bool
 	}{
-		{"inside", func(f fixture) string { return f.path("code/app/src") }, false, true},
+		{"inside", func(fixture) string { return "src" }, false, true},
+		{"inside, by an absolute path", func(f fixture) string { return f.path("code/app/src") }, true, false},
 		{"outside", func(fixture) string { return outside.path("elsewhere") }, true, false},
 		{"the home", func(f fixture) string { return f.home }, true, false},
 	}

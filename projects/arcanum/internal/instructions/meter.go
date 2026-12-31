@@ -16,7 +16,8 @@ const (
 	// repository. A unit is at most about 100 ns of work: a byte read, a byte of
 	// a path the system walks, or a share of a byte that is parsed (the rates
 	// below; BenchmarkUnit measures them on the costliest input known for each).
-	// A cloned repository so costs under two seconds to list, whatever is in it,
+	// A cloned repository so costs about two seconds at most to list, with
+	// outsideShare more for the directories its rules link to, whatever is in it,
 	// and takes nothing from the others.
 	scopeBudget = 1 << 24
 	// brokenBudget, riskBudget and driftBudget are the work each rule that reads

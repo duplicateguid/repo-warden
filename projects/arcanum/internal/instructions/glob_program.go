@@ -1,6 +1,7 @@
 package instructions
 
 import (
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -51,7 +52,8 @@ func (s *runeSet) has(r rune) bool {
 }
 
 // globProgram matches a slash-separated relative path: "**" spans directories,
-// "*" and "?" stay within one, "{a,b}" is either and "[...]" is one of a set.
+// "*" and "?" stay within one, "{a,b}" is either, braces without a comma are
+// themselves and "[...]" is one of a set.
 type globProgram struct {
 	insts []globInst
 	// now and next are the instructions reached before and after a character.
@@ -66,6 +68,53 @@ type globProgram struct {
 type globCompiler struct {
 	pattern string
 	insts   []globInst
+	// literal holds where the braces are that stand for themselves.
+	literal map[int]bool
+}
+
+// openBrace is a "{" of a glob that is not closed yet.
+type openBrace struct {
+	at    int
+	comma bool
+}
+
+// literalBraces finds the pairs of braces with no comma between them, as in
+// "app/{id}/page.tsx". Those are not alternatives: a shell and the tools that
+// expand braces leave them as they are.
+func literalBraces(pattern string) map[int]bool {
+	var open []openBrace
+	literal := map[int]bool{}
+	for i := 0; i < len(pattern); i++ {
+		switch pattern[i] {
+		case '[':
+			// What is in a set is not a brace or a comma of the glob.
+			if end := strings.IndexByte(pattern[i:], ']'); end > 1 {
+				i += end
+			}
+		case '{':
+			open = append(open, openBrace{at: i})
+		case ',':
+			if n := len(open); n > 0 {
+				open[n-1].comma = true
+			}
+		case '}':
+			open = closeBrace(open, i, literal)
+		}
+	}
+	return literal
+}
+
+// closeBrace takes off the brace that the one at i closes, and notes both as
+// literal if no comma was between them.
+func closeBrace(open []openBrace, i int, literal map[int]bool) []openBrace {
+	n := len(open)
+	if n == 0 {
+		return open
+	}
+	if last := open[n-1]; !last.comma {
+		literal[last.at], literal[i] = true, true
+	}
+	return open[:n-1]
 }
 
 // compileGlob fails for a glob that is malformed, or that it cannot be sure to
@@ -74,7 +123,7 @@ func compileGlob(pattern string) (*globProgram, bool) {
 	if !utf8.ValidString(pattern) || !plainGlob(pattern) {
 		return nil, false
 	}
-	c := &globCompiler{pattern: pattern}
+	c := &globCompiler{pattern: pattern, literal: literalBraces(pattern)}
 	if end, ok := c.sequence(0, false); !ok || end != len(pattern) {
 		return nil, false
 	}
@@ -117,9 +166,9 @@ func (c *globCompiler) sequence(i int, braced bool) (int, bool) {
 			i++
 		case ch == '[':
 			i, ok = c.set(i)
-		case ch == '{':
+		case ch == '{' && !c.literal[i]:
 			i, ok = c.alternatives(i + 1)
-		case ch == '}' || ch == ',' && braced:
+		case ch == '}' && !c.literal[i] || ch == ',' && braced:
 			return i, braced
 		default:
 			r, size := utf8.DecodeRuneInString(c.pattern[i:])
@@ -279,30 +328,43 @@ func (p *globProgram) take(r rune) (steps int) {
 	return steps
 }
 
-// match reports whether the glob matches the whole of path. m pays for every
-// instruction gone through, a character at a time; told is false once it
-// cannot, when the answer is not known.
-func (p *globProgram) match(m *meter, path string) (matched, told bool) {
+// run takes the characters of path. m pays for every instruction gone through,
+// a character at a time; told is false once it cannot. The instructions then
+// reached are in p.now: none if nothing that starts with path can match.
+func (p *globProgram) run(m *meter, path string) (told bool) {
 	p.next = p.next[:0]
 	p.turn++
 	steps := p.add(0)
 	p.swap()
 	for _, r := range path {
 		if !m.spend(1 + (steps+len(p.now))/globStepShare) {
-			return false, false
+			return false
 		}
 		steps = p.take(r)
 		if len(p.now) == 0 {
-			return false, true
+			return true
 		}
 	}
-	if !m.spend(1 + steps/globStepShare) {
+	return m.spend(1 + steps/globStepShare)
+}
+
+// match reports whether the glob matches the whole of path. told is false if m
+// ran out, when the answer is not known.
+func (p *globProgram) match(m *meter, path string) (matched, told bool) {
+	if !p.run(m, path) {
 		return false, false
 	}
-	for _, pc := range p.now {
-		if p.insts[pc].op == opMatch {
-			return true, true
-		}
-	}
-	return false, true
+	return slices.ContainsFunc(p.now, p.ends), true
 }
+
+// reaches reports whether the glob could match a path that goes on from dir,
+// which ends with a slash or is empty.
+func (p *globProgram) reaches(m *meter, dir string) (reached, told bool) {
+	if !p.run(m, dir) {
+		return false, false
+	}
+	return slices.ContainsFunc(p.now, func(pc int) bool { return !p.ends(pc) }), true
+}
+
+// ends reports that the instruction at pc is the end of the glob.
+func (p *globProgram) ends(pc int) bool { return p.insts[pc].op == opMatch }

@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 )
 
@@ -95,7 +94,6 @@ func (c *collector) discover() Report {
 			ToolClaude:  c.home(c.opts.ClaudeDir),
 			ToolCopilot: c.home(c.opts.CopilotDir),
 		},
-		Files:    []File{},
 		Repos:    []Repo{},
 		Findings: []Finding{},
 	}
@@ -109,17 +107,8 @@ func (c *collector) discover() Report {
 		}
 		report.Repos = append(report.Repos, c.discoverRepo(input, user))
 	}
-	for i, repo := range report.Repos {
-		// A file that the repository reached first, and that the one holding
-		// it has taken since, is no longer listed here.
-		report.Repos[i].FileIDs = slices.DeleteFunc(repo.FileIDs, func(id string) bool { return c.files[id].RepoID != repo.RepoID })
-	}
-	for _, file := range c.files {
-		report.Files = append(report.Files, *file)
-	}
-	slices.SortFunc(report.Files, func(a, b File) int {
-		return cmp.Or(strings.Compare(a.RepoID, b.RepoID), strings.Compare(a.path, b.path))
-	})
+	report.Files = c.listFiles()
+	report.scopeViews = c.reached
 	report.AlwaysLoadedTokens = alwaysLoadedTokens(report.Files)
 	return report
 }
@@ -137,7 +126,8 @@ func unreached(input RepoInput) Repo {
 
 // Build lists the files and runs every rule on them: Discover, then Check,
 // with the findings in the report and what was cut short marked partial. Once
-// ctx is done it returns what it has, with everything not finished marked.
+// ctx is done it returns what it has, with every repository and the user's files
+// marked, since not every rule has seen them.
 func Build(ctx context.Context, opts Options) Report {
 	report := Discover(ctx, opts)
 	found, unchecked := Check(ctx, report)

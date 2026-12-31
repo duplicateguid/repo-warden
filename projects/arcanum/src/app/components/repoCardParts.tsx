@@ -1,5 +1,7 @@
 import { GitMerge, Terminal, Upload, Download, AlertCircle, GripVertical, Loader2, Pin, PinOff, RotateCcw, AlertTriangle, Globe, Tag, Snowflake, Lock } from 'lucide-react';
 import type { ConnectDragSource } from 'react-dnd';
+import { api } from '../api/client';
+import { OpenInEditorButton } from './OpenInEditorButton';
 import { SecurityShieldBadge } from './security/SecurityShieldBadge';
 import { useAppearance } from '../context/AppearanceContext';
 import { StateGlyph } from './familiar/StateGlyph';
@@ -160,6 +162,12 @@ export function RepoActions({ repo, isLoading, onAction, variant = 'boxed' }: Re
       <ActionButton label={TERMINAL_LABEL} className={bare ? `${BARE_BASE} text-[var(--arc-accent-purple)]` : BOXED_NEUTRAL} onClick={() => onAction(repo.id, 'terminal')}>
         <Terminal className={icon} />
       </ActionButton>
+      <OpenInEditorButton
+        open={() => api.openRepoInEditor(repo.id)}
+        iconOnly
+        className={bare ? `${BARE_BASE} text-[var(--arc-accent-cyan)]` : BOXED_NEUTRAL}
+        iconClassName={icon}
+      />
     </>
   );
 }

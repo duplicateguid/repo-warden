@@ -36,6 +36,7 @@ The most urgent row is selected to start with. Click a row, or move with the arr
 |--------|--------------|
 | **Open** | Opens the session: in the Claude desktop app if it runs there, otherwise in a terminal |
 | **Open terminal** | Opens a terminal in the worktree |
+| **Open in editor** | Opens the worktree in your [editor](../settings/#general) |
 | **Copy path** | Copies the directory |
 | **Remove** | Removes the worktree after you confirm. The branch is not deleted |
 

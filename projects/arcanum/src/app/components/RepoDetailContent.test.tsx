@@ -17,6 +17,7 @@ import type { Repository, WorktreeInfo } from './RepoCard';
 const { apiMock, childMockState } = vi.hoisted(() => ({
   apiMock: {
     listWorktrees: vi.fn(),
+    openRepoInEditor: vi.fn(),
   },
   childMockState: {
     throwSecurity: false,
@@ -115,6 +116,16 @@ describe('OverviewTab of a blocked repository', () => {
     render(<MemoryRouter><Overview repo={makeRepo({ syncBlocked })} /></MemoryRouter>);
     expect(screen.getByRole('region', { name: "Can't sync" })).toHaveTextContent('1 file in the way');
     expect(screen.getByText('the whole story')).toBeInTheDocument();
+  });
+});
+
+describe('OverviewTab editor', () => {
+  it('opens the repository in the editor', async () => {
+    apiMock.openRepoInEditor.mockResolvedValue({ editor: 'code' });
+    apiMock.listWorktrees.mockResolvedValue({ worktrees: [] });
+    render(<MemoryRouter><Overview repo={makeRepo()} familiars={null} /></MemoryRouter>);
+    await userEvent.click(screen.getByRole('button', { name: 'Open in editor' }));
+    expect(apiMock.openRepoInEditor).toHaveBeenCalledWith(makeRepo().id);
   });
 });
 

@@ -4,7 +4,7 @@
 // The instance has its configuration, socket and state in one directory that
 // only the user can read, so the queue the user may have is never touched. A
 // task is always `arc job run <id>` and is found again by that id, which is its
-// label: pueue gives the number of a task out again once it has been cleared.
+// label: pueue gives the number of a task out again once it has been removed.
 //
 // Entry points: New, then Ensure before anything else.
 package pueue
@@ -53,6 +53,8 @@ var (
 	ErrNoTask = errors.New("the job has no task")
 	// ErrNotRunning says that a task has not started, or has ended.
 	ErrNotRunning = errors.New("the task is not running")
+	// ErrRunning says that a task runs or is paused, and so cannot be removed.
+	ErrRunning = errors.New("the task is running")
 	// ErrNoLog says that a task has written no output file yet.
 	ErrNoLog = errors.New("the task has no log")
 	// ErrBadOffset says that an offset is not within the log of a task.
@@ -74,7 +76,7 @@ type Client struct {
 	// starting is held while the instance is set up and started.
 	starting sync.Mutex
 	// tasks is held from looking a task up to acting on its number, and while
-	// tasks are cleared or added, which gives numbers out again. It covers
+	// tasks are removed or added, which gives numbers out again. It covers
 	// this Client only, not other processes.
 	tasks sync.Mutex
 }

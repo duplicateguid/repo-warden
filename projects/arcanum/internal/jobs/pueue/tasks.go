@@ -85,35 +85,68 @@ func (c *Client) Add(ctx context.Context, group Group, id string) (int, error) {
 	return taskID, nil
 }
 
+// Terminate asks the running task of a job to end, with SIGTERM. pueue then
+// passes over its own handling of the task, so what it says afterwards about how
+// the task ended means nothing. It fails as Kill does.
+func (c *Client) Terminate(ctx context.Context, id string) error {
+	return c.kill(ctx, id, "--signal=sigterm")
+}
+
 // Kill kills the running or paused task of a job. It is a plain `pueue kill`,
-// which gives the task no chance to clean up. It fails with ErrNoTask if there
-// is none and with ErrNotRunning for one that is still queued or has ended.
+// which gives the task no chance to clean up: see Terminate. It fails with
+// ErrNoTask if there is none and with ErrNotRunning for one that is still queued
+// or has ended.
 func (c *Client) Kill(ctx context.Context, id string) error {
+	return c.kill(ctx, id)
+}
+
+func (c *Client) kill(ctx context.Context, id string, flags ...string) error {
 	c.tasks.Lock()
 	defer c.tasks.Unlock()
 	task, err := c.task(ctx, id)
 	if err != nil {
 		return err
 	}
-	if task.State != StateRunning && task.State != StatePaused {
+	if !task.State.Active() {
 		return ErrNotRunning
 	}
-	_, err = c.pueue(ctx, "kill", strconv.Itoa(task.ID))
+	args := append([]string{"kill"}, flags...)
+	_, err = c.pueue(ctx, append(args, strconv.Itoa(task.ID))...)
 	return err
 }
 
-// ClearFinished removes every task of a group that has ended, whatever its
-// result, and deletes its log.
-func (c *Client) ClearFinished(ctx context.Context, group Group) error {
+// Remove removes the task of a job, queued or ended, and deletes its log. It
+// fails with ErrNoTask if there is none, and with ErrRunning for one that runs or
+// is paused, also if it only started meanwhile.
+func (c *Client) Remove(ctx context.Context, id string) error {
 	c.tasks.Lock()
 	defer c.tasks.Unlock()
-	_, err := c.pueue(ctx, "clean", flagGroup+string(group))
-	return err
+	task, err := c.task(ctx, id)
+	if err != nil {
+		return err
+	}
+	if task.State.Active() {
+		return ErrRunning
+	}
+	_, removeErr := c.pueue(ctx, "remove", strconv.Itoa(task.ID))
+	// pueue leaves a task alone that has started since, which need not show in
+	// its exit code.
+	switch task, err := c.task(ctx, id); {
+	case errors.Is(err, ErrNoTask):
+		return nil
+	case err != nil:
+		return errors.Join(removeErr, err)
+	case task.State.Active():
+		return ErrRunning
+	case removeErr != nil:
+		return removeErr
+	}
+	return errors.New("pueue did not remove the task")
 }
 
 // OpenLog opens the output of a job's task, standard output and error in one,
 // from a byte offset on. While the task runs, a read at io.EOF finds more later.
-// The log stays readable until it is closed, even if the task is cleared
+// The log stays readable until it is closed, even if the task is removed
 // meanwhile. It fails with ErrNoLog for a task that has not started and with
 // ErrBadOffset for an offset that is negative or past the end.
 //

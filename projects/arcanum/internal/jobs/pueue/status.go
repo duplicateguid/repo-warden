@@ -26,6 +26,9 @@ const (
 	StateUnknown State = "unknown"
 )
 
+// Active reports whether a task has started and not ended.
+func (s State) Active() bool { return s == StateRunning || s == StatePaused }
+
 // Result is how a task ended.
 type Result string
 
@@ -68,7 +71,7 @@ const groupRunning = "Running"
 // Task is what pueue says about the task of a job, less its environment.
 type Task struct {
 	// ID is pueue's number, which another task may get once this one has been
-	// cleared. Zero is a valid one.
+	// removed. Zero is a valid one.
 	ID int
 	// JobID is the job that the task belongs to.
 	JobID string

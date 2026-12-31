@@ -7,11 +7,11 @@ import (
 	"time"
 )
 
-// slowStatus answers status late, and says when it was asked. A clean removes
-// the log of task 3, as pueue's does: it runs in the instance's directory.
+// slowStatus answers status late, and says when it was asked. Task 3 ends
+// with its log when it is removed, as in pueue.
 const slowStatus = fakeHeader + `case "$3" in
 status) touch "$HOME/asked"; sleep 0.5; cat "$HOME/status.json" ;;
-clean) rm -f state/task_logs/3.log ;;
+remove) rm -f state/task_logs/3.log; echo '{"tasks":{},"groups":{}}' >"$HOME/status.json" ;;
 add) cat "$HOME/added" ;;
 esac
 if [ "$1" = --version ]; then cat "$HOME/pueue.version"; fi
@@ -50,10 +50,10 @@ func changes(f *fake) []string {
 	return names
 }
 
-// A clear and an add between the two would give the number to another task.
+// A removal and an add between the two would give the number to another task.
 func TestKillKeepsItsTaskNumber(t *testing.T) {
 	tests := map[string]func(t *testing.T, c *Client) error{
-		"clean": func(t *testing.T, c *Client) error { return c.ClearFinished(t.Context(), GroupCommands) },
+		"remove": func(t *testing.T, c *Client) error { return c.Remove(t.Context(), "ended") },
 		"add": func(t *testing.T, c *Client) error {
 			_, err := c.Add(t.Context(), GroupCommands, "other")
 			return err
@@ -61,7 +61,7 @@ func TestKillKeepsItsTaskNumber(t *testing.T) {
 	}
 	for name, other := range tests {
 		t.Run(name, func(t *testing.T) {
-			c, f := newRunning(t, statusJSON(taskJSON(3, `"abc"`, runningTask)))
+			c, f := newRunning(t, statusJSON(taskJSON(3, `"abc"`, runningTask), taskJSON(4, `"ended"`, done(`"Success"`))))
 			f.program(clientName, slowStatus)
 			during(t, f,
 				func() error { return c.Kill(t.Context(), "abc") },
@@ -74,7 +74,7 @@ func TestKillKeepsItsTaskNumber(t *testing.T) {
 }
 
 func TestOpenLogKeepsItsTaskNumber(t *testing.T) {
-	c, f := newRunning(t, statusJSON(taskJSON(3, `"abc"`, runningTask)))
+	c, f := newRunning(t, statusJSON(taskJSON(3, `"abc"`, done(`"Success"`))))
 	f.program(clientName, slowStatus)
 	if err := os.Mkdir(c.paths().taskLogs, 0o700); err != nil {
 		t.Fatal(err)
@@ -88,5 +88,5 @@ func TestOpenLogKeepsItsTaskNumber(t *testing.T) {
 			}
 			return log.Close()
 		},
-		func() error { return c.ClearFinished(t.Context(), GroupCommands) })
+		func() error { return c.Remove(t.Context(), "abc") })
 }

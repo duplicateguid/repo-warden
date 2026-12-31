@@ -1,6 +1,7 @@
 package pueue
 
 import (
+	"context"
 	"errors"
 	"io"
 	"os"
@@ -75,18 +76,12 @@ func TestEnsureGroupFails(t *testing.T) {
 	}
 }
 
-func TestStartGroupAndClearFinished(t *testing.T) {
+func TestStartGroup(t *testing.T) {
 	c, f := newRunning(t, statusJSON())
 	if err := c.StartGroup(t.Context(), GroupAgents); err != nil {
 		t.Fatal(err)
 	}
 	ranOnly(t, c, f, "start", "--group=arcanum-agents")
-
-	c, f = newRunning(t, statusJSON())
-	if err := c.ClearFinished(t.Context(), GroupCommands); err != nil {
-		t.Fatal(err)
-	}
-	ranOnly(t, c, f, "clean", "--group=arcanum")
 }
 
 func TestAdd(t *testing.T) {
@@ -106,8 +101,10 @@ func TestAddRefuses(t *testing.T) {
 		if _, err := c.Add(t.Context(), GroupCommands, id); err == nil {
 			t.Errorf("Add(%q) succeeded", id)
 		}
-		if err := c.Kill(t.Context(), id); err == nil {
-			t.Errorf("Kill(%q) succeeded", id)
+		for name, act := range actions(c) {
+			if err := act(t.Context(), id); err == nil {
+				t.Errorf("%s(%q) succeeded", name, id)
+			}
 		}
 	}
 	c.arcPath = "arc"
@@ -135,7 +132,14 @@ func TestAddFails(t *testing.T) {
 	}
 }
 
-func TestKill(t *testing.T) {
+// actions are what is done to the task of a job.
+func actions(c *Client) map[string]func(ctx context.Context, id string) error {
+	return map[string]func(ctx context.Context, id string) error{
+		"Terminate": c.Terminate, "Kill": c.Kill, "Remove": c.Remove,
+	}
+}
+
+func TestKillAndTerminate(t *testing.T) {
 	tests := map[string]struct {
 		task string
 		want error
@@ -144,20 +148,84 @@ func TestKill(t *testing.T) {
 		"paused":  {taskJSON(3, `"abc"`, `{"Paused":{}}`), nil},
 		"queued":  {taskJSON(3, `"abc"`, queuedTask), ErrNotRunning},
 		"ended":   {taskJSON(3, `"abc"`, done(`"Success"`)), ErrNotRunning},
-		// The number was given out again after a clear.
+		// The number was given out again after a removal.
 		"another job's": {taskJSON(3, `"other"`, runningTask), ErrNoTask},
+	}
+	commands := map[string][]string{"Kill": {"kill", "3"}, "Terminate": {"kill", "--signal=sigterm", "3"}}
+	for name, tt := range tests {
+		for action, command := range commands {
+			t.Run(name+"/"+action, func(t *testing.T) {
+				c, f := newRunning(t, statusJSON(tt.task))
+				if err := actions(c)[action](t.Context(), "abc"); !errors.Is(err, tt.want) {
+					t.Errorf("%s() = %v, want %v", action, err, tt.want)
+				}
+				if tt.want == nil {
+					ranOnly(t, c, f, command...)
+					return
+				}
+				ranOnly(t, c, f)
+			})
+		}
+	}
+}
+
+// onRemove is a pueue whose remove first runs the given line of shell.
+func onRemove(line string) string {
+	return strings.Replace(fakeClient, "add)", "remove) "+line+" ;;\nadd)", 1)
+}
+
+func TestRemove(t *testing.T) {
+	const (
+		gone  = `cp "$HOME/after" "$HOME/status.json"`
+		fails = `; echo "cannot" >&2; exit 1`
+	)
+	queued := statusJSON(taskJSON(3, `"abc"`, queuedTask))
+	started := statusJSON(taskJSON(3, `"abc"`, runningTask))
+	tests := map[string]struct {
+		before, after string
+		onRemove      string
+		want          error
+		runs          bool
+	}{
+		"queued":        {before: queued, after: statusJSON(), onRemove: gone, runs: true},
+		"ended":         {before: statusJSON(taskJSON(3, `"abc"`, done(`"Killed"`))), after: statusJSON(), onRemove: gone, runs: true},
+		"running":       {before: started, want: ErrRunning},
+		"paused":        {before: statusJSON(taskJSON(3, `"abc"`, `{"Paused":{}}`)), want: ErrRunning},
+		"another job's": {before: statusJSON(taskJSON(3, `"other"`, queuedTask)), want: ErrNoTask},
+		// It started between the question and the removal.
+		"started, and pueue fails":           {before: queued, after: started, onRemove: gone + fails, want: ErrRunning, runs: true},
+		"started, and pueue does not say so": {before: queued, after: started, onRemove: gone, want: ErrRunning, runs: true},
+		"gone although pueue fails":          {before: queued, after: statusJSON(), onRemove: gone + fails, runs: true},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			c, f := newRunning(t, statusJSON(tt.task))
-			if err := c.Kill(t.Context(), "abc"); !errors.Is(err, tt.want) {
-				t.Errorf("Kill() = %v, want %v", err, tt.want)
+			c, f := newRunning(t, tt.before)
+			f.write("after", tt.after)
+			f.program(clientName, onRemove(tt.onRemove))
+			if err := c.Remove(t.Context(), "abc"); !errors.Is(err, tt.want) {
+				t.Errorf("Remove() = %v, want %v", err, tt.want)
 			}
-			if tt.want == nil {
-				ranOnly(t, c, f, "kill", "3")
+			if tt.runs {
+				ranOnly(t, c, f, "remove", "3")
 				return
 			}
 			ranOnly(t, c, f)
+		})
+	}
+}
+
+func TestRemoveThatDoesNothingFails(t *testing.T) {
+	for name, line := range map[string]string{
+		"quietly":                   ":",
+		"with an error":             `echo "cannot" >&2; exit 1`,
+		"without pueued afterwards": `rm "$HOME/running"`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, f := newRunning(t, statusJSON(taskJSON(3, `"abc"`, queuedTask)))
+			f.program(clientName, onRemove(line))
+			if err := c.Remove(t.Context(), "abc"); err == nil || errors.Is(err, ErrRunning) {
+				t.Errorf("Remove() = %v, want a failure", err)
+			}
 		})
 	}
 }
@@ -202,7 +270,7 @@ func TestOpenLog(t *testing.T) {
 	appendLog(t, c.logPath(3), "three")
 	readLog(t, log, "three")
 
-	// A clear, and another job's task under the same number.
+	// A removal, and another job's task under the same number.
 	if err := os.Remove(c.logPath(3)); err != nil {
 		t.Fatal(err)
 	}

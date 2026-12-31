@@ -52,7 +52,7 @@ export function FamiliarsView({ familiars, repos }: Readonly<{
     ),
   );
 
-  const greyed = report && unavailable && <NoToolHome report={report} />;
+  const greyed = report && unavailable && <NoToolHome report={report} onInstalled={instructions.reload} />;
   const refreshShown = report && (tab === 'instructions' || unavailable);
 
   return (

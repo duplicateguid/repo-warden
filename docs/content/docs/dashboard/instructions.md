@@ -119,4 +119,16 @@ The strip at the foot of the tab shows which of the tools that work on instructi
 - [pueue](https://github.com/Nukesor/pueue);
 - the `claude-md-management` plugin of Claude Code.
 
-This page installs nothing. For a missing one, **Copy** copies the command that installs it, and hovering over the button shows the command. Read it, run it in a terminal yourself, then refresh the tab. [Check the Setup](../../api-reference/instructions/#check-the-setup) says how each one is detected.
+A missing one has **Install** or **Copy**.
+
+**Copy** copies the command that installs it, and hovering over the button shows the command. Read it, run it in a terminal yourself, then refresh the tab. This is the way for Claude Code, Copilot CLI, rung and pueue, and for the playbook when it would have to be cloned first.
+
+**Install** is offered for the rung skill, the `claude-md-management` plugin and the playbook, when a checkout of it is among your tracked repositories. It runs on this machine, as the Arcanum service:
+
+1. The dialog shows the command. Nothing has run yet.
+2. **Preview** shows the commands that will run. For the playbook it first runs the checkout's `install.py --dry-run`, and shows its output and the script's path. That dry run is code from the checkout.
+3. **Install** runs them. A preview works once, for ten minutes; after that, preview again.
+
+The dialog shows the output while the install runs. **Cancel install** stops it, and what it had done by then stays. **Close** only hides the dialog: the install goes on, and **Install** shows it again. Only one preview or install runs at a time. When it ends, the strip and the list above are read again.
+
+[Check the Setup](../../api-reference/instructions/#check-the-setup) says how each one is detected.

@@ -8,7 +8,7 @@ const apiMock = vi.hoisted(() => ({ getConfig: vi.fn() }));
 const clustersAspect = { name: 'clusters', type: 'aspect' as const, shortDescription: 'Kubernetes clusters' };
 const achievementsAspect = { name: 'achievements', type: 'aspect' as const, shortDescription: 'Golem achievements' };
 const familiarsAspect = { name: 'familiars', type: 'aspect' as const, shortDescription: 'Agent sessions' };
-const useFamiliarsMock = vi.hoisted(() => vi.fn(() => ({ available: false })));
+const useFamiliarsMock = vi.hoisted(() => vi.fn(() => ({ toolFound: false })));
 const fetchRepos = vi.hoisted(() => vi.fn());
 const viewState = vi.hoisted(() => ({ settingsError: null as Error | null, codexError: null as Error | null, repoDetailMounts: 0 }));
 const workspaceState = vi.hoisted(() => ({
@@ -28,8 +28,9 @@ vi.mock('./shell/ShellContext', () => ({
   useShell: () => ({ searchQuery: '' }),
 }));
 vi.mock('./shell/AppShell', () => ({
-  AppShell: ({ children }: { children: React.ReactNode }) => (
+  AppShell: ({ children, destinationContext }: { children: React.ReactNode; destinationContext: { familiarsAvailable?: boolean } }) => (
     <>
+      <span data-testid="familiars-in-dock">{String(destinationContext.familiarsAvailable)}</span>
       <nav>
         {['/settings', '/codex', '/codex?tab=runes', '/repo/a', '/repo/b'].map((to) => <Link key={to} to={to}>{to}</Link>)}
       </nav>
@@ -288,5 +289,16 @@ describe('useIdlePrefetch', () => {
     vi.advanceTimersByTime(5_000);
     expect(load).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
+  });
+});
+
+describe('the Familiars dock icon', () => {
+  it.each([true, false])('follows whether a tool is set up: %s', async (toolFound) => {
+    workspaceState.installedPlugins = [familiarsAspect];
+    useFamiliarsMock.mockReturnValue({ toolFound });
+    renderAt('/');
+    expect(await screen.findByTestId('familiars-in-dock')).toHaveTextContent(String(toolFound));
+    useFamiliarsMock.mockReturnValue({ toolFound: false });
+    workspaceState.installedPlugins = [];
   });
 });

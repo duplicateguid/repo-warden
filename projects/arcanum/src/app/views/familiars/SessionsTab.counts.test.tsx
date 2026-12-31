@@ -34,7 +34,7 @@ function show(fields: FamiliarsLinkFields) {
   return render(
     <ShellProvider>
       <MemoryRouter initialEntries={[familiarsLink(fields)]}>
-        <SessionsTab familiars={{ data, available: true, loading: false, error: '', reload: vi.fn() }} repos={REPOS} />
+        <SessionsTab familiars={{ data, toolFound: true, loading: false, error: '', reload: vi.fn() }} repos={REPOS} />
       </MemoryRouter>
     </ShellProvider>,
   );

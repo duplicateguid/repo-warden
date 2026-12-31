@@ -87,7 +87,7 @@ function makeWs(repos: Repository[], installedPlugins: unknown[] = [], aspectsLi
 
 const repoAction = vi.fn(() => Promise.resolve());
 
-const FAMILIARS = { data: null, available: false, loading: true, error: '', reload: () => {} };
+const FAMILIARS = { data: null, toolFound: false, loading: true, error: '', reload: () => {} };
 const FAMILIARS_PLUGIN = { name: 'familiars', type: 'aspect', shortDescription: 'Agent sessions' };
 
 function TitleProbe() {

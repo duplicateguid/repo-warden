@@ -28,7 +28,7 @@ Four aspects ship with Arcanum. They are written to `~/.config/arcanum/aspects/`
 | Aspect | What it shows | State |
 |--------|---------------|-------|
 | `pull-requests` | Pull requests across your repositories | Core: always on, with a lock in the Codex |
-| [`familiars`](../familiars/) | Agent sessions and worktrees | Core: on by default, and can be [turned off](../familiars/#turning-familiars-off). Its dock icon is hidden on a machine without a Claude Code session registry |
+| [`familiars`](../familiars/) | Agent sessions and worktrees | Core: on by default, and can be [turned off](../familiars/#turning-familiars-off). Its dock icon is hidden on a machine with neither Claude Code nor Copilot set up |
 | `achievements` | Golem achievements | On by default. Its destination shows in the dock once a tracked repository is built with golem, and a golem repository's page also has an **Achievements** tab. Turned off, the destination, its page, the tab and the achievements count under **Golem stats** are all gone |
 | [`clusters`](../cluster-aspect/) | Kubernetes cluster health | Off until you enable it |
 

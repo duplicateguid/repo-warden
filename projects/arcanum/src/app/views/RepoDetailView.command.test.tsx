@@ -61,7 +61,7 @@ const ws = {
   handleRepoAction: vi.fn(),
 } as unknown as RepoWorkspace;
 
-const familiars = { data: null, available: false, loading: false, error: '', reload: () => {} };
+const familiars = { data: null, toolFound: false, loading: false, error: '', reload: () => {} };
 
 function RunAgain() {
   const navigate = useNavigate();

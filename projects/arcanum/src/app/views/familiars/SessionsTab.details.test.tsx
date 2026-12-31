@@ -12,7 +12,7 @@ import { SessionsTab, WIDE_PAGE_PX } from './SessionsTab';
 
 const state = (data: FamiliarsResponse | null = FIXTURE_FAMILIARS): FamiliarsState => ({
   data,
-  available: true,
+  toolFound: true,
   loading: false,
   error: '',
   reload: vi.fn(),

@@ -16,7 +16,7 @@ vi.mock('../../skins/SkinSlot', () => ({
   },
 }));
 
-const state: FamiliarsState = { data: FIXTURE_FAMILIARS, available: true, loading: false, error: '', reload: vi.fn() };
+const state: FamiliarsState = { data: FIXTURE_FAMILIARS, toolFound: true, loading: false, error: '', reload: vi.fn() };
 
 function Search() {
   return <span data-testid="search">{useLocation().search}</span>;

@@ -24,7 +24,7 @@ function renderView(url = '/familiars', data: FamiliarsResponse | null = FIXTURE
   return render(
     <ShellProvider>
       <MemoryRouter initialEntries={[url]}>
-        <FamiliarsView familiars={{ data, available: true, loading: false, error: '', reload: vi.fn() }} />
+        <FamiliarsView familiars={{ data, toolFound: true, loading: false, error: '', reload: vi.fn() }} />
         <Search />
       </MemoryRouter>
     </ShellProvider>,

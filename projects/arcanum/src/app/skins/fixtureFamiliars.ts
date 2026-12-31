@@ -6,6 +6,7 @@ import type { FamiliarsResponse } from '../api/client';
  */
 export const FIXTURE_FAMILIARS: FamiliarsResponse = {
   available: true,
+  toolFound: true,
   rows: [
     {
       id: 'repo-lantern:/srv/demo/lantern-service/.claude/worktrees/theme-picker',

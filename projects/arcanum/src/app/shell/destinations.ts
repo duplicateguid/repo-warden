@@ -19,7 +19,7 @@ export interface DestinationContext {
   /** Whether a tracked repository is built with golem; absent while unknown. */
   golemInUse?: boolean;
   installedPlugins: InstalledPlugin[];
-  /** Whether the server has a session registry; absent while unknown. */
+  /** Whether Claude Code or Copilot is set up on this machine; absent while unknown. */
   familiarsAvailable?: boolean;
 }
 
@@ -89,7 +89,7 @@ export const DESTINATIONS: Destination[] = [
     path: 'familiars',
     label: 'Familiars',
     icon: Cat,
-    // Hidden on a machine without a session registry, where the page says so.
+    // Hidden on a machine with neither Claude Code nor Copilot.
     isAvailable: (ctx) => isFamiliarsEnabled(ctx) && ctx.familiarsAvailable === true,
     isEnabled: isFamiliarsEnabled,
     routedWhenHidden: true,

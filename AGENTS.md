@@ -40,6 +40,7 @@ In `projects/arcanum`, Go:
 | `internal/scanner/`, `internal/refresh/`, `internal/scheduler/` | Finding repositories; fetch and fast-forward; periodic refresh |
 | `internal/background/` | Background work that is stopped and waited for together |
 | `internal/repolock/` | The one lock per repository, for whatever moves `HEAD` or rewrites a branch |
+| `internal/instructions/` | Instruction files that Claude Code and Copilot read; findings about them |
 | `internal/notification/` | Event bus, preferences, digest, stored history |
 | `internal/familiar/`, `internal/agentcli/`, `internal/copilotmodels/` | Agent sessions and their worktrees; AI CLI command lines; Copilot's models |
 | `internal/plugin/`, `internal/codex/`, `internal/cantrip/` | Installing and running runes and aspects; the registry of bundled plugins; cantrip scripts |

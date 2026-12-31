@@ -42,6 +42,7 @@ All paths are under `projects/arcanum/`.
 | `internal/plugin/`, `internal/codex/`, `internal/cantrip/` | Runes and aspects, the plugin registry, cantrips |
 | `internal/familiar/`, `internal/agentcli/`, `internal/copilotmodels/` | Agent sessions and worktree states, AI CLI command lines and models |
 | `internal/security/` | Vulnerability scans and fixes |
+| `internal/instructions/` | Instruction files that Claude Code and Copilot read, and findings about them |
 | `internal/cluster/`, `internal/golemstats/`, `internal/docserver/` | Cluster view, golem run history, a repository's docs server |
 | `internal/repolabel/`, `internal/usage/` | Card labels, local usage records |
 | `internal/updater/`, `internal/ui/`, `internal/parallel/`, `internal/boundedexec/`, `internal/safepath/`, `internal/atomicfile/` | Self-update, CLI styling, bounded concurrency, subprocesses that cannot hang, path safety, crash-safe file writes |
@@ -79,5 +80,6 @@ The dashboard is React and TypeScript, styled with Tailwind CSS and built with V
 | [026](../../adrs/026-sync-stops-at-uncommitted-changes/) | A sync stops at uncommitted changes |
 | [027](../../adrs/027-background-scans-yield/) | Background scans yield and run at low priority |
 | [028](../../adrs/028-assisted-rebase/) | An opt-in agent resolves a stopped rebase |
+| [029](../../adrs/029-instruction-files-findings-and-writes/) | Rules find problems in instruction files; nothing is written without approval |
 
 The [full list](../../adrs/) has the rest.

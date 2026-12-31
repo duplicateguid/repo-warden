@@ -99,10 +99,13 @@ type File struct {
 
 	path     string
 	resolved string
+	regular  bool
 	readable bool
-	baseDir  string
-	start    []Tool
-	imports  []Import
+	// ownerRoot is the root of the scope the file belongs to.
+	ownerRoot string
+	baseDir   string
+	start     []Tool
+	imports   []Import
 }
 
 // Import is one "@path" reference in a file.

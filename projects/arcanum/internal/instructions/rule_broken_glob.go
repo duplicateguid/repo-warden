@@ -1,6 +1,7 @@
 package instructions
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path"
@@ -10,8 +11,14 @@ import (
 	"strings"
 )
 
-// maxTreeEntries bounds the listing of one repository's files.
-const maxTreeEntries = 100000
+const (
+	// maxTreeEntries bounds the listing of one repository's files.
+	maxTreeEntries = 100000
+	// maxGlobsPerFile and maxGlobBytes bound what matching one file's globs
+	// against that listing can cost. Globs beyond them are not checked.
+	maxGlobsPerFile = 100
+	maxGlobBytes    = 1 << 10
+)
 
 // unlistedDirs are not looked in for the files a glob matches.
 var unlistedDirs = map[string]bool{gitName: true, "node_modules": true, "worktrees": true}
@@ -27,19 +34,24 @@ type repoTree struct {
 	entries int
 }
 
-func (t *repoTree) list() []string {
+func (t *repoTree) list(ctx context.Context) []string {
 	if !t.listed {
 		t.listed = true
-		t.walk(t.root, "", nil)
+		t.walk(ctx, t.root, "", nil)
 	}
 	return t.files
 }
 
-// walk lists the files under dir, following symlinked directories. above holds
-// the resolved directories being walked, which ends a loop of links.
-func (t *repoTree) walk(dir, rel string, above []string) {
+// walk lists the files under dir, following symlinked directories that stay in
+// the repository. above holds the resolved directories being walked, which ends
+// a loop of links.
+func (t *repoTree) walk(ctx context.Context, dir, rel string, above []string) {
 	resolved := resolve(dir)
 	if slices.Contains(above, resolved) {
+		return
+	}
+	if _, inside := within(resolve(t.root), resolved); !inside {
+		t.partial = true
 		return
 	}
 	entries, err := os.ReadDir(dir)
@@ -50,7 +62,7 @@ func (t *repoTree) walk(dir, rel string, above []string) {
 	above = append(above, resolved)
 	for _, e := range entries {
 		t.entries++
-		if t.entries > maxTreeEntries {
+		if t.entries > maxTreeEntries || ctx.Err() != nil {
 			t.partial = true
 			return
 		}
@@ -60,20 +72,23 @@ func (t *repoTree) walk(dir, rel string, above []string) {
 		case !isDir(sub):
 			t.files = append(t.files, path.Join(rel, name))
 		case !unlistedDirs[name]:
-			t.walk(sub, path.Join(rel, name), above)
+			t.walk(ctx, sub, path.Join(rel, name), above)
 		}
 	}
 }
 
 // unmatchedPatterns reports the globs of a file that no file of its repository
 // matches.
-func unmatchedPatterns(f File, tree *repoTree) []Finding {
+func unmatchedPatterns(ctx context.Context, f File, tree *repoTree) []Finding {
 	if f.Loads != LoadsPaths {
 		return nil
 	}
 	var findings []Finding
-	for _, pattern := range f.Patterns {
-		if !matchesNothing(tree, f.BaseDir(), pattern) {
+	for _, pattern := range f.Patterns[:min(len(f.Patterns), maxGlobsPerFile)] {
+		if ctx.Err() != nil {
+			break
+		}
+		if !matchesNothing(ctx, tree, f.BaseDir(), pattern) {
 			continue
 		}
 		text := fmt.Sprintf("%s applies to %q, which matches no file.", shownName(f), pattern)
@@ -83,16 +98,19 @@ func unmatchedPatterns(f File, tree *repoTree) []Finding {
 }
 
 // matchesNothing is false wherever that cannot be told: a negated or malformed
-// glob, or a repository too large to list.
-func matchesNothing(tree *repoTree, baseDir, pattern string) bool {
-	if strings.HasPrefix(pattern, "!") {
+// or oversized glob, a repository that is not listed in full, or a done ctx.
+func matchesNothing(ctx context.Context, tree *repoTree, baseDir, pattern string) bool {
+	if strings.HasPrefix(pattern, "!") || len(pattern) > maxGlobBytes {
 		return false
 	}
 	matcher, err := globMatcher(strings.TrimPrefix(strings.TrimPrefix(pattern, "./"), "/"))
 	if err != nil {
 		return false
 	}
-	found := slices.ContainsFunc(tree.list(), func(file string) bool {
+	found := slices.ContainsFunc(tree.list(ctx), func(file string) bool {
+		if ctx.Err() != nil {
+			return true
+		}
 		if baseDir != "" {
 			rest, ok := strings.CutPrefix(file, baseDir+"/")
 			return ok && matcher.MatchString(rest)

@@ -1,10 +1,13 @@
 package instructions
 
-import "fmt"
+import (
+	"context"
+	"fmt"
+)
 
 // brokenFindings reports what a file points at that is not there: the target of
 // a symlink, an import, the files of a glob, or a task.
-func brokenFindings(r Report) []Finding {
+func brokenFindings(ctx context.Context, r Report) []Finding {
 	repos := map[string]Repo{}
 	for _, repo := range r.Repos {
 		repos[repo.RepoID] = repo
@@ -13,6 +16,9 @@ func brokenFindings(r Report) []Finding {
 	tasks := newTaskLookup()
 	var findings []Finding
 	for _, f := range r.Files {
+		if ctx.Err() != nil {
+			break
+		}
 		findings = append(findings, danglingLink(f)...)
 		findings = append(findings, missingImports(f)...)
 		repo, ok := repos[f.RepoID]
@@ -24,8 +30,8 @@ func brokenFindings(r Report) []Finding {
 		if trees[f.RepoID] == nil {
 			trees[f.RepoID] = &repoTree{root: repo.Path()}
 		}
-		findings = append(findings, unmatchedPatterns(f, trees[f.RepoID])...)
-		findings = append(findings, undefinedTasks(f, repo.Path(), tasks)...)
+		findings = append(findings, unmatchedPatterns(ctx, f, trees[f.RepoID])...)
+		findings = append(findings, undefinedTasks(ctx, f, repo.Path(), tasks)...)
 	}
 	return findings
 }

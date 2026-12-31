@@ -8,8 +8,13 @@ import (
 	"strings"
 )
 
-// maxImportDepth is Claude Code's limit of hops from the importing file.
-const maxImportDepth = 4
+const (
+	// maxImportDepth is Claude Code's limit of hops from the importing file.
+	maxImportDepth = 4
+	// maxImportsPerScope bounds the imports followed for the user's files or
+	// for one repository.
+	maxImportsPerScope = 1000
+)
 
 var (
 	// importPattern matches an "@path" at the start of a line or after a space;
@@ -53,6 +58,9 @@ func (c *collector) parseImports(from, text string) []Import {
 	seen := map[string]bool{}
 	for _, line := range proseLines(text) {
 		for _, match := range importPattern.FindAllStringSubmatch(line, -1) {
+			if c.ctx.Err() != nil {
+				return imports
+			}
 			ref := strings.ReplaceAll(strings.TrimRight(match[1], trailingPunct), `\ `, " ")
 			if ref == "" || seen[ref] {
 				continue
@@ -82,11 +90,14 @@ func (c *collector) importPath(from, ref string) string {
 // expand reads file's imports and records what they reach, loaded by tools and
 // at the start of a session for the tools in start.
 func (c *collector) expand(s *scope, file *File, e entry) {
-	c.follow(s, file, e, 1, map[string]int{})
+	c.follow(s, file, e, s.trust(), 1, map[string]int{})
 }
 
-func (c *collector) follow(s *scope, file *File, e entry, depth int, visited map[string]int) {
-	if depth > maxImportDepth || !file.readable {
+// follow records what file imports. t is the rights of the reference that led to
+// it; what it imports gets those, narrowed to the repository that holds it and,
+// since relative references start there, to the one a link to it is in.
+func (c *collector) follow(s *scope, file *File, e entry, t trust, depth int, visited map[string]int) {
+	if depth > maxImportDepth || !file.readable || c.ctx.Err() != nil {
 		return
 	}
 	data, _, err := readCapped(file.resolved)
@@ -94,16 +105,22 @@ func (c *collector) follow(s *scope, file *File, e entry, depth int, visited map
 		return
 	}
 	file.imports = c.parseImports(file.path, string(data))
+	t = c.narrow(c.narrow(t, file.resolved), filepath.Join(resolve(filepath.Dir(file.path)), filepath.Base(file.path)))
 	for _, imported := range file.imports {
+		if c.ctx.Err() != nil || s.imports >= c.maxImports {
+			return
+		}
 		child := c.importEntry(s, file, imported, e, depth)
 		if !imported.Exists || len(child.tools) == 0 {
 			continue
 		}
-		if seen, ok := visited[imported.Path]; ok && seen <= depth {
+		key := imported.Path + "\x00" + t.key()
+		if seen, ok := visited[key]; ok && seen <= depth {
 			continue
 		}
-		visited[imported.Path] = depth
-		c.follow(s, c.add(s, imported.Path, child), child, depth+1, visited)
+		visited[key] = depth
+		s.imports++
+		c.follow(s, c.add(s, imported.Path, child, t), child, t, depth+1, visited)
 	}
 }
 

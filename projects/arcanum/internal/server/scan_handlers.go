@@ -170,6 +170,7 @@ func (s *Server) handleScan(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(errSaveFailed))
 		return
 	}
+	s.requestInstructions(s.RepoPaths())
 
 	writeJSON(w, http.StatusOK, scanResponse{
 		Found:   len(found.repos),

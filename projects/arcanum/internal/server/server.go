@@ -108,6 +108,8 @@ type Server struct {
 
 	// familiars holds the agent session watcher and the worktree cache.
 	familiars *familiarService
+	// instructions holds the last report of the agents' instruction files.
+	instructions *instructionsCache
 
 	// PR cache
 	prCache     []prItem
@@ -189,6 +191,7 @@ func newServer(d serverDeps) *Server {
 		securityStore: d.securityStore,
 		syncStates:    d.syncStates,
 		notifStore:    notification.NewStore(d.notificationsDir),
+		instructions:  newInstructionsCache(),
 	}
 	s.securityScanner = security.NewScanner(d.securityStore, d.securityScanLog)
 	s.securityFixer = security.NewFixer(s.securityScanner, d.securityStore, d.securityFixLog)

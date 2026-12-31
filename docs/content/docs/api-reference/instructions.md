@@ -1,0 +1,102 @@
++++
+title = "Instructions"
+description = "The instruction files that Claude Code and GitHub Copilot read, and what is wrong with them."
+icon = "description"
+draft = false
+toc = true
+weight = 316
+tags = ["api", "instructions", "claude", "copilot"]
++++
+
+The instruction files are listed in the background. Requests are answered from the last report.
+
+## List Instruction Files
+
+```
+GET /api/instructions
+```
+
+```json
+{
+  "checkedAt": "2026-01-10T09:00:00Z",
+  "homes": {
+    "claude": { "found": true, "dir": "~/.claude" },
+    "copilot": { "found": false, "dir": "~/.copilot" }
+  },
+  "files": [{
+    "id": "5f2b0c9a1d3e4f60718293a4b5c6d7e8",
+    "tools": ["claude", "copilot"],
+    "repoId": "home-user-Git-my-project",
+    "name": "CLAUDE.md", "dir": "~/Git/my-project",
+    "loads": "always", "patterns": [],
+    "bytes": 4096, "tokens": 1024, "modifiedAt": "2026-01-09T12:00:00Z",
+    "linkTarget": ""
+  }],
+  "repos": [{
+    "repoId": "home-user-Git-my-project",
+    "fileIds": ["5f2b0c9a1d3e4f60718293a4b5c6d7e8"],
+    "sessions30d": 12,
+    "tokens": { "claude": 1024, "copilot": 1024 }
+  }],
+  "findings": [{
+    "id": "...", "kind": "broken",
+    "fileId": "5f2b0c9a1d3e4f60718293a4b5c6d7e8", "repoId": "home-user-Git-my-project",
+    "text": "..."
+  }]
+}
+```
+
+| Field | Meaning |
+|-------|---------|
+| `homes` | Each tool's user directory, and whether it exists |
+| `files[].repoId` | Empty for one of your own, user-level files |
+| `files[].loads` | `always`, `paths` (for files that match `patterns`), `import` (another file imports it) or `local` (`CLAUDE.local.md`) |
+| `files[].linkTarget` | The file an edit changes, when this one is a symbolic link; otherwise empty |
+| `repos[].sessions30d` | Claude Code transcripts changed in the last 30 days. They are counted, not opened |
+| `repos[].tokens` | About how much a session there starts with, your own files included |
+| `findings[].kind` | `missing`, `wrong_tool`, `broken`, `drift`, `weight` or `risk` |
+| `findings[].fileId`, `findings[].repoId` | What the finding is about; either can be empty |
+
+Tokens are an estimate: the bytes divided by four. A repository whose directory is gone is left out.
+
+An imported file's own imports are read with no more rights than its importer had, and with no more than the repository that holds it gives its own files. Each repository further down a chain adds its limit, so a chain cannot reach a file that one of the repositories on it could not.
+
+At most 1,000 imports are followed for your own files and for each repository. Globs are checked for the first 100 patterns of a file, and not for a pattern over 1 KB. Where a repository links to a directory outside itself, the link is not followed and no glob of that repository is reported as matching nothing.
+
+A link from a repository's rules to a directory outside the repository, your home and the tools' directories is not followed, and at most 10,000 entries of one repository's rules directories are looked at. A repository's file that another one imports is listed as its own repository's.
+
+A report is made on the first request, after a [scan](../sync-and-scan/#scan), on a refresh, and when the tracked repositories have changed. A request waits only when there is no report for the repositories tracked now. `500` when the files cannot be listed, which includes a report that takes more than a minute to build.
+
+## Refresh Instruction Files
+
+```
+POST /api/instructions/refresh
+```
+
+Looks at the files again and returns the new report. No body.
+
+## Read an Instruction File
+
+```
+GET /api/instructions/files/:id
+```
+
+```json
+{ "content": "# My project\n", "truncated": false }
+```
+
+Only an `id` of the current report is accepted, never a path. `truncated` is true for a file over 256 KB, of which the first 256 KB are sent.
+
+| Status | Why |
+|--------|-----|
+| `403` | The link leads to no file or into a `.git` directory, or the file is not one whose content is read. A repository's own files are read whatever their name. Anything else, your own files included, must be Markdown or text (`.md`, `.markdown`, `.mdc`, `.txt`), and a repository reaches it only in your home or the tools' directories. `~/.claude/CLAUDE.md` and Copilot's `copilot-instructions.md` count as text whatever their links lead to. An imported file also has to satisfy every repository on the chain of imports |
+| `404` | No such `id` in the report |
+| `409` | The file was removed, or its path leads to another file, since it was listed. Refresh the report |
+
+## Open an Instruction File
+
+```
+POST /api/instructions/files/:id/open
+```
+
+Opens the file in the configured [editor](../../configuration/repositories-and-sync/#editor), or for a symbolic link the file it leads to. No body. The response, and the errors about the editor, are those of [Open in Editor](../repositories/#open-in-editor); a file that cannot be read is refused as above.

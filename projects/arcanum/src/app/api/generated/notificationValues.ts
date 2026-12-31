@@ -18,6 +18,13 @@ export const NOTIFICATION_SESSION_WAITING = 'session_waiting';
 export const NOTIFICATION_JOB_ENDED = 'job.ended';
 
 /**
+ * Command events — emitted when long-running commands complete, also those
+ * that ran as jobs. Failures reuse this type with an error severity rather
+ * than a separate type.
+ */
+export const NOTIFICATION_COMMAND_COMPLETE = 'command.complete';
+
+/**
  * `NOTIFICATION_REBASE_HANDED_OVER` is emitted when a sync hands a rebase that stopped
  * on a conflict to an agent. See RebaseHandedOver.
  */

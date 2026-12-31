@@ -18,6 +18,26 @@ A silent [cantrip](../cantrip-palette/) run from the dashboard is a job, one for
 
 Jobs run in [pueue](https://github.com/Nukesor/pueue) 4.0, so `pueue` and `pueued` have to be on your `PATH`. Arcanum starts a `pueued` of its own when a job first needs it, apart from any queue that you use yourself. Without pueue there are no jobs, and the dashboard works as it did before them. macOS is untested.
 
+## The Jobs Button
+
+While a job is unfinished, or ended in the last 5 minutes, the bar at the top has a **Jobs** button with a count: the unfinished jobs, or those that have just ended when none is left. It opens a short list of them, with the last job to finish. Select a row to open that job in the Jobs tab. With the `familiars` aspect off, the list is all there is: its rows lead nowhere.
+
+## The Jobs Tab
+
+The [Familiars](../familiars/) page has a **Jobs** tab between its Sessions and Instructions tabs. It is there when pueue is installed.
+
+| Part | What it shows |
+|------|---------------|
+| Filter | All jobs, the running and waiting ones, or those that failed or were interrupted |
+| Slots | How many of the commands and cantrips that may run at once are running |
+| Runtime | The version of pueue and whether its daemon runs, or why jobs cannot run |
+| Running and Recent | Each job's kind, name, repository, state and time |
+| Details | The selected job's state and steps, and its output as it comes |
+
+In the details, **Cancel** stops a job that has not finished, and **Dismiss** removes a finished one with its output. The output is followed live and read again from the start after a reload. The page holds its last 5000 lines. **Open full output** shows them in a larger window, and **Copy** copies them.
+
+The address keeps the filter and the selected job, so you can bookmark them. The list is read again every 3 seconds while a job is unfinished and the page is visible.
+
 ## When a Job Ends
 
 A job that you cancelled is not reported.

@@ -5,16 +5,17 @@
  */
 import { WORKTREE_STATES, type InstructionFindingKind, type WorktreeState } from '../../api/client';
 import { INSTRUCTION_KINDS } from '../instructions/kindMeta';
+import { JOB_FILTERS, type JobFilter } from '../jobs/jobModel';
 import { FAMILIAR_GROUPINGS, type FamiliarGroupBy } from './familiarRows';
 
 export const FAMILIARS_PATH = '/familiars';
 
 /** The page's tabs, in order, by their value in the address. */
-export const FAMILIARS_TABS = ['sessions', 'instructions'] as const;
+export const FAMILIARS_TABS = ['sessions', 'jobs', 'instructions'] as const;
 export type FamiliarsTab = (typeof FAMILIARS_TABS)[number];
 
 export interface FamiliarsLinkFields {
-  /** The open tab. `state` to `row` are the Sessions tab's, `kind` to `file` the Instructions tab's. */
+  /** The open tab. `state` to `row` are the Sessions tab's, `kind` to `file` the Instructions tab's, `show` and `job` the Jobs tab's. */
   tab?: FamiliarsTab | null;
   /** Only worktrees in this state. */
   state?: WorktreeState | null;
@@ -31,6 +32,10 @@ export interface FamiliarsLinkFields {
   sel?: string | null;
   /** The file open in the dialog, by id. */
   file?: string | null;
+  /** Only these jobs. */
+  show?: JobFilter | null;
+  /** The selected job, by its id. */
+  job?: string | null;
 }
 
 export interface FamiliarsFilters {
@@ -43,6 +48,8 @@ export interface FamiliarsFilters {
   kind: InstructionFindingKind | null;
   sel: string | null;
   file: string | null;
+  show: JobFilter;
+  job: string | null;
 }
 
 const DEFAULT_TAB: FamiliarsTab = 'sessions';
@@ -52,9 +59,10 @@ const DEFAULT_GROUP: FamiliarGroupBy = 'lineage';
  * among the faded rows that started them; this lists them together.
  */
 export const COUNTED_GROUP: FamiliarGroupBy = 'state';
-const FIELDS = ['tab', 'state', 'repo', 'group', 'q', 'row', 'kind', 'sel', 'file'] as const;
+const FIELDS = ['tab', 'state', 'repo', 'group', 'q', 'row', 'kind', 'sel', 'file', 'show', 'job'] as const;
 /** The values that a link leaves out. */
-const DEFAULTS: FamiliarsLinkFields = { tab: DEFAULT_TAB, group: DEFAULT_GROUP };
+const DEFAULT_SHOW: JobFilter = 'all';
+const DEFAULTS: FamiliarsLinkFields = { tab: DEFAULT_TAB, group: DEFAULT_GROUP, show: DEFAULT_SHOW };
 
 const oneOf = <T extends string>(values: ReadonlyArray<T>, value: string | null): T | null =>
   (values as ReadonlyArray<string | null>).includes(value) ? (value as T) : null;
@@ -70,6 +78,8 @@ export function parseFamiliarsParams(params: URLSearchParams): FamiliarsFilters 
     kind: oneOf(INSTRUCTION_KINDS, params.get('kind')),
     sel: params.get('sel') || null,
     file: params.get('file') || null,
+    show: oneOf(JOB_FILTERS, params.get('show')) ?? DEFAULT_SHOW,
+    job: params.get('job') || null,
   };
 }
 

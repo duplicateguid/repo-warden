@@ -24,6 +24,7 @@ import { ShellProvider, useShell } from './shell/ShellContext';
 import { AppShell } from './shell/AppShell';
 import { DocsServerProvider } from './context/DocsServerContext';
 import { HeaderDocsStatus } from './components/DocsControls';
+import { JobsTray } from './components/jobs/JobsTray';
 import {
   ACHIEVEMENTS_ASPECT,
   CLUSTERS_ASPECT,
@@ -184,7 +185,12 @@ function AppInner() {
         destinationContext={destinationContext}
         onNotificationNavigate={ws.openDetailFromNotification}
         buildVersion={buildVersion}
-        status={<HeaderDocsStatus />}
+        status={
+          <>
+            <HeaderDocsStatus />
+            <JobsTray repos={ws.repositories} linked={familiarsEnabled} />
+          </>
+        }
         // The waiting sessions, from the one familiars load above.
         summons={familiars.data?.counts['needs-you']}
       >

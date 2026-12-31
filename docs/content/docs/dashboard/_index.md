@@ -20,6 +20,7 @@ The bar at the top of every view holds the same things.
 | View icons | Open [Repositories](repositories/), [Pull Requests](pull-requests/), [Familiars](familiars/), [Clusters](clusters/), [Codex](codex/), [Stats](stats/), [Achievements](achievements/) and [Settings](settings/) |
 | Search box | Filters the current view. Only views with something to filter show it; `Esc` clears it |
 | Docs status | Shown while a repository's documentation is being served: a link to the site and **Stop docs** |
+| Jobs | Shown while a [background job](jobs/) runs or has just ended: how many, and a short list of them |
 | Summons count | The agent sessions that are waiting for you. Selecting it opens them in [Familiars](familiars/) |
 | Bell | The [notifications](settings/#the-notification-bell) you have received |
 

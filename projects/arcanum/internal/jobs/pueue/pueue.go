@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -41,7 +42,14 @@ const (
 	// maxErrorText is how much of what a program wrote to its standard error
 	// goes into an error.
 	maxErrorText = 500
+	// errorLocation heads the part of pueue's errors that says where in its
+	// source they arose.
+	errorLocation = "\nLocation:"
 )
+
+// ansiSequence is a terminal control sequence, such as pueue colours its errors
+// with.
+var ansiSequence = regexp.MustCompile("\x1b\\[[0-?]*[ -/]*[@-~]")
 
 var (
 	// ErrNotInstalled says that pueue or pueued is not on the PATH.
@@ -152,7 +160,7 @@ func errorText(err error) string {
 	if !errors.As(err, &exit) {
 		return ""
 	}
-	text := strings.TrimSpace(string(exit.Stderr))
+	text := plainText(string(exit.Stderr))
 	if text == "" {
 		return ""
 	}
@@ -160,4 +168,13 @@ func errorText(err error) string {
 		text = text[:maxErrorText]
 	}
 	return ": " + strings.ToValidUTF8(text, "")
+}
+
+// plainText is what a program wrote about an error, on one line, without colours
+// and without the place in pueue's source where it arose: it is shown to the
+// user.
+func plainText(stderr string) string {
+	text := ansiSequence.ReplaceAllString(stderr, "")
+	text, _, _ = strings.Cut(text, errorLocation)
+	return strings.Join(strings.Fields(text), " ")
 }

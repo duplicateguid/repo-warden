@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"udit.ca/arcanum/internal/git"
@@ -26,6 +28,9 @@ type Queue interface {
 	Terminate(ctx context.Context, id string) error
 	Kill(ctx context.Context, id string) error
 	Remove(ctx context.Context, id string) error
+	OpenLog(ctx context.Context, id string, offset int64) (io.ReadCloser, error)
+	Installed(ctx context.Context) (string, error)
+	Running(ctx context.Context) bool
 }
 
 // Manager is the daemon's side of jobs: it starts, cancels and watches them. It
@@ -41,6 +46,11 @@ type Manager struct {
 	// setup is held while the queue is started and its groups are made, which
 	// two callers cannot do at once.
 	setup sync.Mutex
+	// failure is why the queue could not be started the last time it was tried,
+	// empty if it could.
+	failure atomic.Pointer[string]
+	// onEnd is told of each job that has ended, by Watch.
+	onEnd func(Job)
 	// woken holds one signal for Watch.
 	woken chan struct{}
 	// pruned is when Watch last removed old jobs.
@@ -55,6 +65,10 @@ func NewManager(store *Store, queue Queue, tracked Tracked, logf func(format str
 		woken: make(chan struct{}, 1),
 	}
 }
+
+// OnEnd has Watch tell of each job that has ended, once, those that ended while
+// no daemon ran included. Call it before Watch.
+func (m *Manager) OnEnd(tell func(Job)) { m.onEnd = tell }
 
 // Spec is a job to be made.
 type Spec struct {
@@ -99,10 +113,24 @@ func (m *Manager) Start(ctx context.Context, spec Spec) (*Job, error) {
 func (m *Manager) prepare(ctx context.Context, k kind) error {
 	m.setup.Lock()
 	defer m.setup.Unlock()
-	if err := m.queue.Ensure(ctx); err != nil {
+	if err := m.ensure(ctx); err != nil {
 		return err
 	}
 	return m.queue.EnsureGroup(ctx, k.group, k.parallel)
+}
+
+// ensure starts the queue if it does not run, and keeps why it could not for
+// Runtime. m.setup is held.
+func (m *Manager) ensure(ctx context.Context) error {
+	err := m.queue.Ensure(ctx)
+	if ctx.Err() == nil {
+		reason := ""
+		if err != nil {
+			reason = err.Error()
+		}
+		m.failure.Store(&reason)
+	}
+	return err
 }
 
 // enqueue adds the task of a new job.

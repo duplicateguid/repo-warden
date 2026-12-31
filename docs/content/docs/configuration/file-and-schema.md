@@ -119,6 +119,7 @@ notification_preferences:
     refresh:  { enabled: true, min_severity: info, include_success: true, desktop: false }
     security: { enabled: true, min_severity: info, include_success: true, desktop: false }
     command:  { enabled: true, min_severity: info, include_success: true, desktop: false }
+    job:      { enabled: true, min_severity: info, include_success: true, desktop: false }
     system:   { enabled: true, min_severity: info, include_success: true, desktop: false }
   muted_types: []
   digest:

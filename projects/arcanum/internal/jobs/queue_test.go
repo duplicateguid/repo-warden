@@ -3,6 +3,8 @@ package jobs
 import (
 	"context"
 	"errors"
+	"io"
+	"os"
 	"slices"
 	"sync"
 	"testing"
@@ -25,10 +27,14 @@ type fakeQueue struct {
 	fail map[string]error
 	// before is called at the start of a call of that name, without the lock.
 	before map[string]func(id string)
+	// logs are the files with the output of jobs.
+	logs map[string]string
+	// installed is what Installed fails with.
+	installed error
 }
 
 func newFakeQueue() *fakeQueue {
-	return &fakeQueue{fail: map[string]error{}, before: map[string]func(string){}}
+	return &fakeQueue{fail: map[string]error{}, before: map[string]func(string){}, logs: map[string]string{}}
 }
 
 // call records a call, and returns with the lock held if it may go on.
@@ -144,6 +150,46 @@ func (q *fakeQueue) Remove(_ context.Context, id string) error {
 	}
 	q.tasks = slices.Delete(q.tasks, i, i+1)
 	return nil
+}
+
+func (q *fakeQueue) OpenLog(_ context.Context, id string, offset int64) (io.ReadCloser, error) {
+	if err := q.call("log", id); err != nil {
+		return nil, err
+	}
+	defer q.mu.Unlock()
+	if err := q.fail["log"]; err != nil {
+		return nil, err
+	}
+	if q.index(id) < 0 {
+		return nil, pueue.ErrNoTask
+	}
+	file, err := os.Open(q.logs[id])
+	if err != nil {
+		return nil, pueue.ErrNoLog
+	}
+	info, err := file.Stat()
+	if err == nil && offset <= info.Size() {
+		if _, err = file.Seek(offset, io.SeekStart); err == nil {
+			return file, nil
+		}
+	}
+	_ = file.Close()
+	return nil, pueue.ErrBadOffset
+}
+
+func (q *fakeQueue) Installed(context.Context) (string, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if errors.Is(q.installed, pueue.ErrNotInstalled) {
+		return "", q.installed
+	}
+	return "4.0.5", q.installed
+}
+
+func (q *fakeQueue) Running(context.Context) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return !q.down
 }
 
 func (q *fakeQueue) index(id string) int {

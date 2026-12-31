@@ -91,6 +91,8 @@ var typeFiles = []outputFile{
 		{"jobs.Step", "JobStep"},
 		{"jobs.Job", "Job"},
 		{"jobs.ListResponse", "JobsResponse"},
+		{"jobs.OutputLine", "JobOutputLine"},
+		{"jobs.Runtime", "JobRuntime"},
 	}},
 	{name: "notifications", types: []entry{
 		{"notification.Severity", "Severity"},

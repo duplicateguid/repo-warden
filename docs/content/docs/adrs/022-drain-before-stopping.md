@@ -33,7 +33,7 @@ Chosen option: **wait, then stop**, for signals and for updates alike. `server.S
 |------|-------|
 | Take no more changes. Stop the agents of [assisted rebases](../028-assisted-rebase/) and wait for their rebases to be rolled back | 30 s |
 | Let what holds a [repository](../021-one-lock-per-repository/) finish, counted from the start of the step above | 30 s |
-| Stop everything that still runs. Wait for syncs, scans and fixes to clean up | 30 s |
+| Stop everything that still runs, [background jobs](../035-background-jobs-on-pueue/) apart. Wait for syncs, scans and fixes to clean up | 30 s |
 | Wait for requests, with the commands they run, and other background work. Close terminals and files | 15 s |
 
 - Only what holds a repository gets time to finish: being cut off is what harms it, and it is short. A scan or a fix can take an hour, and can be started again.
@@ -41,21 +41,23 @@ Chosen option: **wait, then stop**, for signals and for updates alike. `server.S
 - After an update the daemon drains first and then asks systemd for the restart, without waiting for the answer to take effect: systemd waits for the daemon to end, so the daemon must not wait for systemd. If the restart does not come, the daemon exits with an error, on which systemd starts it again.
 - The unit has `KillMode=mixed`, so only the daemon is asked to stop, and a `TimeoutStopSec` made from the limits above plus a margin.
 - Background work of the server is started in one `internal/background` group, which cancels it and waits for it.
+- [Background jobs](../035-background-jobs-on-pueue/) are left running. Each runs in a process of its own under an instance of pueue that is not part of the daemon's service, so neither the daemon nor systemd stops it. The daemon only stops watching them and relaying their output, and the next one takes them up.
 
 ### Positive Consequences
 
 - An update or a restart does not cut off a sync that finishes in time, and one that does not gets to undo its rebase.
-- Nothing that the daemon started in the background outlives it, under systemd or at a terminal.
+- Apart from background jobs and the pueue that runs them, nothing that the daemon started in the background outlives it, under systemd or at a terminal.
 - A client that never sends its request, or never reads the answer, cannot keep the daemon from ending.
 
 ### Negative Consequences
 
 - Stopping or restarting can take up to 90 seconds when a remote does not answer.
 - A unit that is already installed has neither setting until `arc daemon install` is run again. An update is safe without them, but `arc daemon restart` still signals git directly, and systemd kills the daemon after the default of the machine, which can be as short as 10 seconds.
-- A process that is left in the service when the daemon has ended, such as one that a cantrip started and detached or a job that outlived its browser terminal, is killed instead of being asked to stop.
+- A process that is left in the service when the daemon has ended, such as one that a cantrip started and detached or a shell job that outlived its browser terminal, is killed instead of being asked to stop.
 - At a terminal, git shares the session of the daemon when it may ask for a passphrase. The first Ctrl-C then reaches it directly, and can interrupt a sync that the daemon would let finish.
 - Dashboard commands and cantrips hold no repository, so they are stopped without the first wait.
 
 ## Links
 
 - Refines [ADR 019](../019-bounded-subprocesses/) and [ADR 021](../021-one-lock-per-repository/)
+- [ADR 035](../035-background-jobs-on-pueue/): what a stop leaves running

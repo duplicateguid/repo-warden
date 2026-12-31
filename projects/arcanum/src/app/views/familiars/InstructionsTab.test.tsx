@@ -47,15 +47,16 @@ const show = (instructions = state(), url = '/familiars?tab=instructions') => {
 const url = () => screen.getByTestId('search').textContent;
 
 describe('InstructionsTab', () => {
-  it('says about how many tokens start a session, and when it looked', () => {
+  const headline = () => screen.getByText(/of your instructions start every/).closest('p');
+
+  it('says about how many tokens start a session', () => {
     show();
-    expect(screen.getByText(/tokens of your instructions start every Claude session/)).toHaveTextContent('About 1,234 tokens');
-    expect(screen.getByText(/^Checked /)).toBeInTheDocument();
+    expect(headline()).toHaveTextContent('about 1,234 tokensof your instructions start every Claude session');
   });
 
   it.each([
-    { claude: true, says: 'About 9,100 tokens of your instructions start every Claude session' },
-    { claude: false, says: 'About 42 tokens of your instructions start every Copilot session' },
+    { claude: true, says: 'about 9,100 tokensof your instructions start every Claude session' },
+    { claude: false, says: 'about 42 tokensof your instructions start every Copilot session' },
   ])("reads the headline from the report: $says", ({ claude, says }) => {
     show(
       state({
@@ -66,7 +67,7 @@ describe('InstructionsTab', () => {
         },
       }),
     );
-    expect(screen.getByText(/start every/)).toHaveTextContent(says);
+    expect(headline()).toHaveTextContent(says);
   });
 
   it('writes the filter, the selection and the open file to the address', () => {
@@ -79,22 +80,15 @@ describe('InstructionsTab', () => {
     expect(url()).toBe('?tab=instructions&kind=drift&sel=repo-kite&file=file-main');
   });
 
-  it('refreshes, and not again while it does', () => {
-    const instructions = show();
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh instruction files' }));
-    expect(instructions.refresh).toHaveBeenCalledOnce();
-  });
-
   it('draws its own tables and pane', () => {
     render(
       <MemoryRouter>
-        <InstructionsTab instructions={state({ refreshing: true, error: 'stale' })} />
+        <InstructionsTab instructions={state({ error: 'stale' })} />
       </MemoryRouter>,
     );
-    expect(screen.getByRole('button', { name: 'Refresh instruction files' })).toBeDisabled();
     expect(screen.getByRole('alert')).toHaveTextContent('stale');
-    expect(screen.getByRole('table', { name: 'Your instructions' })).toBeInTheDocument();
-    expect(screen.getByRole('table', { name: 'Repositories' })).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: /^Your instructions/ })).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: /^Repositories/ })).toBeInTheDocument();
     expect(screen.getByRole('complementary', { name: 'Instruction details' })).toBeInTheDocument();
   });
 

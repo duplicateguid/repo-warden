@@ -125,3 +125,28 @@
 ::-webkit-scrollbar-corner {
   background: transparent;
 }
+
+/* ── Instructions tables ─────────────────────────────────────────────────────
+ * Columns of set shares, as drawn, in every skin: what does not fit is cut.
+ * Unlayered, to outrank the skins' table rules.
+ */
+.arc-instructions-table.arc-table-wrap {
+  position: relative;
+}
+
+.arc-instructions-table .arc-table {
+  table-layout: fixed;
+}
+
+.arc-instructions-table :is(.arc-table-head-cell, .arc-table-cell) {
+  max-width: none;
+  overflow: hidden;
+  padding-inline: 0.375rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Narrow columns: the headings are set tighter, to be read whole. */
+.arc-instructions-table .arc-table-head-cell {
+  letter-spacing: 0.02em;
+}

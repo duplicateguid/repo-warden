@@ -30,7 +30,7 @@ export interface InstructionFile {
   modifiedAt: string;
   /**
    * `linkTarget` is set when the file is a symlink, or is reached through one:
-   * it is the file an edit really changes.
+   * it is the file an edit really changes, with "~" for the home, to be shown.
    */
   linkTarget: string;
 }

@@ -53,7 +53,7 @@ GET /api/instructions
 | `alwaysLoadedTokens` | For each tool, about how many tokens of your own, user-level files start a session, a file reached by two names counted once. The `weight` finding and the tab's headline use it |
 | `files[].repoId` | Empty for one of your own, user-level files |
 | `files[].loads` | `always`, `paths` (for files that match `patterns`), `import` (another file imports it) or `local` (`CLAUDE.local.md`) |
-| `files[].linkTarget` | The file an edit changes, when this one is a symbolic link; otherwise empty |
+| `files[].linkTarget` | The file an edit changes, when this one is a symbolic link, with `~` for the home directory; otherwise empty |
 | `repos[].sessions30d` | Claude Code transcripts changed in the last 30 days. They are counted, not opened |
 | `repos[].tokens` | About how much a session there starts with, your own files included |
 | `findings[].kind` | `missing`, `wrong_tool`, `broken`, `drift`, `weight` or `risk` |

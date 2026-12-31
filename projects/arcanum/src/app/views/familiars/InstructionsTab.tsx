@@ -1,24 +1,18 @@
-import { useCallback, useState, type ComponentType } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { useCallback, type ComponentType } from 'react';
 import type { InstructionFindingKind, InstructionsReport } from '../../api/client';
 import { FileDialog } from '../../components/instructions/FileDialog';
 import { InstructionsDetails } from '../../components/instructions/InstructionsDetails';
 import { InstructionsTables } from '../../components/instructions/InstructionsTables';
 import { shownSelection, type RepoNames } from '../../components/instructions/instructionRows';
+import { Headline } from '../../components/instructions/Headline';
 import { KindFilter } from '../../components/instructions/KindFilter';
 import { SetupStrip } from '../../components/instructions/SetupStrip';
-import { useVisibleInterval } from '../../hooks/useVisibleInterval';
-import { TOOLBAR_ICON, TOOLBAR_SECONDARY, toolbarIconButton } from '../../lib/controls';
-import { formatRelativeTime } from '../../lib/relativeTime';
+import { TOOLBAR_SECONDARY } from '../../lib/controls';
 import { headlineTool } from './instructionsSummary';
 import { useFamiliarsParams } from './useFamiliarsParams';
 import type { InstructionsState } from './useInstructions';
 
-const CLOCK_MS = 10_000;
-const REFRESH_LABEL = 'Refresh instruction files';
 const LOADING_TEXT = 'Reading instruction files…';
-const TOOL_NAMES = { claude: 'Claude', copilot: 'Copilot' } as const;
-const NUMERALS = 'tabular-nums lining-nums [font-family:var(--arc-ui-font)]';
 const MUTED_TEXT = 'px-4 py-3 text-sm text-[var(--arc-text-secondary)]';
 
 /** What the tables beside the pane are drawn from. */
@@ -48,27 +42,6 @@ export interface InstructionsPaneProps {
 const PANE_CLASS = 'sticky top-0 max-h-[100cqh] w-[340px] shrink-0 overflow-y-auto';
 
 const NO_REPOS: RepoNames = [];
-
-/** "Checked 2m ago", kept current while the app is visible. */
-function CheckedAt({ at }: Readonly<{ at: string }>) {
-  const [, setTick] = useState(0);
-  useVisibleInterval(useCallback(() => setTick((tick) => tick + 1), []), CLOCK_MS);
-  return (
-    <p className="text-[11px] text-[var(--arc-text-tertiary)]" title={new Date(at).toLocaleString()}>
-      Checked {formatRelativeTime(at)}
-    </p>
-  );
-}
-
-function Headline({ report }: Readonly<{ report: InstructionsReport }>) {
-  const tool = headlineTool(report);
-  return (
-    <p className="text-sm text-[var(--arc-text-primary)]">
-      About <span className={`font-semibold ${NUMERALS}`}>{report.alwaysLoadedTokens[tool].toLocaleString('en-US')}</span> tokens of
-      your instructions start every {TOOL_NAMES[tool]} session
-    </p>
-  );
-}
 
 /** Before there is a report: still reading, or why it failed. */
 function NoReport({ loading, error, onRetry }: Readonly<{ loading: boolean; error: string; onRetry: () => void }>) {
@@ -100,7 +73,7 @@ export function InstructionsTab({
   Tables?: ComponentType<InstructionsTablesProps>;
   Pane?: ComponentType<InstructionsPaneProps>;
 }>) {
-  const { data, loading, error, refreshing, reload, refresh } = instructions;
+  const { data, loading, error, reload } = instructions;
   const { kind, sel, file, set } = useFamiliarsParams();
   const openFile = useCallback((id: string) => set({ file: id }), [set]);
 
@@ -110,22 +83,12 @@ export function InstructionsTab({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-col gap-2 border-b border-[var(--arc-border)] px-4 py-2">
-        <Headline report={data} />
-        <div className="flex flex-wrap items-end gap-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <KindFilter findings={data.findings} selected={kind} onSelect={(next) => set({ kind: next })} />
-          <div className="ml-auto flex items-center gap-2 whitespace-nowrap">
-            <CheckedAt at={data.checkedAt} />
-            <button
-              type="button"
-              onClick={() => void refresh()}
-              disabled={refreshing}
-              className={`${toolbarIconButton()} !h-7`}
-              aria-label={REFRESH_LABEL}
-              title={REFRESH_LABEL}
-            >
-              <RefreshCw className={`${TOOLBAR_ICON} ${refreshing ? 'animate-spin' : ''}`} />
-            </button>
-          </div>
+          <Headline
+            tokens={data.alwaysLoadedTokens[headlineTool(data)].toLocaleString('en-US')}
+            tool={headlineTool(data)}
+          />
         </div>
         {error && (
           <p role="alert" className="text-xs text-[var(--arc-text-primary)]">

@@ -75,7 +75,7 @@ function Findings({ findings }: Readonly<{ findings: ReadonlyArray<InstructionFi
 
 /** What a session starts with, for each tool that is set up here. */
 function starts(report: InstructionsReport, repo: InstructionRepo): Entry[] {
-  return TOOLS.filter((tool) => report.homes[tool].found || repo.tokens[tool] > 0).map((tool) => [
+  return TOOLS.filter((tool) => report.homes[tool].found).map((tool) => [
     TOOL_LABELS[tool],
     `${aboutTokens(repo.tokens[tool])} tokens`,
   ]);
@@ -93,7 +93,7 @@ function RepoDetails({ report, repo, repos, onOpenFile }: Readonly<OpenProps & {
     <>
       <header>
         <h2 className="text-sm font-semibold leading-5 break-words">{repoName(repos, repo.repoId)}</h2>
-        <p className={MUTED}>{sessions}</p>
+        {report.homes.claude.found && <p className={MUTED}>{sessions}</p>}
       </header>
       <Section title="A session here starts with">
         <Entries entries={starts(report, repo)} />

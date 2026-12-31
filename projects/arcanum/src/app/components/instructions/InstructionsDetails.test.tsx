@@ -25,10 +25,17 @@ describe('InstructionsDetails', () => {
     expect(onOpenFile).toHaveBeenCalledWith('kite-go');
   });
 
+  it('shows no Claude start or sessions where only Copilot is set up', () => {
+    show('kite', { ...TABLE_REPORT, homes: { claude: { found: false, dir: 'a' }, copilot: { found: true, dir: 'b' } } });
+    expect(section('A session here starts with')).toHaveTextContent('Copilot');
+    expect(section('A session here starts with')).not.toHaveTextContent('Claude');
+    expect(pane()).not.toHaveTextContent('in 30 days');
+  });
+
   it('says when a repository has no files and no findings', () => {
     show('busy');
     expect(pane()).toHaveTextContent('9 Claude sessions in 30 days');
-    expect(section('Files')).toHaveTextContent('No instruction files');
+    expect(section('Files')).toHaveTextContent('No instruction file');
     expect(section('Findings')).toHaveTextContent('No findings');
   });
 

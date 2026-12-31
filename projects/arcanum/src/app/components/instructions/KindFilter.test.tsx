@@ -23,15 +23,21 @@ describe.each([
   };
   const names = (buttons: HTMLElement[]) => buttons.map((button) => button.getAttribute('aria-label') ?? button.textContent);
 
-  it('offers All and each kind found, with its count', () => {
+  it('offers All and every kind, with its count, none included', () => {
     const { buttons } = show();
-    expect(names(buttons)).toEqual(['All 2', 'Missing 1', 'Broken 1']);
-    expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
-    expect(buttons[2].querySelector('[data-kind="broken"]')).not.toBeNull();
+    expect(names(buttons)).toEqual(['All 2', 'Missing 1', 'Wrong tool 0', 'Broken 1', 'Drift 0', 'Weight 0', 'Risk 0']);
+    expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual(['true', ...Array(6).fill('false')]);
+    expect(buttons[3].querySelector('[data-kind="broken"]')).not.toBeNull();
   });
 
-  it('keeps the chosen kind once it has emptied', () => {
-    expect(names(show('risk').buttons)).toEqual(['All 2', 'Missing 1', 'Broken 1', 'Risk 0']);
+  it('greys every option, with no counts, when there is nothing to read', () => {
+    render(<Filter findings={[]} selected={null} onSelect={vi.fn()} unavailable />);
+    const buttons = screen.getAllByRole('button');
+    expect(names(buttons)).toEqual(['All –', 'Missing –', 'Wrong tool –', 'Broken –', 'Drift –', 'Weight –', 'Risk –']);
+    for (const button of buttons) {
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('aria-pressed', 'false');
+    }
   });
 
   it.each([

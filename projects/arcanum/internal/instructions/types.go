@@ -94,7 +94,7 @@ type File struct {
 	Tokens     int       `json:"tokens"`
 	ModifiedAt time.Time `json:"modifiedAt"`
 	// LinkTarget is set when the file is a symlink, or is reached through one:
-	// it is the file an edit really changes.
+	// it is the file an edit really changes, with "~" for the home, to be shown.
 	LinkTarget string `json:"linkTarget"`
 
 	path     string

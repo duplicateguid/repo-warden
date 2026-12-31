@@ -7,8 +7,8 @@ import type { InstructionKindFilterProps } from '../../views/familiars/useInstru
 export function InstructionKindFilter(props: Readonly<InstructionKindFilterProps>) {
   return (
     <div role="group" aria-label={KIND_FILTER_LABEL} className="flex flex-wrap items-center gap-1">
-      {kindFilterOptions(props).map(({ kind, label, count, pressed, choose }) => (
-        <Pill key={label} pressed={pressed} onClick={choose}>
+      {kindFilterOptions(props).map(({ kind, label, count, disabled, pressed, choose }) => (
+        <Pill key={label} pressed={pressed} onClick={choose} disabled={disabled}>
           {/* The label beside it already names the kind. */}
           {kind && (
             <span aria-hidden="true" className="flex">

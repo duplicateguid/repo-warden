@@ -34,7 +34,7 @@ function renderView(url = '/familiars', data: FamiliarsResponse | null = FIXTURE
 const tabs = () => screen.getAllByRole('tab').map((tab) => tab.textContent);
 const openTab = () => screen.getByRole('tab', { selected: true }).textContent;
 const url = () => screen.getByTestId('search').textContent;
-const HEADLINE = /tokens of your instructions start every/;
+const HEADLINE = /of your instructions start every/;
 
 const instructionsState = (data: typeof FIXTURE_INSTRUCTIONS | null) => ({
   data,
@@ -62,8 +62,8 @@ describe('FamiliarsView', () => {
   });
 
   it.each([
-    { data: FIXTURE_FAMILIARS, want: ['Sessions 4', 'Instructions/rules 3'] },
-    { data: null, want: ['Sessions', 'Instructions/rules 3'] },
+    { data: FIXTURE_FAMILIARS, want: ['Sessions 4', 'Instructions/rules 2'] },
+    { data: null, want: ['Sessions', 'Instructions/rules 2'] },
   ])('labels its tabs $want', ({ data, want }) => {
     renderView('/familiars', data);
     expect(tabs()).toEqual(want);
@@ -77,15 +77,15 @@ describe('FamiliarsView', () => {
 
   it('opens Instructions from its link, without the search box', () => {
     renderView('/familiars?tab=instructions');
-    expect(openTab()).toBe('Instructions/rules 3');
-    expect(screen.getByRole('tabpanel', { name: 'Instructions/rules 3' })).toHaveTextContent(HEADLINE);
+    expect(openTab()).toBe('Instructions/rules 2');
+    expect(screen.getByRole('tabpanel', { name: 'Instructions/rules 2' })).toHaveTextContent(HEADLINE);
     expect(screen.queryByText('familiarList')).toBeNull();
     expect(mocks.topbar).toHaveBeenLastCalledWith(expect.objectContaining({ showSearch: false }));
   });
 
   it('writes the tab to the address, keeping the filters of the sessions', () => {
     renderView('/familiars?state=parked&q=kite');
-    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Instructions/rules 3' }));
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Instructions/rules 2' }));
     expect(url()).toBe('?state=parked&q=kite&tab=instructions');
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Sessions 4' }));
     expect(url()).toBe('?state=parked&q=kite');
@@ -97,7 +97,7 @@ describe('FamiliarsView', () => {
     const sessions = screen.getByRole('tab', { name: 'Sessions 4' });
     sessions.focus();
     fireEvent.keyDown(sessions, { key: 'ArrowRight' });
-    await waitFor(() => expect(openTab()).toBe('Instructions/rules 3'));
+    await waitFor(() => expect(openTab()).toBe('Instructions/rules 2'));
     expect(document.activeElement).toHaveTextContent('Instructions/rules');
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' });
     await waitFor(() => expect(openTab()).toBe('Sessions 4'));
@@ -113,11 +113,28 @@ describe('FamiliarsView', () => {
     );
     renderView(from);
     expect(screen.getByRole('tabpanel')).toHaveTextContent('Arcanum looked for ~/.claude and ~/.copilot');
-    expect(tabs()).toEqual(['Sessions', 'Instructions/rules']);
+    expect(tabs()).toEqual(['Sessions –', 'Instructions/rules –']);
+    for (const tab of screen.getAllByRole('tab')) expect(tab).toBeDisabled();
     expect(screen.queryByText('familiarList')).toBeNull();
-    expect(screen.queryByText(HEADLINE)).toBeNull();
-    expect(mocks.topbar).toHaveBeenLastCalledWith(expect.objectContaining({ showSearch: false }));
-    fireEvent.click(screen.getByRole('button', { name: 'Look again' }));
+    expect(screen.getByText(HEADLINE).closest('p')).toHaveTextContent('– tokens');
+    expect(screen.queryByText(/^Checked /)).toBeNull();
+    expect(mocks.topbar).toHaveBeenLastCalledWith(expect.objectContaining({ subtitle: undefined, showSearch: false }));
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh instruction files' }));
     expect(mocks.refresh).toHaveBeenCalledOnce();
+  });
+
+  it('says when the files were read, and reads them again, on the Instructions tab only', () => {
+    renderView('/familiars?tab=instructions');
+    expect(screen.getByText(/^Checked /)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh instruction files' }));
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Sessions 4' }));
+    expect(screen.queryByRole('button', { name: 'Refresh instruction files' })).toBeNull();
+  });
+
+  it('blocks a second refresh while one runs', () => {
+    mocks.instructions.mockReturnValue({ ...instructionsState(FIXTURE_INSTRUCTIONS), refreshing: true });
+    renderView('/familiars?tab=instructions');
+    expect(screen.getByRole('button', { name: 'Refresh instruction files' })).toBeDisabled();
   });
 });

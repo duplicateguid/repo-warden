@@ -38,7 +38,7 @@ function SetupChip({ row }: Readonly<{ row: InstructionSetupRow }>) {
           onClick={() => void copyCommand(row.command)}
           aria-label={`Copy the command that installs ${row.name}`}
           title={row.command}
-          className="inline-flex items-center gap-1 rounded text-[var(--arc-text-primary)] underline underline-offset-2"
+          className="inline-flex items-center gap-1 rounded [font-size:inherit] [line-height:inherit] text-[var(--arc-text-primary)] underline underline-offset-2"
         >
           <Copy aria-hidden="true" className={ICON} />
           Copy

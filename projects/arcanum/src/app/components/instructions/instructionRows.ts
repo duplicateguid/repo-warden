@@ -37,6 +37,12 @@ export interface RepoRow {
   findings: ReadonlyArray<InstructionFinding>;
 }
 
+/** How a file loads, saying how many patterns a path rule has. */
+export function loadsLabel({ loads, patterns }: InstructionFile): string {
+  if (loads !== 'paths' || patterns.length === 0) return LOADS_LABELS[loads];
+  return `${patterns.length} path ${patterns.length === 1 ? 'pattern' : 'patterns'}`;
+}
+
 /** `about 1,234`: token counts are estimates. */
 export const aboutTokens = (tokens: number) => `about ${tokens.toLocaleString('en-US')}`;
 
@@ -95,6 +101,30 @@ export function repoRows(report: InstructionsReport, repos: RepoNames, kind: Ins
       (a, b) =>
         b.findings.length - a.findings.length || b.repo.sessions30d - a.repo.sessions30d || a.name.localeCompare(b.name),
     );
+}
+
+/** The tools that are set up here but have no user-level instruction file. */
+export function toolsWithoutUserFiles({ homes, files }: InstructionsReport): InstructionTool[] {
+  return (Object.keys(TOOL_LABELS) as InstructionTool[]).filter(
+    (tool) => homes[tool].found && !files.some((file) => file.repoId === '' && file.tools.includes(tool)),
+  );
+}
+
+/** How many repositories with no instruction file are listed one by one. */
+export const BARE_REPOS_LISTED = 2;
+
+/** A repository with no instruction file and nothing else wrong with it. */
+const isBare = ({ files, findings }: RepoRow) => files.length === 0 && findings.every((finding) => finding.kind === 'missing');
+
+/**
+ * Splits off the repositories with no instruction file beyond the first ones,
+ * which one row stands for. The selected one stays listed, and a row that would
+ * stand for one repository is not worth it.
+ */
+export function splitBareRepos(rows: ReadonlyArray<RepoRow>, selected: string | null) {
+  const hidden = rows.filter(isBare).slice(BARE_REPOS_LISTED).filter((row) => row.repo.repoId !== selected);
+  if (hidden.length < 2) return { listed: [...rows], hidden: [] };
+  return { listed: rows.filter((row) => !hidden.includes(row)), hidden };
 }
 
 /**

@@ -7,6 +7,8 @@ export interface DataColumn<Row> {
   cell: (row: Row) => ReactNode;
   /** Right-aligns the header and cells. */
   numeric?: boolean;
+  /** The column's width, for a table with a fixed layout. */
+  width?: string;
   /** Takes the width the other columns leave; a skin may truncate it. */
   grow?: boolean;
   /** Tooltip for a cell. Defaults to the cell's own text when it is plain text. */
@@ -59,7 +61,13 @@ function DataHead<Row>({ columns, hint }: Readonly<{ columns: ReadonlyArray<Data
     <thead>
       <tr>
         {columns.map((column) => (
-          <th key={column.id} scope="col" className="arc-table-head-cell" data-numeric={column.numeric || undefined}>
+          <th
+            key={column.id}
+            scope="col"
+            className="arc-table-head-cell"
+            data-numeric={column.numeric || undefined}
+            style={column.width ? { width: column.width } : undefined}
+          >
             {column.header}
           </th>
         ))}

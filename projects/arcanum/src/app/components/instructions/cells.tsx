@@ -17,37 +17,59 @@ export function KindName({ kind, count = 1 }: Readonly<{ kind: InstructionFindin
   );
 }
 
-/** Each kind of finding once, one to a line. */
-export function FindingKinds({ findings }: Readonly<{ findings: ReadonlyArray<InstructionFinding> }>) {
+/** What a cell says when it has nothing to say. */
+export function Nothing() {
+  return <span className="text-[var(--arc-text-muted)]">–</span>;
+}
+
+/** The first kind of finding, and how many findings are of other kinds. */
+export function FindingSummary({ findings }: Readonly<{ findings: ReadonlyArray<InstructionFinding> }>) {
+  const [first, ...rest] = kindCounts(findings);
+  if (!first) return <Nothing />;
+  const more = rest.reduce((sum, { count }) => sum + count, 0);
+  const others = rest.map(({ kind }) => KIND_META[kind].label).join(', ');
   return (
-    <span className="flex w-[7rem] flex-col gap-0.5">
-      {kindCounts(findings).map(({ kind, count }) => (
-        <KindName key={kind} kind={kind} count={count} />
-      ))}
+    <span className="flex flex-wrap items-center gap-x-1.5 text-[var(--arc-text-primary)]" title={others || undefined}>
+      <KindName kind={first.kind} count={first.count} />
+      {more > 0 && (
+        <span className="text-[var(--arc-text-muted)]">
+          +{more}
+          <span className="sr-only">: {others}</span>
+        </span>
+      )}
     </span>
   );
 }
 
+const TOOL_MARKS: Record<InstructionTool, string> = { claude: 'C', copilot: 'Co' };
+
+/** A short mark for each tool, named in full for assistive technology. */
 export function ToolBadges({ tools }: Readonly<{ tools: ReadonlyArray<InstructionTool> }>) {
   return (
     <span className="flex flex-wrap gap-1">
       {tools.map((tool) => (
-        <span key={tool} className="rounded border border-[var(--arc-border)] px-1 text-[11px] leading-4 text-[var(--arc-text-primary)]">
-          {TOOL_LABELS[tool]}
+        <span
+          key={tool}
+          role="img"
+          aria-label={TOOL_LABELS[tool]}
+          title={TOOL_LABELS[tool]}
+          className="inline-flex h-[18px] min-w-[22px] items-center justify-center rounded border border-[var(--arc-border)] px-0.5 text-[10px] font-semibold text-[var(--arc-text-secondary)]"
+        >
+          {TOOL_MARKS[tool]}
         </span>
       ))}
     </span>
   );
 }
 
-/** A file's name, which opens it. */
+/** A file's name, which opens it. It takes the size of the text around it. */
 export function FileName({ name, id, onOpenFile }: Readonly<{ name: string; id: string; onOpenFile: (id: string) => void }>) {
   return (
     <button
       type="button"
       data-file={id}
       onClick={() => onOpenFile(id)}
-      className="max-w-full truncate text-left font-semibold text-[var(--arc-text-primary)] underline-offset-2 hover:underline"
+      className="max-w-full truncate text-left font-medium [font-size:inherit] [line-height:inherit] text-[var(--arc-text-primary)] underline-offset-2 hover:underline"
     >
       {name}
     </button>

@@ -9,16 +9,17 @@ import { KIND_FILTER_LABEL, kindFilterOptions, type KindFilterOption } from '../
 import type { InstructionKindFilterProps } from '../../views/familiars/useInstructions';
 import { paperClassName } from '../primitives/cardParts';
 
-function KindCard({ kind, label, count, pressed, choose }: Readonly<KindFilterOption>) {
+function KindCard({ kind, label, count, disabled, pressed, choose }: Readonly<KindFilterOption>) {
   return (
     <button
       type="button"
       onClick={choose}
+      disabled={disabled}
       aria-pressed={pressed}
       aria-label={`${label} ${count}`}
       // `data-pinned` is the card finish's gilt rim (skins/tarot-cards.css).
       data-pinned={pressed || undefined}
-      className={cn(paperClassName(true), 'arc-state-card flex w-[76px] shrink-0 flex-col items-center gap-0.5 rounded-md px-1 pt-1.5 pb-1 text-[var(--arc-text-primary)]')}
+      className={cn(paperClassName(true), 'arc-state-card flex w-[76px] shrink-0 flex-col items-center gap-0.5 rounded-md px-1 pt-1.5 pb-1 text-[var(--arc-text-primary)] disabled:opacity-35')}
     >
       <span aria-hidden="true" className="arc-arch arc-state-window flex h-8 w-[30px] items-center justify-center">
         {kind ? <KindGlyph kind={kind} /> : <Sparkle className="h-3.5 w-3.5 text-[var(--arc-accent-gold)]" />}

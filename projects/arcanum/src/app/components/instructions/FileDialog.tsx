@@ -133,7 +133,7 @@ function FileModal({ id, file, onClose }: Readonly<{ id: string; file?: Instruct
           <div className="min-w-0 flex-1 basis-40">
             <DialogTitle className="break-words text-[15px] leading-5">{file?.name ?? UNLISTED_TITLE}</DialogTitle>
             {file && (
-              <p className={`truncate text-[11.5px] ${MUTED}`} title={facts(file)}>
+              <p className={`break-words text-[11.5px] ${MUTED}`}>
                 {facts(file)}
               </p>
             )}

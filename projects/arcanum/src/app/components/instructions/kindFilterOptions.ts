@@ -1,6 +1,6 @@
 /**
- * What the finding filter offers, shared by each skin's presenter: every kind
- * found, plus the chosen one even once it has emptied.
+ * What the finding filter offers, shared by each skin's presenter: every kind,
+ * with how many findings it has, none included.
  */
 import type { InstructionFindingKind } from '../../api/client';
 import type { InstructionKindFilterProps } from '../../views/familiars/useInstructions';
@@ -8,32 +8,32 @@ import { INSTRUCTION_KINDS, KIND_META } from './kindMeta';
 
 export const KIND_FILTER_LABEL = 'Filter by finding';
 const ALL_LABEL = 'All';
+/** What stands for a count where nothing can be read. */
+export const NO_COUNT = '–';
 
 export interface KindFilterOption {
   /** Null for the option that shows every kind. */
   kind: InstructionFindingKind | null;
   label: string;
-  count: number;
+  count: number | typeof NO_COUNT;
+  disabled: boolean;
   pressed: boolean;
   /** Chooses the option; choosing the chosen kind again releases it. */
   choose: () => void;
 }
 
-export function kindFilterOptions({ findings, selected, onSelect }: Readonly<InstructionKindFilterProps>): KindFilterOption[] {
-  const count = (kind: InstructionFindingKind) => findings.filter((finding) => finding.kind === kind).length;
-  const all: KindFilterOption = {
-    kind: null,
-    label: ALL_LABEL,
-    count: findings.length,
-    pressed: selected === null,
-    choose: () => onSelect(null),
-  };
-  const kinds = INSTRUCTION_KINDS.filter((kind) => count(kind) > 0 || kind === selected).map((kind) => ({
+export function kindFilterOptions({ findings, selected, onSelect, unavailable = false }: Readonly<InstructionKindFilterProps>): KindFilterOption[] {
+  const option = (kind: InstructionFindingKind | null, label: string, count: number): KindFilterOption => ({
     kind,
-    label: KIND_META[kind].label,
-    count: count(kind),
-    pressed: selected === kind,
+    label,
+    count: unavailable ? NO_COUNT : count,
+    disabled: unavailable,
+    pressed: !unavailable && selected === kind,
+    // Choosing the chosen kind again releases it.
     choose: () => onSelect(selected === kind ? null : kind),
-  }));
-  return [all, ...kinds];
+  });
+  return [
+    option(null, ALL_LABEL, findings.length),
+    ...INSTRUCTION_KINDS.map((kind) => option(kind, KIND_META[kind].label, findings.filter((finding) => finding.kind === kind).length)),
+  ];
 }

@@ -1,29 +1,17 @@
-import { FileX2 } from 'lucide-react';
 import type { InstructionToolHome } from '../../api/client';
-import { TOOLBAR_SECONDARY } from '../../lib/controls';
 
-interface Props {
-  /** The directories that were looked for, as shown to the user. */
-  homes: ReadonlyArray<InstructionToolHome>;
-  /** Looks for them again. */
-  onRetry: () => void;
-  busy: boolean;
-}
+export const EMPTY_TITLE = 'No agent tool found on this machine';
 
-/** What the Familiars page shows, greyed, when neither tool is set up here. */
-export function EmptyState({ homes, onRetry, busy }: Readonly<Props>) {
+/** Why the Familiars page has nothing to show: neither tool is set up here. */
+export function EmptyState({ homes }: Readonly<{ homes: ReadonlyArray<InstructionToolHome> }>) {
   return (
-    <div className="m-4 flex flex-col items-center gap-3 rounded-md border border-dashed border-[var(--arc-border)] bg-[var(--arc-bg-alt)] px-6 py-12 text-center">
-      <FileX2 aria-hidden="true" className="h-8 w-8 text-[var(--arc-text-muted)]" />
-      <h2 className="text-sm font-semibold text-[var(--arc-text-secondary)]">
-        Neither Claude Code nor GitHub Copilot is set up on this machine
-      </h2>
-      <p className="max-w-md text-xs text-[var(--arc-text-secondary)]">
-        Arcanum looked for {homes.map((home) => home.dir).join(' and ')} and found neither. Run either tool once, then look again.
+    <div role="status" className="mx-auto max-w-[620px] rounded-[10px] border border-dashed border-[var(--arc-border)] px-6 py-5 text-center">
+      <h2 className="mb-1.5 text-[15px] font-semibold text-[var(--arc-text-primary)]">{EMPTY_TITLE}</h2>
+      <p className="text-[13px] text-[var(--arc-text-secondary)]">
+        Arcanum looked for {homes.map((home) => home.dir).join(' and ')} and found neither. Familiars shows the sessions, worktrees and
+        instructions of Claude Code and GitHub Copilot, so there is nothing to show yet.
       </p>
-      <button type="button" onClick={onRetry} disabled={busy} className={TOOLBAR_SECONDARY}>
-        Look again
-      </button>
+      <p className="mt-2 text-xs text-[var(--arc-text-muted)]">Install one below, sign in to it, then check again.</p>
     </div>
   );
 }

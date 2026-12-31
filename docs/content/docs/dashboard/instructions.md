@@ -14,7 +14,7 @@ Arcanum only reads these files. You change them in your own editor, with [Open i
 
 The tab is part of Familiars, so it is gone when the `familiars` aspect is off. With the aspect on, the Familiars icon appears when `~/.claude` or `~/.copilot` exists, and is hidden when neither does. Without any Claude Code sessions, such as with only Copilot, the **Sessions** tab is empty.
 
-If you open the page's address when neither directory exists, both tabs say so instead of showing their content. Run either tool once, then select **Look again**.
+If you open the page's address when neither directory exists, both tabs are greyed: they say so, and show the [setup strip](#setup) with the command for each tool that is missing. Install one, run it once, then select the refresh button.
 
 ## What is listed
 
@@ -36,15 +36,19 @@ Each file has a **Loads** value:
 | Imported | Another file imports it |
 | Local | The repository's own `CLAUDE.local.md` |
 
-Token counts are estimates, the size in bytes divided by four, so the page says "about".
+Token counts are estimates, the size in bytes divided by four. The page says "about", and the tables mark a figure with `~`.
 
 ## Reading the page
 
-The line at the top says about how many tokens of your own instructions start every Claude session. With only Copilot set up, it counts Copilot sessions, and so does the **Tokens** column of the repositories.
+The number on the **Instructions/rules** tab is how many findings there are.
 
-Below it is a filter for each kind of finding that was found, with how many there are: cards in the Tarot style, pills in Ledger. Select one to see only the rows with that kind, and select it again, or **All**, to see everything.
+At the top is a filter for each kind of finding, with how many there are of each, none included: cards in the Tarot style, pills in Ledger. Select one to see only the rows with that kind, and select it again, or **All**, to see everything. The large figure beside the filters says about how many tokens of your own instructions start every Claude session. With only Copilot set up, it counts Copilot sessions, and so does the **Tokens** column of the repositories.
 
-**Your instructions** lists your own files. **Repositories** lists every tracked repository, with its files, its Claude Code sessions of the last 30 days and what a session there starts with. Rows with more findings come first. Select a row, or move with the arrow keys, to see its details in the pane beside the tables. To [open a file](#the-file-dialog), select its name in **Your instructions** or in the pane. The address keeps the filter, the selected row and the open file.
+**Your instructions** lists your own files, with `C` for Claude Code and `Co` for Copilot. A tool that is set up without a file of your own has a **No user instructions** row. A symbolic link names the directory it leads to.
+
+**Repositories** lists every tracked repository, with its files, its Claude Code sessions of the last 30 days and what a session there starts with. A repository with no instruction file shows no token figure. Two such repositories are listed and the rest are one row, **more with no instruction file**: select it to list them, or choose a filter. Without Claude Code there is no sessions column.
+
+Rows with more findings come first. A row names one kind of finding, and `+` counts those of other kinds. Select a row, or move with the arrow keys, to see its details in the pane beside the tables. To [open a file](#the-file-dialog), select its name in **Your instructions** or in the pane. The address keeps the filter, the selected row and the open file.
 
 ### When the list is read again
 

@@ -17,6 +17,8 @@ export interface InstructionKindFilterProps {
   findings: ReadonlyArray<InstructionFinding>;
   selected: InstructionFindingKind | null;
   onSelect: (kind: InstructionFindingKind | null) => void;
+  /** Greys every option, with no counts: there is nothing to read. */
+  unavailable?: boolean;
 }
 
 export interface InstructionsState {

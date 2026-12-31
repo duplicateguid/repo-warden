@@ -1,6 +1,7 @@
 package instructions
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -71,6 +72,54 @@ func TestWeightRule(t *testing.T) {
 				t.Errorf("findings = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestAlwaysLoadedTokens(t *testing.T) {
+	linked := userFile("link", 300, ToolClaude)
+	linked.resolved = "/a"
+	repoFile := userFile("repo", 50000, ToolClaude)
+	repoFile.RepoID = "app"
+
+	tests := []struct {
+		name            string
+		files           []File
+		claude, copilot int
+	}{
+		{name: "no files"},
+		{name: "a repository file and one not loaded at start", files: []File{repoFile, userFile("lazy", 700)}},
+		{name: "one file listed and linked", files: []File{userFile("a", 300, ToolClaude), linked}, claude: 300},
+		{
+			name:    "each tool apart",
+			files:   []File{userFile("a", 100, ToolClaude), userFile("b", 20, ToolCopilot), userFile("c", 3, ToolClaude, ToolCopilot)},
+			claude:  103,
+			copilot: 23,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			want := map[Tool]int{ToolClaude: tt.claude, ToolCopilot: tt.copilot}
+			if got := alwaysLoadedTokens(tt.files); !maps.Equal(got, want) {
+				t.Errorf("tokens = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// A file reached through a link counts once, and the report's total is the one
+// the Weight finding names.
+func TestReportAlwaysLoadedTokens(t *testing.T) {
+	f := newFixture(t)
+	f.write(".claude/CLAUDE.md", strings.Repeat("x", (weightBudgetTokens+1)*bytesPerToken))
+	f.link(".claude/CLAUDE.md", ".claude/rules/again.md")
+	report := f.discover()
+	want := map[Tool]int{ToolClaude: weightBudgetTokens + 1, ToolCopilot: 0}
+	if !maps.Equal(report.AlwaysLoadedTokens, want) {
+		t.Errorf("tokens = %v, want %v", report.AlwaysLoadedTokens, want)
+	}
+	findings := weightRule(report)
+	if len(findings) == 0 || !strings.Contains(findings[0].Text, grouped(want[ToolClaude])) {
+		t.Errorf("findings = %+v", findings)
 	}
 }
 

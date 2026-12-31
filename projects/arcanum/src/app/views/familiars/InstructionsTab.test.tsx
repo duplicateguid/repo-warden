@@ -1,10 +1,10 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
-import type { InstructionFile, InstructionsReport } from '../../api/client';
+import type { InstructionsReport } from '../../api/client';
 import { FIXTURE_INSTRUCTIONS } from '../../skins/fixtureInstructions';
 import { InstructionsTab, type InstructionsPaneProps, type InstructionsTablesProps } from './InstructionsTab';
-import { headlineTool, noToolHome, startTokens } from './instructionsSummary';
+import { headlineTool, noToolHome } from './instructionsSummary';
 import type { InstructionsState } from './useInstructions';
 
 vi.mock('../../components/instructions/KindFilter', () => ({
@@ -50,6 +50,22 @@ describe('InstructionsTab', () => {
     expect(screen.getByText(/^Checked /)).toBeInTheDocument();
   });
 
+  it.each([
+    { claude: true, says: 'About 9,100 tokens of your instructions start every Claude session' },
+    { claude: false, says: 'About 42 tokens of your instructions start every Copilot session' },
+  ])("reads the headline from the report: $says", ({ claude, says }) => {
+    show(
+      state({
+        data: {
+          ...FIXTURE_INSTRUCTIONS,
+          homes: { claude: { found: claude, dir: 'a' }, copilot: { found: true, dir: 'b' } },
+          alwaysLoadedTokens: { claude: 9100, copilot: 42 },
+        },
+      }),
+    );
+    expect(screen.getByText(/start every/)).toHaveTextContent(says);
+  });
+
   it('writes the filter, the selection and the open file to the address', () => {
     show();
     fireEvent.click(screen.getByRole('button', { name: 'choose drift' }));
@@ -93,22 +109,9 @@ describe('InstructionsTab', () => {
 });
 
 describe('instructions summary', () => {
-  const [main] = FIXTURE_INSTRUCTIONS.files;
-  const file = (fields: Partial<InstructionFile>): InstructionFile => ({ ...main, ...fields });
   const homes = (claude: boolean, copilot: boolean): InstructionsReport => ({
     ...FIXTURE_INSTRUCTIONS,
     homes: { claude: { found: claude, dir: 'a' }, copilot: { found: copilot, dir: 'b' } },
-  });
-
-  it.each([
-    { name: 'nothing', files: [], want: 0 },
-    { name: 'a repository file', files: [file({ repoId: 'r' })], want: 0 },
-    { name: 'a file of the other tool', files: [file({ tools: ['copilot'] })], want: 0 },
-    { name: 'a local file', files: [file({ loads: 'local' })], want: 0 },
-    { name: 'two links to one file', files: [file({ linkTarget: '/d/a' }), file({ name: 'b', linkTarget: '/d/a' })], want: 1000 },
-    { name: 'the fixture', files: FIXTURE_INSTRUCTIONS.files, want: 1234 },
-  ])('counts $name', ({ files, want }) => {
-    expect(startTokens(files, 'claude')).toBe(want);
   });
 
   it.each([

@@ -45,7 +45,7 @@ func (w *ruleWalk) mayEnter(resolved string) bool {
 	if resolved == "" || w.seen[resolved] {
 		return false
 	}
-	return w.s.repoID == "" || w.c.reachable(w.s, resolved)
+	return w.s.repoID == "" || w.c.reachable(w.s.resolvedRoot, resolved)
 }
 
 func (w *ruleWalk) walk(dir string, depth int) {

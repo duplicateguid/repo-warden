@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 )
 
 // textExtensions are the files whose content is served when they are the
@@ -25,6 +24,8 @@ type scope struct {
 	own map[string]bool
 	// entries counts what the walks of rules directories have visited.
 	entries int
+	// imports counts the imports that were followed.
+	imports int
 }
 
 func newScope(root, repoID string) *scope {
@@ -60,12 +61,31 @@ type collector struct {
 	ctx   context.Context
 	opts  Options
 	files map[string]*File
-	// maxEntries caps the entries the rules walks of one scope visit.
+	// maxEntries caps the entries the rules walks of one scope visit, and
+	// maxImports the imports that are followed for one scope.
 	maxEntries int
+	maxImports int
+	// roots are the tracked repositories, with symlinks followed.
+	roots []string
+	// gitRoots remembers what gitRoot found.
+	gitRoots map[string]string
 }
 
 func newCollector(ctx context.Context, opts Options) *collector {
-	return &collector{ctx: ctx, opts: opts, files: map[string]*File{}, maxEntries: maxRuleEntries}
+	c := &collector{
+		ctx:        ctx,
+		opts:       opts,
+		files:      map[string]*File{},
+		maxEntries: maxRuleEntries,
+		maxImports: maxImportsPerScope,
+		gitRoots:   map[string]string{},
+	}
+	for _, repo := range opts.Repos {
+		if root := resolve(repo.Path); root != "" {
+			c.roots = append(c.roots, root)
+		}
+	}
+	return c
 }
 
 // present reports whether there is a file, or a link even to nothing, at path.
@@ -84,8 +104,9 @@ func isDir(path string) bool {
 
 // add records the file at path, or merges how e loads it into the record there
 // is. A placement of its own takes precedence over having been imported, and a
-// repository takes over a file of its own that was reached by import before.
-func (c *collector) add(s *scope, path string, e entry) *File {
+// repository takes over a file of its own that was reached by import before. The
+// file is served if the rights of any reference to it, t here, allow that.
+func (c *collector) add(s *scope, path string, e entry, t trust) *File {
 	id := fileID(path)
 	file, ok := c.files[id]
 	if !ok {
@@ -94,6 +115,7 @@ func (c *collector) add(s *scope, path string, e entry) *File {
 	} else if c.claims(s, file) {
 		c.assign(s, file)
 	}
+	file.readable = file.readable || file.regular && c.mayServe(t, file.path, file.resolved)
 	if file.Loads == "" || file.Loads == LoadsImport && e.loads != LoadsImport {
 		file.Loads = e.loads
 		file.Patterns = append([]string{}, e.patterns...)
@@ -157,12 +179,11 @@ func (c *collector) newFile(s *scope, path string) *File {
 	return file
 }
 
-// assign makes file the scope's: its repository, names and whether it is read.
+// assign makes file the scope's: its repository and names.
 func (c *collector) assign(s *scope, file *File) {
 	file.RepoID, file.ownerRoot = s.repoID, s.root
 	c.name(s, file)
 	file.LinkTarget = linkTarget(s, file)
-	file.readable = file.regular && c.mayServe(s, file.path, file.resolved)
 }
 
 // name sets the display name and directory: relative to the scope's root, or
@@ -196,43 +217,4 @@ func linkTarget(s *scope, file *File) string {
 		target = filepath.Join(filepath.Dir(file.path), target)
 	}
 	return target
-}
-
-// mayServe keeps links and imports from exposing other files. A repository
-// reads any file inside itself; everything else, and every file of the user's,
-// has to be a text file, which a repository reaches only under the home or the
-// tools' own directories. Nothing in a .git directory is read.
-func (c *collector) mayServe(s *scope, path, resolved string) bool {
-	if resolved == "" || inGitDir(path) || inGitDir(resolved) {
-		return false
-	}
-	if s.repoID != "" {
-		if _, ok := within(s.resolvedRoot, resolved); ok {
-			return true
-		}
-	}
-	if !slices.Contains(textExtensions, strings.ToLower(filepath.Ext(resolved))) {
-		return false
-	}
-	return s.repoID == "" || c.reachable(s, resolved)
-}
-
-// reachable reports whether resolved is under the scope's root, the home or one
-// of the tools' own directories.
-func (c *collector) reachable(s *scope, resolved string) bool {
-	if _, ok := within(s.resolvedRoot, resolved); ok {
-		return true
-	}
-	return slices.ContainsFunc([]string{c.opts.Home, c.opts.ClaudeDir, c.opts.CopilotDir}, func(dir string) bool {
-		_, ok := within(resolve(dir), resolved)
-		return ok
-	})
-}
-
-// inGitDir reports whether path is, or is inside, a .git directory, whose config
-// can hold a token. Case is ignored, as some file systems ignore it.
-func inGitDir(path string) bool {
-	return slices.ContainsFunc(strings.Split(filepath.ToSlash(path), "/"), func(part string) bool {
-		return strings.EqualFold(part, gitName)
-	})
 }

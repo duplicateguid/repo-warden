@@ -55,6 +55,9 @@ func (c *collector) sessions30d(repo string) int {
 	since := c.opts.Now().Add(-sessionWindow)
 	count := 0
 	for _, e := range entries {
+		if c.ctx.Err() != nil {
+			break
+		}
 		if e.IsDir() && projectMatches(e.Name(), slug) {
 			count += changedSince(filepath.Join(projects, e.Name()), since)
 		}

@@ -22,6 +22,7 @@ export const FIXTURE_INSTRUCTIONS: InstructionsReport = {
     claude: { found: true, dir: '~/.claude' },
     copilot: { found: false, dir: '~/.copilot' },
   },
+  activeTool: 'claude',
   alwaysLoadedTokens: { claude: 1234, copilot: 0 },
   weightBudgetTokens: 8000,
   userPartial: false,
@@ -32,7 +33,7 @@ export const FIXTURE_INSTRUCTIONS: InstructionsReport = {
   ],
   repos: [{ repoId: 'repo-kite', fileIds: [], sessions30d: 3, tokens: { claude: 1234, copilot: 0 }, partial: false }],
   findings: [
-    { id: 'finding-missing', kind: 'missing', fileId: '', repoId: 'repo-kite', text: 'This repository has no instruction file.' },
-    { id: 'finding-broken', kind: 'broken', fileId: 'file-main', repoId: '', text: 'It imports a file that is not there.' },
+    { id: 'finding-missing', kind: 'missing', fileId: '', repoId: 'repo-kite', text: 'This repository has no instruction file.', tool: '' },
+    { id: 'finding-broken', kind: 'broken', fileId: 'file-main', repoId: '', text: 'It imports a file that is not there.', tool: '' },
   ],
 };

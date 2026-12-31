@@ -108,6 +108,8 @@ func (e *evaluation) foreignRisks() []Finding {
 			}
 			f := *v.file
 			f.readable = v.readable
+			// The tools are those of this scope's sessions, not the owner's.
+			f.Tools = v.tools
 			if id != "" {
 				f.Name = f.Dir + "/" + f.Name
 			}

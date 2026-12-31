@@ -12,6 +12,7 @@ const finding = (id: string, kind: InstructionFindingKind, fileId: string, repoI
   fileId,
   repoId,
   text: `Text of ${id}.`,
+  tool: '',
 });
 
 const repo = (repoId: string, sessions30d: number, fileIds: string[] = []) => ({

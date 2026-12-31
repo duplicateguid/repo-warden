@@ -70,6 +70,11 @@ export interface InstructionFinding {
   fileId: string;
   repoId: string;
   text: string;
+  /**
+   * `tool` is the only tool the finding concerns, and empty when it holds for
+   * either.
+   */
+  tool: InstructionTool | '';
 }
 
 /** `InstructionToolHome` is a tool's user-level directory. */
@@ -83,6 +88,11 @@ export interface InstructionToolHome {
 export interface InstructionsReport {
   checkedAt: string;
   homes: Record<InstructionTool, InstructionToolHome>;
+  /**
+   * `activeTool` is the agent that Arcanum is set to use, or the only tool
+   * whose home was found if that one's was not.
+   */
+  activeTool: InstructionTool;
   /**
    * `alwaysLoadedTokens` estimates, for each tool, the user-level text its
    * sessions start with, a file reached by two names counted once.

@@ -86,6 +86,7 @@ func weightTotal(tool Tool, load userLoad, budget int) Finding {
 	return Finding{
 		ID:     findingID(KindWeight, weightTotalKey, string(tool)),
 		Kind:   KindWeight,
+		Tool:   tool,
 		FileID: load.largest.ID,
 		Text: fmt.Sprintf(weightTotalText,
 			grouped(load.total), toolNames[tool], grouped(budget)),
@@ -96,6 +97,7 @@ func weightLargest(tool Tool, load userLoad) Finding {
 	return Finding{
 		ID:     findingID(KindWeight, weightLargestKey, string(tool), load.largest.ID),
 		Kind:   KindWeight,
+		Tool:   tool,
 		FileID: load.largest.ID,
 		Text: fmt.Sprintf(weightLargestText,
 			grouped(load.largest.Tokens), grouped(load.total), toolNames[tool]),

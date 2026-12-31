@@ -31,6 +31,7 @@ func (s *Server) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 
 	var dropped []string
 	var budgetChanged bool
+	toolBefore := s.agentTool()
 	saveErr := s.updateConfig(func() {
 		before := s.cfg.RepoPaths()
 		budget := s.cfg.Instructions.WeightBudgetTokens
@@ -52,7 +53,7 @@ func (s *Server) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.syncStates.Forget(dropped...)
-	if budgetChanged {
+	if budgetChanged || s.agentTool() != toolBefore {
 		s.requestInstructions(s.RepoPaths())
 	}
 	s.readConfig(func() { writeJSON(w, http.StatusOK, s.cfg) })

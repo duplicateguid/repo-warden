@@ -8,7 +8,13 @@ import { FAMILIAR_GROUPINGS, type FamiliarGroupBy } from './familiarRows';
 
 export const FAMILIARS_PATH = '/familiars';
 
+/** The page's tabs, in order, by their value in the address. */
+export const FAMILIARS_TABS = ['sessions', 'instructions'] as const;
+export type FamiliarsTab = (typeof FAMILIARS_TABS)[number];
+
 export interface FamiliarsLinkFields {
+  /** The open tab. The other fields here are the Sessions tab's. */
+  tab?: FamiliarsTab | null;
   /** Only worktrees in this state. */
   state?: WorktreeState | null;
   /** Only this repository, by id. */
@@ -21,6 +27,7 @@ export interface FamiliarsLinkFields {
 }
 
 export interface FamiliarsFilters {
+  tab: FamiliarsTab;
   state: WorktreeState | null;
   repo: string | null;
   group: FamiliarGroupBy;
@@ -28,19 +35,23 @@ export interface FamiliarsFilters {
   row: string | null;
 }
 
+const DEFAULT_TAB: FamiliarsTab = 'sessions';
 const DEFAULT_GROUP: FamiliarGroupBy = 'lineage';
 /**
  * The grouping of a link that counts rows. Lineage would spread them over trees,
  * among the faded rows that started them; this lists them together.
  */
 export const COUNTED_GROUP: FamiliarGroupBy = 'state';
-const FIELDS = ['state', 'repo', 'group', 'q', 'row'] as const;
+const FIELDS = ['tab', 'state', 'repo', 'group', 'q', 'row'] as const;
+/** The values that a link leaves out. */
+const DEFAULTS: FamiliarsLinkFields = { tab: DEFAULT_TAB, group: DEFAULT_GROUP };
 
 const oneOf = <T extends string>(values: ReadonlyArray<T>, value: string | null): T | null =>
   (values as ReadonlyArray<string | null>).includes(value) ? (value as T) : null;
 
 export function parseFamiliarsParams(params: URLSearchParams): FamiliarsFilters {
   return {
+    tab: oneOf(FAMILIARS_TABS, params.get('tab')) ?? DEFAULT_TAB,
     state: oneOf(WORKTREE_STATES, params.get('state')),
     repo: params.get('repo') || null,
     group: oneOf(FAMILIAR_GROUPINGS, params.get('group')) ?? DEFAULT_GROUP,
@@ -59,7 +70,7 @@ export function withFamiliarsParams(params: URLSearchParams, fields: FamiliarsLi
   for (const key of FIELDS) {
     const value = fields[key];
     if (value === undefined) continue;
-    if (!value || (key === 'group' && value === DEFAULT_GROUP)) next.delete(key);
+    if (!value || value === DEFAULTS[key]) next.delete(key);
     else next.set(key, value);
   }
   return next;

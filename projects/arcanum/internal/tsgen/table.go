@@ -85,6 +85,13 @@ var typeFiles = []outputFile{
 		{"instructions.SetupState", "InstructionSetupState"},
 		{"instructions.SetupRow", "InstructionSetupRow"},
 	}},
+	{name: "jobs", types: []entry{
+		{"jobs.Kind", "JobKind"},
+		{"jobs.State", "JobState"},
+		{"jobs.Step", "JobStep"},
+		{"jobs.Job", "Job"},
+		{"jobs.ListResponse", "JobsResponse"},
+	}},
 	{name: "notifications", types: []entry{
 		{"notification.Severity", "Severity"},
 		{"notification.Category", "NotificationCategory"},

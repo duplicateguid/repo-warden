@@ -62,6 +62,14 @@ func (t *repoTree) list(ctx context.Context) {
 	slices.SortFunc(t.dirs, func(a, b treeDir) int { return strings.Compare(a.rel, b.rel) })
 }
 
+// cutShort marks the listing as partial for a limit that it reached, which also
+// leaves the repository not checked in full. A link that leads out of the
+// repository only sets partial: see enter.
+func (t *repoTree) cutShort() {
+	t.partial = true
+	t.scope.use.treeCut = true
+}
+
 // stopped reports that the listing ends here, and so is partial.
 func (t *repoTree) stopped(ctx context.Context) bool {
 	return t.entries >= maxTreeEntries || ctx.Err() != nil || t.scope.m.over()
@@ -75,20 +83,27 @@ func (t *repoTree) walk(ctx context.Context, dir, rel string, above []string) {
 	if slices.Contains(above, dir) {
 		return
 	}
-	// The directory is paid for before it is read, and before anything of it
-	// stays in memory.
-	_, inside := within(t.resolvedRoot, dir)
-	if !inside || len(above) >= maxTreeDepth || !t.scope.m.keep(len(rel)+len(above)) {
+	if _, inside := within(t.resolvedRoot, dir); !inside {
 		t.partial = true
 		return
 	}
-	entries, complete := t.scope.m.readDir(dir, maxTreeEntries-t.entries)
+	// The directory is paid for before it is read, and before anything of it
+	// stays in memory.
+	if len(above) >= maxTreeDepth || !t.scope.m.keep(len(rel)+len(above)) {
+		t.cutShort()
+		return
+	}
+	left := maxTreeEntries - t.entries
+	entries, complete := t.scope.m.readDir(dir, left)
 	t.partial = t.partial || !complete
+	if !complete && len(entries) >= left {
+		t.cutShort()
+	}
 	above = append(above, dir)
 	listing := treeDir{rel: rel}
 	for _, e := range entries {
 		if t.stopped(ctx) {
-			t.partial = true
+			t.cutShort()
 			break
 		}
 		t.entries++
@@ -120,7 +135,7 @@ func (t *repoTree) enter(ctx context.Context, listing *treeDir, path string, e d
 		listing.files = append(listing.files, e.name)
 	case unlistedDirs[e.name]:
 	case len(listing.rel)+len(e.name) >= maxPathBytes:
-		t.partial = true
+		t.cutShort()
 	default:
 		t.walk(ctx, at.resolved, listing.rel+e.name+"/", above)
 	}

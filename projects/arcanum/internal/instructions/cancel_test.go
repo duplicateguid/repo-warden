@@ -57,7 +57,7 @@ func TestFileRulesStop(t *testing.T) {
 	e := newEvaluation(done, report, ruleBudget)
 	scope := e.scope(KindDrift, "app")
 	sources, _ := e.sharedTexts(scope, report.Repos[0], files)
-	if imports, told := importsAnother(done, scope.m, sources, files); imports || told {
+	if imports, told := importsAnother(done, scope.m, sources, report.scopeViews["app"]); imports || told {
 		t.Error("imports are followed after the end")
 	}
 }

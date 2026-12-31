@@ -77,6 +77,12 @@ func (t *repoTree) list(ctx context.Context) {
 	slices.SortFunc(t.dirs, func(a, b treeDir) int { return strings.Compare(a.rel, b.rel) })
 }
 
+// listsDir reports whether the directory at rel, as treeDir.rel, is listed.
+func (t *repoTree) listsDir(rel string) bool {
+	_, listed := slices.BinarySearchFunc(t.dirs, rel, func(d treeDir, rel string) int { return strings.Compare(d.rel, rel) })
+	return listed
+}
+
 // cutShort marks the listing as partial for a limit that it reached, which also
 // leaves the repository not checked in full. A link that leads out of the
 // repository only sets partial: see enter.

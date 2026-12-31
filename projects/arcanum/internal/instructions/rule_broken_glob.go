@@ -25,6 +25,8 @@ const (
 // glob is a pattern ready to be matched against the paths of a repository.
 type glob struct {
 	program *globProgram
+	// text is the pattern without the "./" or "/" it may start with.
+	text string
 	// prefix is what every path it matches starts with, and ends are the texts
 	// one of which every such path ends with: what follows the last special
 	// character, or each alternative of a "{a,b}" that the glob ends with.
@@ -55,7 +57,7 @@ func newGlob(pattern string) (glob, bool) {
 		return glob{}, false
 	}
 	pattern = strings.TrimPrefix(strings.TrimPrefix(pattern, "./"), "/")
-	g := glob{prefix: pattern, work: 1 + strings.Count(pattern, ",")}
+	g := glob{text: pattern, prefix: pattern, work: 1 + strings.Count(pattern, ",")}
 	for i := range len(pattern) {
 		if pattern[i] == '*' && (i == 0 || pattern[i-1] != '*') {
 			g.work++
@@ -84,7 +86,7 @@ func (e *evaluation) unmatchedPatterns(found *findings, f File) {
 		if e.stopped(found.s) {
 			return
 		}
-		if holds(pattern, f.Name) || !matchesNothing(e.ctx, tree, f.BaseDir(), pattern) {
+		if holds(pattern, f.Name) || !unmatched(e.ctx, tree, f.BaseDir(), pattern) {
 			continue
 		}
 		text := fmt.Sprintf("%s applies to %q, which matches no file.", shownName(f), shorten(pattern))
@@ -92,6 +94,15 @@ func (e *evaluation) unmatchedPatterns(found *findings, f File) {
 			return
 		}
 	}
+}
+
+// unmatched reports that the pattern matches nothing. One with a comma outside
+// braces is an item of a list, which a tool may also read as several: none of
+// those may match anything either.
+func unmatched(ctx context.Context, tree *repoTree, baseDir, pattern string) bool {
+	return matchesNothing(ctx, tree, baseDir, pattern) && !slices.ContainsFunc(splitPatterns(pattern), func(part string) bool {
+		return part != pattern && !matchesNothing(ctx, tree, baseDir, part)
+	})
 }
 
 // holds reports that the pattern is for all of a directory that the file is
@@ -118,7 +129,8 @@ func namesUnlisted(pattern string) bool {
 // matchesNothing is false wherever that cannot be told: a glob that newGlob
 // refuses, a repository that is not listed in full, a glob that could match in a
 // directory that was not looked in, a scope out of budget, or a done ctx. It is
-// false too for a glob with a "[...]" that is also the name of something there.
+// false too for a glob that names a listed directory, and for one with a "[...]"
+// that is also the name of something there.
 func matchesNothing(ctx context.Context, tree *repoTree, baseDir, pattern string) bool {
 	if len(pattern) > maxGlobBytes || !tree.scope.m.spend(globCost+globCompileCost*len(pattern)+len(baseDir)) {
 		return false
@@ -133,8 +145,12 @@ func matchesNothing(ctx context.Context, tree *repoTree, baseDir, pattern string
 }
 
 // ruledOut reports that a glob which matches no listed file is not for files
-// that were not looked at, or for a name that it spells literally.
+// that were not looked at, or for a directory or a name that it spells
+// literally.
 func (t *repoTree) ruledOut(g glob, base, pattern string) bool {
+	if t.listsDir(base + g.text + "/") {
+		return false
+	}
 	if reached, told := t.reachesSkipped(g.program, base); reached || !told {
 		return false
 	}

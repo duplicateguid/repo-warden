@@ -1,0 +1,96 @@
++++
+title = "Instructions"
+description = "The instruction files that Claude Code and GitHub Copilot read, and what is wrong with them."
+icon = "description"
+draft = false
+toc = true
+weight = 316
+tags = ["api", "instructions", "claude", "copilot"]
++++
+
+The instruction files are listed in the background. Requests are answered from the last report.
+
+## List Instruction Files
+
+```
+GET /api/instructions
+```
+
+```json
+{
+  "checkedAt": "2026-01-10T09:00:00Z",
+  "homes": {
+    "claude": { "found": true, "dir": "~/.claude" },
+    "copilot": { "found": false, "dir": "~/.copilot" }
+  },
+  "files": [{
+    "id": "5f2b0c9a1d3e4f60718293a4b5c6d7e8",
+    "tools": ["claude", "copilot"],
+    "repoId": "home-user-Git-my-project",
+    "name": "CLAUDE.md", "dir": "~/Git/my-project",
+    "loads": "always", "patterns": [],
+    "bytes": 4096, "tokens": 1024, "modifiedAt": "2026-01-09T12:00:00Z",
+    "linkTarget": ""
+  }],
+  "repos": [{
+    "repoId": "home-user-Git-my-project",
+    "fileIds": ["5f2b0c9a1d3e4f60718293a4b5c6d7e8"],
+    "sessions30d": 12,
+    "tokens": { "claude": 1024, "copilot": 1024 }
+  }],
+  "findings": [{
+    "id": "...", "kind": "broken",
+    "fileId": "5f2b0c9a1d3e4f60718293a4b5c6d7e8", "repoId": "home-user-Git-my-project",
+    "text": "..."
+  }]
+}
+```
+
+| Field | Meaning |
+|-------|---------|
+| `homes` | Each tool's user directory, and whether it exists |
+| `files[].repoId` | Empty for one of your own, user-level files |
+| `files[].loads` | `always`, `paths` (for files that match `patterns`), `import` (another file imports it) or `local` (`CLAUDE.local.md`) |
+| `files[].linkTarget` | The file an edit changes, when this one is a symbolic link; otherwise empty |
+| `repos[].sessions30d` | Claude Code transcripts changed in the last 30 days. They are counted, not opened |
+| `repos[].tokens` | About how much a session there starts with, your own files included |
+| `findings[].kind` | `missing`, `wrong_tool`, `broken`, `drift`, `weight` or `risk` |
+| `findings[].fileId`, `findings[].repoId` | What the finding is about; either can be empty |
+
+Tokens are an estimate: the bytes divided by four. A repository whose directory is gone is left out.
+
+A report is made on the first request, after a [scan](../sync-and-scan/#scan), on a refresh, and when the tracked repositories have changed. A request waits only when there is no report for the repositories tracked now. `500` when the files cannot be listed.
+
+## Refresh Instruction Files
+
+```
+POST /api/instructions/refresh
+```
+
+Looks at the files again and returns the new report. No body.
+
+## Read an Instruction File
+
+```
+GET /api/instructions/files/:id
+```
+
+```json
+{ "content": "# My project\n", "truncated": false }
+```
+
+Only an `id` of the current report is accepted, never a path. `truncated` is true for a file over 256 KB, of which the first 256 KB are sent.
+
+| Status | Why |
+|--------|-----|
+| `403` | The link leads to no file, or a repository links or imports the file from where it may not reach: outside itself, only Markdown and text files in your home or the tools' directories are read |
+| `404` | No such `id` in the report |
+| `409` | The file was removed, or its path leads to another file, since it was listed. Refresh the report |
+
+## Open an Instruction File
+
+```
+POST /api/instructions/files/:id/open
+```
+
+Opens the file in the configured [editor](../../configuration/repositories-and-sync/#editor), or for a symbolic link the file it leads to. No body. The response, and the errors about the editor, are those of [Open in Editor](../repositories/#open-in-editor); a file that cannot be read is refused as above.

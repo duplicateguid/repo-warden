@@ -122,8 +122,6 @@ type Import struct {
 	// Exists reports whether a regular file is there.
 	Exists bool
 
-	// resolved is Path with symlinks followed, or empty if it leads nowhere.
-	resolved string
 	// dir reports that a directory is there.
 	dir bool
 }
@@ -182,10 +180,10 @@ type Report struct {
 	AlwaysLoadedTokens map[Tool]int `json:"alwaysLoadedTokens"`
 	// WeightBudgetTokens is the budget that the Weight rule held that text
 	// against: instructions.weight_budget_tokens.
-	WeightBudgetTokens int `json:"weightBudgetTokens"`
-	Files              []File       `json:"files"`
-	Repos              []Repo       `json:"repos"`
-	Findings           []Finding    `json:"findings"`
+	WeightBudgetTokens int       `json:"weightBudgetTokens"`
+	Files              []File    `json:"files"`
+	Repos              []Repo    `json:"repos"`
+	Findings           []Finding `json:"findings"`
 	// UserPartial is Repo.Partial for the user's own files.
 	UserPartial bool `json:"userPartial"`
 

@@ -167,51 +167,6 @@ func TestAClaimDoesNotLowerTheUsersTotal(t *testing.T) {
 	}
 }
 
-// TestDriftGoesByTheRepositorysOwnView: whether one main file of a repository
-// reaches another is what the repository itself found, though the way leads
-// through a file whose owner did not read its imports (M2).
-func TestDriftGoesByTheRepositorysOwnView(t *testing.T) {
-	for _, deep := range []bool{false, true} {
-		inBothOrders(t, func(f fixture) {
-			f.write("code/a/CLAUDE.md", "one\n@../b/x.md\n")
-			f.write("code/a/AGENTS.md", "two\n")
-			f.write("code/b/x.md", "@../a/AGENTS.md\n")
-			if deep {
-				// b reaches x.md at the last hop, where imports are not read.
-				f.write("code/b/CLAUDE.md", "@1.md\n")
-				f.write("code/b/1.md", "@2.md\n")
-				f.write("code/b/2.md", "@3.md\n")
-				f.write("code/b/3.md", "@x.md\n")
-			}
-		}, func(t *testing.T, f fixture, r Report) {
-			if got := findingLines(r, KindDrift); len(got) != 0 {
-				t.Errorf("deep %v: findings %q", deep, got)
-			}
-			if a := repoOf(t, r, "a"); a.Partial {
-				t.Error("a is partial")
-			}
-			if got := f.file(r, "code/b/x.md"); got.unowned == deep || len(got.imports) != 0 {
-				t.Errorf("deep %v: b's file: %+v", deep, got)
-			}
-		}, "a", "b")
-	}
-}
-
-// TestDriftIsNotSaidPastAFileThatCannotBeRead: where an import that the
-// repository may not read leads is not known, though the tools do follow it.
-func TestDriftIsNotSaidPastAFileThatCannotBeRead(t *testing.T) {
-	outside := newFixture(t)
-	outside.write("shared.md", "x")
-	for _, through := range []string{"", "@" + outside.path("shared.md")} {
-		f := newFixture(t)
-		f.write("code/a/CLAUDE.md", "one\n"+through+"\n")
-		f.write("code/a/AGENTS.md", "two\n")
-		if got := findingLines(f.buildRepos(context.Background(), "a"), KindDrift); (len(got) == 0) != (through != "") {
-			t.Errorf("through %q: findings %q", through, got)
-		}
-	}
-}
-
 // TestARepositoryListsOnlyItsOwn: files of another repository and of the user
 // that only this one imports are listed once, as their owner's, with nothing said
 // of them, and give their owner no finding (S2, S3).
@@ -659,19 +614,6 @@ func TestPlacementsComeBeforeImports(t *testing.T) {
 	f.write("code/app/.claude/rules/r.md", "r")
 	f.write("code/app/sub/AGENTS.md", "s")
 	f.lists(f.capped(func(c *collector) { c.maxFiles = 4 }), "app", ".claude/rules/r.md", "1.md", "CLAUDE.md", "sub/AGENTS.md")
-}
-
-// TestDriftIsSaidPastALoopOfImports: files that import each other are gone
-// through once each, and do not leave the question open.
-func TestDriftIsSaidPastALoopOfImports(t *testing.T) {
-	f := newFixture(t)
-	f.write("code/a/CLAUDE.md", "one\n@x.md\n")
-	f.write("code/a/x.md", "@y.md\n")
-	f.write("code/a/y.md", "@x.md\n")
-	f.write("code/a/AGENTS.md", "two\n")
-	if got := findingLines(f.buildRepos(context.Background(), "a"), KindDrift); len(got) != 1 {
-		t.Errorf("findings %q", got)
-	}
 }
 
 // TestARiskIsSaidOnlyOfWhoMayReadTheFile: of two repositories that import a file

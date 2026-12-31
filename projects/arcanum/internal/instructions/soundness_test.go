@@ -40,8 +40,7 @@ func TestWholeText(t *testing.T) {
 }
 
 // TestAFileCutAtTheLimitGivesNoFalseFinding: of a file larger than what is
-// read, the line and the comment that the limit cuts are not judged, and the
-// file is not compared with another.
+// read, the line and the comment that the limit cuts are not judged.
 func TestAFileCutAtTheLimitGivesNoFalseFinding(t *testing.T) {
 	fill := func(end string) string {
 		return strings.Repeat("words of text\n", (MaxReadBytes-len(end))/14) + strings.Repeat("x", (MaxReadBytes-len(end))%14)
@@ -57,11 +56,6 @@ func TestAFileCutAtTheLimitGivesNoFalseFinding(t *testing.T) {
 		"task": func(f fixture) {
 			f.write("code/app/Taskfile.yml", "version: '3'\ntasks:\n  build: {}\n")
 			f.write("code/app/CLAUDE.md", fill("\nRun `task bui")+"\nRun `task build` first.\n")
-		},
-		"drift": func(f fixture) {
-			text := fill("")
-			f.write("code/app/CLAUDE.md", text+"@AGENTS.md\n")
-			f.write("code/app/AGENTS.md", text+"more\n")
 		},
 	}
 	for name, build := range cases {

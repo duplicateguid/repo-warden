@@ -50,10 +50,10 @@ func TestWhatIsInADirectoryOutsideDoesNotShow(t *testing.T) {
 		"a long path": func(f fixture) { f.write(privateDir+strings.Repeat("/"+long, 5)+".md", "") },
 		"a link":      func(f fixture) { f.link("nowhere", privateDir+"/l") },
 		"a link to long": func(f fixture) {
-			
+
 			f.mkdir("deep" + strings.Repeat("/"+long, 4))
 			f.link(f.path("deep"+strings.Repeat("/"+long, 5)), privateDir+"/l.md")
-		
+
 		},
 		"a link back": func(f fixture) { f.link(f.path(rulesOfApp), privateDir+"/l") },
 	}

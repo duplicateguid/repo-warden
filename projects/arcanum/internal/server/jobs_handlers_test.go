@@ -514,6 +514,7 @@ func TestPublishJobEnded(t *testing.T) {
 		"a short command":        {job: ended(jobs.KindCommand, jobs.StateDone, longCommandThreshold-time.Second, &zero)},
 		"a short failure":        {job: ended(jobs.KindCommand, jobs.StateFailed, time.Second, &two)},
 		"one that never started": {job: never},
+		"a long command that was cancelled": {job: ended(jobs.KindCommand, jobs.StateCancelled, time.Minute, nil)},
 		"a long command": {
 			ended(jobs.KindCommand, jobs.StateDone, longCommandThreshold, &zero),
 			command(notification.SeverityInfo, "Command completed: git fetch (30.0s)", "0", "30.0s"),
@@ -537,7 +538,7 @@ func TestPublishJobEnded(t *testing.T) {
 			heard := a.hearEnds(t)
 			a.publishJobEnded(tt.job)
 			// What follows it shows that nothing else was said.
-			a.publishJobEnded(ended(otherKind, jobs.StateCancelled, 0, nil))
+			a.publishJobEnded(ended(otherKind, jobs.StateInterrupted, 0, nil))
 			if want := tt.want; want != nil {
 				got := next(t, heard)
 				got.ID, got.Timestamp = want.ID, want.Timestamp
@@ -545,7 +546,7 @@ func TestPublishJobEnded(t *testing.T) {
 					t.Errorf("notification = %+v, want %+v", got, *want)
 				}
 			}
-			if got := next(t, heard); got.Title != "Job cancelled: git fetch" {
+			if got := next(t, heard); got.Title != "Job interrupted: git fetch" {
 				t.Errorf("also said %+v", got)
 			}
 		})

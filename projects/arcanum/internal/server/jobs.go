@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -46,16 +47,58 @@ func (s *Server) handleJobChanged(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// publishJobEnded says that a background job has ended. A command is reported
-// as one that runs under its request is, and not as a job as well.
-func (s *Server) publishJobEnded(job jobs.Job) {
-	if job.Kind == jobs.KindCommand {
-		s.publishCommandJobEnded(job)
-		return
+// jobEndEvent is the event that the end of a job raises, or empty for none. A
+// job that was cancelled raises none: the user asked for that. A command and a
+// cantrip that ran long are worth saying, and a cantrip also when it did not
+// succeed; a job of any other kind always is.
+func jobEndEvent(kind jobs.Kind, state jobs.State, ran time.Duration) notification.EventType {
+	if state == jobs.StateCancelled {
+		return ""
 	}
+	long := ran >= longCommandThreshold
+	switch kind {
+	case jobs.KindCommand:
+		if !long {
+			return ""
+		}
+		return notification.EventCommandComplete
+	case jobs.KindCantrip:
+		if state == jobs.StateDone && !long {
+			return ""
+		}
+	}
+	return notification.EventJobEnded
+}
+
+// jobRanFor is how long a job ran, zero for one that never started.
+func jobRanFor(job jobs.Job) time.Duration {
+	if job.StartedAt.IsZero() {
+		return 0
+	}
+	return job.FinishedAt.Sub(job.StartedAt)
+}
+
+// publishJobEnded says that a background job has ended, if that is worth saying:
+// see jobEndEvent.
+func (s *Server) publishJobEnded(job jobs.Job) {
 	if job.Kind == jobs.KindCantrip {
 		s.recordCantripJob(job)
 	}
+	ran := jobRanFor(job)
+	switch event := jobEndEvent(job.Kind, job.State, ran); event {
+	case notification.EventCommandComplete:
+		// The label of a command job is the command.
+		exitCode := exitCodeStopped
+		if job.ExitCode != nil {
+			exitCode = *job.ExitCode
+		}
+		s.emitCommandCompleteEvent(job.Label, job.RepoID, exitCode, ran)
+	case notification.EventJobEnded:
+		s.publishJobEndedEvent(job)
+	}
+}
+
+func (s *Server) publishJobEndedEvent(job jobs.Job) {
 	name := job.Label
 	if name == "" {
 		name = string(job.Kind)
@@ -70,24 +113,6 @@ func (s *Server) publishJobEnded(job jobs.Job) {
 	))
 }
 
-// publishCommandJobEnded says that a command that ran as a job has ended, if it
-// ran long enough to be worth saying. The label of its job is the command.
-func (s *Server) publishCommandJobEnded(job jobs.Job) {
-	// One that never started ran nothing.
-	if job.StartedAt.IsZero() {
-		return
-	}
-	duration := job.FinishedAt.Sub(job.StartedAt)
-	if duration < longCommandThreshold {
-		return
-	}
-	exitCode := exitCodeStopped
-	if job.ExitCode != nil {
-		exitCode = *job.ExitCode
-	}
-	s.emitCommandCompleteEvent(job.Label, job.RepoID, exitCode, duration)
-}
-
 // jobSeverity is how serious the end of a job is.
 func jobSeverity(state jobs.State) notification.Severity {
 	switch state {
@@ -98,7 +123,7 @@ func jobSeverity(state jobs.State) notification.Severity {
 	case jobs.StateInterrupted:
 		return notification.SeverityWarning
 	case jobs.StateCancelled, jobs.StateQueued, jobs.StateRunning:
-		// The user asked for a cancel; the others are not ends.
+		// A cancel raises nothing, and the others are not ends.
 	}
 	return notification.SeverityInfo
 }

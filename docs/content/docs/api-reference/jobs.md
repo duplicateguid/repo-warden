@@ -78,10 +78,13 @@ This request starts nothing.
 
 ## Events
 
-The daemon raises at most one [notification](../../configuration/notifications/) for a job that ends, by its `kind`. A job that ended while no daemon ran is reported when the next one starts.
+The daemon raises at most one [notification](../../configuration/notifications/) for a job that ends, by its `kind`, its `state` and how long it ran, from its `startedAt` to its `finishedAt`. A job that was cancelled raises none. A job that ended while no daemon ran is reported when the next one starts.
 
-- A `command` job raises `command.complete`, in the `command` category, as a command that runs under its request does: only if it ran for 30 seconds or more, from its `startedAt` to its `finishedAt`, with `exitCode` and `duration` in its `metadata`. The severity is `error` for an exit code other than zero, which includes `-1` for a command with none, and `info` otherwise. A command job that never started raises nothing. No `command` job raises `job.ended`.
-- A job of any other kind, such as `cantrip`, raises `job.ended`, in the `job` category, with its `jobId` and `state` in its `metadata`: `success` for `done`, `error` for `failed`, `warning` for `interrupted` and `info` for `cancelled`.
+- A `command` job raises `command.complete`, in the `command` category, as a command that runs under its request does: only if it ran for 30 seconds or more, with `exitCode` and `duration` in its `metadata`. The severity is `error` for an exit code other than zero, which includes `-1` for a command with none, and `info` otherwise. A command job that never started raises nothing. No `command` job raises `job.ended`.
+- A `cantrip` job raises `job.ended` if it failed, was interrupted, or ran for 30 seconds or more. A quick one that succeeds raises nothing.
+- A job of any other kind raises `job.ended` however it ended. There is no such kind yet.
+
+`job.ended` is in the `job` category, with the job's `jobId` and `state` in its `metadata`: `success` for `done`, `error` for `failed` and `warning` for `interrupted`.
 
 ## How a Job Ends
 

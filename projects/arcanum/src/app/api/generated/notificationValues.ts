@@ -11,7 +11,8 @@ export const NOTIFICATION_SESSION_WAITING = 'session_waiting';
 
 /**
  * `NOTIFICATION_JOB_ENDED` is emitted when a background job other than a command ends,
- * however it did; the severity says how, and Metadata has its "jobId" and
+ * unless it was cancelled, and for a cantrip only if it did not succeed or
+ * ran long. The severity says how it ended, and Metadata has its "jobId" and
  * "state". A command job is reported as EventCommandComplete.
  */
 export const NOTIFICATION_JOB_ENDED = 'job.ended';

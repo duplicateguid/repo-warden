@@ -263,8 +263,9 @@ describe('CantripMenu', () => {
     { name: 'a non-zero exit, quoting the first output line', results: [{ name: 'silent', repo: '/r', output: 'wl-copy: not found\nmore', exitCode: 127, duration: 1 }], want: 'wl-copy: not found' },
     { name: 'a launch error', results: [{ name: 'silent', repo: '/r', output: '', exitCode: -1, duration: 1, error: 'context deadline exceeded' }], want: 'context deadline exceeded' },
     { name: 'a silent non-zero exit', results: [{ name: 'silent', repo: '/r', output: '', exitCode: 2, duration: 1 }], want: 'exit code 2' },
+    { name: 'a run refused by the job limit', results: [{ name: 'silent', repo: '/r', output: '', exitCode: -1, duration: 0, error: 'too many jobs in the repository: 3' }], want: 'too many jobs in the repository: 3' },
   ])('reports $name instead of success', async ({ results, want }) => {
-    apiMock.runCantrip.mockResolvedValueOnce({ results });
+    apiMock.runCantrip.mockResolvedValueOnce({ results, jobs: [] });
     renderMenu({ cantrips: { silent: cantrip({ description: 'Silent action', output: 'silent' }) } });
 
     await openMenu();

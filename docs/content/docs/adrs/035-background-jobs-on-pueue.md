@@ -40,9 +40,11 @@ Chosen option: **Arcanum's own pueue instance**, as the only backend. It runs on
 - **A task is always `arc job run <id>`.** That process reads the file, does all the work and records how it goes. Nothing that a job needs runs inside the daemon.
 - **The daemon is a starter and a viewer.** It writes the file, adds the task, lists jobs, relays the log from a byte offset and cancels. While a job is unfinished it compares the files with pueue's tasks.
 - **The daemon says once when a job has ended**, also for one that ended while it was down. Running work as jobs is to make no more noise, so a cancel raises nothing, for any kind. A command job is reported as a command that runs under its request is: `command.complete`, and only if it ran for 30 seconds or more. A cantrip job raises `job.ended`, in a category of its own, if it failed, was interrupted or ran for 30 seconds or more. Every other kind raises `job.ended` however it ended.
+- **The daemon writes the command history, once for each command.** The job's process does not, since the history has no lock that other processes see. The entry has the job's id, and one that is there is not added again. After it is written the job's file says so, and until then each daemon tries again, so neither a page that left nor a restart loses or doubles it.
+- **Only a repository of the configuration, or none, can be that of a job.** A command for any other path runs under its request, as every command does without pueue.
 - **`pueued` is started as a transient systemd user service**, outside the daemon's unit, whose `KillMode=mixed` would otherwise kill it ([ADR 022](../022-drain-before-stopping/)). Without systemd it starts in a session of its own.
 - Commands and cantrips run in one group and agent jobs in another, so a command never waits behind an agent.
-- A cantrip is one job for each repository it runs in. The job holds the cantrip's name, and the command is read from the configuration when it runs. A detached cantrip, a directory that Arcanum does not manage and `arc cantrip run` do not make a job.
+- A cantrip is one job for each repository it runs in. The job holds the cantrip's name, and the command is read from the configuration when it runs. A detached cantrip and a directory that Arcanum does not manage make no job, and `arc cantrip run` makes none of its own. The Fleet Operations pane runs exactly that command, which is a `command` job like any other there.
 
 ### Job rules
 

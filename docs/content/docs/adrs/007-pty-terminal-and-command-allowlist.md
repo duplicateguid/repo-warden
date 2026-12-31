@@ -31,7 +31,7 @@ Chosen option: **two channels**, because a terminal is only useful without restr
 
 **Terminal.** `GET /ws/terminal` starts the user's login shell in a tracked repository, on a pseudo-terminal from `creack/pty`. Binary frames carry keystrokes and output; JSON text frames carry control messages such as resize. xterm.js draws it. The shell belongs to the connection: closing the socket ends the session, and one idle for 30 minutes is closed.
 
-**Command runner.** `internal/server/command_runner.go` accepts only commands, listed in `internal/jobs/command.go`, that begin with `arc`, `git`, `gol`, `kubectl` or `helm`. It rejects line breaks, chaining characters and command or process substitution. Output returns as server-sent events, with standard output and standard error labelled. At most 3 commands run per repository and 10 in total.
+**Command runner.** `internal/server/command_runner.go` accepts only commands, listed in `internal/jobs/command.go`, that begin with `arc`, `git`, `gol`, `kubectl` or `helm`. It rejects line breaks, chaining characters and command or process substitution. Output returns as server-sent events, with standard output and standard error labelled. Where it can, it runs the command as a [background job](../035-background-jobs-on-pueue/), whose two outputs are one. Commands that run as jobs and those that are bound to their request each have their own limit: at most 3 per repository and 10 in total.
 
 ## Consequences
 

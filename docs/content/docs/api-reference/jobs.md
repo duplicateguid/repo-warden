@@ -39,6 +39,8 @@ What to run, and where, stays in the job's file and is not sent.
 
 A cancel answers when the job has ended. A job that waits is taken out of the queue at once. One that runs is asked to stop and has 10 seconds, after which it is killed. A cancel goes on if the client leaves. A job that finished while it was being cancelled is answered as `done`.
 
+`POST /api/command/run` [starts a `command` job](../sessions-and-commands/#a-command-that-runs-as-a-job). When it has ended, the daemon adds it to the command history, also before the job is deleted or pruned. If the history cannot be written then, the job is removed all the same, and is not in it.
+
 ## Output
 
 ```

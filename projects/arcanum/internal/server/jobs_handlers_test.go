@@ -376,7 +376,7 @@ func TestStreamOfAQuietJobEndsWithTheRequest(t *testing.T) {
 		}
 	}}
 	got := httptest.NewRecorder()
-	streamJobOutput(ctx, got, got, output) // returns, and starts nothing that stays
+	streamJobOutput(ctx, got, got, output, jobEvents{}) // returns, and starts nothing that stays
 	if output.reads != 3 {
 		t.Errorf("reads = %d, want 3", output.reads)
 	}
@@ -394,10 +394,27 @@ func TestStreamThatFails(t *testing.T) {
 		err   error
 	}{err: jobs.ErrNotFound})
 	got := httptest.NewRecorder()
-	streamJobOutput(t.Context(), got, got, output)
+	streamJobOutput(t.Context(), got, got, output, jobEvents{})
 	events := parseSSEResponse(t, got.Body.String())
 	if len(events) != 1 || events[0].Type != sseError || events[0].Data[jsonKeyMessage] != jobs.ErrNotFound.Error() {
 		t.Errorf("events = %+v", events)
+	}
+}
+
+// What fails because the request has ended is no error of the job.
+func TestStreamThatFailsAsItEnds(t *testing.T) {
+	fastOutput(t, time.Hour)
+	ctx, stop := context.WithCancel(t.Context())
+	output := &scriptedOutput{read: func(int) { stop() }}
+	output.steps = append(output.steps, struct {
+		lines []jobs.OutputLine
+		job   *jobs.Job
+		err   error
+	}{err: context.Canceled})
+	got := httptest.NewRecorder()
+	streamJobOutput(ctx, got, got, output, jobEvents{})
+	if body := got.Body.String(); body != "" {
+		t.Errorf("body = %q, want no event", body)
 	}
 }
 
@@ -511,9 +528,9 @@ func TestPublishJobEnded(t *testing.T) {
 		job  jobs.Job
 		want *notification.Notification
 	}{
-		"a short command":        {job: ended(jobs.KindCommand, jobs.StateDone, longCommandThreshold-time.Second, &zero)},
-		"a short failure":        {job: ended(jobs.KindCommand, jobs.StateFailed, time.Second, &two)},
-		"one that never started": {job: never},
+		"a short command":                   {job: ended(jobs.KindCommand, jobs.StateDone, longCommandThreshold-time.Second, &zero)},
+		"a short failure":                   {job: ended(jobs.KindCommand, jobs.StateFailed, time.Second, &two)},
+		"one that never started":            {job: never},
 		"a long command that was cancelled": {job: ended(jobs.KindCommand, jobs.StateCancelled, time.Minute, nil)},
 		"a long command": {
 			ended(jobs.KindCommand, jobs.StateDone, longCommandThreshold, &zero),

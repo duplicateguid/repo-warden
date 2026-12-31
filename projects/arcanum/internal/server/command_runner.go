@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -37,6 +38,8 @@ const (
 	// exitCodeStopped is reported for a command that did not end by itself, as
 	// os/exec does for one that a signal ended.
 	exitCodeStopped = -1
+
+	errTooManyCommands = "too many concurrent commands"
 )
 
 // commandRunRequest is the decoded body of a command-run request.
@@ -65,7 +68,7 @@ type commandRun struct {
 
 func (s *Server) handleCommandRun(w http.ResponseWriter, r *http.Request) {
 	body, ok := decodeCommandRequest(w, r)
-	if !ok {
+	if !ok || s.runCommandAsJob(w, r, body) {
 		return
 	}
 
@@ -134,7 +137,7 @@ func (s *Server) acquireCommandSlot(w http.ResponseWriter, repoID string) (func(
 		return func() { /* no limiter configured */ }, true
 	}
 	if !s.limiter.Acquire(repoID) {
-		writeJSON(w, http.StatusTooManyRequests, errorBody("too many concurrent commands"))
+		writeJSON(w, http.StatusTooManyRequests, errorBody(errTooManyCommands))
 		return nil, false
 	}
 	return func() { s.limiter.Release(repoID) }, true
@@ -236,8 +239,8 @@ func (s *Server) streamCommandOutput(client context.Context, run *commandRun, ru
 // the buffered output for session persistence.
 func emitOutputLine(w http.ResponseWriter, flusher http.Flusher, tl taggedLine, outputLines *[]session.OutputLine) {
 	sendSSEEvent(w, flusher, sseOutput, map[string]string{
-		"line":   tl.text,
-		"stream": tl.stream,
+		jsonKeyLine:   tl.text,
+		jsonKeyStream: tl.stream,
 	})
 	*outputLines = append(*outputLines, session.OutputLine{
 		Text:   tl.text,
@@ -251,43 +254,48 @@ func emitOutputLine(w http.ResponseWriter, flusher http.Flusher, tl taggedLine, 
 // just streamed from the rest of the history.
 func (s *Server) finishCommand(run *commandRun, exitCode int, outputLines []session.OutputLine) {
 	duration := time.Since(run.start)
-	durationStr := fmt.Sprintf("%.1fs", duration.Seconds())
-	entryID := generateEntryID()
-	sendSSEEvent(run.w, run.flusher, sseDone, map[string]any{
-		"entryId":  entryID,
-		"exitCode": exitCode,
-		"duration": durationStr,
-	})
+	entry := newHistoryEntry(generateEntryID(), run.body, run.start, duration, exitCode, outputLines)
+	sendSSEEvent(run.w, run.flusher, sseDone, commandDone(entry.ID, exitCode, duration))
 
 	// Emit notification for long-running commands.
 	if duration >= longCommandThreshold {
 		s.emitCommandCompleteEvent(run.body.Command, run.repoID, exitCode, duration)
 	}
 
-	tab := run.body.Tab
-	if tab == "" {
-		tab = "terminal"
-	}
-	source := run.body.Source
-	if source == "" {
-		source = "manual"
-	}
-	entry := session.SessionEntry{
-		ID:        entryID,
-		Timestamp: run.start,
-		Tab:       tab,
-		Command:   run.body.Command,
-		Output:    outputLines,
-		ExitCode:  exitCode,
-		Duration:  durationStr,
-		Source:    source,
-	}
 	// Best-effort persistence — tracked via startBG so Close can wait for it
 	// and so registration can't race shutdown; errors are intentionally
 	// ignored (fire-and-forget).
 	s.startBG(func(context.Context) {
 		_ = s.sessions.Append(run.repoID, run.body.Repo, entry)
 	})
+}
+
+// commandDone is the data of the last event of a command. entryID is that of its
+// entry in the history, empty for a command that has none.
+func commandDone(entryID string, exitCode int, duration time.Duration) map[string]any {
+	return map[string]any{
+		"entryId":  entryID,
+		"exitCode": exitCode,
+		"duration": formatDuration(duration),
+	}
+}
+
+func formatDuration(d time.Duration) string { return fmt.Sprintf("%.1fs", d.Seconds()) }
+
+// newHistoryEntry is what the history keeps of a command that has ended.
+func newHistoryEntry(
+	id string, body commandRunRequest, start time.Time, duration time.Duration, exitCode int, output []session.OutputLine,
+) session.SessionEntry {
+	return session.SessionEntry{
+		ID:        id,
+		Timestamp: start,
+		Tab:       cmp.Or(body.Tab, "terminal"),
+		Command:   body.Command,
+		Output:    output,
+		ExitCode:  exitCode,
+		Duration:  formatDuration(duration),
+		Source:    cmp.Or(body.Source, "manual"),
+	}
 }
 
 func sendSSEEvent(w http.ResponseWriter, flusher http.Flusher, event string, data any) {
@@ -315,7 +323,7 @@ func (s *Server) emitCommandCompleteEvent(command, repoID string, exitCode int, 
 		severity = notification.SeverityError
 	}
 
-	durationStr := fmt.Sprintf("%.1fs", duration.Seconds())
+	durationStr := formatDuration(duration)
 	notification.PublishIfBus(s.eventBus, notification.New(
 		notification.EventCommandComplete,
 		severity,

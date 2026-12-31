@@ -260,7 +260,7 @@ func (s *Server) sendSecurityFixTick(w http.ResponseWriter, flusher http.Flusher
 func (s *Server) sendFixOutputSSE(w http.ResponseWriter, flusher http.Flusher, job *security.FixJob, state *fixStatusStreamState) {
 	newLines := job.GetOutputSince(state.lastOutputLen)
 	for _, line := range newLines {
-		sendSSEEvent(w, flusher, sseOutput, map[string]string{"line": line})
+		sendSSEEvent(w, flusher, sseOutput, map[string]string{jsonKeyLine: line})
 	}
 	state.lastOutputLen += len(newLines)
 }

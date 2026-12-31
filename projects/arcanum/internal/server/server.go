@@ -212,6 +212,7 @@ func newServer(d serverDeps) *Server {
 	// Notification system: event bus → store (persistence) + hub (push)
 	bus := s.startNotifications()
 
+	s.jobs.SaveEnded(s.saveCommandJob)
 	s.jobs.OnEnd(s.publishJobEnded)
 	// Wire event bus to security subsystems so they emit notifications.
 	s.securityScanner.SetEventBus(bus)

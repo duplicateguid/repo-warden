@@ -24,6 +24,8 @@ A shell in a tracked repository. Send keystrokes as binary messages, and resize 
 
 The server sends `{ "type": "session", "data": "<id>" }`, then output as binary messages, and `{ "type": "exit" }` when the shell ends.
 
+Input that the program does not read yet waits on the server, in order, and none of it is left out. When more than 4 MiB wait, the server ends the session: it sends `{ "type": "error", "data": "<reason>" }`, with no `exit`, and closes the socket with code `1009`. A message that nothing waits before is taken whole, up to 16 MiB; a larger one closes the socket with `1009` and no reason. What is still waiting when you close the socket is written for another 250 ms.
+
 ## Notifications
 
 ```

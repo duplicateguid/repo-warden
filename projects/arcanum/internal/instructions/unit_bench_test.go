@@ -84,6 +84,8 @@ func benchmarkGlobs(b *testing.B) {
 		"long":         strings.Repeat("a", maxGlobBytes-9) + "*/**/*.go",
 		"classes":      strings.Repeat("[ab]", maxGlobBytes/4-1) + "*",
 		"another end":  "**/*.zz",
+		"questions":    "**/*" + strings.Repeat("?", 200) + "z?",
+		"letters":      "**/*" + strings.Repeat("a", 200) + "z*",
 	}
 	root := b.TempDir()
 	for i := range 500 {

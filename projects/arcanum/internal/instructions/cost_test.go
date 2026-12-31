@@ -396,7 +396,7 @@ func TestAGlobLooksOnlyWhereItCanMatch(t *testing.T) {
 				t.Errorf("matches nothing = %v", got)
 			}
 			// Preparing the glob is paid for by its bytes, wherever it looks.
-			spent := scope.m.spent - before - globCost - globCompileCost*len(tc.pattern)
+			spent := scope.m.spent - before - globCost - globCompileCost*len(tc.pattern) - len(tc.base)
 			if spent > tc.atMost || tc.atMost > 0 && spent <= 0 {
 				t.Errorf("spent %d, want at most %d", spent, tc.atMost)
 			}

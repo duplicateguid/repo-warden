@@ -107,6 +107,13 @@ func (t *repoTree) enter(ctx context.Context, listing *treeDir, path string, e d
 	at := walk{resolved: path, dir: true}
 	if e.isLink() {
 		at = t.scope.w.walk(path)
+		// A link that leads out of the repository, or nowhere, makes the
+		// listing partial whatever is at its end: what the report says must
+		// not tell whether a path outside the repository exists.
+		if _, inside := within(t.resolved(), at.resolved); !inside {
+			t.partial = true
+			return
+		}
 	}
 	switch {
 	case !at.dir:
@@ -176,10 +183,7 @@ func (t *repoTree) matches(g glob, base, rel, name string) (matched, paid bool) 
 	if !under {
 		return false, true
 	}
-	if !t.scope.m.spend(g.cost(len(rest))) {
-		return false, false
-	}
-	return g.matcher.MatchString(rest), true
+	return g.program.match(t.scope.m, rest)
 }
 
 // endsWith reports whether dir followed by name ends with suffix, without

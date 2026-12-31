@@ -253,9 +253,20 @@ func keyedFinding(kind Kind, fileID, repoID, key, text string) Finding {
 	}
 }
 
-// fileFinding is a finding about one file.
+// fileFinding is a finding about one file, which concerns one tool if only one
+// reads the file.
 func fileFinding(kind Kind, f File, key, text string) Finding {
-	return keyedFinding(kind, f.ID, f.RepoID, key, text)
+	finding := keyedFinding(kind, f.ID, f.RepoID, key, text)
+	finding.Tool = onlyTool(f.Tools)
+	return finding
+}
+
+// onlyTool is the tool of tools if there is just one, and empty otherwise.
+func onlyTool(tools []Tool) Tool {
+	if len(tools) != 1 {
+		return ""
+	}
+	return tools[0]
 }
 
 // shownName is how a finding's text names a file.

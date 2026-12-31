@@ -49,6 +49,9 @@ type Options struct {
 	ClaudeDir  string
 	CopilotDir string
 	Repos      []RepoInput
+	// AgentTool is the tool of the agent that Arcanum is set to use; empty
+	// means ToolClaude.
+	AgentTool Tool
 	// Now is the time of the check; nil means time.Now.
 	Now func() time.Time
 	// WeightBudgetTokens is the budget of the Weight rule; zero means
@@ -101,6 +104,7 @@ func (c *collector) discover() Report {
 		Repos:    []Repo{},
 		Findings: []Finding{},
 	}
+	report.ActiveTool = activeTool(c.opts.AgentTool, report.Homes)
 	user := c.discoverUser()
 	report.UserPartial = c.userPartial
 	for _, input := range c.opts.Repos {

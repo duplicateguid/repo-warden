@@ -158,6 +158,9 @@ type Finding struct {
 	FileID string `json:"fileId"`
 	RepoID string `json:"repoId"`
 	Text   string `json:"text"`
+	// Tool is the only tool the finding concerns, and empty when it holds for
+	// either.
+	Tool Tool `json:"tool" ts:"InstructionTool | ''"`
 }
 
 // ToolHome is a tool's user-level directory.
@@ -171,6 +174,9 @@ type ToolHome struct {
 type Report struct {
 	CheckedAt time.Time         `json:"checkedAt"`
 	Homes     map[Tool]ToolHome `json:"homes"`
+	// ActiveTool is the agent that Arcanum is set to use, or the only tool
+	// whose home was found if that one's was not.
+	ActiveTool Tool `json:"activeTool"`
 	// AlwaysLoadedTokens estimates, for each tool, the user-level text its
 	// sessions start with, a file reached by two names counted once.
 	AlwaysLoadedTokens map[Tool]int `json:"alwaysLoadedTokens"`

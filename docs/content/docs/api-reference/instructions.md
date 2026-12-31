@@ -23,6 +23,7 @@ GET /api/instructions
     "claude": { "found": true, "dir": "~/.claude" },
     "copilot": { "found": false, "dir": "~/.copilot" }
   },
+  "activeTool": "claude",
   "alwaysLoadedTokens": { "claude": 2048, "copilot": 0 },
   "weightBudgetTokens": 8000,
   "userPartial": false,
@@ -45,7 +46,7 @@ GET /api/instructions
   "findings": [{
     "id": "...", "kind": "broken",
     "fileId": "5f2b0c9a1d3e4f60718293a4b5c6d7e8", "repoId": "home-user-Git-my-project",
-    "text": "..."
+    "text": "...", "tool": "claude"
   }]
 }
 ```
@@ -53,6 +54,7 @@ GET /api/instructions
 | Field | Meaning |
 |-------|---------|
 | `homes` | Each tool's user directory, and whether it exists |
+| `activeTool` | The agent Arcanum is set to use, [`agent_cli`](../configuration/#update): `claude` or `copilot`. If that tool's user directory does not exist and the other's does, the other. Saving a change of the setting through the API reads the files again; after an edit of the configuration file, refresh |
 | `alwaysLoadedTokens` | For each tool, about how many tokens your own, user-level files start a session with, their imports included wherever those are, a file reached by two names counted once. The `weight` finding and the tab's headline use it |
 | `weightBudgetTokens` | The budget that `alwaysLoadedTokens` is held against for the `weight` finding: [`instructions.weight_budget_tokens`](../configuration/#update) |
 | `files[].repoId` | The innermost repository whose directory the file's path is in; empty for any other file, which counts as yours. The tools' user directories are yours even when one of them is a tracked repository |
@@ -65,6 +67,7 @@ GET /api/instructions
 | `userPartial` | The same for your own, user-level files. `alwaysLoadedTokens` and every `repos[].tokens` may then be too low |
 | `findings[].kind` | `missing`, `wrong_tool`, `broken`, `drift`, `weight` or `risk` |
 | `findings[].fileId`, `findings[].repoId` | What the finding is about; either can be empty |
+| `findings[].tool` | The only tool the finding concerns, or empty when it holds for either. `weight`: the tool whose sessions are over the budget. `wrong_tool`: `claude`. `broken` and `risk`: the tool, when only one reads the file (for a credential in a file of another owner, only one tool of the sessions that import it). Empty for `missing` and `drift`. No finding is left out because of it |
 
 Tokens are an estimate: the bytes divided by four. A repository whose directory is gone is left out.
 

@@ -46,6 +46,7 @@ func wrongToolFinding(repo Repo) Finding {
 		ID:     findingID(KindWrongTool, repo.RepoID),
 		Kind:   KindWrongTool,
 		RepoID: repo.RepoID,
+		Tool:   ToolClaude,
 		Text: fmt.Sprintf(wrongToolText,
 			counted(len(repo.FileIDs), "instruction file"),
 			counted(repo.Sessions30d, claudeSessionNoun)),

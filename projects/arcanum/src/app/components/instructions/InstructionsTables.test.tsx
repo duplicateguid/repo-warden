@@ -124,7 +124,7 @@ describe('InstructionsTables', () => {
   const bareReport = {
     ...TABLE_REPORT,
     repos: ['a', 'b', 'c', 'd'].map((id, index) => bare(id, 9 - index)),
-    findings: ['a', 'b', 'c', 'd'].map((id) => ({ id: `m-${id}`, kind: 'missing' as const, fileId: '', repoId: id, text: '' })),
+    findings: ['a', 'b', 'c', 'd'].map((id) => ({ id: `m-${id}`, kind: 'missing' as const, fileId: '', repoId: id, text: '', tool: '' as const })),
   };
 
   it('stands one row for most repositories with no instruction file, and lists them on request', () => {

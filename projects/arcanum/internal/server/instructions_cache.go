@@ -150,6 +150,7 @@ func (s *Server) buildInstructions(ctx context.Context, paths []string) (instruc
 		return instructions.Report{}, err
 	}
 	s.readConfig(func() { opts.WeightBudgetTokens = s.cfg.Instructions.WeightBudgetTokens })
+	opts.AgentTool = s.agentTool()
 	for _, path := range paths {
 		if isExistingDir(path) {
 			opts.Repos = append(opts.Repos, instructions.RepoInput{ID: git.PathToID(path), Path: path})
@@ -167,6 +168,13 @@ func (s *Server) buildInstructions(ctx context.Context, paths []string) (instruc
 			len(cut), strings.Join(cut[:min(len(cut), maxCutShortNamed)], ", "))
 	}
 	return report, nil
+}
+
+// agentTool is the tool whose instruction files the configured agent reads. The
+// two packages name the tools alike.
+func (s *Server) agentTool() (tool instructions.Tool) {
+	s.readConfig(func() { tool = instructions.Tool(s.cfg.GetAgentCLI()) })
+	return tool
 }
 
 const (

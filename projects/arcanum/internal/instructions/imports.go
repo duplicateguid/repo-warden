@@ -94,8 +94,8 @@ func (c *collector) expand(s *scope, file *File, e entry) {
 }
 
 // follow records what file imports. t is the rights of the reference that led to
-// it; what it imports gets those, narrowed to the repository that holds it and,
-// since relative references start there, to the one a link to it is in.
+// it; what it imports gets those, narrowed to the repository that holds it and to
+// each that holds a link on the way to it.
 func (c *collector) follow(s *scope, file *File, e entry, t trust, depth int, visited map[string]int) {
 	if depth > maxImportDepth || !file.readable || c.ctx.Err() != nil {
 		return
@@ -105,7 +105,7 @@ func (c *collector) follow(s *scope, file *File, e entry, t trust, depth int, vi
 		return
 	}
 	file.imports = c.parseImports(file.path, string(data))
-	t = c.narrow(c.narrow(t, file.resolved), filepath.Join(resolve(filepath.Dir(file.path)), filepath.Base(file.path)))
+	t = c.narrow(c.narrowByLinks(t, file.path), file.resolved)
 	for _, imported := range file.imports {
 		if c.ctx.Err() != nil || s.imports >= c.maxImports {
 			return

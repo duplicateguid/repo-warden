@@ -50,7 +50,7 @@ Tests enforce these across every theme:
 
 ## Tests
 
-- **Every Go test package isolates itself** from the real home directory, so tests never touch the running daemon's files. A new package needs `func TestMain(m *testing.M) { testenv.Run(m) }` (from `internal/testenv`); a guard test fails without it. Inside tests, `gh`, `copilot`, `claude` and `codex` are stand-ins that fail.
+- **Every Go test package isolates itself** from the real home directory, so tests never touch the running daemon's files. A new package needs `func TestMain(m *testing.M) { testenv.Run(m) }` (from `internal/testenv`); a guard test fails without it. Inside tests, `gh`, `copilot`, `claude`, `codex`, `pueue`, `pueued`, `systemctl` and `systemd-run` are stand-ins that fail.
 - **A frontend test that needs no DOM starts with `// @vitest-environment node`.** jsdom is the default and costs time to set up for each file; leave it in place for anything that renders, or that reads `window`, `document` or web storage.
 - **Table-driven / parameterised tests** for anything validating multiple inputs, rather than duplicated test bodies.
 - **Keep the suite fast.** Call `t.Parallel()` in a test that changes nothing the process shares (environment, package variables, standard output). Do not sleep a fixed time to let something happen: wait for it, for instance on a channel or a call that returns once it has, and shorten a deadline that a test has to sit out. In `internal/git`, a parallel test that needs its own `Runner` uses `routeRunner`, not `useRunner`, and one that writes to git's global config calls `isolateGitEnv` and stays serial.

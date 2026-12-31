@@ -84,11 +84,45 @@ func riskFindings(e *evaluation) []Finding {
 		if e.ctx.Err() != nil {
 			break
 		}
-		found := &findings{s: e.scope(KindRisk, f.RepoID)}
-		e.riskLines(found, f)
-		all = append(all, found.list...)
+		if !f.unowned {
+			all = append(all, e.riskIn(f)...)
+		}
+	}
+	return append(all, e.foreignRisks()...)
+}
+
+// foreignRisks looks at the files that only scopes other than their owner reach.
+// What is found is said of the scope whose sessions read the file, and costs that
+// one's budget, so that no repository can use up another's or make up findings
+// for it.
+func (e *evaluation) foreignRisks() []Finding {
+	ids := []string{""}
+	for _, repo := range e.report.Repos {
+		ids = append(ids, repo.RepoID)
+	}
+	var all []Finding
+	for _, id := range ids {
+		for _, v := range e.report.scopeViews[id].foreign() {
+			if e.ctx.Err() != nil {
+				return all
+			}
+			f := *v.file
+			f.readable = v.readable
+			if id != "" {
+				f.Name = f.Dir + "/" + f.Name
+			}
+			f.RepoID = id
+			all = append(all, e.riskIn(f)...)
+		}
 	}
 	return all
+}
+
+// riskIn lists the findings on one file.
+func (e *evaluation) riskIn(f File) []Finding {
+	found := &findings{s: e.scope(KindRisk, f.RepoID)}
+	e.riskLines(found, f)
+	return found.list
 }
 
 // riskLines adds the lines of one file that seem to hold a credential.

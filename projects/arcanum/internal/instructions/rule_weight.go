@@ -20,6 +20,9 @@ const (
 
 var toolNames = map[Tool]string{ToolClaude: "Claude", ToolCopilot: "Copilot"}
 
+// weightTools are the tools whose load is counted, in the order of their findings.
+var weightTools = []Tool{ToolClaude, ToolCopilot}
+
 // userLoad is the user-level text that a tool's sessions start with.
 type userLoad struct {
 	total   int
@@ -31,8 +34,8 @@ type userLoad struct {
 // at that file.
 func weightRule(r Report) []Finding {
 	var findings []Finding
-	for _, tool := range []Tool{ToolClaude, ToolCopilot} {
-		load := startLoad(r, tool)
+	for _, tool := range weightTools {
+		load := startLoad(r.Files, tool)
 		if load.total <= weightBudgetTokens {
 			continue
 		}
@@ -44,12 +47,23 @@ func weightRule(r Report) []Finding {
 	return findings
 }
 
+// alwaysLoadedTokens is, for each tool, the user-level text its sessions start
+// with: Report.AlwaysLoadedTokens. The Weight rule counts with the same
+// startLoad, so the two cannot disagree.
+func alwaysLoadedTokens(files []File) map[Tool]int {
+	totals := make(map[Tool]int, len(weightTools))
+	for _, tool := range weightTools {
+		totals[tool] = startLoad(files, tool).total
+	}
+	return totals
+}
+
 // startLoad adds up the user files a session of tool starts with, counting a
 // file reached by two names once.
-func startLoad(r Report, tool Tool) userLoad {
+func startLoad(files []File, tool Tool) userLoad {
 	var load userLoad
 	seen := map[string]bool{}
-	for _, file := range r.Files {
+	for _, file := range files {
 		key := file.ResolvedPath()
 		if file.RepoID != "" || !file.LoadedAtStart(tool) || key == "" || seen[key] {
 			continue

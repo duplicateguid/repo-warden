@@ -66,6 +66,11 @@ export interface InstructionToolHome {
 export interface InstructionsReport {
   checkedAt: string;
   homes: Record<InstructionTool, InstructionToolHome>;
+  /**
+   * `alwaysLoadedTokens` estimates, for each tool, the user-level text its
+   * sessions start with, a file reached by two names counted once.
+   */
+  alwaysLoadedTokens: Record<InstructionTool, number>;
   files: InstructionFile[];
   repos: InstructionRepo[];
   findings: InstructionFinding[];

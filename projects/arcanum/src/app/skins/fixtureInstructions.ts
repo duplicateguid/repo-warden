@@ -22,6 +22,7 @@ export const FIXTURE_INSTRUCTIONS: InstructionsReport = {
     claude: { found: true, dir: '~/.claude' },
     copilot: { found: false, dir: '~/.copilot' },
   },
+  alwaysLoadedTokens: { claude: 1234, copilot: 0 },
   files: [
     userFile('file-main', 'CLAUDE.md', 1000),
     userFile('file-import', 'style.md', 234, { loads: 'import' }),

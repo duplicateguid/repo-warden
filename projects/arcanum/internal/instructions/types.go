@@ -152,7 +152,10 @@ type ToolHome struct {
 type Report struct {
 	CheckedAt time.Time         `json:"checkedAt"`
 	Homes     map[Tool]ToolHome `json:"homes"`
-	Files     []File            `json:"files"`
-	Repos     []Repo            `json:"repos"`
-	Findings  []Finding         `json:"findings"`
+	// AlwaysLoadedTokens estimates, for each tool, the user-level text its
+	// sessions start with, a file reached by two names counted once.
+	AlwaysLoadedTokens map[Tool]int `json:"alwaysLoadedTokens"`
+	Files              []File       `json:"files"`
+	Repos              []Repo       `json:"repos"`
+	Findings           []Finding    `json:"findings"`
 }

@@ -23,6 +23,7 @@ GET /api/instructions
     "claude": { "found": true, "dir": "~/.claude" },
     "copilot": { "found": false, "dir": "~/.copilot" }
   },
+  "alwaysLoadedTokens": { "claude": 2048, "copilot": 0 },
   "files": [{
     "id": "5f2b0c9a1d3e4f60718293a4b5c6d7e8",
     "tools": ["claude", "copilot"],
@@ -49,6 +50,7 @@ GET /api/instructions
 | Field | Meaning |
 |-------|---------|
 | `homes` | Each tool's user directory, and whether it exists |
+| `alwaysLoadedTokens` | For each tool, about how many tokens of your own, user-level files start a session, a file reached by two names counted once. The `weight` finding and the tab's headline use it |
 | `files[].repoId` | Empty for one of your own, user-level files |
 | `files[].loads` | `always`, `paths` (for files that match `patterns`), `import` (another file imports it) or `local` (`CLAUDE.local.md`) |
 | `files[].linkTarget` | The file an edit changes, when this one is a symbolic link; otherwise empty |

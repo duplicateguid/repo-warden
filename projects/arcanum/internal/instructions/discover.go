@@ -105,6 +105,7 @@ func Discover(ctx context.Context, opts Options) Report {
 	slices.SortFunc(report.Files, func(a, b File) int {
 		return cmp.Or(strings.Compare(a.RepoID, b.RepoID), strings.Compare(a.path, b.path))
 	})
+	report.AlwaysLoadedTokens = alwaysLoadedTokens(report.Files)
 	return report
 }
 

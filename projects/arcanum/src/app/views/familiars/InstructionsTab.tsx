@@ -8,7 +8,7 @@ import { KindFilter } from '../../components/instructions/KindFilter';
 import { useVisibleInterval } from '../../hooks/useVisibleInterval';
 import { TOOLBAR_ICON, TOOLBAR_SECONDARY, toolbarIconButton } from '../../lib/controls';
 import { formatRelativeTime } from '../../lib/relativeTime';
-import { headlineTool, startTokens } from './instructionsSummary';
+import { headlineTool } from './instructionsSummary';
 import { useFamiliarsParams } from './useFamiliarsParams';
 import type { InstructionsState } from './useInstructions';
 
@@ -62,7 +62,7 @@ function Headline({ report }: Readonly<{ report: InstructionsReport }>) {
   const tool = headlineTool(report);
   return (
     <p className="text-sm text-[var(--arc-text-primary)]">
-      About <span className={`font-semibold ${NUMERALS}`}>{startTokens(report.files, tool).toLocaleString('en-US')}</span> tokens of
+      About <span className={`font-semibold ${NUMERALS}`}>{report.alwaysLoadedTokens[tool].toLocaleString('en-US')}</span> tokens of
       your instructions start every {TOOL_NAMES[tool]} session
     </p>
   );

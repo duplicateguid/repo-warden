@@ -138,3 +138,22 @@ describe('GroupedDataTable', () => {
     expect(plain.querySelector('.arc-table-group-action')).toBeNull();
   });
 });
+
+describe('DataTable fullRow', () => {
+  it('spans a row it is given content for, and draws the others by column', () => {
+    render(
+      <DataTable
+        columns={[
+          { id: 'a', header: 'A', cell: (row: string) => `${row} a` },
+          { id: 'b', header: 'B', cell: (row: string) => `${row} b` },
+        ]}
+        rows={['one', 'all']}
+        rowKey={(row) => row}
+        fullRow={(row) => (row === 'all' ? 'spanning' : undefined)}
+      />,
+    );
+    expect(screen.getByRole('cell', { name: 'one b' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'spanning' })).toHaveAttribute('colspan', '2');
+    expect(screen.queryByText('all a')).not.toBeInTheDocument();
+  });
+});

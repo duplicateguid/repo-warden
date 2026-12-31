@@ -12,6 +12,8 @@ const show = (fields: Partial<InstructionsTablesProps> = {}) => {
     selected: 'main',
     onSelect: vi.fn(),
     onOpenFile: vi.fn(),
+    ignoredOpen: false,
+    onToggleIgnored: vi.fn(),
     ...fields,
   };
   render(<InstructionsTables {...props} />);
@@ -104,14 +106,16 @@ describe('InstructionsTables', () => {
     expect(screen.getByRole('heading', { name: 'Your instructions (1 file)' })).toBeInTheDocument();
   });
 
-  it('says which tool that is set up has no user instructions, only unfiltered', () => {
-    const report = { ...TABLE_REPORT, files: [], homes: { ...TABLE_REPORT.homes, copilot: { found: true, dir: '~/.copilot' } } };
-    show({ report });
+  it.each([
+    { tool: 'claude' as const, want: '~/.claude' },
+    { tool: 'copilot' as const, want: '~/.copilot' },
+  ])('says that the active tool, $tool, has no user instructions', ({ tool, want }) => {
+    const homes = { ...TABLE_REPORT.homes, copilot: { found: true, dir: '~/.copilot' } };
+    show({ report: { ...TABLE_REPORT, files: [], homes, activeTool: tool } });
     expect(rows('Your instructions').map((row) => row.textContent)).toEqual([
-      expect.stringContaining('No user instructions~/.claude'),
-      expect.stringContaining('No user instructions~/.copilot'),
+      expect.stringContaining(`No user instructions${want}`),
     ]);
-    fireEvent.click(rows('Your instructions')[1]);
+    fireEvent.click(rows('Your instructions')[0]);
   });
 
   it('leaves out sessions where Claude is not set up', () => {

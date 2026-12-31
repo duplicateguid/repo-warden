@@ -1,14 +1,13 @@
-import { useCallback, type ComponentType } from 'react';
+import { useCallback, useMemo, type ComponentType } from 'react';
 import type { InstructionFindingKind, InstructionsReport } from '../../api/client';
 import { FileDialog } from '../../components/instructions/FileDialog';
 import { InstructionsDetails } from '../../components/instructions/InstructionsDetails';
 import { InstructionsTables } from '../../components/instructions/InstructionsTables';
-import { shownSelection, type RepoNames } from '../../components/instructions/instructionRows';
+import { activeReport, hasBothTools, shownSelection, type RepoNames } from '../../components/instructions/instructionRows';
 import { Headline } from '../../components/instructions/Headline';
 import { KindFilter } from '../../components/instructions/KindFilter';
 import { SetupStrip } from '../../components/instructions/SetupStrip';
 import { TOOLBAR_SECONDARY } from '../../lib/controls';
-import { headlineTool } from './instructionsSummary';
 import { useFamiliarsParams } from './useFamiliarsParams';
 import type { InstructionsState } from './useInstructions';
 
@@ -27,6 +26,9 @@ export interface InstructionsTablesProps {
   onSelect: (id: string | null) => void;
   /** Opens a file, by its id. */
   onOpenFile: (id: string) => void;
+  /** Whether the files the active agent ignores are listed. */
+  ignoredOpen: boolean;
+  onToggleIgnored: () => void;
 }
 
 /** What the pane beside the tables is drawn from. */
@@ -35,6 +37,8 @@ export interface InstructionsPaneProps {
   repos: RepoNames;
   selected: string | null;
   onOpenFile: (id: string) => void;
+  ignoredOpen: boolean;
+  onToggleIgnored: () => void;
   /** Sticks the pane beside the tables and gives it its width. */
   className: string;
 }
@@ -73,12 +77,16 @@ export function InstructionsTab({
   Tables?: ComponentType<InstructionsTablesProps>;
   Pane?: ComponentType<InstructionsPaneProps>;
 }>) {
-  const { data, loading, error, reload } = instructions;
-  const { kind, sel, file, set } = useFamiliarsParams();
+  const { loading, error, reload } = instructions;
+  const { kind, sel, file, ignored, set } = useFamiliarsParams();
+  const report = instructions.data;
+  // Findings that concern only the other tool are shown nowhere on the tab.
+  const data = useMemo(() => report && activeReport(report), [report]);
   const openFile = useCallback((id: string) => set({ file: id }), [set]);
 
   if (!data) return <NoReport loading={loading} error={error} onRetry={reload} />;
-  const selected = shownSelection(data, repos, kind, sel);
+  const selected = shownSelection(data, repos, kind, sel, ignored);
+  const toggleIgnored = () => set({ ignored: !ignored });
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -86,9 +94,10 @@ export function InstructionsTab({
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <KindFilter findings={data.findings} selected={kind} onSelect={(next) => set({ kind: next })} />
           <Headline
-            tokens={data.alwaysLoadedTokens[headlineTool(data)].toLocaleString('en-US')}
-            tool={headlineTool(data)}
+            tokens={data.alwaysLoadedTokens[data.activeTool].toLocaleString('en-US')}
+            tool={data.activeTool}
             budget={data.weightBudgetTokens}
+            configured={hasBothTools(data)}
           />
         </div>
         {error && (
@@ -108,9 +117,19 @@ export function InstructionsTab({
               selected={selected}
               onSelect={(id) => set({ sel: id })}
               onOpenFile={openFile}
+              ignoredOpen={ignored}
+              onToggleIgnored={toggleIgnored}
             />
           </div>
-          <Pane report={data} repos={repos} selected={selected} onOpenFile={openFile} className={PANE_CLASS} />
+          <Pane
+            report={data}
+            repos={repos}
+            selected={selected}
+            onOpenFile={openFile}
+            ignoredOpen={ignored}
+            onToggleIgnored={toggleIgnored}
+            className={PANE_CLASS}
+          />
         </div>
       </div>
       <SetupStrip checkedAt={data.checkedAt} />

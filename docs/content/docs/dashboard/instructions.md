@@ -40,15 +40,17 @@ Token counts are estimates, the size in bytes divided by four. The page says "ab
 
 ## Reading the page
 
-The number on the **Instructions/rules** tab is how many findings there are.
+The number on the **Instructions/rules** tab is how many findings there are for the page's agent.
 
-At the top is a filter for each kind of finding, with how many there are of each, none included: cards in the Tarot style, pills in Ledger. Select one to see only the rows with that kind, and select it again, or **All**, to see everything. The large figure beside the filters says about how many tokens of your own instructions start every Claude session. With only Copilot set up, it counts Copilot sessions, and so does the **Tokens** column of the repositories.
+At the top is a filter for each kind of finding, with how many there are of each, none included: cards in the Tarot style, pills in Ledger. Select one to see only the rows with that kind, and select it again, or **All**, to see everything. The page is about one agent: the one set as **AI CLI** in **Settings → General**, or, where its directory does not exist, the one whose directory does. The large figure beside the filters says about how many tokens of your own instructions start every session of that agent, and the **Tokens** column of the repositories and **A session here starts with** in the pane are for it too. With both agents set up, the figure says which one the page is shown for, with a link to change it. Findings that concern only the other agent are left out, of the filter counts and the tab's number too.
 
-**Your instructions** lists your own files, with `C` for Claude Code and `Co` for Copilot. A tool that is set up without a file of your own has a **No user instructions** row. A symbolic link names the directory it leads to.
+**Your instructions** lists your own files that the page's agent reads, with `C` for Claude Code and `Co` for Copilot, and its heading counts them. Where the agent has no file of your own, a **No user instructions** row says so. A symbolic link names the directory it leads to.
+
+With both agents set up, the files only the other one reads are under one row, **Ignored by Claude** or **Ignored by Copilot**, with their number and tokens. It is closed to begin with. Open it to list them: each says who reads it and when, such as `Copilot: always`, and shows no findings. The pane does the same for a repository's files. The row is not there while a filter is chosen.
 
 **Repositories** lists every tracked repository, with its files, its Claude Code sessions of the last 30 days and what a session there starts with. A repository with no instruction file shows no token figure. Two such repositories are listed and the rest are one row, **more with no instruction file**: select it to list them, or choose a filter. Without Claude Code there is no sessions column.
 
-Rows with more findings come first. A row names one kind of finding, and `+` counts those of other kinds. Select a row, or move with the arrow keys, to see its details in the pane beside the tables. To [open a file](#the-file-dialog), select its name in **Your instructions** or in the pane. The address keeps the filter, the selected row and the open file.
+Rows with more findings come first. A row names one kind of finding, and `+` counts those of other kinds. Select a row, or move with the arrow keys, to see its details in the pane beside the tables. To [open a file](#the-file-dialog), select its name in **Your instructions** or in the pane. The address keeps the filter, the selected row, the open file and whether the ignored files are listed (`ignored=1`).
 
 ### When the list is read again
 

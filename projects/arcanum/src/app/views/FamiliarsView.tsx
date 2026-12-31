@@ -3,6 +3,7 @@ import { Tabs, TabsContent } from '@loom/ui/tabs';
 import type { FamiliarsResponse, Repository } from '../api/client';
 import type { FamiliarsTab } from '../components/familiar/familiarsLink';
 import { useTopbar } from '../shell/ShellContext';
+import { activeReport } from '../components/instructions/instructionRows';
 import { NO_COUNT } from '../components/instructions/kindFilterOptions';
 import { FamiliarsTabList } from './familiars/FamiliarsTabList';
 import { InstructionsRefresh } from './familiars/InstructionsRefresh';
@@ -57,7 +58,7 @@ export function FamiliarsView({ familiars, repos }: Readonly<{
   return (
     <Tabs value={tab} onValueChange={(next) => set({ tab: next as FamiliarsTab })} className="h-full min-h-0 gap-0">
       <FamiliarsTabList
-        counts={unavailable ? { sessions: NO_COUNT, instructions: NO_COUNT } : { sessions, instructions: report?.findings.length }}
+        counts={unavailable ? { sessions: NO_COUNT, instructions: NO_COUNT } : { sessions, instructions: report ? activeReport(report).findings.length : undefined }}
         disabled={unavailable}
       >
         {refreshShown && (

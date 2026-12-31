@@ -432,8 +432,8 @@ func TestAppendLineCutsALongLine(t *testing.T) {
 	full := strings.Repeat("x", maxInstallLine)
 	tests := []struct{ name, line, want string }{
 		{"at the limit", full, full},
-		{"over it", full + "rest", full},
-		{"in a rune", full[1:] + "é", full[1:]},
+		{"over it", full + "rest", full + lineCutMark},
+		{"in a rune", full[1:] + "é", full[1:] + lineCutMark},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

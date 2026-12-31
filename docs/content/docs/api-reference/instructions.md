@@ -245,9 +245,9 @@ The others are for you to install with their `command`. [ADR 033](../../adrs/033
 }
 ```
 
-`script` is the file of a repository that would be run, and is empty for the other two, as is `output`. With an `error`, the dry run failed, `output` says why, and the part cannot be installed.
+`script` is the file of a repository that would be run, and is empty for the other two, as is `output`. `output` is the last 200 lines that the dry run printed, a line over 4 KiB cut and marked `[cut]`. When there were more, a line before them says how many: `[lines left out before these: 12]`. A very long line may be shown in several pieces, each counted as a line. With an `error`, the dry run failed, in which case `output` says why, or it printed more than 1 MiB, or it left something running that still held its output, so that not all of it was read; the part cannot be installed then.
 
-**Install** runs what the last preview of the part showed, in the background, and answers `202` with its status. A preview can be used once, within ten minutes. If the playbook's script or the output of its dry run has changed since, the install fails and changes nothing. One preview or install runs at a time, and an install has five minutes.
+**Install** runs what the last preview of the part showed, in the background, and answers `202` with its status. A preview can be used once, within ten minutes. If the playbook's script or any of the output of its dry run has changed since, also in lines that were not shown, the install fails and changes nothing. It does so too when the dry run that it repeats is refused. One preview or install runs at a time, and an install has five minutes.
 
 **Status** is the last install of the part since the server started:
 
@@ -263,7 +263,7 @@ The others are for you to install with their `command`. [ADR 033](../../adrs/033
 | `failed` | `error` says why. That includes a part that is still missing although the installer reported no error |
 | `stopped` | Cancelled, or cut off when the server stopped, with the part still missing. What it had done stays |
 
-`output` is the last 200 lines that the commands printed.
+`output` is the last 200 lines that the commands printed, long ones cut as in a preview.
 
 **Cancel** (`DELETE`) stops the install, and answers `202` with the status before that has ended.
 

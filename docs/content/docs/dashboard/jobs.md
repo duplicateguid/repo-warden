@@ -16,7 +16,9 @@ Jobs run in [pueue](https://github.com/Nukesor/pueue) 4.0, so `pueue` and `pueue
 
 ## When a Job Ends
 
-You get a notification, in the **Jobs** category:
+A command that ran as a job is reported like any other command: in the **Commands** category, and only if it ran for 30 seconds or more.
+
+Every other kind of job is reported when it ends, in the **Jobs** category:
 
 | Notification | Meaning |
 |--------------|---------|
@@ -25,7 +27,7 @@ You get a notification, in the **Jobs** category:
 | Job cancelled | You cancelled it |
 | Job interrupted | It was stopped, or vanished, without anyone asking, as by a logout or a reboot |
 
-A job that ended while the daemon was not running is reported when it starts again. To hear less, change the category in [Settings → Notifications](../settings/) or see [Notifications](../../configuration/notifications/).
+A job that ended while the daemon was not running is reported when it starts again, once. To hear less, change the category in [Settings → Notifications](../settings/) or see [Notifications](../../configuration/notifications/).
 
 ## Output
 

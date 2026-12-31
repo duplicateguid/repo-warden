@@ -46,8 +46,13 @@ func (s *Server) handleJobChanged(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// publishJobEnded says that a background job has ended.
+// publishJobEnded says that a background job has ended. A command is reported
+// as one that runs under its request is, and not as a job as well.
 func (s *Server) publishJobEnded(job jobs.Job) {
+	if job.Kind == jobs.KindCommand {
+		s.publishCommandJobEnded(job)
+		return
+	}
 	name := job.Label
 	if name == "" {
 		name = string(job.Kind)
@@ -60,6 +65,24 @@ func (s *Server) publishJobEnded(job jobs.Job) {
 		notification.WithMetadata(metaJobID, job.ID),
 		notification.WithMetadata(metaJobState, string(job.State)),
 	))
+}
+
+// publishCommandJobEnded says that a command that ran as a job has ended, if it
+// ran long enough to be worth saying. The label of its job is the command.
+func (s *Server) publishCommandJobEnded(job jobs.Job) {
+	// One that never started ran nothing.
+	if job.StartedAt.IsZero() {
+		return
+	}
+	duration := job.FinishedAt.Sub(job.StartedAt)
+	if duration < longCommandThreshold {
+		return
+	}
+	exitCode := exitCodeStopped
+	if job.ExitCode != nil {
+		exitCode = *job.ExitCode
+	}
+	s.emitCommandCompleteEvent(job.Label, job.RepoID, exitCode, duration)
 }
 
 // jobSeverity is how serious the end of a job is.

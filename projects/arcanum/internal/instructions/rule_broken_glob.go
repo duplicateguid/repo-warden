@@ -143,9 +143,13 @@ func (t *repoTree) ruledOut(g glob, base, pattern string) bool {
 }
 
 // reachesSkipped reports whether the glob could match a file in a directory
-// that was not looked in.
+// that was not looked in. Each of those costs a unit to pass, whether or not it
+// is under base, since a repository may have as many as it has entries.
 func (t *repoTree) reachesSkipped(p *globProgram, base string) (reached, told bool) {
 	for _, rel := range t.skipped {
+		if !t.scope.m.spend(1) {
+			return false, false
+		}
 		rest, under := strings.CutPrefix(rel, base)
 		if !under {
 			continue

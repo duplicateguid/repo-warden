@@ -250,7 +250,9 @@ func (s *scope) shareLinked() {
 
 // hasAutomation reports a Taskfile, a Makefile or a CI workflow in the scope's
 // repository. A workflows directory that a link takes out of the repository
-// is not looked into, so that the report does not tell what is there.
+// is not looked into, so that the report does not tell what is there. One that
+// is inside, but has more entries than are read, leaves the repository partial:
+// a workflow may be among those not read.
 func (c *collector) hasAutomation(s *scope) bool {
 	for _, name := range taskfiles {
 		if c.w.presentIn(s.resolvedRoot, filepath.Join(s.root, name)) {
@@ -261,7 +263,10 @@ func (c *collector) hasAutomation(s *scope) bool {
 	if _, inside := within(s.resolvedRoot, workflows.resolved); !workflows.dir || !inside {
 		return false
 	}
-	entries, _ := c.m.readDir(workflows.resolved, maxDirEntries)
+	entries, complete := c.m.readDir(workflows.resolved, c.maxListed)
+	if !complete {
+		s.partial = true
+	}
 	return slices.ContainsFunc(entries, func(e dirEntry) bool {
 		return slices.Contains(workflowSuffixes, filepath.Ext(e.name))
 	})

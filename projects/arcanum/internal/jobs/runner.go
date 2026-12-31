@@ -95,13 +95,15 @@ func (r *Runner) report(err error) {
 
 // outcome is the state that the work of rec, or a step of it, ends in with err.
 // stopped says that this process was told to stop before the work returned. Work
-// that succeeded all the same is done, and work that failed on its own has
-// failed, whether or not a cancel was asked for.
+// that succeeded all the same is done. Work that did not, with a cancel asked
+// for, is cancelled, also if this process has not heard its own signal yet: a
+// program can end on that signal first. rec has to be the record as it is when
+// the end is written. Without a request, work that failed on its own has failed.
 func outcome(rec *Record, err error, stopped bool) State {
 	switch {
 	case err == nil:
 		return StateDone
-	case stopped:
+	case stopped || !rec.CancelAskedAt.IsZero():
 		return rec.stoppedState()
 	}
 	return StateFailed

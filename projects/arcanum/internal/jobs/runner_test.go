@@ -227,7 +227,7 @@ func TestRunThatIsStopped(t *testing.T) {
 
 // The request comes while the job runs, too late to stop it.
 func TestRunThatFinishesAlthoughAskedToStop(t *testing.T) {
-	for script, want := range map[string]State{"exit 0": StateDone, "exit 3": StateFailed} {
+	for script, want := range map[string]State{"exit 0": StateDone, "exit 3": StateCancelled} {
 		t.Run(script, func(t *testing.T) {
 			repo := t.TempDir()
 			r := newRunner(t, repo)
@@ -245,8 +245,47 @@ func TestRunThatFinishesAlthoughAskedToStop(t *testing.T) {
 	}
 }
 
+// A logout, or a cancel, signals this process and its programs at once, and a
+// program that handles SIGTERM can exit with an error of its own before this
+// process has heard of the signal. Here only the program gets one.
+func TestRunWhoseProgramExitsFirst(t *testing.T) {
+	const script = `trap 'exit 1' TERM; echo ready; kill -TERM $$; sleep 5`
+	for name, tt := range map[string]struct {
+		asked      bool
+		want, step State
+	}{
+		"with a request": {true, StateCancelled, StateCancelled},
+		"without one":    {false, StateFailed, StateFailed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := t.TempDir()
+			r := newRunner(t, repo)
+			id := commandJob(t, r.store, repo, script)
+			r.Runner.out = writes(func() {
+				if tt.asked {
+					askToCancel(t, r.store, id)
+				}
+			})
+			if err := r.Run(t.Context(), id); err == nil {
+				t.Error("Run() succeeded")
+			}
+			rec := wantState(t, r.store, id, tt.want)
+			if rec.ExitCode == nil || *rec.ExitCode != 1 {
+				t.Errorf("exit code = %v, want 1", rec.ExitCode)
+			}
+
+			// The same for a step of a job.
+			state := outcome(rec, errors.New("exit status 1"), false)
+			if state != tt.step {
+				t.Errorf("outcome of a step = %s, want %s", state, tt.step)
+			}
+		})
+	}
+}
+
 // The request and its signal come after the job has failed, before that is
-// recorded: what is printed about the failure is between the two.
+// recorded: what is printed about the failure is between the two. Whoever asked
+// sees the job as cancelled.
 func TestRunThatFailsAsItIsAskedToStop(t *testing.T) {
 	r := newRunner(t)
 	id := mustCreate(t, r.store, Record{Job: Job{Kind: "other"}}).ID
@@ -258,7 +297,7 @@ func TestRunThatFailsAsItIsAskedToStop(t *testing.T) {
 	if err := r.Run(ctx, id); !errors.Is(err, ErrNotAllowed) {
 		t.Errorf("Run() = %v, want ErrNotAllowed", err)
 	}
-	wantState(t, r.store, id, StateFailed)
+	wantState(t, r.store, id, StateCancelled)
 }
 
 // The daemon can have given the job up while it ran, for one that was stuck.

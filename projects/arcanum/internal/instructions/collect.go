@@ -71,17 +71,23 @@ type collector struct {
 	gitRoots map[string]string
 	// configured holds the links on the way to the directories in opts.
 	configured map[string]bool
+	// resolvedHome is the home with symlinks followed.
+	resolvedHome string
+	// walks remembers what walkLinks found.
+	walks map[string]walked
 }
 
 func newCollector(ctx context.Context, opts Options) *collector {
 	c := &collector{
-		ctx:        ctx,
-		opts:       opts,
-		files:      map[string]*File{},
-		maxEntries: maxRuleEntries,
-		maxImports: maxImportsPerScope,
-		gitRoots:   map[string]string{},
-		configured: configuredLinks(opts),
+		ctx:          ctx,
+		opts:         opts,
+		files:        map[string]*File{},
+		maxEntries:   maxRuleEntries,
+		maxImports:   maxImportsPerScope,
+		gitRoots:     map[string]string{},
+		configured:   configuredLinks(opts),
+		resolvedHome: resolve(opts.Home),
+		walks:        map[string]walked{},
 	}
 	for _, repo := range opts.Repos {
 		if root := resolve(repo.Path); root != "" {
@@ -170,7 +176,7 @@ func (c *collector) newFile(s *scope, path string) *File {
 		Tools:    []Tool{},
 		Patterns: []string{},
 		path:     path,
-		resolved: resolve(path),
+		resolved: c.walkPath(path).resolved,
 	}
 	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
 		file.Bytes = info.Size()

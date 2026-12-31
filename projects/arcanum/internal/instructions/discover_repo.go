@@ -95,10 +95,11 @@ func (c *collector) memoryAtOrAbove(root string) bool {
 }
 
 // walk visits dir, whose path relative to the root is rel, and those below it,
-// leaving out other repositories and linked worktrees.
+// leaving out other repositories and linked worktrees. It stops once the
+// collector's context is done.
 func (w *repoWalk) walk(dir, rel string) {
 	w.dirs++
-	if w.dirs > maxRepoDirs {
+	if w.dirs > maxRepoDirs || w.c.ctx.Err() != nil {
 		return
 	}
 	entries, err := os.ReadDir(dir)
@@ -142,7 +143,7 @@ func (w *repoWalk) addClaude(dir, rel string) {
 	if claudeDir == filepath.Clean(w.c.opts.ClaudeDir) {
 		return
 	}
-	for _, p := range markdownFiles(filepath.Join(claudeDir, rulesDirName), markdownSuffix) {
+	for _, p := range w.c.markdownFiles(w.s, filepath.Join(claudeDir, rulesDirName), markdownSuffix) {
 		w.c.addInstructions(w.s, p, w.c.ruleEntry(w.s, p, rel))
 	}
 }
@@ -166,7 +167,7 @@ func (w *repoWalk) addCopilot(dir, rel string) {
 	if rel == "" {
 		w.c.addInstructions(w.s, filepath.Join(github, copilotFileName), always(ToolCopilot))
 	}
-	for _, p := range markdownFiles(filepath.Join(github, instructionsDirName), instructionsSuffix) {
+	for _, p := range w.c.markdownFiles(w.s, filepath.Join(github, instructionsDirName), instructionsSuffix) {
 		w.c.add(w.s, p, w.c.applyToEntry(w.s, p, rel))
 	}
 }

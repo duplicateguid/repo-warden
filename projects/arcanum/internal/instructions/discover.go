@@ -78,9 +78,10 @@ func (o Options) withDefaults() Options {
 }
 
 // Discover lists the homes, files and repositories. Findings are left empty.
-// It stops looking in further repositories once ctx is done.
+// It stops walking directories and looking in further repositories once ctx is
+// done, and the report is then incomplete.
 func Discover(ctx context.Context, opts Options) Report {
-	c := newCollector(opts.withDefaults())
+	c := newCollector(ctx, opts.withDefaults())
 	report := Report{
 		CheckedAt: c.opts.Now(),
 		Homes: map[Tool]ToolHome{

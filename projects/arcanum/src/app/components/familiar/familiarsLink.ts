@@ -14,7 +14,7 @@ export const FAMILIARS_TABS = ['sessions', 'instructions'] as const;
 export type FamiliarsTab = (typeof FAMILIARS_TABS)[number];
 
 export interface FamiliarsLinkFields {
-  /** The open tab. `state` to `row` are the Sessions tab's, `kind` to `file` the Instructions tab's. */
+  /** The open tab. `state` to `row` are the Sessions tab's, `kind` to `ignored` the Instructions tab's. */
   tab?: FamiliarsTab | null;
   /** Only worktrees in this state. */
   state?: WorktreeState | null;
@@ -31,6 +31,8 @@ export interface FamiliarsLinkFields {
   sel?: string | null;
   /** The file open in the dialog, by id. */
   file?: string | null;
+  /** Whether the files the active agent ignores are listed. */
+  ignored?: boolean | null;
 }
 
 export interface FamiliarsFilters {
@@ -43,6 +45,7 @@ export interface FamiliarsFilters {
   kind: InstructionFindingKind | null;
   sel: string | null;
   file: string | null;
+  ignored: boolean;
 }
 
 const DEFAULT_TAB: FamiliarsTab = 'sessions';
@@ -52,7 +55,9 @@ const DEFAULT_GROUP: FamiliarGroupBy = 'lineage';
  * among the faded rows that started them; this lists them together.
  */
 export const COUNTED_GROUP: FamiliarGroupBy = 'state';
-const FIELDS = ['tab', 'state', 'repo', 'group', 'q', 'row', 'kind', 'sel', 'file'] as const;
+const FIELDS = ['tab', 'state', 'repo', 'group', 'q', 'row', 'kind', 'sel', 'file', 'ignored'] as const;
+/** How a switch that is on is written. */
+const ON = '1';
 /** The values that a link leaves out. */
 const DEFAULTS: FamiliarsLinkFields = { tab: DEFAULT_TAB, group: DEFAULT_GROUP };
 
@@ -70,6 +75,7 @@ export function parseFamiliarsParams(params: URLSearchParams): FamiliarsFilters 
     kind: oneOf(INSTRUCTION_KINDS, params.get('kind')),
     sel: params.get('sel') || null,
     file: params.get('file') || null,
+    ignored: params.get('ignored') === ON,
   };
 }
 
@@ -81,8 +87,9 @@ export function parseFamiliarsParams(params: URLSearchParams): FamiliarsFilters 
 export function withFamiliarsParams(params: URLSearchParams, fields: FamiliarsLinkFields): URLSearchParams {
   const next = new URLSearchParams(params);
   for (const key of FIELDS) {
-    const value = fields[key];
-    if (value === undefined) continue;
+    const field = fields[key];
+    if (field === undefined) continue;
+    const value = field === true ? ON : field;
     if (!value || value === DEFAULTS[key]) next.delete(key);
     else next.set(key, value);
   }

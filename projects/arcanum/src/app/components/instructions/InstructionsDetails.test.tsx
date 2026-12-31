@@ -6,7 +6,17 @@ import { TABLE_REPORT, TABLE_REPOS } from './tableFixture';
 
 const show = (selected: string | null, report: InstructionsReport = TABLE_REPORT) => {
   const onOpenFile = vi.fn();
-  render(<InstructionsDetails report={report} repos={TABLE_REPOS} selected={selected} onOpenFile={onOpenFile} className="pane" />);
+  render(
+    <InstructionsDetails
+      report={report}
+      repos={TABLE_REPOS}
+      selected={selected}
+      onOpenFile={onOpenFile}
+      ignoredOpen={false}
+      onToggleIgnored={vi.fn()}
+      className="pane"
+    />,
+  );
   return onOpenFile;
 };
 const pane = () => screen.getByRole('complementary', { name: 'Instruction details' });
@@ -26,7 +36,11 @@ describe('InstructionsDetails', () => {
   });
 
   it('shows no Claude start or sessions where only Copilot is set up', () => {
-    show('kite', { ...TABLE_REPORT, homes: { claude: { found: false, dir: 'a' }, copilot: { found: true, dir: 'b' } } });
+    show('kite', {
+      ...TABLE_REPORT,
+      activeTool: 'copilot',
+      homes: { claude: { found: false, dir: 'a' }, copilot: { found: true, dir: 'b' } },
+    });
     expect(section('A session here starts with')).toHaveTextContent('Copilot');
     expect(section('A session here starts with')).not.toHaveTextContent('Claude');
     expect(pane()).not.toHaveTextContent('in 30 days');

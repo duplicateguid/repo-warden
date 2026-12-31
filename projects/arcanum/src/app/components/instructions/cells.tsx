@@ -1,8 +1,11 @@
 /** The pieces the Instructions tables and the details pane draw alike. */
+import { cn } from '@loom/utils';
 import type { InstructionFinding, InstructionTool } from '../../api/client';
 import { kindCounts, TOOL_LABELS } from './instructionRows';
 import { KindGlyph } from './KindGlyph';
 import { KIND_META } from './kindMeta';
+
+const MUTED = 'text-[var(--arc-text-muted)]';
 
 /** A kind's glyph beside its label, which is what assistive technology reads. */
 export function KindName({ kind, count = 1 }: Readonly<{ kind: InstructionFinding['kind']; count?: number }>) {
@@ -44,7 +47,7 @@ export function FindingSummary({ findings }: Readonly<{ findings: ReadonlyArray<
 const TOOL_MARKS: Record<InstructionTool, string> = { claude: 'C', copilot: 'Co' };
 
 /** A short mark for each tool, named in full for assistive technology. */
-export function ToolBadges({ tools }: Readonly<{ tools: ReadonlyArray<InstructionTool> }>) {
+export function ToolBadges({ tools, muted }: Readonly<{ tools: ReadonlyArray<InstructionTool>; muted?: boolean }>) {
   return (
     <span className="flex flex-wrap gap-1">
       {tools.map((tool) => (
@@ -53,7 +56,10 @@ export function ToolBadges({ tools }: Readonly<{ tools: ReadonlyArray<Instructio
           role="img"
           aria-label={TOOL_LABELS[tool]}
           title={TOOL_LABELS[tool]}
-          className="inline-flex h-[18px] min-w-[22px] items-center justify-center rounded border border-[var(--arc-border)] px-0.5 text-[10px] font-semibold text-[var(--arc-text-secondary)]"
+          className={cn(
+            'inline-flex h-[18px] min-w-[22px] items-center justify-center rounded border border-[var(--arc-border)] px-0.5 text-[10px] font-semibold text-[var(--arc-text-secondary)]',
+            muted && MUTED,
+          )}
         >
           {TOOL_MARKS[tool]}
         </span>
@@ -63,13 +69,21 @@ export function ToolBadges({ tools }: Readonly<{ tools: ReadonlyArray<Instructio
 }
 
 /** A file's name, which opens it. It takes the size of the text around it. */
-export function FileName({ name, id, onOpenFile }: Readonly<{ name: string; id: string; onOpenFile: (id: string) => void }>) {
+export function FileName({
+  name,
+  id,
+  onOpenFile,
+  muted,
+}: Readonly<{ name: string; id: string; onOpenFile: (id: string) => void; muted?: boolean }>) {
   return (
     <button
       type="button"
       data-file={id}
       onClick={() => onOpenFile(id)}
-      className="max-w-full truncate text-left font-medium [font-size:inherit] [line-height:inherit] text-[var(--arc-text-primary)] underline-offset-2 hover:underline"
+      className={cn(
+        'max-w-full truncate text-left font-medium [font-size:inherit] [line-height:inherit] text-[var(--arc-text-primary)] underline-offset-2 hover:underline',
+        muted && MUTED,
+      )}
     >
       {name}
     </button>

@@ -35,6 +35,7 @@ function requestCases(): ApiCallCase[] {
     { name: 'forceUpdate', call: () => api.forceUpdate(), expectedPath: '/update', expectedMethod: 'POST' },
     { name: 'getRefreshStatus', call: () => api.getRefreshStatus(), expectedPath: '/refresh-status' },
     { name: 'openTerminal', call: () => api.openTerminal(repoId), expectedPath: `/repos/${encodedRepoId}/terminal`, expectedMethod: 'POST' },
+    { name: 'openWorktreeInEditor', call: () => api.openWorktreeInEditor(repoId, '/elsewhere/wt'), expectedPath: `/repos/${encodedRepoId}/worktrees/open-in-editor`, expectedMethod: 'POST', expectedBody: { path: '/elsewhere/wt' } },
     { name: 'openRepoInEditor', call: () => api.openRepoInEditor(repoId), expectedPath: `/repos/${encodedRepoId}/open-in-editor`, expectedMethod: 'POST' },
     { name: 'openRepoInEditor on a path', call: () => api.openRepoInEditor(repoId, 'src/a.ts'), expectedPath: `/repos/${encodedRepoId}/open-in-editor`, expectedMethod: 'POST', expectedBody: { path: 'src/a.ts' } },
     { name: 'openTerminal in a worktree', call: () => api.openTerminal(repoId, '/worktree'), expectedPath: `/repos/${encodedRepoId}/terminal`, expectedMethod: 'POST', expectedBody: { path: '/worktree' } },

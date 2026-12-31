@@ -42,6 +42,22 @@ func TestReportActiveTool(t *testing.T) {
 	}
 }
 
+func TestActiveToolIsTheReports(t *testing.T) {
+	for _, dirs := range [][]string{nil, {claudeDirName}, {copilotDirName}, {claudeDirName, copilotDirName}} {
+		for _, configured := range []Tool{"", ToolClaude, ToolCopilot} {
+			f := newFixture(t)
+			for _, dir := range dirs {
+				f.write(dir+"/notes.md", "")
+			}
+			opts := Options{Home: f.home, AgentTool: configured}
+			want := Build(t.Context(), opts).ActiveTool
+			if got := ActiveTool(opts); got != want {
+				t.Errorf("%q with %q: ActiveTool() = %q, the report has %q", configured, dirs, got, want)
+			}
+		}
+	}
+}
+
 func TestFindingTool(t *testing.T) {
 	const secret = "key AKIA1234567890ABCDEF\n"
 	for _, test := range []struct {

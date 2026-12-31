@@ -97,12 +97,9 @@ func (c *collector) discover() Report {
 	report := Report{
 		CheckedAt:          c.opts.Now(),
 		WeightBudgetTokens: cmp.Or(c.opts.WeightBudgetTokens, DefaultWeightBudgetTokens),
-		Homes: map[Tool]ToolHome{
-			ToolClaude:  c.home(c.opts.ClaudeDir),
-			ToolCopilot: c.home(c.opts.CopilotDir),
-		},
-		Repos:    []Repo{},
-		Findings: []Finding{},
+		Homes:              c.homes(),
+		Repos:              []Repo{},
+		Findings:           []Finding{},
 	}
 	report.ActiveTool = activeTool(c.opts.AgentTool, report.Homes)
 	user := c.discoverUser()
@@ -153,6 +150,20 @@ func Build(ctx context.Context, opts Options) Report {
 func AnyToolHome(opts Options) bool {
 	opts = opts.withDefaults()
 	return isDir(opts.ClaudeDir) || isDir(opts.CopilotDir)
+}
+
+// ActiveTool is the tool that Report.ActiveTool would name, without looking at
+// anything but the two user directories.
+func ActiveTool(opts Options) Tool {
+	c := &collector{opts: opts.withDefaults()}
+	return activeTool(c.opts.AgentTool, c.homes())
+}
+
+func (c *collector) homes() map[Tool]ToolHome {
+	return map[Tool]ToolHome{
+		ToolClaude:  c.home(c.opts.ClaudeDir),
+		ToolCopilot: c.home(c.opts.CopilotDir),
+	}
 }
 
 func (c *collector) home(dir string) ToolHome {

@@ -21,6 +21,10 @@ func TestNamedTasksReadsCommandBlocksOnly(t *testing.T) {
 		{"cd with a continuation", "```sh\ncd web && \\\n  task a\n```", nil},
 		{"cd home", "```sh\ncd\ntask a\n```", nil},
 		{"cd in a span", "`cd web && task a` then `task b`", []string{"b"}},
+		{"pushd with a task after it", "```sh\npushd docs && task gone\n```", nil},
+		{"popd on its own line", "```sh\ntask a\npopd\ntask b\n```", []string{"a"}},
+		{"pushd in a span", "`pushd docs && task a` then `task b`", []string{"b"}},
+		{"pushd in a word", "```sh\nmypushd\ntask a\n```", []string{"a"}},
 		{"not cd", "```sh\nabcd\ntask a\n```", []string{"a"}},
 		{"windows line ends", "```sh\r\ncd web\r\n```\r\n`task b`\r\n", []string{"b"}},
 	}

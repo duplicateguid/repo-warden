@@ -57,7 +57,7 @@ With `{ "path": "~/Git" }`, scans that directory and remembers it as a scan root
 { "found": 25, "added": 3, "removed": 1, "repos": ["/home/user/Git/project-alpha"], "missing": [] }
 ```
 
-Afterwards a security scan is queued for each repository found that was never scanned or whose last scan failed.
+Afterwards a security scan is queued for each repository found that was never scanned or whose last scan failed, and the [instruction files](../instructions/) are listed again.
 
 `missing` lists roots that no longer exist; their repositories are kept. `400` when the path is not a directory, no root is configured, or no root exists.
 

@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"udit.ca/arcanum/internal/cantrip"
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/jobs"
 )
@@ -42,5 +43,10 @@ func runJob(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	tracked := func(path string) bool { return slices.Contains(cfg.RepoPaths(), path) }
-	return jobs.NewRunner(jobs.NewStore(), tracked, jobs.NotifyDaemon(cfg), out).Run(ctx, args[0])
+	runner := jobs.NewRunner(jobs.NewStore(), tracked, jobs.NotifyDaemon(cfg), out)
+	runner.UseCantrips(func(name string) (config.Cantrip, bool) {
+		c, ok := cantrip.MergeWithCore(cfg.Cantrips)[name]
+		return c, ok
+	})
+	return runner.Run(ctx, args[0])
 }

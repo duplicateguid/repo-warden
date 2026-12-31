@@ -2,7 +2,7 @@
 // To change it, edit the Go source and run `task generate-types`.
 
 /** `JobKind` says what a job does, and so which code runs it. */
-export type JobKind = 'command';
+export type JobKind = 'command' | 'cantrip';
 
 /** `JobState` is where a job, or one of its steps, is in its life. */
 export type JobState = 'queued' | 'running' | 'done' | 'failed' | 'cancelled' | 'interrupted';

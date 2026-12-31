@@ -109,6 +109,7 @@ var typeFiles = []outputFile{
 	{name: "plugins", types: []entry{
 		{"config.Cantrip", "Cantrip"},
 		{"cantrip.Result", "CantripResult"},
+		{"server.cantripRunResponse", "CantripRunResponse"},
 		{"server.runeListEntry", "RuneInfo"},
 		{"server.srcInfo", "PluginSource"},
 		{"server.aspectListEntry", "AspectInfo"},

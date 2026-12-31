@@ -20,8 +20,9 @@ var (
 	ErrTooMany = errors.New("too many jobs in the repository")
 )
 
-// commandTimeout is how long a command may run. It is there for one that hangs,
-// which would keep its slot in the group, so it is far above what a build takes.
+// commandTimeout is how long a command or a cantrip may run. It is there for one
+// that hangs, which would keep its slot in the group, so it is far above what a
+// build takes.
 const commandTimeout = time.Hour
 
 // kind is what there is to know about the jobs of one Kind.
@@ -35,7 +36,7 @@ type kind struct {
 	perRepo int
 	// check fails with ErrNotAllowed for an input that may not run. It is asked
 	// when a job is made and again before it runs.
-	check func(rec *Record) error
+	check func(rec *Record, find FindCantrip) error
 	// run does the work, in the process of the runner.
 	run func(ctx context.Context, run *Run) error
 }
@@ -49,13 +50,20 @@ var kinds = map[Kind]kind{
 		check:    checkCommand,
 		run:      runCommand,
 	},
+	KindCantrip: {
+		group:    pueue.GroupCommands,
+		parallel: MaxCommands,
+		perRepo:  MaxCommandsPerRepo,
+		check:    checkCantrip,
+		run:      runCantrip,
+	},
 }
 
 // Tracked reports whether Arcanum manages the repository at a path.
 type Tracked func(repoPath string) bool
 
 // allowedKind returns the kind of a job that may run.
-func allowedKind(rec *Record, tracked Tracked) (kind, error) {
+func allowedKind(rec *Record, tracked Tracked, find FindCantrip) (kind, error) {
 	k, ok := kinds[rec.Kind]
 	if !ok {
 		return kind{}, fmt.Errorf("%w: no jobs of kind %q", ErrNotAllowed, rec.Kind)
@@ -63,7 +71,7 @@ func allowedKind(rec *Record, tracked Tracked) (kind, error) {
 	if err := checkRepo(rec, tracked); err != nil {
 		return kind{}, err
 	}
-	return k, k.check(rec)
+	return k, k.check(rec, find)
 }
 
 // checkRepo fails unless a job has a repository that Arcanum manages, or none.
@@ -113,7 +121,7 @@ func commandInput(rec *Record) (string, error) {
 	return input.Command, nil
 }
 
-func checkCommand(rec *Record) error {
+func checkCommand(rec *Record, _ FindCantrip) error {
 	_, err := commandInput(rec)
 	return err
 }

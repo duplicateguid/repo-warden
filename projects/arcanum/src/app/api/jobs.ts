@@ -1,5 +1,5 @@
-import { authHeaders, fetchWithAuth } from '../lib/authToken';
-import { API_BASE, request } from './request';
+import { authHeaders, fetchWithAuth, HTTP_UNAUTHORIZED } from '../lib/authToken';
+import { API_BASE, ApiError, request } from './request';
 import { isSSEHeartbeat, parseSSEFrame } from './security';
 import type { Job, JobOutputLine, JobRuntime, JobsResponse } from './types/jobs';
 
@@ -8,9 +8,9 @@ const jobPath = (id: string) => `${JOBS_PATH}/${encodeURIComponent(id)}`;
 const FRAME_END = '\n\n';
 
 export const jobsApi = {
-  /** The unfinished jobs and those that ended lately, newest first. */
-  listJobs(): Promise<JobsResponse> {
-    return request<JobsResponse>(JOBS_PATH);
+  /** The unfinished jobs and those that ended lately, newest first: of one repository, or all. */
+  listJobs(repoId?: string): Promise<JobsResponse> {
+    return request<JobsResponse>(repoId ? `${JOBS_PATH}?repo=${encodeURIComponent(repoId)}` : JOBS_PATH);
   },
 
   getJobRuntime(): Promise<JobRuntime> {
@@ -25,6 +25,21 @@ export const jobsApi = {
   /** Dismisses a job that has ended, with its output. */
   deleteJob(id: string): Promise<void> {
     return request<void>(jobPath(id), { method: 'DELETE' });
+  },
+
+  /**
+   * Opens the event stream of what a job prints, from a byte offset on. A stream
+   * that ends with neither a `done` nor an `error` event was cut off: open it
+   * again from the last offset.
+   */
+  async openJobOutput(id: string, from: number, signal?: AbortSignal): Promise<Response> {
+    const res = await fetchWithAuth(`${API_BASE}${jobPath(id)}/output?from=${from}`, {
+      headers: authHeaders(),
+      signal,
+    });
+    if (res.ok) return res;
+    const body = await res.json().catch(() => ({}));
+    throw new ApiError(res.status, body.error || res.statusText);
   },
 };
 
@@ -102,15 +117,14 @@ async function readStream(body: ReadableStream<Uint8Array>, handlers: JobOutputH
   }
 }
 
-async function refusal(res: Response): Promise<string> {
-  const body = await res.json().catch(() => ({}));
-  return body.error || res.statusText;
-}
-
-async function follow(url: string, signal: AbortSignal, handlers: JobOutputHandlers): Promise<void> {
-  const res = await fetchWithAuth(url, { headers: authHeaders(), signal });
-  if (!res.ok) {
-    handlers.onError(await refusal(res));
+async function follow(id: string, from: number, signal: AbortSignal, handlers: JobOutputHandlers): Promise<void> {
+  let res: Response;
+  try {
+    res = await jobsApi.openJobOutput(id, from, signal);
+  } catch (err) {
+    // A daemon that restarted has a new token, which the next attempt may get.
+    if (!(err instanceof ApiError) || err.status === HTTP_UNAUTHORIZED) throw err;
+    handlers.onError(err.message);
     return;
   }
   const finished = res.body ? await readStream(res.body, handlers) : false;
@@ -123,8 +137,7 @@ async function follow(url: string, signal: AbortSignal, handlers: JobOutputHandl
  */
 export function streamJobOutput(id: string, from: number, handlers: JobOutputHandlers): () => void {
   const controller = new AbortController();
-  const url = `${API_BASE}${jobPath(id)}/output?from=${from}`;
-  follow(url, controller.signal, handlers).catch(() => {
+  follow(id, from, controller.signal, handlers).catch(() => {
     if (!controller.signal.aborted) handlers.onCut();
   });
   return () => controller.abort();

@@ -351,8 +351,11 @@ export function repoIdFromPath(pathname: string): string | null {
   return first === REPO_ROUTE && id ? decodeURIComponent(id) : null;
 }
 
+/** What the command of every fleet run begins with. */
+export const FLEET_RUN_PREFIX = 'arc cantrip run ';
+
 /** The terminal command for a fleet run the dashboard has already confirmed. */
 export function fleetRunCommand(name: string, confirmed?: boolean): string {
   // The CLI prompts for cantrips marked confirm; the UI has asked already.
-  return `arc cantrip run ${name}${confirmed ? ' --yes' : ''}`;
+  return `${FLEET_RUN_PREFIX}${name}${confirmed ? ' --yes' : ''}`;
 }

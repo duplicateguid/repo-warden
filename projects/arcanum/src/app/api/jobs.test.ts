@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { expectLastFetch, mockJsonResponse, stubFetch } from './clientFixture';
+import { api, ApiError } from './client';
+import { encodedRepoId, expectLastFetch, mockJsonResponse, repoId, stubFetch } from './clientFixture';
 import { jobsApi, streamJobOutput, type JobOutputHandlers } from './jobs';
 
 const handlers = (): JobOutputHandlers => ({ onLines: vi.fn(), onDone: vi.fn(), onError: vi.fn(), onCut: vi.fn(), onHeartbeat: vi.fn() });
@@ -107,5 +108,44 @@ describe('streamJobOutput', () => {
     close();
     await settled();
     expect(got.onCut).not.toHaveBeenCalled();
+  });
+
+  it('takes a refused token for a cut, since a restarted daemon has a new one', async () => {
+    stubFetch(mockJsonResponse({}, { ok: false, status: 401, statusText: 'Unauthorized' }));
+    const got = handlers();
+    streamJobOutput('j1', 0, got);
+    await settled();
+    expect(got.onCut).toHaveBeenCalledOnce();
+    expect(got.onError).not.toHaveBeenCalled();
+  });
+});
+
+describe('the jobs of the api', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ['of a repository', repoId, `/jobs?repo=${encodedRepoId}`],
+    ['of all', undefined, '/jobs'],
+  ])('lists the jobs %s', async (_name, id, path) => {
+    stubFetch(mockJsonResponse({ jobs: [] }));
+    expect(await api.listJobs(id)).toEqual({ jobs: [] });
+    expectLastFetch(path);
+  });
+
+  it('opens the output of a job from an offset', async () => {
+    const response = mockJsonResponse();
+    stubFetch(response);
+    expect(await api.openJobOutput('a/b', 7)).toBe(response);
+    expectLastFetch('/jobs/a%2Fb/output?from=7');
+  });
+
+  it.each([
+    ['its reason', { error: 'job not found' }, 'job not found'],
+    ['the status text without one', {}, 'Not Found'],
+  ])('fails with %s', async (_name, body, message) => {
+    stubFetch(mockJsonResponse(body, { ok: false, status: 404, statusText: 'Not Found' }));
+    const failed = api.openJobOutput('x', 0);
+    await expect(failed).rejects.toBeInstanceOf(ApiError);
+    await expect(failed).rejects.toMatchObject({ status: 404, message });
   });
 });

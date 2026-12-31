@@ -6,7 +6,12 @@ import type { StreamCommandOptions, StreamResult } from '../lib/command-stream';
 
 const commandStreamMocks = vi.hoisted(() => ({
   streamCommand: vi.fn(),
+  followCommand: vi.fn(),
+  listJobs: vi.fn(),
+  refreshJobs: vi.fn(),
 }));
+
+vi.mock('./jobs/jobStore', () => ({ refreshJobs: commandStreamMocks.refreshJobs }));
 
 const sheetMocks = vi.hoisted(() => ({
   lastInteractEvent: undefined as { preventDefault: ReturnType<typeof vi.fn> } | undefined,
@@ -79,8 +84,12 @@ vi.mock('./SessionOutputPane', () => ({
   ),
 }));
 
+vi.mock('../api/client', () => ({ api: { listJobs: commandStreamMocks.listJobs } }));
+
 vi.mock('../lib/command-stream', () => ({
   streamCommand: commandStreamMocks.streamCommand,
+  followCommand: commandStreamMocks.followCommand,
+  resumedCommandLine: (job: { label: string }) => ({ text: `$ ${job.label}`, stream: 'command' }),
   nowTimestamp: () => '12:34:56',
   buildStreamCallbacks: (setOutput: (fn: (prev: OutputLine[]) => OutputLine[]) => void) => ({
     onOutput: (text: string, stream: string) => setOutput(prev => [...prev, { text, stream }]),
@@ -100,7 +109,68 @@ describe('FleetPane', () => {
   beforeEach(() => {
     commandStreamMocks.streamCommand.mockReset();
     commandStreamMocks.streamCommand.mockResolvedValue(resolvedStreamResult());
+    commandStreamMocks.followCommand.mockReset();
+    commandStreamMocks.listJobs.mockReset().mockResolvedValue({ jobs: [] });
     sheetMocks.lastInteractEvent = undefined;
+  });
+
+  const fleetJob = { id: 'job-1', kind: 'command', label: 'arc cantrip run prune', state: 'running' };
+
+  it('picks up a fleet run from before the page was loaded, and asks to be opened', async () => {
+    // Newer, and shown by the clusters view.
+    commandStreamMocks.listJobs.mockResolvedValue({ jobs: [{ ...fleetJob, id: 'job-2', label: 'kubectl get pods' }, fleetJob] });
+    commandStreamMocks.followCommand.mockImplementation(async (options: StreamCommandOptions) => {
+      options.onOutput?.('pruned', 'stdout');
+      return resolvedStreamResult();
+    });
+    const onResume = vi.fn();
+
+    render(<FleetPane open onClose={vi.fn()} onResume={onResume} />);
+
+    expect(await screen.findByText('pruned')).toBeInTheDocument();
+    expect(screen.getByText('$ arc cantrip run prune')).toBeInTheDocument();
+    expect(commandStreamMocks.followCommand).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ job: fleetJob }));
+    expect(onResume).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByTestId('running-state')).toHaveTextContent('idle'));
+  });
+
+  it('reads the jobs again once a command is started as one', async () => {
+    commandStreamMocks.streamCommand.mockImplementation(async (options: StreamCommandOptions) => {
+      options.onJob?.();
+      return resolvedStreamResult();
+    });
+
+    render(<FleetPane open onClose={vi.fn()} pendingCommand="first" />);
+
+    await waitFor(() => expect(commandStreamMocks.refreshJobs).toHaveBeenCalledTimes(1));
+  });
+
+  it('drops a command picked while a resumed run shows, and says so', async () => {
+    commandStreamMocks.listJobs.mockResolvedValue({ jobs: [fleetJob] });
+    let finish!: (value: StreamResult) => void;
+    commandStreamMocks.followCommand.mockReturnValue(new Promise<StreamResult>((resolve) => { finish = resolve; }));
+    const onCommandConsumed = vi.fn();
+    const { rerender } = render(<FleetPane open onClose={vi.fn()} onCommandConsumed={onCommandConsumed} />);
+    expect(await screen.findByText('$ arc cantrip run prune')).toBeInTheDocument();
+
+    rerender(<FleetPane open onClose={vi.fn()} pendingCommand="arc cantrip run gc" onCommandConsumed={onCommandConsumed} />);
+
+    expect(screen.getByText('Not started: arc cantrip run gc (a run is already in progress)')).toHaveAttribute('data-stream', 'stderr');
+    expect(onCommandConsumed).toHaveBeenCalledTimes(1);
+    await act(async () => finish(resolvedStreamResult()));
+    expect(commandStreamMocks.streamCommand).not.toHaveBeenCalled();
+  });
+
+  it('picks nothing up once a command was started here', async () => {
+    let arrive!: (value: unknown) => void;
+    commandStreamMocks.listJobs.mockReturnValue(new Promise((resolve) => { arrive = resolve; }));
+    commandStreamMocks.streamCommand.mockImplementation(() => new Promise<StreamResult>(() => {}));
+
+    render(<FleetPane open onClose={vi.fn()} pendingCommand="arc cantrip run prune" />);
+    await act(async () => arrive({ jobs: [fleetJob] }));
+
+    expect(commandStreamMocks.streamCommand).toHaveBeenCalledTimes(1);
+    expect(commandStreamMocks.followCommand).not.toHaveBeenCalled();
   });
 
   it('renders nothing meaningful while closed', () => {

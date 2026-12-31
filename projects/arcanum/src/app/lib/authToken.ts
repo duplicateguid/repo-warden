@@ -9,7 +9,7 @@
 const AUTH_TOKEN_META_NAME = 'arc-auth-token';
 const AUTH_TOKEN_SELECTOR = `meta[name="${AUTH_TOKEN_META_NAME}"]`;
 const AUTHORIZATION_HEADER = 'Authorization';
-const HTTP_UNAUTHORIZED = 401;
+export const HTTP_UNAUTHORIZED = 401;
 const INDEX_PATH = '/';
 
 let refreshInFlight: Promise<boolean> | null = null;

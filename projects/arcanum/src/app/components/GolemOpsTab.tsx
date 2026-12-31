@@ -1,11 +1,14 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Hammer, Rocket, ShieldCheck, ChevronDown } from 'lucide-react';
 import type { Repository } from './RepoCard';
 import { api, type GolemCluster } from '../api/client';
 import { Checkbox } from './Checkbox';
 import { SessionOutputPane } from './SessionOutputPane';
+import { refreshJobs } from './jobs/jobStore';
 import { useSessionOutput } from '../hooks/useSessionOutput';
-import { streamCommand, buildStreamCallbacks, nowTimestamp } from '../lib/command-stream';
+import { useResumedCommand } from '../hooks/useResumedCommand';
+import { streamCommand, followCommand, buildStreamCallbacks, nowTimestamp, resumedCommandLine, type StreamResult } from '../lib/command-stream';
+import type { OutputLine } from '../lib/session-output';
 import { UNKNOWN_CAUSE, errorMessage } from '../lib/errorMessage';
 
 interface CommandDef {
@@ -64,6 +67,41 @@ export function GolemOpsTab({ repo }: Readonly<{ repo: Repository }>) {
       .catch(() => { /* golem not configured — that's fine */ });
   }, []);
 
+  // Read by the look for a command to resume, which outlasts a render.
+  const busy = useRef(false);
+
+  const show = async (command: string, source: string, line: OutputLine, stream: () => Promise<StreamResult>) => {
+    busy.current = true;
+    setOutput(prev => [...prev, line]);
+    setRunning(true);
+    try {
+      const result = await stream();
+      // Without an ID the command never finished, and the server recorded nothing.
+      if (result.entryId) appendEntry({
+        id: result.entryId,
+        timestamp: new Date().toISOString(),
+        tab: 'golem',
+        command,
+        output: result.output,
+        exit_code: result.exitCode,
+        duration: result.duration,
+        source,
+      });
+    } catch (err) {
+      setOutput(prev => [...prev, { text: `Error: ${errorMessage(err, UNKNOWN_CAUSE)}`, stream: 'stderr' }]);
+    } finally {
+      busy.current = false;
+      setRunning(false);
+    }
+  };
+
+  // A job does not say what started it. Only this tab runs commands in a repository.
+  useResumedCommand({
+    repoId: repo.id,
+    picks: () => !busy.current,
+    resume: (job, signal) => show(job.label, '', resumedCommandLine(job), () => followCommand({ job, signal, ...callbacks })),
+  });
+
   const runCommand = useCallback(async (baseCmd: string) => {
     if (running) return;
 
@@ -78,33 +116,14 @@ export function GolemOpsTab({ repo }: Readonly<{ repo: Repository }>) {
     const action = baseCmd.replace('gol ', '').replaceAll(' ', ':');
     const source = `golem:${action}`;
 
-    setOutput(prev => [...prev, { text: `$ ${cmd}`, stream: 'command', timestamp: nowTimestamp() }]);
-    setRunning(true);
-
-    try {
-      const result = await streamCommand({
-        command: cmd,
-        repo: repo.path,
-        tab: 'golem',
-        source,
-        ...callbacks,
-      });
-      // Without an ID the command never finished, and the server recorded nothing.
-      if (result.entryId) appendEntry({
-        id: result.entryId,
-        timestamp: new Date().toISOString(),
-        tab: 'golem',
-        command: cmd,
-        output: result.output,
-        exit_code: result.exitCode,
-        duration: result.duration,
-        source,
-      });
-    } catch (err) {
-      setOutput(prev => [...prev, { text: `Error: ${errorMessage(err, UNKNOWN_CAUSE)}`, stream: 'stderr' }]);
-    } finally {
-      setRunning(false);
-    }
+    await show(cmd, source, { text: `$ ${cmd}`, stream: 'command', timestamp: nowTimestamp() }, () => streamCommand({
+      command: cmd,
+      repo: repo.path,
+      tab: 'golem',
+      source,
+      ...callbacks,
+      onJob: () => void refreshJobs(),
+    }));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running, skipValidation, selectedCluster, repo.path]);
 

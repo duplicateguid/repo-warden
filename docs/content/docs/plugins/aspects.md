@@ -201,7 +201,7 @@ In `RepoDetailContent.tsx` (the presentational tabs rendered full-page by the `/
 If the aspect depends on an external CLI tool:
 
 1. **Add detection** in `server.go` — use `lookPathFn("my-tool", shellenv.ExpandedPath())` in the `New()` constructor and inject a `HasMyTool` field into repo API responses (`repo_handlers.go`).
-2. **Allow the command** in `command_runner.go` — add `"my-tool "` to `allowedCommandPrefixes`.
+2. **Allow the command** in `internal/jobs/command.go` — add `"my-tool "` to `allowedCommandPrefixes`.
 3. **Generate the frontend types** — give the Go field a `json:"hasMyTool"` tag and run `task generate-types`; `Repository` then has it.
 
 ### 5. Bundle the Aspect with Arcanum (Optional)

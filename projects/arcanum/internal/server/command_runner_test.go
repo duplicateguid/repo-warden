@@ -2,72 +2,19 @@ package server
 
 import (
 	"bufio"
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/git"
-	"udit.ca/arcanum/internal/shellenv"
 )
-
-func TestIsCommandAllowed(t *testing.T) {
-	tests := []struct {
-		cmd  string
-		want bool
-	}{
-		{"arc rune list", true},
-		{"arc cantrip run lint", true},
-		{"git status", true},
-		{"git log --oneline -10", true},
-		{"git diff HEAD", true},
-		{"git branch -a", true},
-		{"gol validate security", true},
-		{"gol build go", true},
-		{"kubectl get pods -A", true},
-		{"kubectl logs my-pod -n default", true},
-		{"helm list -A -o json", true},
-		{"helm status my-release", true},
-		{"rm -rf /", false},
-		{"curl http://evil.com", false},
-		{"bash -c 'echo pwned'", false},
-		{"", false},
-		{"git status\nrm -rf /", false},
-		{"git status\r\ncurl http://evil.com", false},
-		{"git status\x00rm -rf /", false},
-		{"git status; rm -rf /", false},
-		{"git status && rm -rf /", false},
-		{"git status | sh", false},
-		{"git status $(rm -rf /)", false},
-		{"git status <(rm -rf /)", false},
-		{"git status >(cat)", false},
-		{"git log `rm -rf /`", false},
-		{"  git status", true},
-		// Prefix-lookalikes must not slip past the allow-list: a trusted prefix
-		// has to match at a token boundary, not merely as a leading substring.
-		{"gitstatus", false},
-		{"git", false},
-		{"git-crypt unlock", false},
-		{"gol", false},
-		{"kubect get pods", false},
-		{"arcane cast", false},
-	}
-
-	for _, tt := range tests {
-		got := isCommandAllowed(tt.cmd)
-		if got != tt.want {
-			t.Errorf("isCommandAllowed(%q) = %v, want %v", tt.cmd, got, tt.want)
-		}
-	}
-}
 
 // parseSSE parses an SSE response body into events (event type + decoded data).
 type sseEvent struct {
@@ -530,40 +477,5 @@ func TestHandleCommandRun_RateLimited(t *testing.T) {
 
 	if resp2.StatusCode != http.StatusOK {
 		t.Fatalf("expected 200 after release, got %d", resp2.StatusCode)
-	}
-}
-
-// buildCommandRunCmd is the central place where the Windows shell fix takes
-// effect for user-run commands. Without this test the suite would still pass if
-// it reverted to a bare "bash -l -c", which fails on Windows because the bare
-// name resolves to WSL's bash.
-func TestBuildCommandRunCmd(t *testing.T) {
-	dir := t.TempDir()
-	body := commandRunRequest{Command: "gol validate security", Repo: dir}
-
-	cmd := buildCommandRunCmd(context.Background(), body)
-
-	if got, want := cmd.Path, shellenv.Path(); got != want && filepath.Base(got) != filepath.Base(want) {
-		t.Fatalf("cmd.Path = %q, want the shellenv shell %q", got, want)
-	}
-	wantArgs := append([]string{shellenv.Path()}, shellenv.Args(body.Command)...)
-	if !slices.Equal(cmd.Args, wantArgs) {
-		t.Fatalf("cmd.Args = %v, want %v", cmd.Args, wantArgs)
-	}
-	if cmd.Dir != dir {
-		t.Fatalf("cmd.Dir = %q, want %q", cmd.Dir, dir)
-	}
-
-	var gotPath, gotRepo bool
-	for _, e := range cmd.Env {
-		if strings.HasPrefix(e, "PATH=") {
-			gotPath = true
-		}
-		if e == "ARCANUM_REPO_PATH="+dir {
-			gotRepo = true
-		}
-	}
-	if !gotPath || !gotRepo {
-		t.Fatalf("cmd.Env = %v, want PATH and ARCANUM_REPO_PATH entries", cmd.Env)
 	}
 }

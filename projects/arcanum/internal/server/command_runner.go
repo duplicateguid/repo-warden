@@ -10,24 +10,14 @@ import (
 	"net/http"
 	"os/exec"
 	"strconv"
-	"strings"
 	"time"
 
 	"udit.ca/arcanum/internal/boundedexec"
 	"udit.ca/arcanum/internal/git"
+	"udit.ca/arcanum/internal/jobs"
 	"udit.ca/arcanum/internal/notification"
 	"udit.ca/arcanum/internal/session"
-	"udit.ca/arcanum/internal/shellenv"
 )
-
-// allowedCommandPrefixes lists the tools the command runner accepts.
-var allowedCommandPrefixes = []string{
-	"arc ",
-	"git ",
-	"gol ",
-	"kubectl ",
-	"helm ",
-}
 
 // longCommandThreshold is the minimum duration before a command-complete
 // notification is emitted. Short commands do not generate events.
@@ -48,36 +38,6 @@ const (
 	// os/exec does for one that a signal ended.
 	exitCodeStopped = -1
 )
-
-// isCommandAllowed reports whether cmd may be executed by the command runner: it
-// must begin with one of the listed prefixes and contain no NUL, newline, ; | &
-// backtick, or opener $( <( >(.
-//
-// This is not a security boundary, only a check against mistakes: arguments are
-// not inspected, and an allowed tool can run any program. The auth token and the
-// Host and Origin checks protect this endpoint, as they do the terminal (ADR 007).
-func isCommandAllowed(cmd string) bool {
-	if strings.ContainsAny(cmd, "\x00\n\r") {
-		return false
-	}
-	if containsShellControl(cmd) {
-		return false
-	}
-	trimmed := strings.TrimSpace(cmd)
-	for _, prefix := range allowedCommandPrefixes {
-		if strings.HasPrefix(trimmed, prefix) {
-			return true
-		}
-	}
-	return false
-}
-
-func containsShellControl(cmd string) bool {
-	if strings.ContainsAny(cmd, ";|&`") {
-		return true
-	}
-	return strings.Contains(cmd, "$(") || strings.Contains(cmd, "<(") || strings.Contains(cmd, ">(")
-}
 
 // commandRunRequest is the decoded body of a command-run request.
 type commandRunRequest struct {
@@ -125,7 +85,7 @@ func (s *Server) handleCommandRun(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	start := time.Now()
-	running, err := startCommand(buildCommandRunCmd(ctx, body))
+	running, err := startCommand(jobs.ShellCommand(ctx, body.Repo, body.Command))
 	if err != nil {
 		sendSSEEvent(w, flusher, "error", map[string]string{"message": err.Error()})
 		return
@@ -159,7 +119,7 @@ func decodeCommandRequest(w http.ResponseWriter, r *http.Request) (commandRunReq
 		writeJSON(w, http.StatusBadRequest, errorBody("command and repo are required"))
 		return body, false
 	}
-	if !isCommandAllowed(body.Command) {
+	if !jobs.CommandAllowed(body.Command) {
 		writeJSON(w, http.StatusForbidden, errorBody("command not allowed"))
 		return body, false
 	}
@@ -195,26 +155,6 @@ func setupCommandSSE(w http.ResponseWriter) (http.Flusher, bool) {
 	w.Header().Set("X-Accel-Buffering", "no")
 
 	return flusher, true
-}
-
-// buildCommandRunCmd constructs the command for the request. The shell and all
-// that it started end with ctx. They are asked to stop first, so that git removes
-// its lock files.
-//
-// POSIX hosts get a login shell, since the daemon's environment lacks what the
-// user's profile sets (REGISTRY_USERNAME, DOCKER_HOST, KUBECONFIG). Windows does
-// not: see package shellenv.
-//
-// body.Command is a shell command line by design, so it is not escaped; see
-// isCommandAllowed.
-func buildCommandRunCmd(ctx context.Context, body commandRunRequest) *boundedexec.Cmd {
-	cmd := boundedexec.Command(ctx, shellenv.Path(), shellenv.Args(body.Command)...).TerminateFirst().KillGroup()
-	cmd.Dir = body.Repo
-
-	// Start from the user's login shell env; layer on extras
-	env := shellenv.CommandEnv(shellenv.ExpandedPath())
-	cmd.Env = append(env, fmt.Sprintf("ARCANUM_REPO_PATH=%s", body.Repo))
-	return cmd
 }
 
 // runningCommand is a command that has started. output has what it writes and

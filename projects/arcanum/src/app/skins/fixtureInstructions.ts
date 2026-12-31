@@ -23,6 +23,7 @@ export const FIXTURE_INSTRUCTIONS: InstructionsReport = {
     copilot: { found: false, dir: '~/.copilot' },
   },
   alwaysLoadedTokens: { claude: 1234, copilot: 0 },
+  weightBudgetTokens: 8000,
   userPartial: false,
   files: [
     userFile('file-main', 'CLAUDE.md', 1000),

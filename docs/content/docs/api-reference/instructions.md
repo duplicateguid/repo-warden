@@ -24,6 +24,7 @@ GET /api/instructions
     "copilot": { "found": false, "dir": "~/.copilot" }
   },
   "alwaysLoadedTokens": { "claude": 2048, "copilot": 0 },
+  "weightBudgetTokens": 8000,
   "userPartial": false,
   "files": [{
     "id": "5f2b0c9a1d3e4f60718293a4b5c6d7e8",
@@ -53,6 +54,7 @@ GET /api/instructions
 |-------|---------|
 | `homes` | Each tool's user directory, and whether it exists |
 | `alwaysLoadedTokens` | For each tool, about how many tokens your own, user-level files start a session with, their imports included wherever those are, a file reached by two names counted once. The `weight` finding and the tab's headline use it |
+| `weightBudgetTokens` | The budget that `alwaysLoadedTokens` is held against for the `weight` finding: [`instructions.weight_budget_tokens`](../configuration/#update) |
 | `files[].repoId` | The innermost repository whose directory the file's path is in; empty for any other file, which counts as yours. The tools' user directories are yours even when one of them is a tracked repository |
 | `files[].loads` | `always`, `paths` (for files that match `patterns`), `import` (another file imports it; with no `tools`, only files of other repositories or of yours do) or `local` (`CLAUDE.local.md`) |
 | `files[].linkTarget` | The file an edit changes, when this one is a symbolic link or is reached through one, with `~` for the home directory; for a link to nothing, what it names. Otherwise empty |

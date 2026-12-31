@@ -174,6 +174,9 @@ type Report struct {
 	// AlwaysLoadedTokens estimates, for each tool, the user-level text its
 	// sessions start with, a file reached by two names counted once.
 	AlwaysLoadedTokens map[Tool]int `json:"alwaysLoadedTokens"`
+	// WeightBudgetTokens is the budget that the Weight rule held that text
+	// against: instructions.weight_budget_tokens.
+	WeightBudgetTokens int `json:"weightBudgetTokens"`
 	Files              []File       `json:"files"`
 	Repos              []Repo       `json:"repos"`
 	Findings           []Finding    `json:"findings"`

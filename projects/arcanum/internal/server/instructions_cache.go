@@ -149,6 +149,7 @@ func (s *Server) buildInstructions(ctx context.Context, paths []string) (instruc
 	if err != nil {
 		return instructions.Report{}, err
 	}
+	s.readConfig(func() { opts.WeightBudgetTokens = s.cfg.Instructions.WeightBudgetTokens })
 	for _, path := range paths {
 		if isExistingDir(path) {
 			opts.Repos = append(opts.Repos, instructions.RepoInput{ID: git.PathToID(path), Path: path})

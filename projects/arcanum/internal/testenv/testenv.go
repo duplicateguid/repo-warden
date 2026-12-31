@@ -1,4 +1,5 @@
-// Package testenv keeps a test run away from the user's own files and agents.
+// Package testenv keeps a test run away from the user's own files, agents,
+// services and job queue.
 //
 // Arcanum resolves its configuration, state and cache from the home directory,
 // which on a developer's machine is shared with the running daemon. Every test
@@ -44,7 +45,10 @@ var overrideEnv = []string{
 
 // blockedCommands are replaced by stand-ins that fail at once. A test that
 // needs one to answer puts its own stand-in ahead of these.
-var blockedCommands = []string{"gh", "copilot", "claude", "codex", "xdg-open", "open"}
+var blockedCommands = []string{
+	"gh", "copilot", "claude", "codex", "xdg-open", "open",
+	"pueue", "pueued", "systemctl", "systemd-run",
+}
 
 // Run isolates the process, runs the package's tests and exits.
 func Run(m *testing.M) {
@@ -63,7 +67,8 @@ func run(isolate func() (func(), error), tests func() int) int {
 }
 
 // Isolate points HOME and the XDG directories at a new temporary directory and
-// hides the user's agent CLIs. The returned function removes the directory.
+// hides the commands that reach the user's accounts, desktop, services and job
+// queue. The returned function removes the directory.
 // It does nothing in a process started by an already isolated test.
 func Isolate() (func(), error) {
 	if os.Getenv(realHomeEnv) != "" {

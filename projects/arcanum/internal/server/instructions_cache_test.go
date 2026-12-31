@@ -199,3 +199,35 @@ func TestInstructionsConcurrentUse(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestInstructionsBuildHasADeadline(t *testing.T) {
+	f := newInstructionsFixture(t)
+	f.server.instructions.timeout = -1
+	paths := []string{f.repo}
+	if _, err := waitBuild(t, f.server.requestInstructions(paths)); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("err = %v, want %v", err, context.DeadlineExceeded)
+	}
+	if f.server.instructions.covering(paths) != nil {
+		t.Error("a report that was cut short must not be kept")
+	}
+}
+
+func TestCloseDuringAnInstructionsBuild(t *testing.T) {
+	f := newInstructionsFixture(t)
+	started, release := gatedOptions(t, f.server)
+	build := f.server.requestInstructions([]string{f.repo})
+	receive(t, started)
+
+	closed := make(chan struct{})
+	go func() {
+		defer close(closed)
+		f.server.Close()
+	}()
+	receive(t, f.server.work.Context().Done())
+	release <- nil
+	receive(t, closed)
+	report, err := waitBuild(t, build)
+	if !errors.Is(err, errStopping) || len(report.Files) != 0 {
+		t.Errorf("files %d, err = %v", len(report.Files), err)
+	}
+}

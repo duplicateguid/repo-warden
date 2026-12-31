@@ -27,6 +27,8 @@ const { apiMock, confirmMock, toastMock } = vi.hoisted(() => ({
   },
 }));
 
+const refreshJobsMock = vi.hoisted(() => vi.fn());
+vi.mock('../components/jobs/jobStore', () => ({ refreshJobs: refreshJobsMock }));
 vi.mock('../api/client', () => ({
   api: apiMock,
 }));
@@ -241,6 +243,7 @@ describe('CantripMenu', () => {
     await openMenu();
     await userEvent.click(screen.getByText('Silent action'));
     await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('Ran "Silent action"'));
+    expect(refreshJobsMock).not.toHaveBeenCalled();
     expect(apiMock.runCantrip).toHaveBeenCalledWith('silent', repoProps.repoPath);
 
     await openMenu();
@@ -256,6 +259,7 @@ describe('CantripMenu', () => {
     await userEvent.click(screen.getByText('Silent action'));
 
     await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('Started "Silent action". Follow it in the jobs tray.'));
+    expect(refreshJobsMock).toHaveBeenCalledOnce();
     expect(toastMock.success).toHaveBeenCalledTimes(1);
   });
 

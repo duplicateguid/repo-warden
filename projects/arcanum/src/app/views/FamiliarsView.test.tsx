@@ -7,12 +7,14 @@ import { FIXTURE_FAMILIARS } from '../skins/fixtureFamiliars';
 import { FIXTURE_INSTRUCTIONS } from '../skins/fixtureInstructions';
 import { FamiliarsView } from './FamiliarsView';
 
-const mocks = vi.hoisted(() => ({ topbar: vi.fn(), instructions: vi.fn(), refresh: vi.fn() }));
+const mocks = vi.hoisted(() => ({ topbar: vi.fn(), instructions: vi.fn(), refresh: vi.fn(), jobs: vi.fn() }));
 
 vi.mock('../shell/ShellContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../shell/ShellContext')>()),
   useTopbar: mocks.topbar,
 }));
+vi.mock('../components/jobs/jobStore', () => ({ useJobs: () => mocks.jobs() }));
+vi.mock('./familiars/JobsTab', () => ({ JobsTab: () => <output>jobs tab</output> }));
 vi.mock('./familiars/useInstructions', () => ({ useInstructions: () => mocks.instructions() }));
 vi.mock('../skins/SkinSlot', () => ({ SkinSlot: ({ name }: { name: string }) => <output>{name}</output> }));
 
@@ -49,6 +51,48 @@ describe('FamiliarsView', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.instructions.mockReturnValue(instructionsState(FIXTURE_INSTRUCTIONS));
+    mocks.jobs.mockReturnValue({ jobs: [], runtime: { present: false, running: false }, loaded: true, error: '' });
+  });
+
+  const withRuntime = (jobs: unknown[] = []) =>
+    mocks.jobs.mockReturnValue({ jobs, runtime: { present: true, running: true }, loaded: true, error: '' });
+
+  it('has a Jobs tab between the others, counting the unfinished jobs, with the runtime', () => {
+    withRuntime([{ id: 'a', state: 'running' }, { id: 'b', state: 'done' }]);
+    renderView('/familiars?tab=jobs');
+    expect(tabs()).toEqual(['Sessions 4', 'Jobs 1', 'Instructions/rules 2']);
+    expect(openTab()).toBe('Jobs 1');
+    expect(screen.getByText('jobs tab')).toBeInTheDocument();
+    expect(mocks.topbar).toHaveBeenLastCalledWith(expect.objectContaining({ showSearch: false }));
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Sessions 4' }));
+    expect(url()).toBe('');
+  });
+
+  it('shows Sessions for a link to jobs without the runtime', () => {
+    renderView('/familiars?tab=jobs');
+    expect(openTab()).toBe('Sessions 4');
+  });
+
+  it('waits for the runtime before giving up on a link to jobs', () => {
+    mocks.jobs.mockReturnValue({ jobs: [], runtime: null, loaded: false, error: '' });
+    renderView('/familiars?tab=jobs');
+    expect(screen.queryByText('familiarList')).toBeNull();
+    expect(screen.queryByText('jobs tab')).toBeNull();
+  });
+
+  it('keeps the Jobs tab open to use when neither tool is set up', () => {
+    withRuntime();
+    mocks.instructions.mockReturnValue(
+      instructionsState({
+        ...FIXTURE_INSTRUCTIONS,
+        homes: { claude: { found: false, dir: '~/.claude' }, copilot: { found: false, dir: '~/.copilot' } },
+      }),
+    );
+    renderView('/familiars?tab=jobs');
+    expect(screen.getByRole('tab', { name: 'Jobs 0' })).toBeEnabled();
+    expect(screen.getByRole('tab', { name: 'Sessions –' })).toBeDisabled();
+    expect(screen.getByText('jobs tab')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Refresh instruction files' })).toBeNull();
   });
 
   it.each([

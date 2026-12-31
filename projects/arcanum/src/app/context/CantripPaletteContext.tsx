@@ -4,6 +4,7 @@ import { useConfirmDialog } from '@loom/ui/confirm-dialog';
 import { toast } from 'sonner';
 import { api, type Cantrip, type CantripResult } from '../api/client';
 import { CantripPalette } from '../components/CantripPalette';
+import { refreshJobs } from '../components/jobs/jobStore';
 import { trackFeature } from '../lib/usageTracking';
 import {
   expandForTerminal,
@@ -89,6 +90,8 @@ async function runSilently(name: string, label: string, repoPath: string): Promi
       return;
     }
     if (jobs?.length) {
+      // No event says that a job started.
+      void refreshJobs();
       toast.success(`Started "${label}". Follow it in the jobs tray.`);
       return;
     }

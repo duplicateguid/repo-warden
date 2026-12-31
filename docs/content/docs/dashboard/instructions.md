@@ -72,6 +72,8 @@ The files are read when the tab is first opened, after a scan of your repositori
 - in a repository, a `paths` or `applyTo` pattern that matches no file;
 - in a repository with a Taskfile, a `task <name>` in a code block or code span that it does not define. Commands that change directory first, with `cd`, are not checked.
 
+A very large or unusual repository can reach one of the report's [limits](../../api-reference/instructions/#limits). It then gets fewer findings, never wrong ones: at most 50 of one kind for a file and 500 for a repository are shown.
+
 **Drift** compares `CLAUDE.md`, `.claude/CLAUDE.md`, `AGENTS.md`, `.claude/AGENTS.md` and `.github/copilot-instructions.md` at the root of a repository. One import between any two of them clears the finding, so with three or more files, check the rest yourself.
 
 **Weight** counts Claude and Copilot separately. When one file makes up over a quarter of the total, a second finding names it.

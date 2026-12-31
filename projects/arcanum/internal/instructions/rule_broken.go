@@ -1,57 +1,45 @@
 package instructions
 
-import (
-	"context"
-	"fmt"
-)
+import "fmt"
 
 // brokenFindings reports what a file points at that is not there: the target of
 // a symlink, an import, the files of a glob, or a task.
-func brokenFindings(ctx context.Context, r Report) []Finding {
-	repos := map[string]Repo{}
-	for _, repo := range r.Repos {
-		repos[repo.RepoID] = repo
-	}
-	trees := map[string]*repoTree{}
-	tasks := newTaskLookup()
-	var findings []Finding
-	for _, f := range r.Files {
-		if ctx.Err() != nil {
+func brokenFindings(e *evaluation) []Finding {
+	var all []Finding
+	for _, f := range e.report.Files {
+		if e.ctx.Err() != nil {
 			break
 		}
-		findings = append(findings, danglingLink(f)...)
-		findings = append(findings, missingImports(f)...)
-		repo, ok := repos[f.RepoID]
-		if f.RepoID == "" || !ok {
-			// A user-level file's globs and tasks are relative to wherever a
-			// session runs, so there is nothing to check them against.
-			continue
+		found := &findings{s: e.scope(KindBroken, f.RepoID)}
+		danglingLink(found, f)
+		missingImports(found, f)
+		// A user-level file's globs and tasks are relative to wherever a session
+		// runs, so there is nothing to check them against.
+		if root, ok := e.roots[f.RepoID]; ok && f.RepoID != "" {
+			e.unmatchedPatterns(found, f)
+			e.undefinedTasks(found, f, root)
 		}
-		if trees[f.RepoID] == nil {
-			trees[f.RepoID] = &repoTree{root: repo.Path()}
-		}
-		findings = append(findings, unmatchedPatterns(ctx, f, trees[f.RepoID])...)
-		findings = append(findings, undefinedTasks(ctx, f, repo.Path(), tasks)...)
+		all = append(all, found.list...)
 	}
-	return findings
+	return all
 }
 
-func danglingLink(f File) []Finding {
+func danglingLink(found *findings, f File) {
 	if f.LinkTarget == "" || f.ResolvedPath() != "" {
-		return nil
+		return
 	}
-	text := fmt.Sprintf("%s is a symlink to %s, which does not exist.", shownName(f), f.LinkTarget)
-	return []Finding{fileFinding(KindBroken, f, "link", text)}
+	text := fmt.Sprintf("%s is a symlink to %s, which does not exist.", shownName(f), shorten(f.LinkTarget))
+	found.add(KindBroken, f, "link", text)
 }
 
-func missingImports(f File) []Finding {
-	var findings []Finding
-	for _, imported := range f.Imports() {
+func missingImports(found *findings, f File) {
+	for _, imported := range f.imports {
 		if imported.Exists {
 			continue
 		}
-		text := fmt.Sprintf("%s imports @%s, which does not exist.", shownName(f), imported.Ref)
-		findings = append(findings, fileFinding(KindBroken, f, "import:"+imported.Ref, text))
+		text := fmt.Sprintf("%s imports @%s, which does not exist.", shownName(f), shorten(imported.Ref))
+		if !found.add(KindBroken, f, "import:"+imported.Ref, text) {
+			return
+		}
 	}
-	return findings
 }

@@ -116,6 +116,9 @@ type Import struct {
 	Path string
 	// Exists reports whether a regular file is there.
 	Exists bool
+
+	// resolved is Path with symlinks followed, or empty if it leads nowhere.
+	resolved string
 }
 
 // Repo is what one repository has.
@@ -130,6 +133,9 @@ type Repo struct {
 
 	path       string
 	automation bool
+	// partial reports that the budget of work, or a limit on what is looked at,
+	// ended the listing before every file of the repository was looked at.
+	partial bool
 }
 
 // Finding is one thing wrong with a file or a repository.

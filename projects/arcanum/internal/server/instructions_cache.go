@@ -7,7 +7,9 @@ package server
 
 import (
 	"context"
+	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -155,12 +157,44 @@ func (s *Server) buildInstructions(ctx context.Context, paths []string) (instruc
 	ctx, cancel := context.WithTimeout(ctx, s.instructions.timeout)
 	defer cancel()
 	report := instructions.Discover(ctx, opts)
-	report.Findings = instructions.Evaluate(ctx, report)
+	found, unchecked := instructions.Check(ctx, report)
+	report.Findings = found
 	if ctx.Err() != nil {
 		// The report may lack repositories or findings.
 		return instructions.Report{}, context.Cause(ctx)
 	}
+	if cut := cutShort(report, unchecked); len(cut) > 0 {
+		s.logf("instructions: %d not looked through in full, and may lack files or findings: %s\n",
+			len(cut), strings.Join(cut[:min(len(cut), maxCutShortNamed)], ", "))
+	}
 	return report, nil
+}
+
+const (
+	// maxCutShortNamed is how many repositories one line of the log names.
+	maxCutShortNamed = 10
+	// usersFilesName stands in the log for the user's own files, which belong
+	// to no repository.
+	usersFilesName = "the user's files"
+)
+
+// cutShort names what a limit kept the report from covering in full: the
+// repositories whose listing stopped at one, and those, given by unchecked, for
+// which a rule did. The report itself does not tell them apart from the others.
+func cutShort(report instructions.Report, unchecked []string) []string {
+	ids := map[string]bool{}
+	for _, repo := range report.Repos {
+		if repo.Partial() {
+			ids[repo.RepoID] = true
+		}
+	}
+	for _, id := range unchecked {
+		if id == "" {
+			id = usersFilesName
+		}
+		ids[id] = true
+	}
+	return slices.Sorted(maps.Keys(ids))
 }
 
 // currentInstructions is the last report, or a new one, which it waits for, when

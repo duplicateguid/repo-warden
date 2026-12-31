@@ -7,123 +7,255 @@ import (
 	"strings"
 )
 
-const (
-	// maxLinks is how many symlinks are followed for one path. It is the limit
-	// of filepath.EvalSymlinks.
-	maxLinks = 255
-	// maxPathParts is how many components are walked for one path, those of the
-	// targets of its links included, since long targets cost much to follow.
-	maxPathParts = 4096
-)
+// maxLinks is how many symlinks are followed for one path. It is the limit of
+// Linux, so a path over it is one the tools cannot open either.
+const maxLinks = 40
 
-// walked is what opening a path goes through.
-type walked struct {
-	// resolved is the path with its links followed, or empty if that fails.
+const separator = string(filepath.Separator)
+
+// walk is where a path leads, and what it goes through on the way.
+type walk struct {
+	// resolved is the path with its links followed, or empty if it leads
+	// nowhere, in which case nothing else is set.
 	resolved string
-	// links are the symlinks on the way, those of its directories and those that
-	// other links lead to included, each given by where it really is. A path over
-	// a limit has none, and no resolved path, so that a list is never cut short.
-	links []string
+	// dir and regular say what is there.
+	dir, regular bool
+	// links counts the symlinks followed.
+	links int
+	// inGit reports that one of those links is in a .git directory.
+	inGit bool
+	// repos are the repositories of the links that a repository may have placed,
+	// and holders those of them whose rule such a link adds, each listed once, in
+	// the order of the links. No list of the links is kept, which would take much
+	// memory over many paths.
+	repos   []string
+	holders []string
+	// barred reports that the path goes through the links of more repositories
+	// than a trust may bring together. Nothing is served by way of it.
+	barred bool
 }
 
-// walkLinks follows path the way opening it does.
-func walkLinks(path string) walked {
-	const separator = string(filepath.Separator)
-	var out walked
+// walker follows paths the way opening them does, one part at a time, and
+// remembers where each name in a directory leads. A path that shares its
+// directories or its links with one walked before so costs only what is new in
+// it, however long the targets of the links are.
+type walker struct {
+	m *meter
+	// known is where a name in a directory leads, by the path of the name. The
+	// directory has no links in it, so this does not depend on how it was
+	// reached. A link that is being followed leads nowhere, which ends a loop.
+	known map[string]walk
+	// note adds to a walk what going through the link at a path means. It may be
+	// nil.
+	note func(link string, through *walk)
+	// followed counts the links of the path being walked, and cut reports that
+	// it had too many. What a cut walk found is not remembered, since another
+	// path may reach the same links with fewer before them.
+	followed int
+	cut      bool
+}
+
+func newWalker(m *meter) *walker { return &walker{m: m, known: map[string]walk{}} }
+
+// resolve follows the symlinks of a directory the user configured, giving an
+// empty string where that fails. It has no budget.
+func resolve(path string) string { return newWalker(nil).walk(path).resolved }
+
+// walk follows path, which need not be clean.
+func (w *walker) walk(path string) walk {
 	if path == "" {
+		return walk{}
+	}
+	w.followed, w.cut = 0, false
+	return w.along(startOf(path), path)
+}
+
+// startOf is where a walk of path starts: the root, or the working directory.
+func startOf(path string) walk {
+	if filepath.IsAbs(path) {
+		return walk{resolved: separator, dir: true}
+	}
+	return walk{resolved: ".", dir: true}
+}
+
+// along follows rest from at, a directory with no links in its path. Only the
+// last part may be something else than a directory, with nothing after it.
+func (w *walker) along(at walk, rest string) walk {
+	for name := range strings.SplitSeq(rest, separator) {
+		if !at.dir || !w.m.spend(partCost) {
+			return walk{}
+		}
+		switch name {
+		case "", ".":
+		case "..":
+			// Right for the root and for ".", since at has no links in it.
+			at.resolved = filepath.Join(at.resolved, name)
+		default:
+			next := w.child(at.resolved, name)
+			if !w.m.spend(joinCost(at, next)) {
+				return walk{}
+			}
+			at = through(at, next)
+		}
+	}
+	return at
+}
+
+// through is where next leads, reached by way of what before went through.
+func through(before, next walk) walk {
+	if next.resolved == "" {
+		return walk{}
+	}
+	next.links += before.links
+	next.inGit = next.inGit || before.inGit
+	next.repos = appendRoots(before.repos, next.repos)
+	next.holders = appendRoots(before.holders, next.holders)
+	next.barred = next.barred || before.barred || len(next.repos) > maxTrustRoots
+	if next.barred {
+		// The lists say nothing once the path is barred, and are not kept.
+		next.repos, next.holders = nil, nil
+	}
+	return next
+}
+
+// joinCost is what adding the repositories of next's links to those of before
+// costs: each of the first is compared with each of the second. It is nothing
+// for a part of a path that is no link, which most are.
+func joinCost(before, next walk) int {
+	added := 0
+	for _, list := range [][]string{next.repos, next.holders} {
+		for _, root := range list {
+			added += rootCost(root)
+		}
+	}
+	return added * (1 + len(before.repos) + len(before.holders))
+}
+
+// child is where name leads in dir, which has no links in its path.
+func (w *walker) child(dir, name string) walk {
+	path := filepath.Join(dir, name)
+	if !w.m.spend(partCost + len(path)/lookupShare) {
+		return walk{}
+	}
+	if out, ok := w.known[path]; ok {
+		if w.followed += out.links; w.followed > maxLinks {
+			w.cut = true
+			return walk{}
+		}
 		return out
 	}
-	dir, rest := ".", path
-	if filepath.IsAbs(path) {
-		dir = separator
+	w.known[path] = walk{}
+	out := w.step(dir, path)
+	if w.cut || !w.m.spend(keepCost+len(path)) {
+		delete(w.known, path)
+		return walk{}
 	}
-	for parts := 0; rest != ""; parts++ {
-		if parts >= maxPathParts || len(out.links) > maxLinks {
-			return walked{}
-		}
-		name, after, more := strings.Cut(rest, separator)
-		// Join takes "" and "." for dir and ".." for its parent, which is right
-		// since dir has no links in it.
-		next := filepath.Join(dir, name)
-		info, err := os.Lstat(next)
-		if err != nil {
-			return out
-		}
-		if info.Mode()&os.ModeSymlink == 0 {
-			if more && !info.IsDir() {
-				return out
-			}
-			dir, rest = next, after
-			continue
-		}
-		target, err := os.Readlink(next)
-		if err != nil {
-			return out
-		}
-		out.links = append(out.links, next)
-		if filepath.IsAbs(target) {
-			dir = separator
-		}
-		rest = target
-		if more {
-			rest += separator + after
-		}
-	}
-	out.resolved = dir
+	w.known[path] = out
 	return out
 }
 
-// walkPath is walkLinks, done once for each path.
-func (c *collector) walkPath(path string) walked {
-	w, ok := c.walks[path]
-	if !ok {
-		w = walkLinks(path)
-		c.walks[path] = w
+// step looks at path, in dir, and follows it if it is a symlink.
+func (w *walker) step(dir, path string) walk {
+	info, err := w.m.lstat(path)
+	if err != nil {
+		return walk{}
 	}
-	return w
+	if info.Mode()&os.ModeSymlink == 0 {
+		return walk{resolved: path, dir: info.IsDir(), regular: info.Mode().IsRegular()}
+	}
+	if w.followed++; w.followed > maxLinks {
+		w.cut = true
+		return walk{}
+	}
+	target, err := w.m.readlink(path)
+	if err != nil || target == "" {
+		return walk{}
+	}
+	from := walk{resolved: dir, dir: true}
+	if filepath.IsAbs(target) {
+		from = startOf(target)
+	}
+	if w.note != nil {
+		w.note(path, &from)
+	}
+	out := w.along(from, target)
+	if out.resolved != "" {
+		out.links++
+	}
+	return out
+}
+
+// present reports whether there is a file, or a link even to nothing, at path,
+// which is clean.
+func (w *walker) present(path string) bool {
+	if at := w.walk(path); at.resolved != "" {
+		return !at.dir
+	}
+	dir := w.walk(filepath.Dir(path))
+	if !dir.dir {
+		return false
+	}
+	info, err := w.m.lstat(filepath.Join(dir.resolved, filepath.Base(path)))
+	return err == nil && info.Mode()&os.ModeSymlink != 0
+}
+
+// appendRoot adds root to roots, unless it is empty or there already.
+func appendRoot(roots []string, root string) []string {
+	if root == "" || slices.Contains(roots, root) {
+		return roots
+	}
+	return append(slices.Clip(roots), root)
+}
+
+func appendRoots(roots, more []string) []string {
+	for _, root := range more {
+		roots = appendRoot(roots, root)
+	}
+	return roots
 }
 
 // configuredLinks are the links on the way to the directories in opts. The user
 // chose those directories, so a repository that holds such a link adds no rule.
 func configuredLinks(opts Options) map[string]bool {
-	dirs := []string{opts.Home, opts.ClaudeDir, opts.CopilotDir}
-	for _, repo := range opts.Repos {
-		dirs = append(dirs, repo.Path)
-	}
 	links := map[string]bool{}
-	for _, dir := range dirs {
-		for _, link := range walkLinks(dir).links {
-			links[link] = true
-		}
+	w := newWalker(nil)
+	w.note = func(link string, _ *walk) { links[link] = true }
+	for _, repo := range opts.Repos {
+		w.walk(repo.Path)
+	}
+	for _, dir := range []string{opts.Home, opts.ClaudeDir, opts.CopilotDir} {
+		w.walk(dir)
 	}
 	return links
 }
 
-// chosenLinks are the links on the way to path that a repository may have
-// placed. Those the user configured, and those of a home that is itself a
-// repository, are the user's own.
-func (c *collector) chosenLinks(path string) []string {
-	return slices.DeleteFunc(slices.Clone(c.walkPath(path).links), func(link string) bool {
-		return c.configured[link] || c.repoOf(link) == c.resolvedHome
-	})
+// noteLink adds to a walk what going through link means for what may be served.
+func (c *collector) noteLink(link string, through *walk) {
+	through.inGit = through.inGit || inGitDir(link)
+	repo := c.repoOf(link)
+	if c.configured[link] || repo == c.resolvedHome {
+		return
+	}
+	if through.barred {
+		return
+	}
+	through.repos = appendRoot(through.repos, repo)
+	through.holders = appendRoot(through.holders, c.holder(link))
 }
 
 // narrowByLinks adds to t the rule of every repository that holds a link on the
-// way to path, since that repository chose where the link leads.
-func (c *collector) narrowByLinks(t trust, path string) trust {
-	for _, link := range c.chosenLinks(path) {
-		t = c.narrow(t, link)
-	}
+// way to the path, since that repository chose where the link leads.
+func narrowByLinks(t trust, at walk) trust {
+	t.roots = appendRoots(t.roots, at.holders)
 	return t
 }
 
 // insideItsLinksRepos reports whether resolved is inside the repository of every
-// link on the way to path. Unlike holder it does not exempt the tools' own
+// link on the way to the path. Unlike holder it does not exempt the tools' own
 // directories. A link that no repository holds asks for nothing.
-func (c *collector) insideItsLinksRepos(path, resolved string) bool {
-	return !slices.ContainsFunc(c.chosenLinks(path), func(link string) bool {
-		root := c.repoOf(link)
+func insideItsLinksRepos(at walk, resolved string) bool {
+	return !slices.ContainsFunc(at.repos, func(root string) bool {
 		_, inside := within(root, resolved)
-		return root != "" && !inside
+		return !inside
 	})
 }

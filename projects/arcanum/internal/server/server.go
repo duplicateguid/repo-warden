@@ -207,6 +207,8 @@ func newServer(d serverDeps) *Server {
 	s.syncStates.SetLogger(prefixedLog(d.logWriter, "sync state: "))
 	s.jobs = jobs.NewManager(d.jobStore, d.jobQueue, s.tracksRepo, prefixedLog(d.logWriter, "jobs: "))
 
+	s.jobs.UseCantrips(s.findCantrip)
+
 	// Notification system: event bus → store (persistence) + hub (push)
 	bus := s.startNotifications()
 

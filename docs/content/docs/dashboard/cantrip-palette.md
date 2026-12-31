@@ -28,7 +28,7 @@ The chip at the top names the target. It is the card that has focus, else the ca
 A cantrip marked **asks first** shows a confirmation before it runs.
 
 - **All repositories** lists the cantrips that run across all of them. Their output appears in the **Fleet Operations** pane of [Repositories](../repositories/#act-on-all-repositories).
-- **A repository** lists its cantrips. A terminal cantrip opens the repository's [Terminal tab](../repository-detail/#terminal). Others run in the background and report success or failure in a message.
+- **A repository** lists its cantrips. A terminal cantrip opens the repository's [Terminal tab](../repository-detail/#terminal). Others run in the background and report success or failure in a message. Where [background jobs](../jobs/) are available, the message says instead that the cantrip has started: it goes on when you close the page, and you [hear when it ends](../jobs/#when-a-job-ends). The jobs tray, which lists it, is not built yet.
 
 Cantrips that do not fit a repository, because of its ecosystem or a condition such as "no remote", are hidden. The footer counts them, and **Show why** lists the reasons. A search also finds them under "Can't run on".
 

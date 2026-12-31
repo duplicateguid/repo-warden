@@ -1,9 +1,9 @@
 import { request } from './request';
-import type { AspectInfo, Cantrip, CantripResult, RuneInfo } from './types/plugins';
+import type { AspectInfo, Cantrip, CantripRunResponse, RuneInfo } from './types/plugins';
 
 export const pluginsApi = {
-  runCantrip(name: string, repo: string): Promise<{ results: CantripResult[] }> {
-    return request<{ results: CantripResult[] }>(`/cantrips/${encodeURIComponent(name)}/run`, {
+  runCantrip(name: string, repo: string): Promise<CantripRunResponse> {
+    return request<CantripRunResponse>(`/cantrips/${encodeURIComponent(name)}/run`, {
       method: 'POST',
       body: JSON.stringify({ repo }),
     });

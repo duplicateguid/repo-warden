@@ -42,6 +42,7 @@ Chosen option: **Arcanum's own pueue instance**, as the only backend. It runs on
 - **The daemon says once when a job has ended**, also for one that ended while it was down. A command job is reported as a command that runs under its request is: `command.complete`, and only if it ran for 30 seconds or more, so that running commands as jobs makes no more noise. Other kinds raise `job.ended`, in a category of their own.
 - **`pueued` is started as a transient systemd user service**, outside the daemon's unit, whose `KillMode=mixed` would otherwise kill it ([ADR 022](../022-drain-before-stopping/)). Without systemd it starts in a session of its own.
 - Commands and cantrips run in one group and agent jobs in another, so a command never waits behind an agent.
+- A cantrip is one job for each repository it runs in. The job holds the cantrip's name, and the command is read from the configuration when it runs. A detached cantrip, a directory that Arcanum does not manage and `arc cantrip run` do not make a job.
 
 ### Job rules
 
@@ -73,8 +74,9 @@ The task of a finished job stays, since its log goes with it; so does that of an
 
 | Limit | Value |
 |-------|-------|
-| Commands at once, and for one repository | 10, and 3 |
-| Time a command may run | 1 hour |
+| Commands and cantrips at once | 10 |
+| Commands, and cantrips, for one repository | 3 of each, waiting or running |
+| Time a command or a cantrip may run | 1 hour |
 | Finished jobs kept | 14 days, and no more than 200 |
 | Size of a job's log | none |
 

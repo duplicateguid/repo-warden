@@ -18,6 +18,7 @@ import (
 type Runner struct {
 	store     *Store
 	tracked   Tracked
+	cantrips  FindCantrip
 	notify    func(ctx context.Context, id string)
 	out       io.Writer
 	processes processTable
@@ -32,6 +33,10 @@ func NewRunner(store *Store, tracked Tracked, notify func(ctx context.Context, i
 		processes: processTable{procDir}, now: time.Now,
 	}
 }
+
+// UseCantrips has cantrip jobs find their cantrips with find. Without it there
+// are none, and such a job fails.
+func (r *Runner) UseCantrips(find FindCantrip) { r.cantrips = find }
 
 // Run does the work of a queued job and records how it went. When ctx ends, what
 // the job started is stopped, within stopGrace, and the job is cancelled if that
@@ -120,7 +125,7 @@ type Run struct {
 
 // work checks the job again, which may have been made long ago, and does it.
 func (r *Run) work(ctx context.Context) error {
-	k, err := allowedKind(r.rec, r.runner.tracked)
+	k, err := allowedKind(r.rec, r.runner.tracked, r.runner.cantrips)
 	if err != nil {
 		return err
 	}

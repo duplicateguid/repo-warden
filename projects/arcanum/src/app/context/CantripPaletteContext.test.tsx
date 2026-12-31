@@ -248,6 +248,17 @@ describe('CantripMenu', () => {
     await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Failed to run "Silent action": boom'));
   });
 
+  it('says that a silent cantrip has started when it runs as a job', async () => {
+    apiMock.runCantrip.mockResolvedValueOnce({ results: [], jobs: [{ id: 'j1', kind: 'cantrip' }] });
+    renderMenu({ cantrips: { silent: cantrip({ description: 'Silent action', output: 'silent' }) } });
+
+    await openMenu();
+    await userEvent.click(screen.getByText('Silent action'));
+
+    await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('Started "Silent action". Follow it in the jobs tray.'));
+    expect(toastMock.success).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     { name: 'a non-zero exit, quoting the first output line', results: [{ name: 'silent', repo: '/r', output: 'wl-copy: not found\nmore', exitCode: 127, duration: 1 }], want: 'wl-copy: not found' },
     { name: 'a launch error', results: [{ name: 'silent', repo: '/r', output: '', exitCode: -1, duration: 1, error: 'context deadline exceeded' }], want: 'context deadline exceeded' },

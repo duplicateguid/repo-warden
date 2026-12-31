@@ -53,6 +53,9 @@ func (s *Server) publishJobEnded(job jobs.Job) {
 		s.publishCommandJobEnded(job)
 		return
 	}
+	if job.Kind == jobs.KindCantrip {
+		s.recordCantripJob(job)
+	}
 	name := job.Label
 	if name == "" {
 		name = string(job.Kind)

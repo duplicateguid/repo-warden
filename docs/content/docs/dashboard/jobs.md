@@ -10,6 +10,10 @@ tags = ["dashboard", "jobs", "notifications"]
 
 A background job is work that runs outside the daemon. It goes on when you reload or close the page, and when the daemon restarts or updates itself. It does not survive a reboot.
 
+## What Runs as a Job
+
+A silent [cantrip](../cantrip-palette/) run from the dashboard is a job, one for each repository. A detached cantrip is not.
+
 ## What You Need
 
 Jobs run in [pueue](https://github.com/Nukesor/pueue) 4.0, so `pueue` and `pueued` have to be on your `PATH`. Arcanum starts a `pueued` of its own when a job first needs it, apart from any queue that you use yourself. Without pueue there are no jobs, and the dashboard works as it did before them. macOS is untested.

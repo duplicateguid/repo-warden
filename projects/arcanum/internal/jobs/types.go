@@ -12,6 +12,8 @@ type Kind string
 const (
 	// KindCommand is one command run in a repository.
 	KindCommand Kind = "command"
+	// KindCantrip is one cantrip run in one repository.
+	KindCantrip Kind = "cantrip"
 )
 
 // State is where a job, or one of its steps, is in its life.

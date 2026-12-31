@@ -27,7 +27,7 @@ A `Job`:
 
 | Field | Meaning |
 |-------|---------|
-| `id`, `kind`, `label` | `kind` is `command` |
+| `id`, `kind`, `label` | `kind` is `command` or `cantrip`; the `label` of a cantrip job is the cantrip's name |
 | `repoId` | The repository, absent for a job without one |
 | `state` | `queued`, `running`, or one of those under [How a Job Ends](#how-a-job-ends) |
 | `steps` | `[{ "name", "state", "startedAt", "finishedAt" }]`, `[]` for a job with no parts |
@@ -81,7 +81,7 @@ This request starts nothing.
 The daemon raises at most one [notification](../../configuration/notifications/) for a job that ends, by its `kind`. A job that ended while no daemon ran is reported when the next one starts.
 
 - A `command` job raises `command.complete`, in the `command` category, as a command that runs under its request does: only if it ran for 30 seconds or more, from its `startedAt` to its `finishedAt`, with `exitCode` and `duration` in its `metadata`. The severity is `error` for an exit code other than zero, which includes `-1` for a command with none, and `info` otherwise. A command job that never started raises nothing. No `command` job raises `job.ended`.
-- A job of any other kind raises `job.ended`, in the `job` category, with its `jobId` and `state` in its `metadata`: `success` for `done`, `error` for `failed`, `warning` for `interrupted` and `info` for `cancelled`. There is no such kind yet.
+- A job of any other kind, such as `cantrip`, raises `job.ended`, in the `job` category, with its `jobId` and `state` in its `metadata`: `success` for `done`, `error` for `failed`, `warning` for `interrupted` and `info` for `cancelled`.
 
 ## How a Job Ends
 

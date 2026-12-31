@@ -39,6 +39,7 @@ type Manager struct {
 	store     *Store
 	queue     Queue
 	tracked   Tracked
+	cantrips  FindCantrip
 	logf      func(format string, args ...any)
 	processes processTable
 	now       func() time.Time
@@ -70,6 +71,21 @@ func NewManager(store *Store, queue Queue, tracked Tracked, logf func(format str
 // no daemon ran included. Call it before Watch.
 func (m *Manager) OnEnd(tell func(Job)) { m.onEnd = tell }
 
+// UseCantrips has cantrip jobs find their cantrips with find. Without it there
+// are none, and no such job can be made. Call it before Start.
+func (m *Manager) UseCantrips(find FindCantrip) { m.cantrips = find }
+
+// Ready has the queue ready for jobs of a kind, starting it if need be. It fails
+// if such jobs cannot be run now, as without pueue, so that the caller can do
+// the work another way without leaving a failed job behind.
+func (m *Manager) Ready(ctx context.Context, of Kind) error {
+	k, ok := kinds[of]
+	if !ok {
+		return fmt.Errorf("%w: no jobs of kind %q", ErrNotAllowed, of)
+	}
+	return m.prepare(ctx, k)
+}
+
 // Spec is a job to be made.
 type Spec struct {
 	Kind Kind
@@ -92,7 +108,7 @@ func (m *Manager) Start(ctx context.Context, spec Spec) (*Job, error) {
 	if spec.RepoPath != "" {
 		rec.RepoID = git.PathToID(spec.RepoPath)
 	}
-	k, err := allowedKind(&rec, m.tracked)
+	k, err := allowedKind(&rec, m.tracked, m.cantrips)
 	if err != nil {
 		return nil, err
 	}

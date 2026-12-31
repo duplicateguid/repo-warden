@@ -1,0 +1,151 @@
+package instructions
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+)
+
+const (
+	claudeDirName  = ".claude"
+	copilotDirName = ".copilot"
+
+	claudeFileName  = "CLAUDE.md"
+	localFileName   = "CLAUDE.local.md"
+	agentsFileName  = "AGENTS.md"
+	copilotFileName = "copilot-instructions.md"
+
+	rulesDirName        = "rules"
+	instructionsDirName = "instructions"
+	githubDirName       = ".github"
+
+	markdownSuffix     = ".md"
+	instructionsSuffix = ".instructions.md"
+
+	claudeConfigDirEnv = "CLAUDE_CONFIG_DIR"
+	copilotHomeEnv     = "COPILOT_HOME"
+
+	idLength      = 32
+	bytesPerToken = 4
+)
+
+// RepoInput is one repository to look in.
+type RepoInput struct {
+	ID   string
+	Path string
+}
+
+// Options is everything Discover reads from; it takes no path from elsewhere.
+type Options struct {
+	// Home is the user's home directory.
+	Home string
+	// ClaudeDir and CopilotDir are the tools' user directories; empty means
+	// .claude and .copilot under Home.
+	ClaudeDir  string
+	CopilotDir string
+	Repos      []RepoInput
+	// Now is the time of the check; nil means time.Now.
+	Now func() time.Time
+}
+
+// DefaultOptions returns the options for this user, honouring
+// CLAUDE_CONFIG_DIR and COPILOT_HOME. The caller sets Repos.
+func DefaultOptions() (Options, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return Options{}, err
+	}
+	return Options{
+		Home:       home,
+		ClaudeDir:  os.Getenv(claudeConfigDirEnv),
+		CopilotDir: os.Getenv(copilotHomeEnv),
+	}, nil
+}
+
+func (o Options) withDefaults() Options {
+	o.ClaudeDir = cmp.Or(o.ClaudeDir, filepath.Join(o.Home, claudeDirName))
+	o.CopilotDir = cmp.Or(o.CopilotDir, filepath.Join(o.Home, copilotDirName))
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	return o
+}
+
+// Discover lists the homes, files and repositories. Findings are left empty.
+// It stops looking in further repositories once ctx is done.
+func Discover(ctx context.Context, opts Options) Report {
+	c := newCollector(opts.withDefaults())
+	report := Report{
+		CheckedAt: c.opts.Now(),
+		Homes: map[Tool]ToolHome{
+			ToolClaude:  c.home(c.opts.ClaudeDir),
+			ToolCopilot: c.home(c.opts.CopilotDir),
+		},
+		Files:    []File{},
+		Repos:    []Repo{},
+		Findings: []Finding{},
+	}
+	user := c.discoverUser()
+	for _, input := range c.opts.Repos {
+		if ctx.Err() != nil {
+			break
+		}
+		report.Repos = append(report.Repos, c.discoverRepo(input, user))
+	}
+	for _, file := range c.files {
+		report.Files = append(report.Files, *file)
+	}
+	slices.SortFunc(report.Files, func(a, b File) int {
+		return cmp.Or(strings.Compare(a.RepoID, b.RepoID), strings.Compare(a.path, b.path))
+	})
+	return report
+}
+
+func (c *collector) home(dir string) ToolHome {
+	info, err := os.Stat(dir)
+	return ToolHome{Found: err == nil && info.IsDir(), Dir: c.display(dir)}
+}
+
+// display shortens a path under the home directory to start with "~".
+func (c *collector) display(path string) string {
+	rel, ok := within(c.opts.Home, path)
+	if !ok {
+		return path
+	}
+	if rel == "." {
+		return "~"
+	}
+	return "~/" + filepath.ToSlash(rel)
+}
+
+// within returns path relative to root, if it is root or below it.
+func within(root, path string) (string, bool) {
+	if root == "" || path == "" {
+		return "", false
+	}
+	rel, err := filepath.Rel(root, path)
+	if err != nil || !filepath.IsLocal(rel) {
+		return "", false
+	}
+	return rel, true
+}
+
+func fileID(path string) string {
+	sum := sha256.Sum256([]byte(path))
+	return hex.EncodeToString(sum[:])[:idLength]
+}
+
+// resolve follows symlinks, giving an empty string where that fails.
+func resolve(path string) string {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return ""
+	}
+	return resolved
+}

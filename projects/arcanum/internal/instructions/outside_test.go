@@ -2,6 +2,7 @@ package instructions
 
 import (
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -146,6 +147,43 @@ func TestStrays(t *testing.T) {
 		w := walker{root: tc.root}
 		if got := w.strays(tc.path); got != tc.want {
 			t.Errorf("%q from %q: %v", tc.path, tc.root, got)
+		}
+	}
+}
+
+// TestALinkPastTheDepthOfRulesGivesOneAnswer: a link at the last level of a rules
+// walk is not followed to see whether it is a directory, which would tell what it
+// leads to.
+func TestALinkPastTheDepthOfRulesGivesOneAnswer(t *testing.T) {
+	for _, target := range []string{"nothing", "file", "dir"} {
+		f := newFixture(t)
+		f.write("secret/file", "x")
+		f.mkdir("secret/dir")
+		f.link(f.path("secret/"+target), "code/app/.claude/rules/"+strings.Repeat("d/", maxRuleDepth)+"l")
+		if repo := f.discover().Repos[0]; !repo.Partial || len(repo.FileIDs) != 0 {
+			t.Errorf("%s: partial %v, %d files", target, repo.Partial, len(repo.FileIDs))
+		}
+	}
+}
+
+// TestADirectoryThatCannotBeRead: it is no limit, and leaves the repository not
+// partial, but no glob is said to match nothing. Among the rules it may hold one,
+// and then the repository is partial.
+func TestADirectoryThatCannotBeRead(t *testing.T) {
+	for rel, partial := range map[string]bool{"code/app/closed": false, "code/app/.claude/rules/closed": true} {
+		f := newFixture(t)
+		f.write(appRule, rulePaths("**/*.zz"))
+		f.mkdir(rel)
+		if err := os.Chmod(f.path(rel), 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(f.path(rel), 0o700) })
+		if _, err := os.ReadDir(f.path(rel)); err == nil {
+			t.Skip("this user reads every directory")
+		}
+		report := f.build()
+		if got := findingTexts(report, KindBroken); len(got) != 0 || report.Repos[0].Partial != partial {
+			t.Errorf("%s: partial %v, findings %q", rel, report.Repos[0].Partial, got)
 		}
 	}
 }

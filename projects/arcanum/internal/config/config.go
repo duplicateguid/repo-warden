@@ -56,6 +56,9 @@ type Config struct {
 	// checked before it is pushed, and rolled back otherwise. Off by default.
 	// `arc sync` always rolls back.
 	AssistedRebase bool `yaml:"assisted_rebase" json:"assisted_rebase" ts:",optional"`
+	// Editor is the command "Open in editor" starts, with any arguments; see
+	// EditorArgv. Empty means $VISUAL, then $EDITOR.
+	Editor string `yaml:"editor" json:"editor" ts:",optional"`
 }
 
 // IsAutoUpdateEnabled returns whether auto-update is enabled (defaults to true).

@@ -78,6 +78,7 @@ func (s *Server) registerAPIRoutes(r chi.Router) {
 			r.Post("/repos/{id}/switch-to-ssh", s.handleSwitchToSSH)
 			r.Post("/repos/{id}/refresh-branches", s.handleRepoRefreshBranches)
 			r.Post("/repos/{id}/terminal", s.handleRepoTerminal)
+			r.Post("/repos/{id}/open-in-editor", s.handleRepoOpenInEditor)
 			r.Post("/repos/{id}/amend", s.handleRepoAmend)
 			r.Get("/repos/{id}/last-commit", s.handleRepoLastCommit)
 			r.Get("/repos/{id}/pr", s.handleRepoPR)

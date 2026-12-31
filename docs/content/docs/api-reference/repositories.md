@@ -169,6 +169,20 @@ Opens a window of the configured [terminal emulator](../../configuration/). The 
 
 `404` when `path` is not a worktree of this repository, `409` when its directory is gone, `500` when the terminal cannot start.
 
+## Open in Editor
+
+```
+POST /api/repos/:id/open-in-editor
+```
+
+Opens the repository in the configured [editor](../../configuration/repositories-and-sync/#editor). The optional body `{ "path": "docs/index.md" }` opens a file or directory inside it: relative to the repository, or absolute.
+
+```json
+{ "editor": "nvim", "terminal": "ghostty" }
+```
+
+`terminal` is there only when the editor runs in a terminal window. `400` when `path` leads out of the repository, also through a symbolic link, `404` when it does not exist, `409` when no editor is set or the setting cannot be read, `500` when the editor cannot start.
+
 ## Card Labels
 
 The label on a repository's Tarot card. `custom` is typed by you, `suggested` is written by the AI CLI.

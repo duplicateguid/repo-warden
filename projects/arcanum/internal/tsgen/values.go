@@ -47,6 +47,7 @@ var valueFiles = []valueFile{
 		typesFrom: "notifications",
 		constants: []constantEntry{
 			{"notification.EventSessionWaiting", "NOTIFICATION_SESSION_WAITING", ""},
+			{"notification.EventJobEnded", "NOTIFICATION_JOB_ENDED", ""},
 			{"notification.EventRebaseHandedOver", "NOTIFICATION_REBASE_HANDED_OVER", ""},
 			{"notification.EventRebaseResolved", "NOTIFICATION_REBASE_RESOLVED", ""},
 			{"notification.EventRebaseRolledBack", "NOTIFICATION_REBASE_ROLLED_BACK", ""},

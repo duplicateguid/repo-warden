@@ -43,3 +43,38 @@ export interface JobsResponse {
   /** `jobs` is newest first, and empty rather than null. */
   jobs: Job[];
 }
+
+/**
+ * `JobOutputLine` is one line of what a job printed, standard output and error in
+ * one.
+ */
+export interface JobOutputLine {
+  /** `line` is without its end. A very long one comes in pieces. */
+  line: string;
+  /**
+   * `offset` is how many bytes of the output there are up to the end of this
+   * line: where to go on from.
+   */
+  offset: number;
+}
+
+/** `JobRuntime` says whether jobs can be run. */
+export interface JobRuntime {
+  /** `present` says that pueue is installed, its client and its daemon. */
+  present: boolean;
+  /**
+   * `version` is that of the installed pueue, absent if there is none or it
+   * cannot be told.
+   */
+  version?: string;
+  /**
+   * `running` says that Arcanum's own pueued answers. It is started when a job
+   * first needs it, so it need not run for jobs to be possible.
+   */
+  running: boolean;
+  /**
+   * `reason` is why jobs cannot be run, or why pueued does not run although it
+   * was to be started. It is absent if nothing is known to be wrong.
+   */
+  reason?: string;
+}

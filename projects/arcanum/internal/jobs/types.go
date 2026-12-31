@@ -93,7 +93,13 @@ type Record struct {
 	// stopGrace to do so. The daemon saves it before it signals the runner, and
 	// without it a job that is stopped counts as interrupted, not cancelled.
 	CancelAskedAt time.Time `json:"cancelAskedAt,omitzero"`
+	// Announced is set once the daemon has said that the job ended, so that it
+	// does not say it again after a restart.
+	Announced bool `json:"announced,omitempty"`
 }
+
+// finishedStates are those that a job ends in.
+var finishedStates = []State{StateDone, StateFailed, StateCancelled, StateInterrupted}
 
 // stoppedState is the state of a job that was stopped before it finished. It
 // has to be asked of the record as it is when the end is written, inside

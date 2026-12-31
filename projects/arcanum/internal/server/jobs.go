@@ -1,7 +1,7 @@
 package server
 
 import (
-	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"slices"
@@ -10,10 +10,15 @@ import (
 
 	"udit.ca/arcanum/internal/jobs"
 	"udit.ca/arcanum/internal/jobs/pueue"
-	"udit.ca/arcanum/internal/safepath"
+	"udit.ca/arcanum/internal/notification"
 )
 
-const errJobNotFound = "job not found"
+const (
+	// jobNameLength is how much of a job's label its notification has.
+	jobNameLength = 50
+	metaJobID     = "jobId"
+	metaJobState  = "state"
+)
 
 // defaultJobQueue is Arcanum's own pueue, whose tasks run this program.
 func defaultJobQueue() jobs.Queue {
@@ -34,13 +39,40 @@ func (s *Server) tracksRepo(path string) bool { return slices.Contains(s.RepoPat
 // changed the job's record. The request carries nothing else: the record is read
 // from its file.
 func (s *Server) handleJobChanged(w http.ResponseWriter, r *http.Request) {
-	err := s.jobs.Changed(chi.URLParam(r, "id"))
-	switch {
-	case err == nil:
-		w.WriteHeader(http.StatusNoContent)
-	case errors.Is(err, jobs.ErrNotFound), errors.Is(err, safepath.ErrInvalidName):
-		writeJSON(w, http.StatusNotFound, errorBody(errJobNotFound))
-	default:
-		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+	if err := s.jobs.Changed(chi.URLParam(r, "id")); err != nil {
+		writeJobError(w, err)
+		return
 	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// publishJobEnded says that a background job has ended.
+func (s *Server) publishJobEnded(job jobs.Job) {
+	name := job.Label
+	if name == "" {
+		name = string(job.Kind)
+	}
+	notification.PublishIfBus(s.eventBus, notification.New(
+		notification.EventJobEnded,
+		jobSeverity(job.State),
+		fmt.Sprintf("Job %s: %s", job.State, truncateCommand(name, jobNameLength)),
+		notification.WithRepoID(job.RepoID),
+		notification.WithMetadata(metaJobID, job.ID),
+		notification.WithMetadata(metaJobState, string(job.State)),
+	))
+}
+
+// jobSeverity is how serious the end of a job is.
+func jobSeverity(state jobs.State) notification.Severity {
+	switch state {
+	case jobs.StateDone:
+		return notification.SeveritySuccess
+	case jobs.StateFailed:
+		return notification.SeverityError
+	case jobs.StateInterrupted:
+		return notification.SeverityWarning
+	case jobs.StateCancelled, jobs.StateQueued, jobs.StateRunning:
+		// The user asked for a cancel; the others are not ends.
+	}
+	return notification.SeverityInfo
 }

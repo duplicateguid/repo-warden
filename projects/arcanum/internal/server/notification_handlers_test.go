@@ -636,6 +636,7 @@ func TestHandleTestNotification(t *testing.T) {
 		{name: "refresh", body: `{"category":"refresh"}`, wantStatus: http.StatusOK, wantDeliver: true},
 		{name: "security", body: `{"category":"security"}`, wantStatus: http.StatusOK, wantDeliver: true},
 		{name: "command", body: `{"category":"command"}`, wantStatus: http.StatusOK, wantDeliver: true},
+		{name: "job", body: `{"category":"job"}`, wantStatus: http.StatusOK, wantDeliver: true},
 		{name: "system", body: `{"category":"system"}`, wantStatus: http.StatusOK, wantDeliver: true},
 		{name: "deleted category is rejected", body: `{"category":"cluster"}`, wantStatus: http.StatusBadRequest},
 		{name: "unknown category is rejected", body: `{"category":"nope"}`, wantStatus: http.StatusBadRequest},

@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"udit.ca/arcanum/internal/jobs/pueue"
@@ -66,6 +67,8 @@ func (m *Manager) Changed(id string) error {
 func (m *Manager) look(ctx context.Context) time.Duration {
 	m.prune(ctx)
 	unfinished, err := m.reconcile(ctx)
+	// After reconciling, which ends jobs too.
+	m.announce()
 	switch {
 	case err != nil:
 		if ctx.Err() == nil {
@@ -76,6 +79,37 @@ func (m *Manager) look(ctx context.Context) time.Duration {
 		return watchEvery
 	}
 	return 0
+}
+
+// announce tells of the jobs that have ended and that nobody was told of, in the
+// order in which they were made. That one is told is recorded first, so that
+// one that cannot be recorded is not told again and again.
+func (m *Manager) announce() {
+	if m.onEnd == nil {
+		return
+	}
+	records, err := m.store.List(Filter{States: finishedStates})
+	if err != nil {
+		m.logf("looking for jobs that ended: %v", err)
+		return
+	}
+	for _, rec := range slices.Backward(records) {
+		if rec.Announced {
+			continue
+		}
+		told, err := m.store.Update(rec.ID, func(rec *Record) error {
+			rec.Announced = true
+			return nil
+		})
+		if err != nil {
+			// Deleted meanwhile is not worth a word.
+			if !errors.Is(err, ErrNotFound) {
+				m.logf("job %s: %v", rec.ID, err)
+			}
+			continue
+		}
+		m.onEnd(told.Job)
+	}
 }
 
 // prune removes old jobs and their tasks.
@@ -104,6 +138,7 @@ func (m *Manager) reconcile(ctx context.Context) (unfinished bool, err error) {
 	}
 	status, err := m.status(ctx)
 	if err != nil {
+		m.buryOrphans(ctx, jobs)
 		return true, err
 	}
 	for _, rec := range jobs {
@@ -129,10 +164,29 @@ func (m *Manager) status(ctx context.Context) (*pueue.Status, error) {
 	}
 	m.setup.Lock()
 	defer m.setup.Unlock()
-	if err := m.queue.Ensure(ctx); err != nil {
+	if err := m.ensure(ctx); err != nil {
 		return nil, err
 	}
 	return m.queue.Status(ctx)
+}
+
+// buryOrphans ends the running jobs whose runner is known to be gone, which
+// takes no queue to find out.
+func (m *Manager) buryOrphans(ctx context.Context, jobs []*Record) {
+	for _, rec := range jobs {
+		if rec.State != StateRunning || rec.Runner == nil || !m.processes.gone(*rec.Runner) {
+			continue
+		}
+		// It may have recorded an end on its way out.
+		current, err := m.store.Get(rec.ID)
+		if err != nil || current.State.Finished() {
+			continue
+		}
+		m.logf("job %s ended without saying how", rec.ID)
+		if err := m.bury(ctx, rec.ID); err != nil {
+			m.logf("job %s: %v", rec.ID, err)
+		}
+	}
 }
 
 // settle ends an unfinished job that nobody else will: one that was cancelled

@@ -158,7 +158,13 @@ func (s *Server) registerAPIRoutes(r chi.Router) {
 			r.Post("/command/run", s.handleCommandRun)
 
 			// Background jobs
-			r.Post("/jobs/{id}/changed", s.handleJobChanged)
+			r.Get(routeJobs, s.handleListJobs)
+			r.Get(routeJobs+"/runtime", s.handleJobRuntime)
+			r.Get(routeJob, s.handleGetJob)
+			r.Delete(routeJob, s.handleDeleteJob)
+			r.Get(routeJob+"/output", s.handleJobOutput)
+			r.Post(routeJob+"/cancel", s.handleCancelJob)
+			r.Post(routeJob+"/changed", s.handleJobChanged)
 
 			// Session persistence (repo terminal/golem history)
 			r.Get("/repos/{id}/session", s.handleGetSession)

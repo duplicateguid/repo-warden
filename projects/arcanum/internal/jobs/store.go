@@ -39,6 +39,8 @@ var (
 	ErrNotFound = errors.New("no such job")
 	// ErrFinished says that a job has ended already.
 	ErrFinished = errors.New("the job has ended")
+	// ErrUnfinished says that a job has not ended yet.
+	ErrUnfinished = errors.New("the job has not ended")
 )
 
 // Store reads and writes the job files of one directory. It holds no state, so
@@ -143,6 +145,25 @@ func (s *Store) Delete(id string) error {
 	return s.locked(func() error { return remove(path) })
 }
 
+// deleteFinished removes the file of a job that has ended. It fails with
+// ErrNotFound if there is none, and with ErrUnfinished for one that has not.
+func (s *Store) deleteFinished(id string) error {
+	path, err := s.path(id)
+	if err != nil {
+		return err
+	}
+	return s.locked(func() error {
+		rec, err := read(path, id)
+		if err != nil {
+			return err
+		}
+		if !rec.State.Finished() {
+			return ErrUnfinished
+		}
+		return remove(path)
+	})
+}
+
 // List returns the jobs that filter picks, newest first. A file that cannot be
 // read as a job is left out.
 func (s *Store) List(filter Filter) ([]*Record, error) {
@@ -173,6 +194,10 @@ func (s *Store) List(filter Filter) ([]*Record, error) {
 // the others all but the maxCount that ended last. A limit of zero or less is no
 // limit. Unfinished jobs are kept and not counted. It returns the ids removed.
 func (s *Store) Prune(maxAge time.Duration, maxCount int) ([]string, error) {
+	// Without jobs there is no directory, and none is made to find that out.
+	if _, err := os.Stat(s.dir); errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
 	var removed []string
 	err := s.locked(func() error {
 		records, err := s.List(Filter{})

@@ -87,7 +87,7 @@ func (s *Server) handleCommandRun(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	running, err := startCommand(jobs.ShellCommand(ctx, body.Repo, body.Command))
 	if err != nil {
-		sendSSEEvent(w, flusher, "error", map[string]string{"message": err.Error()})
+		sendSSEEvent(w, flusher, sseError, map[string]string{jsonKeyMessage: err.Error()})
 		return
 	}
 	// However this handler ends, the command ends with it, before its slot is
@@ -235,7 +235,7 @@ func (s *Server) streamCommandOutput(client context.Context, run *commandRun, ru
 // emitOutputLine streams a single output line as an SSE event and appends it to
 // the buffered output for session persistence.
 func emitOutputLine(w http.ResponseWriter, flusher http.Flusher, tl taggedLine, outputLines *[]session.OutputLine) {
-	sendSSEEvent(w, flusher, "output", map[string]string{
+	sendSSEEvent(w, flusher, sseOutput, map[string]string{
 		"line":   tl.text,
 		"stream": tl.stream,
 	})
@@ -253,7 +253,7 @@ func (s *Server) finishCommand(run *commandRun, exitCode int, outputLines []sess
 	duration := time.Since(run.start)
 	durationStr := fmt.Sprintf("%.1fs", duration.Seconds())
 	entryID := generateEntryID()
-	sendSSEEvent(run.w, run.flusher, "done", map[string]any{
+	sendSSEEvent(run.w, run.flusher, sseDone, map[string]any{
 		"entryId":  entryID,
 		"exitCode": exitCode,
 		"duration": durationStr,
@@ -291,9 +291,15 @@ func (s *Server) finishCommand(run *commandRun, exitCode int, outputLines []sess
 }
 
 func sendSSEEvent(w http.ResponseWriter, flusher http.Flusher, event string, data any) {
-	jsonData, _ := json.Marshal(data)
-	fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, jsonData)
+	writeSSEEvent(w, event, data)
 	flusher.Flush()
+}
+
+// writeSSEEvent is sendSSEEvent for one of several events that are sent at once.
+// A client that has gone ends the request's context, so errors are left to that.
+func writeSSEEvent(w http.ResponseWriter, event string, data any) {
+	jsonData, _ := json.Marshal(data)
+	_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, jsonData)
 }
 
 func generateEntryID() string {

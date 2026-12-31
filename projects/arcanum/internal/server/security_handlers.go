@@ -190,7 +190,7 @@ func (s *Server) handleSecurityFixStatus(w http.ResponseWriter, r *http.Request)
 
 	job := s.securityFixer.FixStatus(id)
 	if job == nil {
-		sendSSEEvent(w, flusher, "done", map[string]string{jsonKeyStatus: "idle"})
+		sendSSEEvent(w, flusher, sseDone, map[string]string{jsonKeyStatus: "idle"})
 		return
 	}
 
@@ -244,7 +244,7 @@ func (s *Server) streamSecurityFixStatus(ctx context.Context, w http.ResponseWri
 func (s *Server) sendSecurityFixTick(w http.ResponseWriter, flusher http.Flusher, id string, state *fixStatusStreamState) bool {
 	current := s.securityFixer.FixStatus(id)
 	if current == nil {
-		sendSSEEvent(w, flusher, "done", map[string]string{jsonKeyStatus: "completed"})
+		sendSSEEvent(w, flusher, sseDone, map[string]string{jsonKeyStatus: "completed"})
 		return true
 	}
 
@@ -260,7 +260,7 @@ func (s *Server) sendSecurityFixTick(w http.ResponseWriter, flusher http.Flusher
 func (s *Server) sendFixOutputSSE(w http.ResponseWriter, flusher http.Flusher, job *security.FixJob, state *fixStatusStreamState) {
 	newLines := job.GetOutputSince(state.lastOutputLen)
 	for _, line := range newLines {
-		sendSSEEvent(w, flusher, "output", map[string]string{"line": line})
+		sendSSEEvent(w, flusher, sseOutput, map[string]string{"line": line})
 	}
 	state.lastOutputLen += len(newLines)
 }
@@ -288,7 +288,7 @@ func (s *Server) sendFixDoneSSE(w http.ResponseWriter, flusher http.Flusher, job
 	if errMsg := job.GetError(); errMsg != "" {
 		result[jsonKeyError] = errMsg
 	}
-	sendSSEEvent(w, flusher, "done", result)
+	sendSSEEvent(w, flusher, sseDone, result)
 }
 
 func (s *Server) handleGetSecurityFixState(w http.ResponseWriter, r *http.Request) {

@@ -37,6 +37,7 @@ All paths are under `projects/arcanum/`.
 | `internal/repolock/` | One change at a time to a repository |
 | `internal/rebaseassist/` | The agent of an assisted rebase |
 | `internal/background/` | Background work that is stopped and waited for together |
+| `internal/jobs/` | Background jobs, which run outside the daemon; `pueue/` is the queue they run in |
 | `internal/notification/` | Event bus, digest, stored history and live push |
 | `internal/terminal/`, `internal/session/`, `internal/shellenv/` | Browser terminal (PTY), saved command output, shell environment |
 | `internal/plugin/`, `internal/codex/`, `internal/cantrip/` | Runes and aspects, the plugin registry, cantrips |
@@ -83,5 +84,7 @@ The dashboard is React and TypeScript, styled with Tailwind CSS and built with V
 | [029](../../adrs/029-instruction-files-findings-and-writes/) | Rules find problems in instruction files; nothing is written without approval |
 | [030](../../adrs/030-bounded-instructions-report/) | The instructions report gives each repository a budget of work and time, and is returned partial when time runs out |
 | [031](../../adrs/031-per-scope-view-of-instruction-files/) | Each repository, and the user, has its own view of the instruction files it reaches; the report says of a file what its owner's view is |
+
+| [035](../../adrs/035-background-jobs-on-pueue/) | Background jobs run outside the daemon, on Arcanum's own pueue |
 
 The [full list](../../adrs/) has the rest.

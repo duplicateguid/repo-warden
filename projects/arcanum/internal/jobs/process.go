@@ -114,6 +114,10 @@ func (t processTable) running(p Process) bool {
 	return ok && !stat.ended && p.Started != "" && t.started(stat) == p.Started
 }
 
+// gone reports whether p is known to run no more. Nothing is known of one whose
+// start was not recorded.
+func (t processTable) gone(p Process) bool { return p.Started != "" && !t.running(p) }
+
 // members returns the processes that run in a group.
 func (t processTable) members(group int) []int {
 	entries, err := os.ReadDir(t.dir)

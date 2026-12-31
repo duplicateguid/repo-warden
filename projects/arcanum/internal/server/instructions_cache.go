@@ -142,8 +142,8 @@ func (s *Server) runInstructionsBuilds(ctx context.Context) {
 // buildInstructions lists the user's files and those of the repositories at
 // paths, and evaluates them. A repository whose directory is gone is left out:
 // it would be reported as one without instructions. A build that takes too
-// long returns what it has, with the rest marked partial; it fails only once
-// ctx is done.
+// long returns what it has, with every repository and the user's files marked
+// partial; it fails only once ctx is done.
 func (s *Server) buildInstructions(ctx context.Context, paths []string) (instructions.Report, error) {
 	opts, err := s.instructions.options()
 	if err != nil {

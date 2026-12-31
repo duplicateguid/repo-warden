@@ -3,6 +3,7 @@ import { editorApi } from './editor';
 import { familiarsApi } from './familiars';
 import { golemApi } from './golem';
 import { instructionsApi } from './instructions';
+import { jobsApi } from './jobs';
 import { pluginsApi } from './plugins';
 import { pullRequestsApi } from './pullRequests';
 import { reposApi } from './repos';
@@ -18,6 +19,7 @@ export const api = {
   ...pullRequestsApi,
   ...familiarsApi,
   ...instructionsApi,
+  ...jobsApi,
   ...securityApi,
   ...pluginsApi,
   ...settingsApi,

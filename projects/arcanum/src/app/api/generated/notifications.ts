@@ -5,7 +5,7 @@
 export type Severity = 'info' | 'success' | 'warning' | 'error';
 
 /** `NotificationCategory` groups related event types under a common label. */
-export type NotificationCategory = 'refresh' | 'security' | 'command' | 'system';
+export type NotificationCategory = 'refresh' | 'security' | 'command' | 'job' | 'system';
 
 /** `NotificationData` is the core data structure representing a user-visible notification. */
 export interface NotificationData {

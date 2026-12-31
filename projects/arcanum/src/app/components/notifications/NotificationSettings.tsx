@@ -22,6 +22,7 @@ const CATEGORY_META: Record<NotificationCategory, { desc: string; accent: string
   refresh: { desc: 'Git fetch/pull sweeps and divergence', accent: 'var(--arc-accent-blue)' },
   security: { desc: 'Vulnerability scans and automated fix PRs', accent: 'var(--arc-accent-red)' },
   command: { desc: 'Long-running command completion', accent: 'var(--arc-accent-orange)' },
+  job: { desc: 'Background jobs that failed, were interrupted or ran long', accent: 'var(--arc-accent-purple)' },
   system: { desc: 'Daemon lifecycle, self-update and agent sessions waiting for you', accent: 'var(--arc-accent-teal)' },
 };
 

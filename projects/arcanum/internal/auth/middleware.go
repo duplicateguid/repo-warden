@@ -16,6 +16,10 @@ const (
 // WebSocket URLs, which cannot send an Authorization header.
 const TokenQueryParam = "token"
 
+// TokenMetaName is the <meta> element of the dashboard's page that carries the
+// auth token.
+const TokenMetaName = "arc-auth-token"
+
 // redactedValue replaces a secret in anything written to the log.
 const redactedValue = "REDACTED"
 

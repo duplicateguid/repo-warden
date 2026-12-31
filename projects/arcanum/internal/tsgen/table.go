@@ -85,6 +85,15 @@ var typeFiles = []outputFile{
 		{"instructions.SetupState", "InstructionSetupState"},
 		{"instructions.SetupRow", "InstructionSetupRow"},
 	}},
+	{name: "jobs", types: []entry{
+		{"jobs.Kind", "JobKind"},
+		{"jobs.State", "JobState"},
+		{"jobs.Step", "JobStep"},
+		{"jobs.Job", "Job"},
+		{"jobs.ListResponse", "JobsResponse"},
+		{"jobs.OutputLine", "JobOutputLine"},
+		{"jobs.Runtime", "JobRuntime"},
+	}},
 	{name: "notifications", types: []entry{
 		{"notification.Severity", "Severity"},
 		{"notification.Category", "NotificationCategory"},
@@ -100,6 +109,7 @@ var typeFiles = []outputFile{
 	{name: "plugins", types: []entry{
 		{"config.Cantrip", "Cantrip"},
 		{"cantrip.Result", "CantripResult"},
+		{"server.cantripRunResponse", "CantripRunResponse"},
 		{"server.runeListEntry", "RuneInfo"},
 		{"server.srcInfo", "PluginSource"},
 		{"server.aspectListEntry", "AspectInfo"},

@@ -39,6 +39,11 @@ func TLSDir() string {
 	return filepath.Join(ConfigDir(), "tls")
 }
 
+// JobsDir returns the path to the directory of background job records.
+func JobsDir() string {
+	return filepath.Join(ConfigDir(), "jobs")
+}
+
 // ExpandPath resolves a user-supplied filesystem path the way a shell would:
 // a leading "~" becomes the home directory and the result is made absolute.
 // Paths typed into the web UI never pass through a shell, so without this

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -10,24 +11,14 @@ import (
 	"net/http"
 	"os/exec"
 	"strconv"
-	"strings"
 	"time"
 
 	"udit.ca/arcanum/internal/boundedexec"
 	"udit.ca/arcanum/internal/git"
+	"udit.ca/arcanum/internal/jobs"
 	"udit.ca/arcanum/internal/notification"
 	"udit.ca/arcanum/internal/session"
-	"udit.ca/arcanum/internal/shellenv"
 )
-
-// allowedCommandPrefixes lists the tools the command runner accepts.
-var allowedCommandPrefixes = []string{
-	"arc ",
-	"git ",
-	"gol ",
-	"kubectl ",
-	"helm ",
-}
 
 // longCommandThreshold is the minimum duration before a command-complete
 // notification is emitted. Short commands do not generate events.
@@ -47,37 +38,9 @@ const (
 	// exitCodeStopped is reported for a command that did not end by itself, as
 	// os/exec does for one that a signal ended.
 	exitCodeStopped = -1
+
+	errTooManyCommands = "too many concurrent commands"
 )
-
-// isCommandAllowed reports whether cmd may be executed by the command runner: it
-// must begin with one of the listed prefixes and contain no NUL, newline, ; | &
-// backtick, or opener $( <( >(.
-//
-// This is not a security boundary, only a check against mistakes: arguments are
-// not inspected, and an allowed tool can run any program. The auth token and the
-// Host and Origin checks protect this endpoint, as they do the terminal (ADR 007).
-func isCommandAllowed(cmd string) bool {
-	if strings.ContainsAny(cmd, "\x00\n\r") {
-		return false
-	}
-	if containsShellControl(cmd) {
-		return false
-	}
-	trimmed := strings.TrimSpace(cmd)
-	for _, prefix := range allowedCommandPrefixes {
-		if strings.HasPrefix(trimmed, prefix) {
-			return true
-		}
-	}
-	return false
-}
-
-func containsShellControl(cmd string) bool {
-	if strings.ContainsAny(cmd, ";|&`") {
-		return true
-	}
-	return strings.Contains(cmd, "$(") || strings.Contains(cmd, "<(") || strings.Contains(cmd, ">(")
-}
 
 // commandRunRequest is the decoded body of a command-run request.
 type commandRunRequest struct {
@@ -105,7 +68,7 @@ type commandRun struct {
 
 func (s *Server) handleCommandRun(w http.ResponseWriter, r *http.Request) {
 	body, ok := decodeCommandRequest(w, r)
-	if !ok {
+	if !ok || s.runCommandAsJob(w, r, body) {
 		return
 	}
 
@@ -125,9 +88,9 @@ func (s *Server) handleCommandRun(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	start := time.Now()
-	running, err := startCommand(buildCommandRunCmd(ctx, body))
+	running, err := startCommand(jobs.ShellCommand(ctx, body.Repo, body.Command))
 	if err != nil {
-		sendSSEEvent(w, flusher, "error", map[string]string{"message": err.Error()})
+		sendSSEEvent(w, flusher, sseError, map[string]string{jsonKeyMessage: err.Error()})
 		return
 	}
 	// However this handler ends, the command ends with it, before its slot is
@@ -159,7 +122,7 @@ func decodeCommandRequest(w http.ResponseWriter, r *http.Request) (commandRunReq
 		writeJSON(w, http.StatusBadRequest, errorBody("command and repo are required"))
 		return body, false
 	}
-	if !isCommandAllowed(body.Command) {
+	if !jobs.CommandAllowed(body.Command) {
 		writeJSON(w, http.StatusForbidden, errorBody("command not allowed"))
 		return body, false
 	}
@@ -174,7 +137,7 @@ func (s *Server) acquireCommandSlot(w http.ResponseWriter, repoID string) (func(
 		return func() { /* no limiter configured */ }, true
 	}
 	if !s.limiter.Acquire(repoID) {
-		writeJSON(w, http.StatusTooManyRequests, errorBody("too many concurrent commands"))
+		writeJSON(w, http.StatusTooManyRequests, errorBody(errTooManyCommands))
 		return nil, false
 	}
 	return func() { s.limiter.Release(repoID) }, true
@@ -195,26 +158,6 @@ func setupCommandSSE(w http.ResponseWriter) (http.Flusher, bool) {
 	w.Header().Set("X-Accel-Buffering", "no")
 
 	return flusher, true
-}
-
-// buildCommandRunCmd constructs the command for the request. The shell and all
-// that it started end with ctx. They are asked to stop first, so that git removes
-// its lock files.
-//
-// POSIX hosts get a login shell, since the daemon's environment lacks what the
-// user's profile sets (REGISTRY_USERNAME, DOCKER_HOST, KUBECONFIG). Windows does
-// not: see package shellenv.
-//
-// body.Command is a shell command line by design, so it is not escaped; see
-// isCommandAllowed.
-func buildCommandRunCmd(ctx context.Context, body commandRunRequest) *boundedexec.Cmd {
-	cmd := boundedexec.Command(ctx, shellenv.Path(), shellenv.Args(body.Command)...).TerminateFirst().KillGroup()
-	cmd.Dir = body.Repo
-
-	// Start from the user's login shell env; layer on extras
-	env := shellenv.CommandEnv(shellenv.ExpandedPath())
-	cmd.Env = append(env, fmt.Sprintf("ARCANUM_REPO_PATH=%s", body.Repo))
-	return cmd
 }
 
 // runningCommand is a command that has started. output has what it writes and
@@ -295,9 +238,9 @@ func (s *Server) streamCommandOutput(client context.Context, run *commandRun, ru
 // emitOutputLine streams a single output line as an SSE event and appends it to
 // the buffered output for session persistence.
 func emitOutputLine(w http.ResponseWriter, flusher http.Flusher, tl taggedLine, outputLines *[]session.OutputLine) {
-	sendSSEEvent(w, flusher, "output", map[string]string{
-		"line":   tl.text,
-		"stream": tl.stream,
+	sendSSEEvent(w, flusher, sseOutput, map[string]string{
+		jsonKeyLine:   tl.text,
+		jsonKeyStream: tl.stream,
 	})
 	*outputLines = append(*outputLines, session.OutputLine{
 		Text:   tl.text,
@@ -311,37 +254,14 @@ func emitOutputLine(w http.ResponseWriter, flusher http.Flusher, tl taggedLine, 
 // just streamed from the rest of the history.
 func (s *Server) finishCommand(run *commandRun, exitCode int, outputLines []session.OutputLine) {
 	duration := time.Since(run.start)
-	durationStr := fmt.Sprintf("%.1fs", duration.Seconds())
-	entryID := generateEntryID()
-	sendSSEEvent(run.w, run.flusher, "done", map[string]any{
-		"entryId":  entryID,
-		"exitCode": exitCode,
-		"duration": durationStr,
-	})
+	entry := newHistoryEntry(generateEntryID(), run.body, run.start, duration, exitCode, outputLines)
+	sendSSEEvent(run.w, run.flusher, sseDone, commandDone(entry.ID, exitCode, duration))
 
 	// Emit notification for long-running commands.
 	if duration >= longCommandThreshold {
 		s.emitCommandCompleteEvent(run.body.Command, run.repoID, exitCode, duration)
 	}
 
-	tab := run.body.Tab
-	if tab == "" {
-		tab = "terminal"
-	}
-	source := run.body.Source
-	if source == "" {
-		source = "manual"
-	}
-	entry := session.SessionEntry{
-		ID:        entryID,
-		Timestamp: run.start,
-		Tab:       tab,
-		Command:   run.body.Command,
-		Output:    outputLines,
-		ExitCode:  exitCode,
-		Duration:  durationStr,
-		Source:    source,
-	}
 	// Best-effort persistence — tracked via startBG so Close can wait for it
 	// and so registration can't race shutdown; errors are intentionally
 	// ignored (fire-and-forget).
@@ -350,10 +270,44 @@ func (s *Server) finishCommand(run *commandRun, exitCode int, outputLines []sess
 	})
 }
 
+// commandDone is the data of the last event of a command. entryID is that of its
+// entry in the history, empty for a command that has none.
+func commandDone(entryID string, exitCode int, duration time.Duration) map[string]any {
+	return map[string]any{
+		"entryId":  entryID,
+		"exitCode": exitCode,
+		"duration": formatDuration(duration),
+	}
+}
+
+func formatDuration(d time.Duration) string { return fmt.Sprintf("%.1fs", d.Seconds()) }
+
+// newHistoryEntry is what the history keeps of a command that has ended.
+func newHistoryEntry(
+	id string, body commandRunRequest, start time.Time, duration time.Duration, exitCode int, output []session.OutputLine,
+) session.SessionEntry {
+	return session.SessionEntry{
+		ID:        id,
+		Timestamp: start,
+		Tab:       cmp.Or(body.Tab, "terminal"),
+		Command:   body.Command,
+		Output:    output,
+		ExitCode:  exitCode,
+		Duration:  formatDuration(duration),
+		Source:    cmp.Or(body.Source, "manual"),
+	}
+}
+
 func sendSSEEvent(w http.ResponseWriter, flusher http.Flusher, event string, data any) {
-	jsonData, _ := json.Marshal(data)
-	fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, jsonData)
+	writeSSEEvent(w, event, data)
 	flusher.Flush()
+}
+
+// writeSSEEvent is sendSSEEvent for one of several events that are sent at once.
+// A client that has gone ends the request's context, so errors are left to that.
+func writeSSEEvent(w http.ResponseWriter, event string, data any) {
+	jsonData, _ := json.Marshal(data)
+	_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, jsonData)
 }
 
 func generateEntryID() string {
@@ -369,7 +323,7 @@ func (s *Server) emitCommandCompleteEvent(command, repoID string, exitCode int, 
 		severity = notification.SeverityError
 	}
 
-	durationStr := fmt.Sprintf("%.1fs", duration.Seconds())
+	durationStr := formatDuration(duration)
 	notification.PublishIfBus(s.eventBus, notification.New(
 		notification.EventCommandComplete,
 		severity,

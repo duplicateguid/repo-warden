@@ -3,6 +3,7 @@
 
 export { api } from './api';
 export { SESSION_LIVE_CODE } from './familiars';
+export { streamJobOutput, type JobOutputHandlers } from './jobs';
 export { ApiError, reportUsage, request } from './request';
 export { isSSEHeartbeat, parseSSEFrame } from './security';
 
@@ -10,6 +11,7 @@ export type * from './types/editor';
 export type * from './types/familiars';
 export type * from './types/golem';
 export type * from './types/instructions';
+export type * from './types/jobs';
 export type * from './types/plugins';
 export type * from './types/pullRequests';
 export type * from './types/repos';

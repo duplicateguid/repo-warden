@@ -1,4 +1,4 @@
-export type { AspectInfo, Cantrip, CantripResult, RuneInfo } from '../generated/plugins';
+export type { AspectInfo, Cantrip, CantripResult, CantripRunResponse, RuneInfo } from '../generated/plugins';
 
 /** Where an installed plugin is listed in the dashboard. */
 export type InstalledPluginType = 'rune' | 'aspect';

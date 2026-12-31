@@ -90,6 +90,7 @@ const (
 	CategoryRefresh  Category = "refresh"
 	CategorySecurity Category = "security"
 	CategoryCommand  Category = "command"
+	CategoryJob      Category = "job"
 	CategorySystem   Category = "system"
 )
 
@@ -99,6 +100,7 @@ func AllCategories() []Category {
 		CategoryRefresh,
 		CategorySecurity,
 		CategoryCommand,
+		CategoryJob,
 		CategorySystem,
 	}
 }
@@ -143,9 +145,16 @@ const (
 	EventSecurityFixComplete  EventType = "security.fix.complete"
 	EventSecurityFixFailed    EventType = "security.fix.failed"
 
-	// Command events — emitted when long-running commands complete. Failures
-	// reuse this type with an error severity rather than a separate type.
+	// Command events — emitted when long-running commands complete, also those
+	// that ran as jobs. Failures reuse this type with an error severity rather
+	// than a separate type.
 	EventCommandComplete EventType = "command.complete"
+
+	// EventJobEnded is emitted when a background job other than a command ends,
+	// unless it was cancelled, and for a cantrip only if it did not succeed or
+	// ran long. The severity says how it ended, and Metadata has its "jobId" and
+	// "state". A command job is reported as EventCommandComplete.
+	EventJobEnded EventType = "job.ended"
 
 	// System events — emitted during server lifecycle.
 	EventSystemUpdate EventType = "system.update"
@@ -201,6 +210,8 @@ func CategoryLabel(c Category) string {
 		return "Security"
 	case CategoryCommand:
 		return "Commands"
+	case CategoryJob:
+		return "Jobs"
 	case CategorySystem:
 		return "System"
 	default:

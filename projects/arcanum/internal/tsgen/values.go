@@ -27,7 +27,8 @@ type valueFile struct {
 	imports   string // names from ./typesFrom
 	typesFrom string
 	constants []constantEntry
-	// computed returns what Go works out at run time rather than declares.
+	// computed returns what Go works out at run time rather than declares, if
+	// there is any of that.
 	computed func() (string, error)
 }
 
@@ -42,11 +43,19 @@ var valueFiles = []valueFile{
 		computed: familiarValues,
 	},
 	{
+		name: "jobValues",
+		constants: []constantEntry{
+			{"jobs.MaxCommands", "MAX_RUNNING_COMMAND_JOBS", ""},
+		},
+	},
+	{
 		name:      "notificationValues",
 		imports:   "DigestWindow, NotificationCategory, NotificationPreferences, Severity",
 		typesFrom: "notifications",
 		constants: []constantEntry{
 			{"notification.EventSessionWaiting", "NOTIFICATION_SESSION_WAITING", ""},
+			{"notification.EventJobEnded", "NOTIFICATION_JOB_ENDED", ""},
+			{"notification.EventCommandComplete", "NOTIFICATION_COMMAND_COMPLETE", ""},
 			{"notification.EventRebaseHandedOver", "NOTIFICATION_REBASE_HANDED_OVER", ""},
 			{"notification.EventRebaseResolved", "NOTIFICATION_REBASE_RESOLVED", ""},
 			{"notification.EventRebaseRolledBack", "NOTIFICATION_REBASE_ROLLED_BACK", ""},
@@ -71,11 +80,13 @@ func (f valueFile) render(src *source) (string, error) {
 		}
 		out.WriteString("\n" + text)
 	}
-	computed, err := f.computed()
-	if err != nil {
-		return "", err
+	if f.computed != nil {
+		computed, err := f.computed()
+		if err != nil {
+			return "", err
+		}
+		out.WriteString(computed)
 	}
-	out.WriteString(computed)
 	return out.String(), nil
 }
 

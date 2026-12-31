@@ -374,3 +374,28 @@ func TestStore_SetMaxSizeMB(t *testing.T) {
 		})
 	}
 }
+
+func TestAppendAddsAnEntryOnce(t *testing.T) {
+	s := NewStoreWithDir(t.TempDir(), 1)
+	for _, id := range []string{"a", "b", "a", "", ""} {
+		if err := s.Append("repo", "/repo", SessionEntry{ID: id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sess, err := s.Load("repo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sess.Entries) != 4 {
+		t.Errorf("entries = %+v, want a and b once, and both without an ID", sess.Entries)
+	}
+}
+
+func TestOutputLimit(t *testing.T) {
+	for maxSizeMB, want := range map[float64]int64{-1: 0, 0: 0, 0.000001: 1, 1: 209715, 2: 419430} {
+		store := NewStoreWithDir(t.TempDir(), maxSizeMB)
+		if got := store.OutputLimit(); got != want {
+			t.Errorf("OutputLimit() with %v MB = %d, want %d", maxSizeMB, got, want)
+		}
+	}
+}

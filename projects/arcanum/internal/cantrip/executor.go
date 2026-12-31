@@ -246,20 +246,42 @@ func ExecuteWithEcoPaths(ctx context.Context, name string, c config.Cantrip, rep
 	return results
 }
 
+// applies reports whether c is to run in repo, after the checks that hold before
+// it does. It fails for a cantrip that is refused.
+func applies(ctx context.Context, c config.Cantrip, repo string, env []string) (bool, error) {
+	if !MatchesRepo(c.Repos, repo) {
+		return false, nil
+	}
+	if err := ValidateCantrip(c); err != nil {
+		return false, err
+	}
+	return evaluateCondition(ctx, c.Condition, repo, env)
+}
+
+// Prepare makes the checks of Execute for c in repo, for a caller that runs the
+// cantrip itself, and returns its command line there. ok is false, without an
+// error, when c does not apply to repo. A condition is evaluated, under ctx.
+func Prepare(ctx context.Context, c config.Cantrip, repo string, env []string) (command string, ok bool, err error) {
+	if ok, err = applies(ctx, c, repo, env); err != nil || !ok {
+		return "", false, err
+	}
+	if command, err = expandForRepo(ctx, c.Run, repo, env); err != nil {
+		return "", false, err
+	}
+	if ctx.Err() != nil {
+		return "", false, stoppedError(ctx)
+	}
+	return command, true, nil
+}
+
 // executeInRepo runs c in each of repo's working directories. It returns nil
 // when c does not apply to repo, and one failed result when c is refused.
 func executeInRepo(ctx context.Context, name string, c config.Cantrip, repo string, env []string, ecoPaths map[string][]string) []Result {
-	if !MatchesRepo(c.Repos, repo) {
-		return nil
-	}
-	if err := ValidateCantrip(c); err != nil {
-		return []Result{refusedResult(name, repo, err)}
-	}
-	holds, err := evaluateCondition(ctx, c.Condition, repo, env)
+	ok, err := applies(ctx, c, repo, env)
 	if err != nil {
 		return []Result{refusedResult(name, repo, err)}
 	}
-	if !holds {
+	if !ok {
 		return nil
 	}
 

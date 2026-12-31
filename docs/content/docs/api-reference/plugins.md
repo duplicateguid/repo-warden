@@ -52,7 +52,10 @@ Rune entries have no `type`, `core` or `bundled`, and may have `subcommands`.
 | `POST /api/cantrips/:name/run` | Runs it; `repo` may be omitted when its scope is `all` |
 | `DELETE /api/cantrips/:name` | Removes; `403` for a core cantrip |
 
-A cantrip that is run goes on when the client leaves. When the daemon stops, it is stopped with all that it started, and its result's `error` says so.
+A cantrip that is run goes on when the client leaves. Run answers `{ "results": [Result], "jobs": [Job] }`; a repository that the cantrip does not apply to is in neither list.
+
+- Where the [job runtime](../jobs/) is available, each repository gets a [job](../jobs/) of kind `cantrip`, listed in `jobs`, and the answer does not wait for it. `results` then has the repositories whose job was not made, with the reason in `error`, such as the limit of 3 cantrip jobs in a repository.
+- Without it, for a detached cantrip, and for a directory that Arcanum does not manage, the request waits and `results` has each run. When the daemon stops, such a run is stopped with all that it started, and its `error` says so.
 
 `repo` is a repository path. Add takes `name` (no spaces) and `run`, plus optional `description`, `scope` (default `single`), `group`, `output`, `condition`, `reason`, `confirm` and `repos`.
 
@@ -60,7 +63,7 @@ A cantrip that is run goes on when the client leaves. When the daemon stops, it 
 { "name": "log", "run": "git log --oneline -5", "description": "Recent commits" }
 ```
 
-Run returns `duration` in nanoseconds:
+A `Result` has its `duration` in nanoseconds:
 
 ```json
 { "results": [{ "name": "log", "repo": "/home/user/Git/my-project", "output": "...", "exitCode": 0, "duration": 12000000 }] }

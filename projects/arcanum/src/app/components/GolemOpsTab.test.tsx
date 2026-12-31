@@ -6,7 +6,10 @@ import type { Repository } from './RepoCard';
 
 const mocks = vi.hoisted(() => ({
   getGolemClusters: vi.fn(),
+  refreshJobs: vi.fn(),
   streamCommand: vi.fn(),
+  followCommand: vi.fn(),
+  listJobs: vi.fn(),
   appendEntry: vi.fn(),
   handleClear: vi.fn(),
   handleOutputClick: vi.fn(),
@@ -14,15 +17,20 @@ const mocks = vi.hoisted(() => ({
   isLoading: false,
 }));
 
+vi.mock('./jobs/jobStore', () => ({ refreshJobs: mocks.refreshJobs }));
+
 vi.mock('../api/client', () => ({
   api: {
     getGolemClusters: mocks.getGolemClusters,
+    listJobs: mocks.listJobs,
   },
 }));
 
 vi.mock('../lib/command-stream', () => ({
   nowTimestamp: () => '12:00:00',
   streamCommand: mocks.streamCommand,
+  followCommand: mocks.followCommand,
+  resumedCommandLine: (job: { label: string }) => ({ text: `$ ${job.label}`, stream: 'command' }),
   buildStreamCallbacks: (setOutput: (fn: (prev: Array<{ text: string; stream: string }>) => Array<{ text: string; stream: string }>) => void) => ({
     onOutput: (text: string, stream: string) => {
       setOutput(prev => [...prev, { text, stream }]);
@@ -118,6 +126,7 @@ describe('GolemOpsTab', () => {
   beforeEach(() => {
     mocks.getGolemClusters.mockResolvedValue({ active: '', clusters: [] });
     mocks.streamCommand.mockResolvedValue({ entryId: 'server-entry-1', exitCode: 0, duration: '1s', output: [{ text: 'done', stream: 'stdout' }] });
+    mocks.listJobs.mockResolvedValue({ jobs: [] });
     mocks.isLoading = false;
   });
 
@@ -193,6 +202,37 @@ describe('GolemOpsTab', () => {
       duration: '2s',
       source: 'golem:deploy',
     }));
+  });
+
+  it('picks up a command that still runs and adds it to the history when it ends', async () => {
+    const job = { id: 'job-1', kind: 'command', repoId: 'repo-1', label: 'gol build', state: 'running' };
+    mocks.listJobs.mockResolvedValue({ jobs: [job] });
+    let finish!: (value: unknown) => void;
+    mocks.followCommand.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+
+    renderTab();
+
+    expect(await screen.findByText('$ gol build')).toBeInTheDocument();
+    expect(mocks.listJobs).toHaveBeenCalledWith('repo-1');
+    expect(screen.getByRole('button', { name: 'Build All' })).toBeDisabled();
+    expect(mocks.followCommand).toHaveBeenCalledWith(expect.objectContaining({ job }));
+
+    finish({ entryId: 'job-1', exitCode: 0, duration: '9s', output: [] });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Build All' })).toBeEnabled());
+    expect(mocks.appendEntry).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'job-1', tab: 'golem', command: 'gol build' }));
+  });
+
+  it('reads the jobs again once a command is started as one', async () => {
+    const user = userEvent.setup();
+    mocks.streamCommand.mockImplementationOnce(async (opts: { onJob?: () => void }) => {
+      opts.onJob?.();
+      return { exitCode: 0, duration: '0s', output: [] };
+    });
+
+    renderTab();
+    await user.click(screen.getByRole('button', { name: 'Build All' }));
+
+    expect(mocks.refreshJobs).toHaveBeenCalledTimes(1);
   });
 
   it('records no entry for a command the server did not record', async () => {

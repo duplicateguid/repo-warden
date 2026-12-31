@@ -111,16 +111,15 @@ func (s *Server) handleRunCantrip(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Not the request's context: a cantrip goes on when the page is closed.
-	var results []cantrip.Result
+	var response cantripRunResponse
 	if !s.runCantrips(w, func(ctx context.Context) {
-		results = cantrip.Execute(ctx, name, c, repos, shellenv.CommandEnv(shellenv.ExpandedPath()))
+		response = s.runCantrip(ctx, name, c, repos, shellenv.CommandEnv(shellenv.ExpandedPath()))
 	}) {
 		return
 	}
-	s.recordCantripRuns(name, results)
+	s.recordCantripRuns(name, response.Results)
 
-	w.Header().Set(headerContentType, mimeApplicationJSON)
-	_ = json.NewEncoder(w).Encode(map[string]any{"results": results})
+	writeJSON(w, http.StatusOK, response)
 }
 
 func (s *Server) handleCantripAvailability(w http.ResponseWriter, r *http.Request) {

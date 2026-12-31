@@ -10,7 +10,7 @@ tags = ["dashboard", "familiars", "sessions", "worktrees", "ai"]
 
 Familiars shows every live agent session and linked worktree across your repositories in one table. Open it with its icon, or select the Summons count in the top bar to see only the sessions waiting for you. It is on by default and can be turned off with the `familiars` aspect.
 
-This page covers day-to-day use of its **Sessions** tab. The other tab is about [instruction files](../instructions/). For what each state means, which sessions are seen and how to configure the feature, see [Familiars](../../plugins/familiars/).
+This page covers day-to-day use of its **Sessions** tab. The other tabs are about [background jobs](../jobs/#the-jobs-tab), where they are available, and [instruction files](../instructions/). For what each state means, which sessions are seen and how to configure the feature, see [Familiars](../../plugins/familiars/).
 
 ![The Familiars view grouped by lineage, with the details of the selected row beside the table](../../../screenshots/familiars.jpg)
 

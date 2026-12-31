@@ -56,7 +56,7 @@ Build, deploy and validate with `gol`. Shown for golem repositories.
 | Deploy | Deploy All, Images, Charts. Pick a cluster to add `--cluster` |
 | Validate | All, Charts, Security |
 
-Tick **Skip Validation** to add `--skip-validation` to build and deploy commands. Output appears below, with earlier runs kept.
+Tick **Skip Validation** to add `--skip-validation` to build and deploy commands. Output appears below, with earlier runs kept. With pueue installed, a command goes on when you leave or reload the page, and the tab [picks it up again](../jobs/).
 
 ## Security
 

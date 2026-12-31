@@ -20,7 +20,7 @@ Run these from the repository root, after `task setup` has provisioned the toolc
 
 - `PKG` and `FILES` are relative to `projects/arcanum`; quote several values together.
 - **Never run `task dev` unless the user tells you to.** It stops, reinstalls and restarts the service the user is working with. `task install-arcanum`, `task host-setup` and `task clean-dev-certs` (which uses `sudo` to edit the system trust store) also change the machine: the same rule applies.
-- Go tests run with a temporary home directory however you start them, so they leave the real `~/.config/arcanum` alone. `internal/testenv` does this, and replaces `gh`, `copilot`, `claude`, `codex`, `xdg-open` and `open` with stand-ins that fail.
+- Go tests run with a temporary home directory however you start them, so they leave the real `~/.config/arcanum` alone. `internal/testenv` does this, and replaces `gh`, `copilot`, `claude`, `codex`, `xdg-open`, `open`, `pueue`, `pueued`, `systemctl` and `systemd-run` with stand-ins that fail.
 - Cite only these tasks in a pull request's testing section. More: [Build and Test](docs/content/docs/contributing/build-and-test.md), [Troubleshooting](docs/content/docs/contributing/troubleshooting.md).
 
 ## Map
@@ -45,6 +45,8 @@ In `projects/arcanum`, Go:
 | `internal/familiar/`, `internal/agentcli/`, `internal/copilotmodels/` | Agent sessions and their worktrees; AI CLI command lines; Copilot's models |
 | `internal/plugin/`, `internal/codex/`, `internal/cantrip/` | Installing and running runes and aspects; the registry of bundled plugins; cantrip scripts |
 | `internal/security/` | Vulnerability scans and fixes |
+| `internal/jobs/` | Background jobs: their records, one file each, safe to write from two processes; `Manager`, the daemon's side, which starts, cancels and watches them; `Runner`, the work, in the process of `arc job run`; the allowlist of dashboard commands |
+| `internal/jobs/pueue/` | Arcanum's own pueue instance, which jobs run in: starting it, groups, tasks, status, logs. The only code that knows pueue |
 | `internal/rebaseassist/` | The agent run on a rebase that a sync left stopped |
 | `internal/syncstate/` | Why a repository cannot be synced, kept on disk until a sync succeeds |
 | `internal/terminal/`, `internal/session/`, `internal/shellenv/` | Browser terminal; saved command output; the shell and environment commands run in |

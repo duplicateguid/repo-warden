@@ -74,7 +74,7 @@ Theme and appearance choices are kept by the browser and also saved to the confi
 
 **Enable notifications** is the master switch. When it is off there are no pop-up messages, desktop notifications or bell badge.
 
-Choose delivery for each category: **Git** (fetch and pull sweeps and divergence), **Security** (scans and automated fix pull requests), **Commands** (long-running commands) and **System** (the daemon, updates and agent sessions waiting for you).
+Choose delivery for each category: **Git** (fetch and pull sweeps and divergence), **Security** (scans and automated fix pull requests), **Commands** (long-running commands), **Jobs** ([background jobs](../jobs/) other than commands that have ended) and **System** (the daemon, updates and agent sessions waiting for you).
 
 | Column | What it does |
 |--------|--------------|

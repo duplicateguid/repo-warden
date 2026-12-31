@@ -4,6 +4,7 @@ import { useConfirmDialog } from '@loom/ui/confirm-dialog';
 import { toast } from 'sonner';
 import { api, type Cantrip, type CantripResult } from '../api/client';
 import { CantripPalette } from '../components/CantripPalette';
+import { refreshJobs } from '../components/jobs/jobStore';
 import { trackFeature } from '../lib/usageTracking';
 import {
   expandForTerminal,
@@ -76,13 +77,22 @@ export function shortcutTarget(focused: Element | null, hoveredId: string | null
   return cardRepoId(focused) ?? hoveredId ?? repoIdFromPath(pathname);
 }
 
-/** Run a silent cantrip through the daemon and report how it went. */
+/**
+ * Run a silent cantrip through the daemon and report how it went, or, where it
+ * runs as a background job, that it has started.
+ */
 async function runSilently(name: string, label: string, repoPath: string): Promise<void> {
   try {
-    const { results } = await api.runCantrip(name, repoPath);
+    const { results, jobs } = await api.runCantrip(name, repoPath);
     const failure = describeCantripFailure(results);
     if (failure) {
       toast.error(`"${label}" failed: ${failure}`);
+      return;
+    }
+    if (jobs?.length) {
+      // No event says that a job started.
+      void refreshJobs();
+      toast.success(`Started "${label}". Follow it in the jobs tray.`);
       return;
     }
     toast.success(`Ran "${label}"`);

@@ -12,6 +12,7 @@ import {
 import { SessionOutputPane } from '../SessionOutputPane';
 import { type OutputLine } from '../../lib/session-output';
 import { streamCommand, buildStreamCallbacks, nowTimestamp } from '../../lib/command-stream';
+import { refreshJobs } from '../jobs/jobStore';
 import { UNKNOWN_CAUSE, errorMessage } from '../../lib/errorMessage';
 
 type Props = Readonly<{
@@ -62,6 +63,7 @@ export function ClusterHealth({ cache, expanded }: Props) {
         command: cmd,
         repo: '/tmp',
         ...callbacks,
+        onJob: () => void refreshJobs(),
       });
     } catch (err) {
       setActionOutput(prev => [...prev, { text: `Error: ${errorMessage(err, UNKNOWN_CAUSE)}`, stream: 'stderr' }]);

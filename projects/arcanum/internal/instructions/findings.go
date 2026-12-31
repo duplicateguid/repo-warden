@@ -140,11 +140,18 @@ func (e *evaluation) stopped(s *evalScope) bool {
 // still leads to it is checked with each directory on the way looked at once
 // for the scope; File.Read looks at them all, each time.
 func (e *evaluation) text(s *evalScope, f File) (string, bool) {
-	data, _, err := f.read(s.w)
+	text, _, ok := e.textCut(s, f)
+	return text, ok
+}
+
+// textCut is text, and also reports whether the file was cut at the limit of
+// what is read. The text is then what can be judged of it: see wholeText.
+func (e *evaluation) textCut(s *evalScope, f File) (text string, cut, ok bool) {
+	data, cut, err := f.read(s.w)
 	if err != nil {
-		return "", false
+		return "", false, false
 	}
-	return strings.ReplaceAll(string(data), "\r\n", "\n"), true
+	return strings.ReplaceAll(wholeText(string(data), cut), "\r\n", "\n"), cut, true
 }
 
 // Evaluate runs every rule on the report. The same report gives the same

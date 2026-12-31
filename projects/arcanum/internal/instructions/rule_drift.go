@@ -59,7 +59,12 @@ func (e *evaluation) sharedTexts(s *evalScope, repo Repo, files map[string]File)
 			if !ok || f.Name != name {
 				continue
 			}
-			if text, readable := e.text(s, f); readable {
+			text, cut, readable := e.textCut(s, f)
+			if cut {
+				// Its end, which may differ or hold an import, was not read.
+				return nil, nil
+			}
+			if readable {
 				sources = append(sources, f)
 				texts[strings.TrimSpace(text)] = true
 			}

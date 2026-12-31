@@ -96,6 +96,8 @@ type collector struct {
 	gitRoots map[string]string
 	repos    map[string]string
 	holders  map[string]string
+	// trusts numbers the rights met in the scope: see trustID.
+	trusts map[trustStep]int
 }
 
 func newCollector(ctx context.Context, opts Options) *collector {
@@ -129,11 +131,28 @@ func (c *collector) begin(s *scope) {
 	c.w = newWalker(c.m)
 	c.w.note = c.noteLink
 	c.gitRoots, c.repos, c.holders = map[string]string{}, map[string]string{}, map[string]string{}
+	c.trusts = map[trustStep]int{}
 }
 
 // stopped reports that no more is looked at for the scope: the collector's
 // context is done, or the scope's budget is used up.
 func (c *collector) stopped() bool { return c.ctx.Err() != nil || c.m.over() }
+
+// record lists a file for the first time, unless the scope has its limit of
+// files or no budget for it: the report names the file by its path, and by
+// where that leads.
+func (c *collector) record(s *scope, id string, file *File) bool {
+	if s.files >= c.maxFiles {
+		s.partial = true
+		return false
+	}
+	if !c.m.report(len(file.path) + len(file.resolved) + len(file.LinkTarget)) {
+		return false
+	}
+	s.files++
+	c.files[id] = file
+	return true
+}
 
 // add records the file at path, or merges how e loads it into the record there
 // is. A placement of its own takes precedence over having been imported, and a
@@ -143,22 +162,6 @@ func (c *collector) stopped() bool { return c.ctx.Err() != nil || c.m.over() }
 // Once the scope's budget is used up nothing is recorded, and the file returned
 // is not one of the report's: what was found out about it may be wrong. Nor is a
 // file recorded that would be one more than maxFiles for the scope.
-// record lists a file for the first time, unless the scope has its limit of
-// files or no budget for it: the report names the file by its path, and by
-// where that leads.
-func (c *collector) record(s *scope, id string, file *File) bool {
-	if s.files >= c.maxFiles {
-		s.partial = true
-		return false
-	}
-	if !c.m.report(len(file.path) + len(file.resolved)) {
-		return false
-	}
-	s.files++
-	c.files[id] = file
-	return true
-}
-
 func (c *collector) add(s *scope, path string, e entry, t trust) *File {
 	id := fileID(path)
 	at := c.w.walk(path)
@@ -172,18 +175,19 @@ func (c *collector) add(s *scope, path string, e entry, t trust) *File {
 	}
 	if listed && c.claims(s, file) {
 		c.assign(s, file)
+		// What the scope that imported it said of the file goes with it.
+		file.Tools, file.start = nil, nil
 	}
 	if !listed && !c.record(s, id, file) {
 		return &File{}
 	}
 	file.readable = file.readable || serve
-	if file.Loads == "" || file.Loads == LoadsImport && e.loads != LoadsImport {
-		file.Loads = e.loads
-		file.Patterns = append([]string{}, e.patterns...)
-		file.baseDir = e.baseDir
+	if file.ownerRoot == s.root {
+		c.describe(file, e)
 	}
-	file.Tools = union(file.Tools, e.tools)
-	file.start = union(file.start, e.start)
+	// What another scope's file is said to be stays with its owner: a
+	// repository that imports the file changes only what its own sessions
+	// start with.
 	for _, tool := range e.start {
 		s.start[tool][id] = true
 	}
@@ -191,6 +195,18 @@ func (c *collector) add(s *scope, path string, e entry, t trust) *File {
 		s.own[id] = true
 	}
 	return file
+}
+
+// describe adds to a file how its own scope reaches it: how it loads, and
+// which tools read it and start with it.
+func (c *collector) describe(file *File, e entry) {
+	if file.Loads == "" || file.Loads == LoadsImport && e.loads != LoadsImport {
+		file.Loads = e.loads
+		file.Patterns = append([]string{}, e.patterns...)
+		file.baseDir = e.baseDir
+	}
+	file.Tools = union(file.Tools, e.tools)
+	file.start = union(file.start, e.start)
 }
 
 func union(have, more []Tool) []Tool {

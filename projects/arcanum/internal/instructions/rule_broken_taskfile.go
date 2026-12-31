@@ -23,6 +23,11 @@ const (
 	lookupCost = 4
 	// aliasCost is what one alias of a task or an include costs to read.
 	aliasCost = 4
+	// chainShare is how many bytes of a directory's path cost a unit when its
+	// chain of Taskfiles is put together, and chainEntryBytes the memory one
+	// Taskfile takes in a chain.
+	chainShare      = 8
+	chainEntryBytes = 16
 	// maxIncludeAliases is how many other namespaces of an include are read.
 	maxIncludeAliases = 32
 )
@@ -68,29 +73,43 @@ type taskLookup struct {
 	// looking names up in them.
 	scope *evalScope
 	files map[string]*taskDefs
-	// inDir is the Taskfile of a directory, or empty.
-	inDir map[string]string
+	// inDir is the Taskfile of a directory, or empty, and chains the Taskfiles
+	// of a directory and of those above it.
+	inDir  map[string]string
+	chains map[string][]string
 }
 
 func newTaskLookup(s *evalScope, tree *repoTree) *taskLookup {
-	return &taskLookup{tree: tree, scope: s, files: map[string]*taskDefs{}, inDir: map[string]string{}}
+	return &taskLookup{tree: tree, scope: s, files: map[string]*taskDefs{}, inDir: map[string]string{}, chains: map[string][]string{}}
 }
 
 // chain lists the Taskfiles whose tasks can be run from dir in the repository
-// at root: its own and those of the directories above it.
+// at root: its own and those of the directories above it. The chain of each
+// directory is put together once, from that of the one above, and is nil once
+// the budget is used up.
 func (l *taskLookup) chain(root, dir string) []string {
+	if files, ok := l.chains[dir]; ok {
+		return files
+	}
+	// The path is gone through to find the directory above, and to tell
+	// whether that is in the repository.
+	if !l.scope.m.spend(partCost + len(dir)/chainShare) {
+		return nil
+	}
 	var files []string
-	for at := dir; ; at = filepath.Dir(at) {
-		if !l.scope.m.spend(partCost + len(at)/lookupShare) {
-			return files
-		}
-		if file := l.taskfileIn(at); file != "" {
-			files = append(files, file)
-		}
-		if _, ok := within(root, filepath.Dir(at)); !ok || at == root {
-			return files
+	if file := l.taskfileIn(dir); file != "" {
+		files = []string{file}
+	}
+	if above := filepath.Dir(dir); dir != root {
+		if _, inside := within(root, above); inside {
+			files = append(files, l.chain(root, above)...)
 		}
 	}
+	if l.scope.m.over() || !l.scope.m.keep(len(dir)+chainEntryBytes*len(files)) {
+		return nil
+	}
+	l.chains[dir] = files
+	return files
 }
 
 func (l *taskLookup) taskfileIn(dir string) string {
@@ -160,7 +179,10 @@ func (l *taskLookup) definedThrough(inc taskInclude, name string, depth int) (de
 		if !l.scope.m.spend(1 + len(namespace)/lookupShare) {
 			return false, false
 		}
-		if name == namespace && inc.file != "" {
+		// The namespace alone runs the included file's default task. Whether
+		// it has one is not looked up: the file may be remote, or outside the
+		// repository, where nothing is read.
+		if name == namespace {
 			return true, true
 		}
 		rest, under := strings.CutPrefix(name, namespace)
@@ -297,12 +319,15 @@ func (l *taskLookup) eachAlias(node *yaml.Node, limit int, fn func(string)) bool
 		return true
 	}
 	for _, item := range list.Content {
-		if !m.spend(aliasCost) {
+		item = deref(item)
+		if item == nil || item.Kind != yaml.ScalarNode {
+			continue
+		}
+		// A name is looked up by all of its bytes.
+		if !m.spend(aliasCost + len(item.Value)/lookupShare) {
 			return false
 		}
-		if item = deref(item); item != nil && item.Kind == yaml.ScalarNode {
-			fn(item.Value)
-		}
+		fn(item.Value)
 	}
 	return true
 }

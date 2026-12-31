@@ -30,6 +30,9 @@ type walk struct {
 	// memory over many paths.
 	repos   []string
 	holders []string
+	// barred reports that the path goes through the links of more repositories
+	// than a trust may bring together. Nothing is served by way of it.
+	barred bool
 }
 
 // walker follows paths the way opening them does, one part at a time, and
@@ -88,7 +91,11 @@ func (w *walker) along(at walk, rest string) walk {
 			// Right for the root and for ".", since at has no links in it.
 			at.resolved = filepath.Join(at.resolved, name)
 		default:
-			at = through(at, w.child(at.resolved, name))
+			next := w.child(at.resolved, name)
+			if !w.m.spend(joinCost(at, next)) {
+				return walk{}
+			}
+			at = through(at, next)
 		}
 	}
 	return at
@@ -103,7 +110,25 @@ func through(before, next walk) walk {
 	next.inGit = next.inGit || before.inGit
 	next.repos = appendRoots(before.repos, next.repos)
 	next.holders = appendRoots(before.holders, next.holders)
+	next.barred = next.barred || before.barred || len(next.repos) > maxTrustRoots
+	if next.barred {
+		// The lists say nothing once the path is barred, and are not kept.
+		next.repos, next.holders = nil, nil
+	}
 	return next
+}
+
+// joinCost is what adding the repositories of next's links to those of before
+// costs: each of the first is compared with each of the second. It is nothing
+// for a part of a path that is no link, which most are.
+func joinCost(before, next walk) int {
+	added := 0
+	for _, list := range [][]string{next.repos, next.holders} {
+		for _, root := range list {
+			added += rootCost(root)
+		}
+	}
+	return added * (1 + len(before.repos) + len(before.holders))
 }
 
 // child is where name leads in dir, which has no links in its path.
@@ -209,6 +234,9 @@ func (c *collector) noteLink(link string, through *walk) {
 	through.inGit = through.inGit || inGitDir(link)
 	repo := c.repoOf(link)
 	if c.configured[link] || repo == c.resolvedHome {
+		return
+	}
+	if through.barred {
 		return
 	}
 	through.repos = appendRoot(through.repos, repo)

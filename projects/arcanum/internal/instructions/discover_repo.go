@@ -67,7 +67,7 @@ func (c *collector) discoverRepo(input RepoInput, user *scope) Repo {
 		Sessions30d: c.sessions30d(input.Path),
 		Tokens:      c.startTokens(user, s),
 		path:        input.Path,
-		automation:  c.hasAutomation(input.Path),
+		automation:  c.hasAutomation(s),
 		partial:     c.m.over() || s.partial,
 	}
 	for id := range s.own {
@@ -264,15 +264,17 @@ func (c *collector) startTokens(user, repo *scope) map[Tool]int {
 	return tokens
 }
 
-// hasAutomation reports a Taskfile, a Makefile or a CI workflow at root.
-func (c *collector) hasAutomation(root string) bool {
+// hasAutomation reports a Taskfile, a Makefile or a CI workflow in the scope's
+// repository. A workflows directory that a link takes out of the repository
+// is not looked into, so that the report does not tell what is there.
+func (c *collector) hasAutomation(s *scope) bool {
 	for _, name := range taskfiles {
-		if c.w.present(filepath.Join(root, name)) {
+		if c.w.present(filepath.Join(s.root, name)) {
 			return true
 		}
 	}
-	workflows := c.w.walk(filepath.Join(root, githubDirName, "workflows"))
-	if !workflows.dir {
+	workflows := c.w.walk(filepath.Join(s.root, githubDirName, "workflows"))
+	if _, inside := within(s.resolvedRoot, workflows.resolved); !workflows.dir || !inside {
 		return false
 	}
 	entries, _ := c.m.readDir(workflows.resolved, maxDirEntries)

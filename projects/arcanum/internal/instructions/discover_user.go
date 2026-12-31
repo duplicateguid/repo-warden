@@ -47,9 +47,11 @@ func (c *collector) addInstructions(s *scope, path string, e entry) {
 // ruleEntry is how a .claude rule loads: at launch, or for its paths. A rule of
 // a subdirectory without paths loads for that directory.
 func (c *collector) ruleEntry(s *scope, path, dir string) entry {
-	paths := c.readFrontmatter(s, path).Paths
-	if len(paths) > 0 {
-		e := onDemand(paths, ToolClaude)
+	fm := c.readFrontmatter(s, path)
+	if len(fm.Paths) > 0 || fm.unread {
+		// Frontmatter that was not read in full may hold paths: the rule is not
+		// taken to load at the start.
+		e := onDemand(fm.Paths, ToolClaude)
 		e.baseDir = dir
 		return e
 	}

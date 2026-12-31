@@ -1,6 +1,7 @@
 package instructions
 
 import (
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -24,29 +25,38 @@ const (
 type frontmatter struct {
 	Paths   []string
 	ApplyTo []string
+	// unread reports frontmatter that is there and was not read in full: it is
+	// too large, merges mappings, or has a glob too long to keep. The file may
+	// then apply to some paths only, and is not taken to load always.
+	unread bool
 }
+
+var unreadFrontmatter = frontmatter{unread: true}
 
 // patternsOf reads a field that is a YAML list or a comma-separated string. It
 // keeps at most maxPatterns globs, none longer than maxGlobBytes, and pays for
 // each text it splits and each glob it keeps. ok is false for a value of
-// another shape, and once the budget is used up.
-func patternsOf(m *meter, node *yaml.Node) (patterns []string, ok bool) {
+// another shape, and once the budget is used up; cut reports that a glob was
+// left out for its length.
+func patternsOf(m *meter, node *yaml.Node) (patterns []string, cut, ok bool) {
 	values, ok := scalars(m, node, maxPatterns)
 	if !ok {
-		return nil, false
+		return nil, false, false
 	}
 	for _, value := range values {
 		if len(patterns) == maxPatterns {
 			break
 		}
 		if !m.spend(len(value)) {
-			return nil, false
+			return nil, false, false
 		}
-		if patterns, ok = keepPatterns(m, patterns, splitPatterns(value)); !ok {
-			return nil, false
+		globs := splitPatterns(value)
+		cut = cut || slices.ContainsFunc(globs, func(glob string) bool { return len(glob) > maxGlobBytes })
+		if patterns, ok = keepPatterns(m, patterns, globs); !ok {
+			return nil, false, false
 		}
 	}
-	return patterns, true
+	return patterns, cut, true
 }
 
 // keepPatterns adds the globs to patterns, up to maxPatterns, each paid for as
@@ -94,8 +104,8 @@ func splitPatterns(value string) []string {
 }
 
 // parseFrontmatter reads the block between the "---" lines that open a file,
-// paid for by m. One that is missing, is over maxFrontmatterBytes, does not
-// parse or names a field twice gives the zero value.
+// paid for by m. One that is missing, does not parse or names a field twice
+// gives the zero value; one that could not be read in full is marked unread.
 func parseFrontmatter(m *meter, data []byte) frontmatter {
 	text := strings.ReplaceAll(strings.TrimPrefix(string(data), "\ufeff"), "\r\n", "\n")
 	rest, ok := strings.CutPrefix(text, frontmatterFence+"\n")
@@ -103,7 +113,11 @@ func parseFrontmatter(m *meter, data []byte) frontmatter {
 		return frontmatter{}
 	}
 	block, _, ok := strings.Cut("\n"+rest, "\n"+frontmatterFence)
-	if !ok || len(block) > maxFrontmatterBytes {
+	if len(block) > maxFrontmatterBytes {
+		// Closed or not within what was read, it is too large to tell.
+		return unreadFrontmatter
+	}
+	if !ok {
 		return frontmatter{}
 	}
 	root, ok := parseYAML(m, []byte(block))
@@ -111,6 +125,9 @@ func parseFrontmatter(m *meter, data []byte) frontmatter {
 		return frontmatter{}
 	}
 	fields, ok := pairs(m, root)
+	if !ok && root.Kind == yaml.MappingNode {
+		return unreadFrontmatter
+	}
 	if !ok {
 		return frontmatter{}
 	}
@@ -126,10 +143,11 @@ func parseFrontmatter(m *meter, data []byte) frontmatter {
 		default:
 			continue
 		}
-		patterns, ok := patternsOf(m, field.value)
+		patterns, cut, ok := patternsOf(m, field.value)
 		if !ok || seen[field.key] {
 			return frontmatter{}
 		}
+		fm.unread = fm.unread || cut
 		seen[field.key] = true
 		*into = patterns
 	}

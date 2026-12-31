@@ -1,7 +1,6 @@
 package instructions
 
 import (
-	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -27,8 +26,45 @@ func (s *scope) trust() trust {
 	return trust{roots: []string{s.resolvedRoot}}
 }
 
-// key tells apart two rights, for remembering where an import was followed.
-func (t trust) key() string { return fmt.Sprintf("%t%q", t.user, t.roots) }
+// maxTrustRoots is how many repositories' rules one trust, or the links of one
+// path, may bring together. Each rule is checked against each file, and real
+// files are reached through one repository or two; past the limit nothing is
+// served.
+const maxTrustRoots = 8
+
+// trustStep is one more root after the rights that an ID stands for.
+type trustStep struct {
+	before int
+	root   string
+}
+
+// trustID gives equal rights the same small number within a scope, for
+// remembering where an import was followed without writing the roots out
+// again for each one. It fails once the budget is used up.
+func (c *collector) trustID(t trust) (id int, ok bool) {
+	if t.user {
+		id = 1
+	}
+	for _, root := range t.roots {
+		if !c.m.spend(rootCost(root)) {
+			return 0, false
+		}
+		step := trustStep{id, root}
+		next, known := c.trusts[step]
+		if !known {
+			if !c.m.keep(len(root)) {
+				return 0, false
+			}
+			next = len(c.trusts) + 2
+			c.trusts[step] = next
+		}
+		id = next
+	}
+	return id, true
+}
+
+// rootCost is what comparing a path with one root costs.
+func rootCost(root string) int { return partCost + len(root)/rootShare }
 
 // narrow adds to t the rule of the repository that holds the resolved file.
 func (c *collector) narrow(t trust, resolved string) trust {
@@ -114,17 +150,29 @@ func (c *collector) mayServe(t trust, path string, at walk) bool {
 	if resolved == "" || at.inGit || inGitDir(path) || inGitDir(resolved) {
 		return false
 	}
+	if at.barred {
+		return false
+	}
 	if t.user && !isText(resolved) && !(c.isNamedUserFile(t, path) && insideItsLinksRepos(at, resolved)) {
 		return false
 	}
 	return c.allReach(narrowByLinks(t, at).roots, resolved) && !c.m.over()
 }
 
-// allReach reports whether the rule of every repository in roots allows the file.
+// allReach reports whether the rule of every repository in roots allows the
+// file. More roots than a trust may have allow nothing, and each comparison is
+// paid for before it is made.
 func (c *collector) allReach(roots []string, resolved string) bool {
+	if len(roots) > maxTrustRoots {
+		return false
+	}
+	text := isText(resolved)
 	return !slices.ContainsFunc(roots, func(root string) bool {
+		if !c.m.spend(rootCost(root) + rootCost(resolved)) {
+			return true
+		}
 		_, own := within(root, resolved)
-		return !own && !(isText(resolved) && c.reachable(root, resolved))
+		return !own && !(text && c.reachable(root, resolved))
 	})
 }
 

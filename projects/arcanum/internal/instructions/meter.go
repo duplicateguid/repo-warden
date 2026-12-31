@@ -42,6 +42,9 @@ const (
 	// remembered.
 	partCost    = 4
 	lookupShare = 64
+	// rootShare is how many bytes of a repository's root cost a unit when a
+	// path is compared with it, which goes through both.
+	rootShare = 16
 	// yamlCost is what a byte of YAML costs to parse, importScanCost and
 	// taskScanCost what a byte of text costs to search for imports and for task
 	// names, and riskScanCost what it costs to look for the marks of

@@ -50,6 +50,25 @@ func proseLines(text string) []string {
 	return strings.Split(codeSpan.ReplaceAllString(prose, " "), "\n")
 }
 
+const (
+	commentOpen  = "<!--"
+	commentClose = "-->"
+)
+
+// wholeText is the part of a file's text that can be judged when the file was
+// cut at the limit of what is read: the last line may lack its end, and so may
+// a comment, whose text would be taken for prose. Both are left out.
+func wholeText(text string, cut bool) string {
+	if !cut {
+		return text
+	}
+	text = text[:strings.LastIndexByte(text, '\n')+1]
+	if open := strings.LastIndex(text, commentOpen); open > strings.LastIndex(text, commentClose) {
+		text = text[:open]
+	}
+	return text
+}
+
 // parseImports lists the imports in text, as written in a file at from. A
 // reference with no file there and no extension is taken to be a mention, and
 // so is one longer than a path can be. The list ends where the scope is stopped.
@@ -104,7 +123,22 @@ func (c *collector) importPath(from, ref string) string {
 // expand reads file's imports and records what they reach, loaded by tools and
 // at the start of a session for the tools in start.
 func (c *collector) expand(s *scope, file *File, e entry) {
-	c.follow(s, file, e, s.trust(), 1, map[string]int{})
+	c.follow(s, file, e, s.trust(), 1, map[visit]int{})
+}
+
+// importsOf reads the file's imports and keeps them with it. It fails for a
+// file that cannot be read, and once the budget is used up.
+func (c *collector) importsOf(file *File) ([]Import, bool) {
+	data, cut, err := c.m.readFile(file.resolved)
+	if err != nil || !c.m.spend(importScanCost*len(data)) {
+		return nil, false
+	}
+	imports := c.parseImports(file.path, wholeText(string(data), cut))
+	if c.m.over() {
+		return nil, false
+	}
+	file.imports = imports
+	return imports, true
 }
 
 // follow records what file imports. t is the rights of the reference that led to
@@ -112,20 +146,25 @@ func (c *collector) expand(s *scope, file *File, e entry) {
 // each that holds a link on the way to it. A list of imports that the scope's
 // budget cut short is not kept, since its last entries would be reported as
 // missing.
-func (c *collector) follow(s *scope, file *File, e entry, t trust, depth int, visited map[string]int) {
+func (c *collector) follow(s *scope, file *File, e entry, t trust, depth int, visited map[visit]int) {
 	if depth > maxImportDepth || !file.readable || c.stopped() {
 		return
 	}
-	data, _, err := c.m.readFile(file.resolved)
-	if err != nil || !c.m.spend(importScanCost*len(data)) {
+	imports, ok := c.importsOf(file)
+	if !ok {
 		return
 	}
-	imports := c.parseImports(file.path, string(data))
-	if c.m.over() {
-		return
-	}
-	file.imports = imports
 	t = c.narrow(narrowByLinks(t, c.w.walk(file.path)), file.resolved)
+	rights, ok := c.trustID(t)
+	if len(t.roots) > maxTrustRoots {
+		// Nothing more is served down this chain, and what it leads to is not
+		// known.
+		s.partial = true
+		return
+	}
+	if !ok {
+		return
+	}
 	for _, imported := range imports {
 		if c.stopped() {
 			return
@@ -135,7 +174,7 @@ func (c *collector) follow(s *scope, file *File, e entry, t trust, depth int, vi
 			return
 		}
 		child := c.importEntry(s, file, imported, e, depth)
-		if !imported.Exists || len(child.tools) == 0 || revisited(visited, imported.Path, t, depth) {
+		if !imported.Exists || len(child.tools) == 0 || revisited(visited, visit{imported.Path, rights}, depth) {
 			continue
 		}
 		s.imports++
@@ -143,14 +182,19 @@ func (c *collector) follow(s *scope, file *File, e entry, t trust, depth int, vi
 	}
 }
 
-// revisited reports whether the file at path was already followed with these
-// rights no deeper than depth, and notes that it now is.
-func revisited(visited map[string]int, path string, t trust, depth int) bool {
-	key := path + "\x00" + t.key()
-	if seen, ok := visited[key]; ok && seen <= depth {
+// visit is a file followed with some rights, which trustID numbers.
+type visit struct {
+	path   string
+	rights int
+}
+
+// revisited reports whether the file was already followed with these rights no
+// deeper than depth, and notes that it now is.
+func revisited(visited map[visit]int, v visit, depth int) bool {
+	if seen, ok := visited[v]; ok && seen <= depth {
 		return true
 	}
-	visited[key] = depth
+	visited[v] = depth
 	return false
 }
 

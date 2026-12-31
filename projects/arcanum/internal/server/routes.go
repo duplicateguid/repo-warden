@@ -94,6 +94,7 @@ func (s *Server) registerAPIRoutes(r chi.Router) {
 			r.Post(routeFamiliars+"/{sessionId}/resume", s.handleResumeFamiliar)
 			r.Get(routeInstructions, s.handleGetInstructions)
 			r.Post(routeInstructions+"/refresh", s.handleRefreshInstructions)
+			r.Get(routeInstructionsSetup, s.handleGetInstructionsSetup)
 			r.Get(routeInstructionFile, s.handleGetInstructionFile)
 			r.Post(routeInstructionFile+"/open", s.handleOpenInstructionFile)
 			r.Delete("/repos/{id}", s.handleDeleteRepo)

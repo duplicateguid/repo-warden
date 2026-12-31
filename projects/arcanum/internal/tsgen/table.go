@@ -82,6 +82,8 @@ var typeFiles = []outputFile{
 		{"instructions.ToolHome", "InstructionToolHome"},
 		{"instructions.Report", "InstructionsReport"},
 		{"server.instructionFileResponse", "InstructionFileContent"},
+		{"instructions.SetupState", "InstructionSetupState"},
+		{"instructions.SetupRow", "InstructionSetupRow"},
 	}},
 	{name: "notifications", types: []entry{
 		{"notification.Severity", "Severity"},

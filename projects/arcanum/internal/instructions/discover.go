@@ -126,7 +126,8 @@ func unreached(input RepoInput) Repo {
 
 // Build lists the files and runs every rule on them: Discover, then Check,
 // with the findings in the report and what was cut short marked partial. Once
-// ctx is done it returns what it has, with everything not finished marked.
+// ctx is done it returns what it has, with every repository and the user's files
+// marked, since not every rule has seen them.
 func Build(ctx context.Context, opts Options) Report {
 	report := Discover(ctx, opts)
 	found, unchecked := Check(ctx, report)

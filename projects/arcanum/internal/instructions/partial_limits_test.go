@@ -60,8 +60,8 @@ func manyEntries(f fixture, links, last int) {
 	}
 }
 
-// TestEveryLimitIsMarkedPartial: what a limit leaves out is never left out in
-// silence. Each row is built at its limit, which is not partial, and one past
+// TestEveryLimitIsMarkedPartial: what these limits leave out is not left out in
+// silence; for those that are, see TestLimitsThatAreNotMarked. Each row is built at its limit, which is not partial, and one past
 // it, which marks its own scope and no other.
 func TestEveryLimitIsMarkedPartial(t *testing.T) {
 	rule := func(path string, text func(past int) string) func(fixture, int) {

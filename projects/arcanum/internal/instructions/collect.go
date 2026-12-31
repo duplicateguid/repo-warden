@@ -79,9 +79,11 @@ type collector struct {
 	maxEntries int
 	maxImports int
 	maxFiles   int
-	// maxDirs caps the directories of one repository that are looked in.
-	maxDirs int
-	budget  int
+	// maxDirs caps the directories of one repository that are looked in, and
+	// maxListed the entries of one of them that are read.
+	maxDirs   int
+	maxListed int
+	budget    int
 	// roots are the tracked repositories, with symlinks followed.
 	roots []string
 	// owners says whose the files below a directory are; see ownerOf.
@@ -122,6 +124,7 @@ func newCollector(ctx context.Context, opts Options) *collector {
 		maxImports:   maxImportsPerScope,
 		maxFiles:     maxFilesPerScope,
 		maxDirs:      maxRepoDirs,
+		maxListed:    maxDirEntries,
 		budget:       scopeBudget,
 		configured:   configuredLinks(opts),
 		resolvedHome: resolve(opts.Home),

@@ -52,7 +52,7 @@ func TestABudgetIsAlsoABoundOnTime(t *testing.T) {
 		// The clock is looked at every clockEvery units, and a charge counts for
 		// spendUnits at least: the time is found to be over within one look of
 		// when it was.
-		if looks := int(whole/tc.step) + 2; tc.late && spends > looks*clockEvery/min(tc.charge, spendUnits)+1 {
+		if looks := int(whole/tc.step) + 2; tc.late && spends > looks*clockEvery/max(tc.charge, spendUnits)+1 {
 			t.Errorf("%s: %d charges before the time was found to be over", tc.name, spends)
 		}
 		if m.spend(1) {

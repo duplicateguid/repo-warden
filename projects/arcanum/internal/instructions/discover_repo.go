@@ -147,8 +147,8 @@ func (w *repoWalk) walk(rel string) {
 	if w.c.stopped() {
 		return
 	}
-	entries, complete := w.c.m.readDir(filepath.Join(w.s.resolvedRoot, filepath.FromSlash(rel)), maxDirEntries)
-	if len(entries) >= maxDirEntries {
+	entries, complete := w.c.m.readDir(filepath.Join(w.s.resolvedRoot, filepath.FromSlash(rel)), w.c.maxListed)
+	if len(entries) >= w.c.maxListed {
 		w.s.partial = true
 	}
 	in := namesOf(entries)

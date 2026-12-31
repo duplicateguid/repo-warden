@@ -83,5 +83,6 @@ The dashboard is React and TypeScript, styled with Tailwind CSS and built with V
 | [029](../../adrs/029-instruction-files-findings-and-writes/) | Rules find problems in instruction files; nothing is written without approval |
 | [030](../../adrs/030-bounded-instructions-report/) | The instructions report gives each repository a budget of work and time, and is returned partial when time runs out |
 | [031](../../adrs/031-per-scope-view-of-instruction-files/) | Each repository, and the user, has its own view of the instruction files it reaches; the report says of a file what its owner's view is |
+| [033](../../adrs/033-setup-installs-from-the-daemon/) | Arcanum installs three parts of the setup itself: a request names only the row, and what runs is what was previewed |
 
 The [full list](../../adrs/) has the rest.

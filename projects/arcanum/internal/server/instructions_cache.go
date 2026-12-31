@@ -2,8 +2,8 @@ package server
 
 // The instruction files that the coding agents read are listed in the
 // background, and requests are answered from the last report. A report is built
-// when one is first asked for, after a repository scan, on a refresh, and when
-// the tracked repositories are no longer those it covers.
+// when one is first asked for, after a repository scan, after an install, on a
+// refresh, and when the tracked repositories are no longer those it covers.
 
 import (
 	"context"
@@ -51,6 +51,8 @@ type instructionsCache struct {
 	options func() (instructions.Options, error)
 	// setupOptions says where the setup is looked for.
 	setupOptions func() (instructions.SetupOptions, error)
+	// installer installs the parts of the setup that Arcanum can.
+	installer *instructions.SetupInstaller
 	// timeout bounds each build.
 	timeout time.Duration
 
@@ -65,7 +67,7 @@ type instructionsCache struct {
 func newInstructionsCache() *instructionsCache {
 	return &instructionsCache{
 		options: instructions.DefaultOptions, setupOptions: instructions.DefaultSetupOptions,
-		timeout: instructionsBuildTimeout,
+		installer: instructions.NewSetupInstaller(), timeout: instructionsBuildTimeout,
 	}
 }
 

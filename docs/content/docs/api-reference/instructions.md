@@ -198,12 +198,12 @@ GET /api/instructions/setup
 
 ```json
 [
-  { "id": "rung", "name": "rung", "state": "present", "detail": "0.5.11", "command": "" },
-  { "id": "pueue", "name": "pueue", "state": "missing", "detail": "not found", "command": "cargo install --locked pueue" }
+  { "id": "rung", "name": "rung", "state": "present", "detail": "0.5.11", "command": "", "installable": false },
+  { "id": "pueue", "name": "pueue", "state": "missing", "detail": "not found", "command": "cargo install --locked pueue", "installable": false }
 ]
 ```
 
-Which of the tools that work on instruction files are installed. It is checked on each request, and nothing is installed: `command` is for you to run.
+Which of the tools that work on instruction files are installed. It is checked on each request, and this request installs nothing. `command` is for you to run. `installable` is true for a missing part that Arcanum can [install itself](#install-a-part-of-the-setup).
 
 | `id` | Present when |
 |------|--------------|
@@ -213,3 +213,62 @@ Which of the tools that work on instruction files are installed. It is checked o
 | `claude-md-management` | The plugin is in `~/.claude/plugins/installed_plugins.json` |
 
 `CLAUDE_CONFIG_DIR` and `COPILOT_HOME` move the two user directories.
+
+## Install a Part of the Setup
+
+```
+POST   /api/instructions/setup/:id/preview
+POST   /api/instructions/setup/:id/install
+GET    /api/instructions/setup/:id/status
+DELETE /api/instructions/setup/:id/install
+```
+
+`:id` is that of a row of the setup, and all that is taken from the request: a body is not read. A row is `installable` when it is missing and:
+
+| `id` | Needs |
+|------|-------|
+| `rung-skill` | `rung` on the service's `PATH` |
+| `claude-md-management` | `claude` on the service's `PATH`, and an installed plugins file that can be read, if there is one. The `claude-plugins-official` marketplace is added first when Claude Code does not have it |
+| `playbook` | `python3` on the service's `PATH`, and a tracked repository whose `origin` is `duplicateguid/agentic-dev` on GitHub. Where some of the rules are already links into a checkout, it has to be that one |
+
+The others are for you to install with their `command`. [ADR 033](../../adrs/033-setup-installs-from-the-daemon/) has the reasons.
+
+**Preview** says what an install would do. For the playbook it runs the checkout's `install.py` with `--dry-run`, for up to a minute: that it changes nothing holds only if the script honours the option. The script runs before the response names it, so a client should show its path, which the row's `command` contains, before calling preview.
+
+```json
+{
+  "id": "playbook",
+  "commands": ["/usr/bin/python3 -I /home/user/Git/agentic-dev/playbook/install.py --target=/home/user/.claude"],
+  "script": "/home/user/Git/agentic-dev/playbook/install.py",
+  "output": ["link: /home/user/.claude/rules/planning.md <- /home/user/Git/agentic-dev/playbook/rules/planning.md"],
+  "error": ""
+}
+```
+
+`script` is the file of a repository that would be run, and is empty for the other two, as is `output`. With an `error`, the dry run failed, `output` says why, and the part cannot be installed.
+
+**Install** runs what the last preview of the part showed, in the background, and answers `202` with its status. A preview can be used once, within ten minutes. If the playbook's script or the output of its dry run has changed since, the install fails and changes nothing. One preview or install runs at a time, and an install has five minutes.
+
+**Status** is the last install of the part since the server started:
+
+```json
+{ "id": "playbook", "state": "running", "output": ["link: ..."], "error": "" }
+```
+
+| `state` | Meaning |
+|---------|---------|
+| `idle` | None yet |
+| `running` | Under way. It lasts until the instruction files have been read again, so the report is up to date once it is over |
+| `succeeded` | The part was found afterwards, also when a cancel or a stop of the server came after it was in place |
+| `failed` | `error` says why. That includes a part that is still missing although the installer reported no error |
+| `stopped` | Cancelled, or cut off when the server stopped, with the part still missing. What it had done stays |
+
+`output` is the last 200 lines that the commands printed.
+
+**Cancel** (`DELETE`) stops the install, and answers `202` with the status before that has ended.
+
+| Status | Why |
+|--------|-----|
+| `404` | No such `id`; for a cancel, nothing that can still be stopped |
+| `409` | The part is not installable, another preview or install is running, or there is no preview to install |
+| `503` | The server is stopping |

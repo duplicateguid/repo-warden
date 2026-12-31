@@ -131,8 +131,45 @@ export interface InstructionSetupRow {
   /** `detail` is the version found, or what is missing. */
   detail: string;
   /**
-   * `command` installs a missing part; empty for one that is present. The user
-   * runs it: nothing here does.
+   * `command` installs a missing part; empty for one that is present. It is for
+   * the user to read and run: Arcanum never runs or parses it.
    */
   command: string;
+  /**
+   * `installable` reports that Arcanum can install the missing part itself, once
+   * the user has confirmed a preview of it.
+   */
+  installable: boolean;
+}
+
+/** `InstructionSetupPreview` is what an install of a part would do, for the user to confirm. */
+export interface InstructionSetupPreview {
+  id: string;
+  /** `commands` are what would be run, in order. They are for reading only. */
+  commands: string[];
+  /**
+   * `script` is the file of a tracked repository that the commands run, to be
+   * shown to the user. Empty when they run none.
+   */
+  script: string;
+  /**
+   * `output` is the end of what a dry run printed. Empty when the part has no
+   * dry run.
+   */
+  output: string[];
+  /** `error` is why the dry run failed. The part cannot be installed then. */
+  error: string;
+}
+
+/** `InstructionSetupInstallState` is how far an install has got. */
+export type InstructionSetupInstallState = 'idle' | 'running' | 'succeeded' | 'failed' | 'stopped';
+
+/** `InstructionSetupInstall` is the last install of a part. */
+export interface InstructionSetupInstall {
+  id: string;
+  state: InstructionSetupInstallState;
+  /** `output` is the end of what the commands printed. */
+  output: string[];
+  /** `error` is why the state is failed or stopped. */
+  error: string;
 }

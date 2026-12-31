@@ -54,7 +54,7 @@ Rows with more findings come first. A row names one kind of finding, and `+` cou
 
 ### When the list is read again
 
-The files are read when the tab is first opened, after a scan of your repositories, when the tracked repositories change, and when you select the refresh button. **Checked** beside it says when that was. Editing a file does not read them again, so refresh after fixing a finding.
+The files are read when the tab is first opened, after a scan of your repositories, after an install, when the tracked repositories change, and when you select the refresh button. **Checked** beside it says when that was. Editing a file does not read them again, so refresh after fixing a finding.
 
 ## Findings
 
@@ -110,4 +110,4 @@ The strip at the foot of the tab shows which of the tools that work on instructi
 - [pueue](https://github.com/Nukesor/pueue);
 - the `claude-md-management` plugin of Claude Code.
 
-Arcanum installs nothing. For a missing one, **Copy** copies the command that installs it, and hovering over the button shows the command. Read it, run it in a terminal yourself, then refresh the tab. [Check the Setup](../../api-reference/instructions/#check-the-setup) says how each one is detected.
+This page installs nothing. For a missing one, **Copy** copies the command that installs it, and hovering over the button shows the command. Read it, run it in a terminal yourself, then refresh the tab. [Check the Setup](../../api-reference/instructions/#check-the-setup) says how each one is detected.

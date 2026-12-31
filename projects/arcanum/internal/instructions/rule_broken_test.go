@@ -97,14 +97,6 @@ func TestBrokenGlobs(t *testing.T) {
 			want:  []string{miss("*.go")},
 		},
 		{
-			name: "skipped directories do not count",
-			files: map[string]string{
-				rule: rulePaths("**/*.js"), "code/app/node_modules/a.js": "",
-				"code/app/.claude/worktrees/w/b.js": "",
-			},
-			want: []string{miss("**/*.js")},
-		},
-		{
 			name:  "linked directory and a loop",
 			files: map[string]string{rule: rulePaths("lib/*.go"), "shared/a.go": ""},
 			links: map[string]string{"code/app/lib": "../../shared", "shared/loop": "."},

@@ -8,15 +8,15 @@ import (
 )
 
 // maxPointerBytes is the longest line by which a file can only point to
-// AGENTS.md.
-const maxPointerBytes = 200
+// AGENTS.md, prose around the link included.
+const maxPointerBytes = 400
 
 var (
 	claudeSources = []string{claudeFileName, claudeDirName + "/" + claudeFileName}
 	copilotSource = githubDirName + "/" + copilotFileName
 
 	htmlComment  = regexp.MustCompile(`(?s)` + commentOpen + `.*?` + commentClose)
-	markdownLink = regexp.MustCompile(`^\[[^\]]*\]\(([^()\s]+)\)$`)
+	markdownLink = regexp.MustCompile(`\[[^\]]*\]\(([^()\s]+)\)`)
 )
 
 // driftFindings reports repositories with instruction files of one tool that one
@@ -93,8 +93,8 @@ func (e *evaluation) holdsOwnText(s *evalScope, f File) bool {
 }
 
 // onlyPointsToAgents reports whether text, of a file in dir of a repository,
-// holds nothing but headings, comments, blank lines and one line that imports
-// or links to the AGENTS.md at the root.
+// holds nothing but headings, comments, blank lines and one line, of at most
+// maxPointerBytes, that imports or links to the AGENTS.md at the root.
 func onlyPointsToAgents(dir, text string) bool {
 	text = htmlComment.ReplaceAllString(strings.TrimPrefix(text, "\ufeff"), "")
 	only := ""
@@ -110,15 +110,26 @@ func onlyPointsToAgents(dir, text string) bool {
 	return len(only) <= maxPointerBytes && leadsToAgents(dir, only)
 }
 
-// leadsToAgents reports whether line is an import of, or a Markdown link to,
-// the AGENTS.md at the root, as written in a file in dir.
+// leadsToAgents reports whether line, as written in a file in dir, has an
+// import of, or a Markdown link to, the AGENTS.md at the root. One in a code
+// span or a fence is neither.
 func leadsToAgents(dir, line string) bool {
-	target, found := strings.CutPrefix(line, "@")
-	if match := markdownLink.FindStringSubmatch(line); match != nil {
-		target, found = match[1], true
+	return slices.ContainsFunc(lineTargets(proseLines(line)[0]), func(target string) bool {
+		target, _, _ = strings.Cut(target, "#")
+		return !path.IsAbs(target) && path.Join(dir, target) == agentsFileName
+	})
+}
+
+// lineTargets lists what the Markdown links and imports of a line lead to.
+func lineTargets(line string) []string {
+	var targets []string
+	for _, match := range markdownLink.FindAllStringSubmatch(line, -1) {
+		targets = append(targets, match[1])
 	}
-	target, _, _ = strings.Cut(target, "#")
-	return found && !path.IsAbs(target) && path.Join(dir, target) == agentsFileName
+	for _, match := range importPattern.FindAllStringSubmatch(line, -1) {
+		targets = append(targets, refOf(withoutMarkup(match[1]), tailMarks))
+	}
+	return targets
 }
 
 func besideText(names []string) string {

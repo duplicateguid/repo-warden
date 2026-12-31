@@ -72,6 +72,11 @@ func TestDriftReadsNoPointerInAFileThatGrew(t *testing.T) {
 }
 
 func TestOnlyPointsToAgents(t *testing.T) {
+	// The text of this repository's own .github/copilot-instructions.md.
+	const ownCopilot = "# Copilot Instructions\n\n" +
+		"Read [AGENTS.md](../AGENTS.md) at the repository root before you plan or change anything. " +
+		"It holds all the instructions for this repository: commands, code map, invariants, testing, " +
+		"decision records and versioning. Add new instructions there, not here.\n"
 	// A link whose line is n bytes long.
 	link := func(n int) string {
 		return "[" + strings.Repeat("a", n-len("[](AGENTS.md)")) + "](AGENTS.md)"
@@ -80,6 +85,16 @@ func TestOnlyPointsToAgents(t *testing.T) {
 		name, text string
 		want       bool
 	}{
+		{"prose around an import", "Read @AGENTS.md.", true},
+		{"prose around a link", "Read [AGENTS.md](AGENTS.md) first.", true},
+		{"a link after another", "[a](OTHER.md) and [b](AGENTS.md)", true},
+		{"a code label", "See [`AGENTS.md`](AGENTS.md).", true},
+		{"a list item", "- @AGENTS.md", true},
+		{"a link in a code span", "Write `[a](AGENTS.md)` here", false},
+		{"an import in a code span", "Write ``@AGENTS.md`` here", false},
+		{"a link to another file", "Read [the rules](docs/AGENTS.md) first.", false},
+		{"an address", "mail me@AGENTS.md", false},
+		{"prose then a second line", "Read [a](AGENTS.md).\nUse tabs.", false},
 		{"import", "@AGENTS.md", true},
 		{"relative", "@./AGENTS.md", true},
 		{"link", "[AGENTS.md](AGENTS.md)", true},
@@ -91,7 +106,6 @@ func TestOnlyPointsToAgents(t *testing.T) {
 		{"headings only", "# AGENTS.md\n", false},
 		{"commented out", "<!-- @AGENTS.md -->", false},
 		{"sentence", "Read AGENTS.md", false},
-		{"sentence with a link", "Read [AGENTS.md](AGENTS.md)", false},
 		{"bare name", "AGENTS.md", false},
 		{"two lines", "@AGENTS.md\nUse tabs.", false},
 		{"twice", "@AGENTS.md\n@AGENTS.md", false},
@@ -105,6 +119,12 @@ func TestOnlyPointsToAgents(t *testing.T) {
 		if got := onlyPointsToAgents(".", tc.text); got != tc.want {
 			t.Errorf("%s: %v", tc.name, got)
 		}
+	}
+	if !onlyPointsToAgents(githubDirName, ownCopilot) {
+		t.Error("this repository's Copilot file is not taken for a pointer")
+	}
+	if onlyPointsToAgents(".", ownCopilot) {
+		t.Error("../AGENTS.md from the root is not the root AGENTS.md")
 	}
 }
 

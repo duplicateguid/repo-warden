@@ -25,7 +25,7 @@ There is nothing to install: Familiars ships with Arcanum and is on by default.
 
 1. Run at least one Claude Code session on the same machine. The Familiars icon appears in the dock once Claude Code's [session registry](#where-the-sessions-come-from) exists.
 2. Select the icon, or open `/familiars`. The count of waiting sessions in the header opens the same page.
-3. Select a row to see its details, and use **Open**, **Open terminal**, **Copy path** or **Remove** there.
+3. Select a row to see its details, and use **Open**, **Open terminal**, **Open in editor**, **Copy path** or **Remove** there.
 
 The [dashboard guide](../../dashboard/familiars/) walks through the page. The rest of this page is the reference.
 
@@ -102,7 +102,7 @@ The details pane shows these parts, leaving out what there is nothing to say of:
 | Part | Content |
 |------|---------|
 | Heading | Name, state and the time in it, repository |
-| Actions | **Open**, **Open terminal**, **Copy path** and **Remove**. One that cannot be used is greyed out, and its tooltip says why |
+| Actions | **Open**, **Open terminal**, **Open in editor**, **Copy path** and **Remove**. One that cannot be used is greyed out, and its tooltip says why |
 | Session | Where it runs, what it is waiting for and since when, the session that started it, and when it started |
 | Worktree | Branch, path (cut from the start when it does not fit), commits against the upstream, uncommitted files and the last commit |
 | Pull request | Number, title, checks and review, where your cached pull request list has them |
@@ -169,6 +169,7 @@ The actions of a row are in its [details](#the-selected-row).
 | Action | Offered on | What it does |
 |--------|------------|--------------|
 | Open terminal | A worktree in a tracked repository | Opens a window of the configured [terminal emulator](../../configuration/) in it |
+| Open in editor | A worktree in a tracked repository | Opens it in your [editor](../../configuration/repositories-and-sync/#editor) |
 | Open | A row with a session | Opens the session, in one of the ways described [below](#opening-a-session) |
 | Copy path | A row with a worktree or a session directory | Copies the path to the clipboard |
 | Remove | A linked worktree without a session | Removes the worktree after you confirm, with force if it is locked or has uncommitted changes. The branch is kept. Arcanum refuses, with or without force, if a session is live in the worktree by then, or if the sessions cannot all be read |

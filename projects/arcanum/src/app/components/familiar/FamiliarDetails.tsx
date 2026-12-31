@@ -8,7 +8,8 @@
 import { Fragment, type ReactNode } from 'react';
 import { cn } from '@loom/utils';
 import type { Familiar, PRRef, WorktreeDetail } from '../../api/client';
-import type { FamiliarActions } from '../../views/familiars/useFamiliarActions';
+import { openInEditor, type FamiliarActions } from '../../views/familiars/useFamiliarActions';
+import { OpenInEditorButton } from '../OpenInEditorButton';
 import { describePR, Line } from './columns';
 import { familiarName, familiarPath, isDesktopSession, worktreeLabel } from './familiarRows';
 import { OpenSessionButton, RowActionButton } from './RowActionButton';
@@ -75,18 +76,22 @@ export function upstreamText({ hasUpstream, remoteGone, ahead, behind }: Worktre
 function Actions({ row, actions }: Readonly<{ row: Familiar; actions: FamiliarActions }>) {
   const { session, repoId, worktree } = row;
   const target = familiarName(row);
-  const noTerminal = repoId && worktree ? undefined : NOT_AVAILABLE.terminal;
+  const noWorktree = repoId && worktree ? undefined : NOT_AVAILABLE.terminal;
   const noCopy = familiarPath(row) ? undefined : NOT_AVAILABLE.copy;
   const noRemove = removeBlocker(row);
   return (
-    // Two by two, so that no button is left alone on a line in the narrow pane.
+    // Open takes a line and the others go two by two, so that no button is left
+    // alone on a line in the narrow pane.
     <div role="group" aria-label="Actions" className="mt-3 grid grid-cols-2 gap-1.5">
-      {session ? (
-        <OpenSessionButton session={session} target={target} onOpen={() => actions.onOpenSession(row)} />
-      ) : (
-        <RowActionButton label="Open" accent="purple" target={target} reason={NOT_AVAILABLE.open} disabled onClick={() => actions.onOpen(row)} />
-      )}
-      <RowActionButton label="Open terminal" accent="cyan" target={target} reason={noTerminal} disabled={Boolean(noTerminal)} onClick={() => actions.onOpenTerminal(row)} />
+      <div className="col-span-2 grid">
+        {session ? (
+          <OpenSessionButton session={session} target={target} onOpen={() => actions.onOpenSession(row)} />
+        ) : (
+          <RowActionButton label="Open" accent="purple" target={target} reason={NOT_AVAILABLE.open} disabled onClick={() => actions.onOpen(row)} />
+        )}
+      </div>
+      <RowActionButton label="Open terminal" accent="cyan" target={target} reason={noWorktree} disabled={Boolean(noWorktree)} onClick={() => actions.onOpenTerminal(row)} />
+      <OpenInEditorButton open={() => openInEditor(repoId ?? '', worktree)} target={target} unavailable={noWorktree} />
       <RowActionButton label="Copy path" accent="blue" target={target} reason={noCopy} disabled={Boolean(noCopy)} onClick={() => actions.onCopyPath(row)} />
       <RowActionButton label="Remove" accent="red" target={target} reason={noRemove} disabled={Boolean(noRemove)} onClick={() => actions.onRemove(row)} />
     </div>

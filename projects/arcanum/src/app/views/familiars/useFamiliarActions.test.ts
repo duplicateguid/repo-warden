@@ -2,10 +2,10 @@ import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, SESSION_LIVE_CODE, type Familiar } from '../../api/client';
 import { FIXTURE_FAMILIARS } from '../../skins/fixtureFamiliars';
-import { useFamiliarActions } from './useFamiliarActions';
+import { openInEditor, useFamiliarActions } from './useFamiliarActions';
 
 const mocks = vi.hoisted(() => ({
-  api: { openTerminal: vi.fn(), resumeSession: vi.fn(), removeWorktree: vi.fn(), pruneWorktrees: vi.fn() },
+  api: { openTerminal: vi.fn(), openRepoInEditor: vi.fn(), openWorktreeInEditor: vi.fn(), resumeSession: vi.fn(), removeWorktree: vi.fn(), pruneWorktrees: vi.fn() },
   toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() },
   confirm: vi.fn(),
   writeText: vi.fn(),
@@ -52,6 +52,18 @@ describe('terminal', () => {
     mocks.api.openTerminal.mockRejectedValue(thrown);
     await run((a) => a.onOpenTerminal(parked));
     expect(mocks.toast.error).toHaveBeenCalledWith(want);
+  });
+});
+
+describe('editor', () => {
+  it.each([
+    { what: 'a linked worktree', worktree: parked.worktree, linked: true },
+    { what: 'the main checkout', worktree: onMain.worktree, linked: false },
+    { what: 'no worktree', worktree: undefined, linked: false },
+  ])('opens $what', async ({ worktree, linked }) => {
+    await openInEditor('r1', worktree);
+    if (linked) expect(mocks.api.openWorktreeInEditor).toHaveBeenCalledWith('r1', worktree!.path);
+    else expect(mocks.api.openRepoInEditor).toHaveBeenCalledWith('r1');
   });
 });
 

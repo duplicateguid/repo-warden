@@ -14,6 +14,12 @@ import {
 } from './FamiliarDetails';
 import { spyActions } from './listPropsFixture';
 
+const openInEditor = vi.hoisted(() => vi.fn().mockResolvedValue({ editor: 'code' }));
+vi.mock('../../views/familiars/useFamiliarActions', async (original) => ({
+  ...(await original<typeof import('../../views/familiars/useFamiliarActions')>()),
+  openInEditor,
+}));
+
 const NOW = Date.parse('2026-01-12T12:00:00Z');
 const { rows, unattached } = FIXTURE_FAMILIARS;
 const [waiting, onMain, , atRisk, parked, landed] = rows;
@@ -117,6 +123,8 @@ describe('FamiliarDetails', () => {
     expect(button('Open')).toBeDisabled();
     expect(button('Open')).toHaveAttribute('title', NOT_AVAILABLE.open);
     fireEvent.click(button('Open terminal'));
+    fireEvent.click(button('Open in editor'));
+    expect(openInEditor).toHaveBeenCalledWith(parked.repoId, parked.worktree);
     fireEvent.click(button('Copy path'));
     fireEvent.click(button('Remove'));
     expect(actions.onOpenTerminal).toHaveBeenCalledWith(parked);
@@ -141,6 +149,8 @@ describe('FamiliarDetails', () => {
     show(loose);
     expect(button('Open terminal')).toHaveAttribute('title', NOT_AVAILABLE.terminal);
     expect(button('Open terminal')).toBeDisabled();
+    expect(button('Open in editor')).toBeDisabled();
+    expect(button('Open in editor')).toHaveAttribute('title', NOT_AVAILABLE.terminal);
     expect(button('Copy path')).toBeEnabled();
     expect(button('Remove')).toBeDisabled();
   });

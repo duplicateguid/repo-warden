@@ -19,6 +19,8 @@ import { SecurityTab } from './security/SecurityTab';
 import { ErrorBoundary } from './ErrorBoundary';
 import { ACCENT_FILL, ACCENT_HOVER_FILL, ACTION_INK } from '../lib/controls';
 import { branchWebUrl } from '../lib/branchWebUrl';
+import { api } from '../api/client';
+import { OpenInEditorButton } from './OpenInEditorButton';
 
 const XTerminal = lazy(() => import('./XTerminal'));
 
@@ -143,6 +145,9 @@ function OverviewSummary({ repo }: Readonly<{ repo: Repository }>) {
   );
 }
 
+const QUICK_ACTION = 'flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-xs transition-all disabled:opacity-50';
+const QUICK_NEUTRAL = 'bg-[var(--arc-bg-hover)] text-[var(--arc-text-primary)] hover:bg-[var(--arc-border)]';
+
 function hasPendingWork(repo: Repository): boolean {
   return repo.ahead > 0 || repo.behind > 0 || repo.uncommittedChanges > 0;
 }
@@ -194,7 +199,7 @@ export function OverviewTab({ repo, achievementsEnabled = false, familiars, busy
             icon={<Download className="w-3.5 h-3.5" />}
             disabled={busy}
             onClick={() => onRepoAction(repo.id, 'pull')}
-            className="bg-[var(--arc-bg-hover)] text-[var(--arc-text-primary)] hover:bg-[var(--arc-border)]"
+            className={QUICK_NEUTRAL}
           />
           <QuickActionButton
             label="Sync"
@@ -203,6 +208,7 @@ export function OverviewTab({ repo, achievementsEnabled = false, familiars, busy
             onClick={() => onRepoAction(repo.id, 'sync')}
             className={`${ACCENT_FILL.cyan} ${ACCENT_HOVER_FILL.cyan} ${ACTION_INK}`}
           />
+          <OpenInEditorButton open={() => api.openRepoInEditor(repo.id)} className={`${QUICK_ACTION} ${QUICK_NEUTRAL}`} />
         </div>
       </div>
 
@@ -229,7 +235,7 @@ function QuickActionButton({ label, icon, onClick, className, disabled }: Readon
     <button
       onClick={handle}
       disabled={loading || disabled}
-      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-xs transition-all disabled:opacity-50 ${className}`}
+      className={`${QUICK_ACTION} ${className}`}
     >
       {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : icon}
       {label}

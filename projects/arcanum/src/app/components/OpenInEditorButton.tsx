@@ -19,10 +19,12 @@ export interface OpenInEditorButtonProps {
   className?: string;
   /** Replaces the icon's default size. */
   iconClassName?: string;
+  /** Why there is nothing to open; disables the button and is its tooltip then. */
+  unavailable?: string;
 }
 
 /** Opens something in the user's editor, saying so or why not. */
-export function OpenInEditorButton({ open, target, iconOnly = false, className, iconClassName }: Readonly<OpenInEditorButtonProps>) {
+export function OpenInEditorButton({ open, target, iconOnly = false, className, iconClassName, unavailable }: Readonly<OpenInEditorButtonProps>) {
   const [opening, setOpening] = useState(false);
 
   const handleClick = async (event: MouseEvent) => {
@@ -43,8 +45,8 @@ export function OpenInEditorButton({ open, target, iconOnly = false, className, 
     <button
       type="button"
       onClick={(event) => void handleClick(event)}
-      disabled={opening}
-      title={OPEN_IN_EDITOR_LABEL}
+      disabled={opening || Boolean(unavailable)}
+      title={unavailable || OPEN_IN_EDITOR_LABEL}
       aria-label={target ? `${OPEN_IN_EDITOR_LABEL}: ${target}` : OPEN_IN_EDITOR_LABEL}
       className={className ?? accentAction('cyan', 'sm')}
     >

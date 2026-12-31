@@ -32,6 +32,10 @@ A repository with linked worktrees lists how many there are, one chip for each s
 
 With Familiars turned off, you get plain counts and worktrees cannot be managed here. Turn the aspect on in the [Codex](../codex/).
 
+## Open in editor
+
+The overview's **Quick Actions** include **Open in editor**, which opens the repository in your [editor](../settings/#general).
+
 ## Terminal
 
 ![The Terminal tab: a shell running in the repository's directory](../../../screenshots/repo-terminal.jpg)

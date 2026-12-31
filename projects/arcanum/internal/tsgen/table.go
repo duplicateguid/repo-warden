@@ -72,6 +72,17 @@ var typeFiles = []outputFile{
 		{"golemstats.Summary", "GolemStatsSummary"},
 		{"server.golemStatsResponse", "GolemStatsResponse"},
 	}},
+	{name: "instructions", types: []entry{
+		{"instructions.Tool", "InstructionTool"},
+		{"instructions.Loads", "InstructionLoads"},
+		{"instructions.Kind", "InstructionFindingKind"},
+		{"instructions.File", "InstructionFile"},
+		{"instructions.Repo", "InstructionRepo"},
+		{"instructions.Finding", "InstructionFinding"},
+		{"instructions.ToolHome", "InstructionToolHome"},
+		{"instructions.Report", "InstructionsReport"},
+		{"server.instructionFileResponse", "InstructionFileContent"},
+	}},
 	{name: "notifications", types: []entry{
 		{"notification.Severity", "Severity"},
 		{"notification.Category", "NotificationCategory"},

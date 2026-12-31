@@ -81,6 +81,8 @@ type Job struct {
 // Record is a job as its file holds it: what the API says, and what only the
 // process that runs the job needs, which is never sent to a client.
 type Record struct {
+	// Removing says, to what saves the job, that it is about to be removed.
+	Removing bool `json:"-"`
 	Job
 	// RepoPath is the directory of the repository RepoID names.
 	RepoPath string `json:"repoPath,omitempty"`
@@ -95,6 +97,9 @@ type Record struct {
 	// stopGrace to do so. The daemon saves it before it signals the runner, and
 	// without it a job that is stopped counts as interrupted, not cancelled.
 	CancelAskedAt time.Time `json:"cancelAskedAt,omitzero"`
+	// Saved is set once what is kept of the job elsewhere, such as in the history
+	// of commands, has been written.
+	Saved bool `json:"saved,omitempty"`
 	// Announced is set once the daemon has said that the job ended, so that it
 	// does not say it again after a restart.
 	Announced bool `json:"announced,omitempty"`

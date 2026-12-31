@@ -28,7 +28,7 @@ type Queue interface {
 	Terminate(ctx context.Context, id string) error
 	Kill(ctx context.Context, id string) error
 	Remove(ctx context.Context, id string) error
-	OpenLog(ctx context.Context, id string, offset int64) (io.ReadCloser, error)
+	OpenLog(ctx context.Context, id string, offset int64) (io.ReadSeekCloser, error)
 	Installed(ctx context.Context) (string, error)
 	Running(ctx context.Context) bool
 }
@@ -50,6 +50,8 @@ type Manager struct {
 	// failure is why the queue could not be started the last time it was tried,
 	// empty if it could.
 	failure atomic.Pointer[string]
+	// save keeps what is to be kept of a job that has ended: see SaveEnded.
+	save func(ctx context.Context, rec *Record) error
 	// onEnd is told of each job that has ended, by Watch.
 	onEnd func(Job)
 	// woken holds one signal for Watch.
@@ -86,6 +88,13 @@ func (m *Manager) Ready(ctx context.Context, of Kind) error {
 	return m.prepare(ctx, k)
 }
 
+// SaveEnded has Watch give each job that has ended to save, before a job is
+// pruned and also if it ended while no daemon ran, and again until save
+// succeeds or the job is removed: one that is deleted or pruned while save fails
+// is not saved. Delete calls it too, and save can have succeeded without that having been recorded: it
+// has to tell that it has saved a job already, by its id. Call it before Watch.
+func (m *Manager) SaveEnded(save func(ctx context.Context, rec *Record) error) { m.save = save }
+
 // Spec is a job to be made.
 type Spec struct {
 	Kind Kind
@@ -97,7 +106,8 @@ type Spec struct {
 }
 
 // Start makes a job and queues it. It fails with ErrNotAllowed or ErrTooMany for
-// a job that may not run, and otherwise when pueue cannot take it. The job is
+// a job that may not run, with ErrUnavailable, before any job is made, if there
+// is no pueue to run it, and otherwise when pueue does not take it. The job is
 // then not run later either.
 func (m *Manager) Start(ctx context.Context, spec Spec) (*Job, error) {
 	input, err := json.Marshal(spec.Input)
@@ -113,7 +123,7 @@ func (m *Manager) Start(ctx context.Context, spec Spec) (*Job, error) {
 		return nil, err
 	}
 	if err := m.prepare(ctx, k); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 	made, err := m.store.createIf(rec, func(all []*Record) error {
 		return k.checkLimit(&rec, all, func(state State) bool { return !state.Finished() })

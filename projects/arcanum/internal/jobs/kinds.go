@@ -18,6 +18,8 @@ var (
 	ErrNotAllowed = errors.New("not allowed")
 	// ErrTooMany says that a repository has as many jobs as it may have.
 	ErrTooMany = errors.New("too many jobs in the repository")
+	// ErrUnavailable says that there is no pueue that could run a job.
+	ErrUnavailable = errors.New("jobs cannot be run")
 )
 
 // commandTimeout is how long a command or a cantrip may run. It is there for one
@@ -34,6 +36,9 @@ type kind struct {
 	// perRepo is how many jobs of the kind a repository may have, waiting or
 	// running.
 	perRepo int
+	// withoutRepo says that a job of the kind may have no repository. It then
+	// works in the directory that Run.dir fixes.
+	withoutRepo bool
 	// check fails with ErrNotAllowed for an input that may not run. It is asked
 	// when a job is made and again before it runs.
 	check func(rec *Record, find FindCantrip) error
@@ -44,11 +49,12 @@ type kind struct {
 // kinds has every Kind of this build.
 var kinds = map[Kind]kind{
 	KindCommand: {
-		group:    pueue.GroupCommands,
-		parallel: MaxCommands,
-		perRepo:  MaxCommandsPerRepo,
-		check:    checkCommand,
-		run:      runCommand,
+		group:       pueue.GroupCommands,
+		parallel:    MaxCommands,
+		perRepo:     MaxCommandsPerRepo,
+		withoutRepo: true,
+		check:       checkCommand,
+		run:         runCommand,
 	},
 	KindCantrip: {
 		group:    pueue.GroupCommands,
@@ -68,16 +74,20 @@ func allowedKind(rec *Record, tracked Tracked, find FindCantrip) (kind, error) {
 	if !ok {
 		return kind{}, fmt.Errorf("%w: no jobs of kind %q", ErrNotAllowed, rec.Kind)
 	}
-	if err := checkRepo(rec, tracked); err != nil {
+	if err := k.checkRepo(rec, tracked); err != nil {
 		return kind{}, err
 	}
 	return k, k.check(rec, find)
 }
 
-// checkRepo fails unless a job has a repository that Arcanum manages, or none.
-func checkRepo(rec *Record, tracked Tracked) error {
+// checkRepo fails unless a job has a repository that Arcanum manages, or has
+// none and is of a kind that needs none.
+func (k kind) checkRepo(rec *Record, tracked Tracked) error {
 	if rec.RepoPath == "" && rec.RepoID == "" {
-		return nil
+		if k.withoutRepo {
+			return nil
+		}
+		return fmt.Errorf("%w: a job of kind %q without a repository", ErrNotAllowed, rec.Kind)
 	}
 	if rec.RepoID != git.PathToID(rec.RepoPath) || !tracked(rec.RepoPath) {
 		return fmt.Errorf("%w: %q is not one of the repositories", ErrNotAllowed, rec.RepoPath)
@@ -108,6 +118,10 @@ func (k kind) checkLimit(rec *Record, all []*Record, counts func(State) bool) er
 type CommandInput struct {
 	// Command is a shell command line that CommandAllowed accepts.
 	Command string `json:"command"`
+	// Tab and Source label the command in the saved history. They have no part
+	// in running it.
+	Tab    string `json:"tab,omitempty"`
+	Source string `json:"source,omitempty"`
 }
 
 func commandInput(rec *Record) (string, error) {

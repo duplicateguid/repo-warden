@@ -152,7 +152,7 @@ func (c *Client) Remove(ctx context.Context, id string) error {
 //
 // The log is read as a file since `pueue log` has no offset, and gives up on
 // output that is not UTF-8.
-func (c *Client) OpenLog(ctx context.Context, id string, offset int64) (io.ReadCloser, error) {
+func (c *Client) OpenLog(ctx context.Context, id string, offset int64) (io.ReadSeekCloser, error) {
 	c.tasks.Lock()
 	defer c.tasks.Unlock()
 	task, err := c.task(ctx, id)

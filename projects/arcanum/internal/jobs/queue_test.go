@@ -152,7 +152,7 @@ func (q *fakeQueue) Remove(_ context.Context, id string) error {
 	return nil
 }
 
-func (q *fakeQueue) OpenLog(_ context.Context, id string, offset int64) (io.ReadCloser, error) {
+func (q *fakeQueue) OpenLog(_ context.Context, id string, offset int64) (io.ReadSeekCloser, error) {
 	if err := q.call("log", id); err != nil {
 		return nil, err
 	}

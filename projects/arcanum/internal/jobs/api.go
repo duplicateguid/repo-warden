@@ -62,10 +62,19 @@ func (m *Manager) Get(id string) (*Job, error) {
 	return &rec.Job, nil
 }
 
-// Delete removes a job that has ended: its record, and then its task, with
-// which its output goes. It fails with ErrNotFound if there is no such job, and
+// Delete saves a job that has ended, if Watch has not, and removes it, saved or
+// not: its record, and then its task, with which its output goes. It fails with ErrNotFound if there is no such job, and
 // with ErrUnfinished for one that has not ended.
 func (m *Manager) Delete(ctx context.Context, id string) error {
+	// A job that cannot be saved can still be removed.
+	if rec, err := m.store.Get(id); err == nil && rec.State.Finished() {
+		rec.Removing = true
+		m.saveJob(ctx, rec)
+		// A save that was cut short is not one that failed: the job stays.
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+	}
 	if err := m.store.deleteFinished(id); err != nil {
 		return err
 	}

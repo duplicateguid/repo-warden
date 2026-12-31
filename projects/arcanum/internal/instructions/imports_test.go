@@ -22,7 +22,8 @@ func TestImportParsing(t *testing.T) {
 		{"mention and address", "ask @human or a@b.md, @types/node, @\"a.md\"", nil},
 		{"missing file with extension", "@missing.md @a.md @a.md", []string{"missing.md", "a.md"}},
 	}
-	c := newCollector(t.Context(), Options{Home: f.home})
+	c := f.collector(t.Context())
+	c.scoped(f.repo, "app")
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var got []string

@@ -2,6 +2,8 @@ package instructions
 
 import (
 	"fmt"
+	"os"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -74,9 +76,9 @@ func TestARulesWalkFollowsTheLinkRule(t *testing.T) {
 	}
 }
 
-// TestAPathWithTooManyPartsIsRefused chains links with long targets, which the
-// system follows but which cost too much to judge.
-func TestAPathWithTooManyPartsIsRefused(t *testing.T) {
+// TestLongTargetsAreServed chains links with long targets, which the system
+// follows: they cost little, since each directory on the way is looked at once.
+func TestLongTargetsAreServed(t *testing.T) {
 	f := newFixture(t)
 	f.mkdir("code/app/a")
 	f.write("code/app/end.md", "x")
@@ -88,7 +90,54 @@ func TestAPathWithTooManyPartsIsRefused(t *testing.T) {
 		next = name
 	}
 	f.link(next, "code/app/CLAUDE.md")
-	f.assertServed(f.discover(), "code/app/CLAUDE.md", false)
+	r := f.discover()
+	f.assertServed(r, "code/app/CLAUDE.md", true)
+	if got := Evaluate(t.Context(), r); len(got) != 0 {
+		t.Errorf("findings = %v", got)
+	}
+}
+
+// TestAPathWithTooManyLinksIsRefused has one link more than the system follows.
+func TestAPathWithTooManyLinksIsRefused(t *testing.T) {
+	for _, tc := range []struct {
+		links  int
+		served bool
+	}{{maxLinks, true}, {maxLinks + 1, false}} {
+		f := newFixture(t)
+		f.write("code/app/end.md", "x")
+		next := "end.md"
+		for i := range tc.links - 1 {
+			name := fmt.Sprintf("%d.md", i)
+			f.link(next, "code/app/"+name)
+			next = name
+		}
+		f.link(next, "code/app/CLAUDE.md")
+		_, err := os.ReadFile(f.path("code/app/CLAUDE.md"))
+		if runtime.GOOS == "linux" && (err == nil) != tc.served {
+			t.Errorf("%d links: the system reads it: %v", tc.links, err)
+		}
+		f.assertServed(f.discover(), "code/app/CLAUDE.md", tc.served)
+	}
+}
+
+// TestTooManyLinksAreNotRemembered reaches the end of a chain that is too long
+// from its start, and then from a link near its end.
+func TestTooManyLinksAreNotRemembered(t *testing.T) {
+	f := newFixture(t)
+	f.write("end.md", "x")
+	next := "end.md"
+	for i := range maxLinks + 5 {
+		name := fmt.Sprintf("%d.md", i)
+		f.link(next, name)
+		next = name
+	}
+	w := newWalker(nil)
+	if at := w.walk(f.path(next)); at.resolved != "" {
+		t.Fatalf("the whole chain leads to %q", at.resolved)
+	}
+	if at := w.walk(f.path("9.md")); at.resolved != f.path("end.md") || at.links != 10 {
+		t.Errorf("the end of the chain leads to %+v", at)
+	}
 }
 
 func TestALinkInAGitDirectoryIsRefused(t *testing.T) {

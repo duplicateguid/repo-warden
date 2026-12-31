@@ -3,92 +3,72 @@ package instructions
 import (
 	"context"
 	"fmt"
-	"os"
-	"path"
-	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 )
 
 const (
-	// maxTreeEntries bounds the listing of one repository's files.
-	maxTreeEntries = 100000
-	// maxGlobsPerFile and maxGlobBytes bound what matching one file's globs
-	// against that listing can cost. Globs beyond them are not checked.
+	// maxGlobsPerFile, maxGlobBytes and maxGlobWork bound what matching one
+	// file's globs against the repository's files can cost. Globs beyond them
+	// are not checked.
 	maxGlobsPerFile = 100
 	maxGlobBytes    = 1 << 10
+	maxGlobWork     = 16
+	// globSpecials are the characters that are not themselves in a glob, and
+	// globEnds those after which the rest of it may not be either.
+	globSpecials = "*?[{}"
+	globEnds     = "*?[]{},"
 )
 
-// unlistedDirs are not looked in for the files a glob matches.
-var unlistedDirs = map[string]bool{gitName: true, "node_modules": true, "worktrees": true}
-
-// repoTree lists a repository's files, once and only when asked.
-type repoTree struct {
-	root   string
-	listed bool
-	files  []string
-	// partial reports that not every file is listed, so that no glob can be
-	// said to match nothing.
-	partial bool
-	entries int
+// glob is a pattern ready to be matched against the paths of a repository.
+type glob struct {
+	matcher *regexp.Regexp
+	// prefix and suffix are what every path it matches starts and ends with.
+	prefix, suffix string
+	// work is how much each byte of a path costs to match: one, and one more
+	// for each run of stars and each alternative, which the matcher follows
+	// side by side.
+	work int
 }
 
-func (t *repoTree) list(ctx context.Context) []string {
-	if !t.listed {
-		t.listed = true
-		t.walk(ctx, t.root, "", nil)
+// newGlob fails for a glob that is negated, oversized, malformed or costly to
+// match, of which it cannot be told that it matches nothing.
+func newGlob(pattern string) (glob, bool) {
+	if strings.HasPrefix(pattern, "!") || len(pattern) > maxGlobBytes {
+		return glob{}, false
 	}
-	return t.files
-}
-
-// walk lists the files under dir, following symlinked directories that stay in
-// the repository. above holds the resolved directories being walked, which ends
-// a loop of links.
-func (t *repoTree) walk(ctx context.Context, dir, rel string, above []string) {
-	resolved := resolve(dir)
-	if slices.Contains(above, resolved) {
-		return
-	}
-	if _, inside := within(resolve(t.root), resolved); !inside {
-		t.partial = true
-		return
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.partial = true
-		return
-	}
-	above = append(above, resolved)
-	for _, e := range entries {
-		t.entries++
-		if t.entries > maxTreeEntries || ctx.Err() != nil {
-			t.partial = true
-			return
-		}
-		name := e.Name()
-		sub := filepath.Join(dir, name)
-		switch {
-		case !isDir(sub):
-			t.files = append(t.files, path.Join(rel, name))
-		case !unlistedDirs[name]:
-			t.walk(ctx, sub, path.Join(rel, name), above)
+	pattern = strings.TrimPrefix(strings.TrimPrefix(pattern, "./"), "/")
+	g := glob{prefix: pattern, work: 1 + strings.Count(pattern, ",")}
+	for i := range len(pattern) {
+		if pattern[i] == '*' && (i == 0 || pattern[i-1] != '*') {
+			g.work++
 		}
 	}
+	if g.work > maxGlobWork {
+		return glob{}, false
+	}
+	if i := strings.IndexAny(pattern, globSpecials); i >= 0 {
+		g.prefix = pattern[:i]
+	}
+	g.suffix = pattern[strings.LastIndexAny(pattern, globEnds)+1:]
+	matcher, err := globMatcher(pattern)
+	g.matcher = matcher
+	return g, err == nil
 }
 
 // unmatchedPatterns reports the globs of a file that no file of its repository
 // matches.
-func unmatchedPatterns(ctx context.Context, f File, tree *repoTree) []Finding {
-	if f.Loads != LoadsPaths {
+func (e *evaluation) unmatchedPatterns(f File) []Finding {
+	tree := e.scope(f.RepoID).tree
+	if f.Loads != LoadsPaths || tree == nil {
 		return nil
 	}
 	var findings []Finding
 	for _, pattern := range f.Patterns[:min(len(f.Patterns), maxGlobsPerFile)] {
-		if ctx.Err() != nil {
+		if e.ctx.Err() != nil {
 			break
 		}
-		if !matchesNothing(ctx, tree, f.BaseDir(), pattern) {
+		if !matchesNothing(e.ctx, tree, f.BaseDir(), pattern) {
 			continue
 		}
 		text := fmt.Sprintf("%s applies to %q, which matches no file.", shownName(f), pattern)
@@ -97,27 +77,17 @@ func unmatchedPatterns(ctx context.Context, f File, tree *repoTree) []Finding {
 	return findings
 }
 
-// matchesNothing is false wherever that cannot be told: a negated or malformed
-// or oversized glob, a repository that is not listed in full, or a done ctx.
+// matchesNothing is false wherever that cannot be told: a glob that newGlob
+// refuses, a repository that is not listed in full, a scope out of budget, or a
+// done ctx.
 func matchesNothing(ctx context.Context, tree *repoTree, baseDir, pattern string) bool {
-	if strings.HasPrefix(pattern, "!") || len(pattern) > maxGlobBytes {
+	g, ok := newGlob(pattern)
+	if !ok {
 		return false
 	}
-	matcher, err := globMatcher(strings.TrimPrefix(strings.TrimPrefix(pattern, "./"), "/"))
-	if err != nil {
-		return false
-	}
-	found := slices.ContainsFunc(tree.list(ctx), func(file string) bool {
-		if ctx.Err() != nil {
-			return true
-		}
-		if baseDir != "" {
-			rest, ok := strings.CutPrefix(file, baseDir+"/")
-			return ok && matcher.MatchString(rest)
-		}
-		return matcher.MatchString(file)
-	})
-	return !found && !tree.partial
+	tree.list(ctx)
+	found, told := tree.match(ctx, g, baseDir)
+	return told && !found && !tree.partial
 }
 
 // globMatcher turns a glob into an expression over a slash-separated relative

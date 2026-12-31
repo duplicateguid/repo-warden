@@ -1,7 +1,6 @@
 package instructions
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -27,53 +26,61 @@ type ruleWalk struct {
 // markdownFiles lists the files with the suffix under dir, following symlinked
 // directories once each. A repository's links, those the user's directories lead
 // through included, are followed only inside it, the home and the tools'
-// directories. It lists nothing once the collector's context
-// is done.
+// directories. It lists nothing once the scope is stopped.
 func (c *collector) markdownFiles(s *scope, dir, suffix string) []string {
 	w := &ruleWalk{c: c, s: s, suffix: suffix, seen: map[string]bool{}}
 	w.walk(dir, 0)
-	if c.ctx.Err() != nil {
+	if c.stopped() {
 		return nil
 	}
 	return w.files
 }
 
 func (w *ruleWalk) stopped() bool {
-	return w.c.ctx.Err() != nil || w.s.entries >= w.c.maxEntries
+	return w.c.stopped() || w.s.entries >= w.c.maxEntries
 }
 
-// mayEnter reports whether the walk reads dir, which resolves so. The scope's
+// mayEnter reports whether the walk reads the directory that at is. The scope's
 // repository, and each that holds a link on the way, has to reach it.
-func (w *ruleWalk) mayEnter(dir, resolved string) bool {
-	if resolved == "" || w.seen[resolved] {
+func (w *ruleWalk) mayEnter(at walk) bool {
+	if !at.dir || w.seen[at.resolved] {
 		return false
 	}
-	return !slices.ContainsFunc(narrowByLinks(w.s.trust(), w.c.walkPath(w.s, dir)).roots, func(root string) bool {
-		return !w.c.reachable(root, resolved)
+	refused := slices.ContainsFunc(narrowByLinks(w.s.trust(), at).roots, func(root string) bool {
+		return !w.c.reachable(root, at.resolved)
 	})
+	return !refused && !w.c.m.over()
 }
 
 func (w *ruleWalk) walk(dir string, depth int) {
-	resolved := w.c.walkPath(w.s, dir).resolved
-	if w.stopped() || depth > maxRuleDepth || !w.mayEnter(dir, resolved) {
+	if w.stopped() || depth > maxRuleDepth {
 		return
 	}
-	w.seen[resolved] = true
-	entries, err := os.ReadDir(dir)
-	if err != nil {
+	at := w.c.w.walk(dir)
+	if !w.mayEnter(at) {
 		return
 	}
+	w.seen[at.resolved] = true
+	entries, _ := w.c.m.readDir(at.resolved, w.c.maxEntries-w.s.entries)
 	for _, e := range entries {
 		if w.stopped() {
 			return
 		}
 		w.s.entries++
-		path := filepath.Join(dir, e.Name())
-		switch {
-		case isDir(path):
-			w.walk(path, depth+1)
-		case strings.HasSuffix(e.Name(), w.suffix) && present(path):
-			w.files = append(w.files, path)
-		}
+		w.visit(filepath.Join(dir, e.name), e, depth)
+	}
+}
+
+// visit walks the directory at path, or lists the file there.
+func (w *ruleWalk) visit(path string, e dirEntry, depth int) {
+	isDir := e.mode.IsDir()
+	if e.isLink() {
+		isDir = w.c.w.walk(path).dir
+	}
+	switch {
+	case isDir:
+		w.walk(path, depth+1)
+	case strings.HasSuffix(e.name, w.suffix) && (e.isLink() || e.mode.IsRegular()):
+		w.files = append(w.files, path)
 	}
 }

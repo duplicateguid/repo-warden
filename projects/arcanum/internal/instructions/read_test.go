@@ -53,7 +53,7 @@ func TestIsSameFile(t *testing.T) {
 	}
 	cases := map[string]bool{"a.md": true, "b.md": false, "link.md": false, "none.md": false}
 	for rel, want := range cases {
-		if got := isSameFile(info, f.path(rel)); got != want {
+		if got := isSameFile(nil, info, f.path(rel)); got != want {
 			t.Errorf("isSameFile(%s) = %v", rel, got)
 		}
 	}

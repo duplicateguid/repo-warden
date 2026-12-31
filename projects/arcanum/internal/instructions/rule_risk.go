@@ -1,9 +1,9 @@
 package instructions
 
 import (
-	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -13,41 +13,58 @@ import (
 type secretPattern struct {
 	what string
 	re   *regexp.Regexp
+	// marks are texts of which every match holds one. A line with none of them
+	// is not matched against the pattern, which is the costly part.
+	marks []string
 }
 
 // secretStart keeps a prefix from matching inside a longer word.
 const secretStart = `(?:^|[^A-Za-z0-9_-])`
 
 var secretPatterns = []secretPattern{
-	newSecretPattern("an AWS access key", `(?:AKIA|ASIA)[0-9A-Z]{16}`),
-	newSecretPattern("a GitHub token", `(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})`),
-	newSecretPattern("a GitLab token", `glpat-[A-Za-z0-9_-]{20,}`),
-	newSecretPattern("an Anthropic API key", `sk-ant-[A-Za-z0-9_-]{20,}`),
-	newSecretPattern("an API key", `sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{32,}`),
-	newSecretPattern("a Slack token", `xox[abprs]-[A-Za-z0-9-]{10,}`),
-	newSecretPattern("a Google API key", `AIza[0-9A-Za-z_-]{35}`),
-	newSecretPattern("an npm token", `npm_[A-Za-z0-9]{36}`),
-	{"a private key", regexp.MustCompile(`(-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----)`)},
+	newSecretPattern("an AWS access key", `(?:AKIA|ASIA)[0-9A-Z]{16}`, "AKIA", "ASIA"),
+	newSecretPattern("a GitHub token", `(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})`,
+		"ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"),
+	newSecretPattern("a GitLab token", `glpat-[A-Za-z0-9_-]{20,}`, "glpat-"),
+	newSecretPattern("an Anthropic API key", `sk-ant-[A-Za-z0-9_-]{20,}`, "sk-ant-"),
+	newSecretPattern("an API key", `sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{32,}`, "sk-"),
+	newSecretPattern("a Slack token", `xox[abprs]-[A-Za-z0-9-]{10,}`, "xox"),
+	newSecretPattern("a Google API key", `AIza[0-9A-Za-z_-]{35}`, "AIza"),
+	newSecretPattern("an npm token", `npm_[A-Za-z0-9]{36}`, "npm_"),
+	{"a private key", regexp.MustCompile(`(-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----)`), []string{"-----BEGIN "}},
 }
 
-func newSecretPattern(what, expr string) secretPattern {
-	return secretPattern{what, regexp.MustCompile(secretStart + `(` + expr + `)`)}
+func newSecretPattern(what, expr string, marks ...string) secretPattern {
+	return secretPattern{what, regexp.MustCompile(secretStart + `(` + expr + `)`), marks}
+}
+
+// marked reports whether the line holds a mark of the pattern.
+func (p secretPattern) marked(line string) bool {
+	return slices.ContainsFunc(p.marks, func(mark string) bool { return strings.Contains(line, mark) })
+}
+
+// secretIn says what sort of credential the line seems to hold, or nothing.
+// Matching a pattern is paid for by m with the bytes of the line; told is false
+// once that is refused, and the line is then not known to hold nothing.
+func secretIn(m *meter, line string) (what string, told bool) {
+	for _, pattern := range secretPatterns {
+		if !pattern.marked(line) {
+			continue
+		}
+		if !m.spend(len(line)) {
+			return "", false
+		}
+		for _, match := range pattern.re.FindAllStringSubmatch(line, -1) {
+			if isSecret(match[1]) {
+				return pattern.what, true
+			}
+		}
+	}
+	return "", true
 }
 
 // placeholders mark an example that only has the shape of a credential.
 var placeholders = []string{"xxxx", "XXXX", "EXAMPLE", "..."}
-
-// secretIn says what sort of credential the line seems to hold, or nothing.
-func secretIn(line string) string {
-	for _, pattern := range secretPatterns {
-		for _, match := range pattern.re.FindAllStringSubmatch(line, -1) {
-			if isSecret(match[1]) {
-				return pattern.what
-			}
-		}
-	}
-	return ""
-}
 
 // isSecret rules out placeholders, and words that happen to start like a key.
 func isSecret(value string) bool {
@@ -61,18 +78,21 @@ func isSecret(value string) bool {
 
 // riskFindings reports lines that seem to hold a credential. The text names the
 // line and never the value.
-func riskFindings(ctx context.Context, r Report) []Finding {
+func riskFindings(e *evaluation) []Finding {
 	var findings []Finding
-	for _, f := range r.Files {
-		text, ok := readText(f)
+	for _, f := range e.report.Files {
+		text, ok := e.text(f)
 		if !ok {
 			continue
 		}
 		for i, line := range strings.Split(text, "\n") {
-			if ctx.Err() != nil {
+			if e.ctx.Err() != nil {
 				return findings
 			}
-			what := secretIn(line)
+			what, told := secretIn(e.scope(f.RepoID).m, line)
+			if !told {
+				break
+			}
 			if what == "" {
 				continue
 			}

@@ -11,6 +11,7 @@ const matchAll = "**"
 // scope, whose start sets every repository's sessions share.
 func (c *collector) discoverUser() *scope {
 	claude := newScope(c.opts.ClaudeDir, "")
+	c.begin(claude)
 	c.addInstructions(claude, filepath.Join(c.opts.ClaudeDir, claudeFileName), always(ToolClaude))
 	for _, path := range c.markdownFiles(claude, filepath.Join(c.opts.ClaudeDir, rulesDirName), markdownSuffix) {
 		if c.ctx.Err() != nil {
@@ -19,6 +20,7 @@ func (c *collector) discoverUser() *scope {
 		c.addInstructions(claude, path, c.ruleEntry(claude, path, ""))
 	}
 	copilot := newScope(c.opts.CopilotDir, "")
+	c.begin(copilot)
 	c.addInstructions(copilot, filepath.Join(c.opts.CopilotDir, copilotFileName), always(ToolCopilot))
 	for _, path := range c.markdownFiles(copilot, filepath.Join(c.opts.CopilotDir, instructionsDirName), instructionsSuffix) {
 		if c.ctx.Err() != nil {
@@ -36,7 +38,7 @@ func (c *collector) discoverUser() *scope {
 
 // addInstructions records the file if it is there, and what it imports.
 func (c *collector) addInstructions(s *scope, path string, e entry) {
-	if !present(path) {
+	if !c.w.present(path) {
 		return
 	}
 	c.expand(s, c.add(s, path, e, s.trust()), e)

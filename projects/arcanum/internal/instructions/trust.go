@@ -2,7 +2,6 @@ package instructions
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -83,13 +82,14 @@ func (c *collector) repoOf(resolved string) string {
 	return held
 }
 
-// gitRoot is dir or its nearest ancestor that has a .git, or empty.
+// gitRoot is dir or its nearest ancestor that has a .git, or empty. dir has no
+// links in its path.
 func (c *collector) gitRoot(dir string) string {
 	if root, ok := c.gitRoots[dir]; ok {
 		return root
 	}
 	root := ""
-	if _, err := os.Lstat(filepath.Join(dir, gitName)); err == nil {
+	if _, err := c.m.lstat(filepath.Join(dir, gitName)); err == nil {
 		root = dir
 	} else if parent := filepath.Dir(dir); parent != dir {
 		root = c.gitRoot(parent)
@@ -106,15 +106,18 @@ func (c *collector) gitRoot(dir string) string {
 // link there, as a rule in .claude/rules, may lead to text anywhere. A main user
 // file may lead to a file that is not text, only inside the repository of each of
 // those links. Nothing in a .git directory is read, or reached through one.
-func (c *collector) mayServe(s *scope, t trust, path, resolved string) bool {
-	p := c.walkPath(s, path)
-	if resolved == "" || p.resolved == "" || p.inGit || inGitDir(path) || inGitDir(resolved) {
+//
+// at is where path leads. Nothing is served once the scope's budget is used up:
+// what was looked up for the answer may then be wrong.
+func (c *collector) mayServe(t trust, path string, at walk) bool {
+	resolved := at.resolved
+	if resolved == "" || at.inGit || inGitDir(path) || inGitDir(resolved) {
 		return false
 	}
-	if t.user && !isText(resolved) && !(c.isNamedUserFile(t, path) && insideItsLinksRepos(p, resolved)) {
+	if t.user && !isText(resolved) && !(c.isNamedUserFile(t, path) && insideItsLinksRepos(at, resolved)) {
 		return false
 	}
-	return c.allReach(narrowByLinks(t, p).roots, resolved)
+	return c.allReach(narrowByLinks(t, at).roots, resolved) && !c.m.over()
 }
 
 // allReach reports whether the rule of every repository in roots allows the file.

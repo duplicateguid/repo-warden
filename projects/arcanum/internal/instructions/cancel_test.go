@@ -42,10 +42,10 @@ func TestFileRulesStop(t *testing.T) {
 	done, cancel := context.WithCancel(t.Context())
 	cancel()
 	for name, find := range map[string]rule{"broken": brokenFindings, "drift": driftFindings, "risk": riskFindings} {
-		if len(find(t.Context(), report)) == 0 {
+		if len(find(newEvaluation(t.Context(), report, scopeBudget))) == 0 {
 			t.Errorf("%s finds nothing", name)
 		}
-		if got := find(done, report); len(got) != 0 {
+		if got := find(newEvaluation(done, report, scopeBudget)); len(got) != 0 {
 			t.Errorf("%s = %v", name, got)
 		}
 	}
@@ -53,7 +53,7 @@ func TestFileRulesStop(t *testing.T) {
 	for _, file := range report.Files {
 		files[file.ID] = file
 	}
-	sources, _ := sharedTexts(report.Repos[0], files)
+	sources, _ := newEvaluation(done, report, scopeBudget).sharedTexts(report.Repos[0], files)
 	if importsAnother(done, sources, files) {
 		t.Error("imports are followed after the end")
 	}
@@ -62,10 +62,10 @@ func TestFileRulesStop(t *testing.T) {
 func TestGlobsAreBounded(t *testing.T) {
 	f, report := brokenReport(t, maxGlobsPerFile+20)
 	file := f.file(report, "code/app/.claude/rules/g.md")
-	if got := unmatchedPatterns(t.Context(), file, &repoTree{root: f.repo}); len(got) != maxGlobsPerFile {
+	if got := newEvaluation(t.Context(), report, scopeBudget).unmatchedPatterns(file); len(got) != maxGlobsPerFile {
 		t.Errorf("findings = %d", len(got))
 	}
-	if matchesNothing(t.Context(), &repoTree{root: f.repo}, "", strings.Repeat("a", maxGlobBytes+1)) {
+	if matchesNothing(t.Context(), newEvalScope(scopeBudget, f.repo).tree, "", strings.Repeat("a", maxGlobBytes+1)) {
 		t.Error("an oversized glob is checked")
 	}
 }
@@ -74,14 +74,26 @@ func TestTreeAndTasksStop(t *testing.T) {
 	f, _ := brokenReport(t, 1)
 	done, cancel := context.WithCancel(t.Context())
 	cancel()
-	tree := &repoTree{root: f.repo}
-	if matchesNothing(done, tree, "", "none") || len(tree.files) != 0 || !tree.partial {
+	tree := newEvalScope(scopeBudget, f.repo).tree
+	if matchesNothing(done, tree, "", "none") || len(listed(done, tree)) != 0 || !tree.partial {
 		t.Errorf("tree = %+v", tree)
 	}
-	tasks := newTaskLookup().at(done, f.repo, f.repo)
+	tasks := newEvalScope(scopeBudget, f.repo).tasks.at(done, f.repo, f.repo)
 	if tasks == nil || !tasks.has("anything") {
 		t.Error("tasks that were not read must count as unknown")
 	}
+}
+
+// listed lists the tree and returns the paths of its files.
+func listed(ctx context.Context, tree *repoTree) []string {
+	tree.list(ctx)
+	var files []string
+	for _, dir := range tree.dirs {
+		for _, name := range dir.files {
+			files = append(files, dir.rel+name)
+		}
+	}
+	return files
 }
 
 func TestTreeStaysInTheRepository(t *testing.T) {
@@ -102,8 +114,8 @@ func TestTreeStaysInTheRepository(t *testing.T) {
 			f := newFixture(t)
 			f.write("code/app/src/in.go", "i")
 			f.link(tc.target(f), "code/app/linked")
-			tree := &repoTree{root: f.repo}
-			files := tree.list(t.Context())
+			tree := newEvalScope(scopeBudget, f.repo).tree
+			files := listed(t.Context(), tree)
 			found := false
 			for _, file := range files {
 				found = found || strings.HasPrefix(file, "linked/")

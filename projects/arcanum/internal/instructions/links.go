@@ -88,8 +88,12 @@ func (w *walker) along(at walk, rest string) walk {
 		switch name {
 		case "", ".":
 		case "..":
-			// Right for the root and for ".", since at has no links in it.
-			at.resolved = filepath.Join(at.resolved, name)
+			// Right as at has no links in it. The path is gone through to
+			// find its last part.
+			if !w.m.spend(len(at.resolved) / lookupShare) {
+				return walk{}
+			}
+			at.resolved = parentOf(at.resolved)
 		default:
 			next := w.child(at.resolved, name)
 			if !w.m.spend(joinCost(at, next)) {
@@ -99,6 +103,33 @@ func (w *walker) along(at walk, rest string) walk {
 		}
 	}
 	return at
+}
+
+// parentOf is the directory above a clean path.
+func parentOf(path string) string {
+	last := strings.LastIndexByte(path, filepath.Separator)
+	switch {
+	case !filepath.IsAbs(path):
+		// Right for "." and for a path that starts with "..".
+		return filepath.Join(path, "..")
+	case last == 0:
+		return separator
+	default:
+		return path[:last]
+	}
+}
+
+// joinPart is name in the clean directory dir. It does no more than put the
+// two together, where filepath.Join goes through the whole path again.
+func joinPart(dir, name string) string {
+	switch dir {
+	case separator:
+		return separator + name
+	case ".":
+		return name
+	default:
+		return dir + separator + name
+	}
 }
 
 // through is where next leads, reached by way of what before went through.
@@ -133,7 +164,11 @@ func joinCost(before, next walk) int {
 
 // child is where name leads in dir, which has no links in its path.
 func (w *walker) child(dir, name string) walk {
-	path := filepath.Join(dir, name)
+	if w.m != nil && len(dir)+len(name) >= maxPathBytes {
+		w.m.out = true
+		return walk{}
+	}
+	path := joinPart(dir, name)
 	if !w.m.spend(partCost + len(path)/lookupShare) {
 		return walk{}
 	}
@@ -196,6 +231,23 @@ func (w *walker) present(path string) bool {
 		return false
 	}
 	info, err := w.m.lstat(filepath.Join(dir.resolved, filepath.Base(path)))
+	return err == nil && info.Mode()&os.ModeSymlink != 0
+}
+
+// presentIn is present for a path of the repository at root, which has its
+// links followed. A link that leads out of the repository counts as there
+// whatever it leads to, a directory included, so that what is said of the
+// repository does not tell what is outside it.
+func (w *walker) presentIn(root, path string) bool {
+	at := w.walk(path)
+	if _, inside := within(root, at.resolved); inside {
+		return !at.dir
+	}
+	dir := w.walk(filepath.Dir(path))
+	if !dir.dir {
+		return false
+	}
+	info, err := w.m.lstat(joinPart(dir.resolved, filepath.Base(path)))
 	return err == nil && info.Mode()&os.ModeSymlink != 0
 }
 

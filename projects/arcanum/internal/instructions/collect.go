@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"slices"
+	"time"
 )
 
 // maxFilesPerScope bounds the files listed for the user's directories, or for
@@ -98,6 +99,13 @@ type collector struct {
 	holders  map[string]string
 	// trusts numbers the rights met in the scope: see trustID.
 	trusts map[trustStep]int
+	// clock replaces the clock of the scopes' meters, in tests.
+	clock func() time.Time
+	// cur is the scope being looked at.
+	cur *scope
+	// userPartial reports that the user's own files were not looked through
+	// in full.
+	userPartial bool
 }
 
 func newCollector(ctx context.Context, opts Options) *collector {
@@ -126,7 +134,11 @@ func newCollector(ctx context.Context, opts Options) *collector {
 // nothing, and nothing found for another scope is remembered: a scope that ran
 // out of budget may have remembered wrongly.
 func (c *collector) begin(s *scope) {
+	c.cur = s
 	s.meter = newMeter(c.budget)
+	if c.clock != nil {
+		s.meter.clock = c.clock
+	}
 	c.m = s.meter
 	c.w = newWalker(c.m)
 	c.w.note = c.noteLink
@@ -176,13 +188,13 @@ func (c *collector) add(s *scope, path string, e entry, t trust) *File {
 	if listed && c.claims(s, file) {
 		c.assign(s, file)
 		// What the scope that imported it said of the file goes with it.
-		file.Tools, file.start = nil, nil
+		file.Tools, file.start, file.imports = nil, nil, nil
 	}
 	if !listed && !c.record(s, id, file) {
 		return &File{}
 	}
 	file.readable = file.readable || serve
-	if file.ownerRoot == s.root {
+	if c.owns(file) {
 		c.describe(file, e)
 	}
 	// What another scope's file is said to be stays with its owner: a
@@ -191,11 +203,17 @@ func (c *collector) add(s *scope, path string, e entry, t trust) *File {
 	for _, tool := range e.start {
 		s.start[tool][id] = true
 	}
-	if file.RepoID != "" && s.repoID != "" {
+	// A repository lists the files it holds. One it only imports from another
+	// is listed there, and is the user's own otherwise.
+	if s.repoID != "" && file.ownerRoot == s.root {
 		s.own[id] = true
 	}
 	return file
 }
+
+// owns reports whether the file belongs to the scope being looked at, which
+// alone may change what the report says of it.
+func (c *collector) owns(file *File) bool { return file.ownerRoot == c.cur.root }
 
 // describe adds to a file how its own scope reaches it: how it loads, and
 // which tools read it and start with it.

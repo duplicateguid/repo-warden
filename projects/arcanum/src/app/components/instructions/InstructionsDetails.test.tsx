@@ -39,6 +39,16 @@ describe('InstructionsDetails', () => {
     expect(section('Findings')).toHaveTextContent('No findings');
   });
 
+  it('says when a repository was not looked through in full', () => {
+    show('busy');
+    expect(pane()).not.toHaveTextContent('Not looked through in full');
+    const repos = TABLE_REPORT.repos.map((repo) => ({ ...repo, partial: repo.repoId === 'busy' }));
+    show('busy', { ...TABLE_REPORT, repos });
+    expect(screen.getAllByRole('complementary', { name: 'Instruction details' })[1]).toHaveTextContent(
+      'Not looked through in full: it may have files and findings that are not listed.',
+    );
+  });
+
   it('shows a file with its facts, link target and findings, but no zero time', () => {
     const onOpenFile = show('style');
     expect(section('File')).toHaveTextContent(/Read byClaude.*LoadsImported.*Tokensabout 1,000.*Size4,000 bytes/);

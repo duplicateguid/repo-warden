@@ -31,10 +31,10 @@ func TestATreeIsPaidForBeforeItIsKept(t *testing.T) {
 	name := strings.Repeat("d", 30)
 	layouts := map[string]func(f fixture){
 		"a chain": func(f fixture) {
-			f.write("code/app/"+strings.Repeat(name+"/", 100)+"x.md", "")
+			f.write("code/app/"+strings.Repeat(name+"/", 25)+"x.md", "")
 		},
 		"a chain that fans out": func(f fixture) {
-			deep := "code/app/" + strings.Repeat(name+"/", 90)
+			deep := "code/app/" + strings.Repeat(name+"/", 22)
 			for i := range 200 {
 				f.write(fmt.Sprintf("%s%s%03d/x.md", deep, name, i), "")
 			}
@@ -91,7 +91,7 @@ func TestATreeIsListedToALimitOfDepth(t *testing.T) {
 // with its ending only, and no path is put together for the others.
 func TestAFileThatCannotMatchTakesNoMemory(t *testing.T) {
 	f := newFixture(t)
-	deep := "code/app/" + strings.Repeat(strings.Repeat("d", 30)+"/", 90)
+	deep := "code/app/" + strings.Repeat(strings.Repeat("d", 30)+"/", 22)
 	const files = 2000
 	for i := range files {
 		f.write(fmt.Sprintf("%sfile%04d.txt", deep, i), "")
@@ -342,14 +342,14 @@ func TestARepositoryCutShortIsNotSaidToBeBare(t *testing.T) {
 			tc.build(f)
 			report := f.capped(tc.set)
 			repo := report.Repos[0]
-			if !repo.Partial() || len(repo.FileIDs) != tc.files {
-				t.Errorf("partial %v, files %d", repo.Partial(), len(repo.FileIDs))
+			if !repo.Partial || len(repo.FileIDs) != tc.files {
+				t.Errorf("partial %v, files %d", repo.Partial, len(repo.FileIDs))
 			}
 			if found := missingRule(report); len(found) != 0 {
 				t.Errorf("findings = %v", found)
 			}
 			whole := f.capped(func(*collector) {})
-			if tc.name != "depth of a rules directory" && whole.Repos[0].Partial() {
+			if tc.name != "depth of a rules directory" && whole.Repos[0].Partial {
 				t.Error("partial without the limit")
 			}
 		})

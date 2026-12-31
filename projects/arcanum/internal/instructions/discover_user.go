@@ -19,6 +19,7 @@ func (c *collector) discoverUser() *scope {
 		}
 		c.addInstructions(claude, path, c.ruleEntry(claude, path, ""))
 	}
+	c.userPartial = c.stopped() || claude.partial
 	copilot := newScope(c.opts.CopilotDir, "")
 	c.begin(copilot)
 	c.addInstructions(copilot, filepath.Join(c.opts.CopilotDir, copilotFileName), always(ToolCopilot))
@@ -28,6 +29,7 @@ func (c *collector) discoverUser() *scope {
 		}
 		c.add(copilot, path, c.applyToEntry(copilot, path, ""), copilot.trust())
 	}
+	c.userPartial = c.userPartial || c.stopped() || copilot.partial
 	for tool, ids := range copilot.start {
 		for id := range ids {
 			claude.start[tool][id] = true

@@ -86,6 +86,9 @@ interface OpenProps {
   onOpenFile: (id: string) => void;
 }
 
+/** Said of a repository that a limit or the report's time cut short. */
+const NOT_IN_FULL = 'Not looked through in full: it may have files and findings that are not listed.';
+
 function RepoDetails({ report, repo, repos, onOpenFile }: Readonly<OpenProps & { repo: InstructionRepo; repos: RepoNames }>) {
   const files = filesOf(report, repo);
   const sessions = `${repo.sessions30d} Claude ${repo.sessions30d === 1 ? 'session' : 'sessions'} in 30 days`;
@@ -94,6 +97,7 @@ function RepoDetails({ report, repo, repos, onOpenFile }: Readonly<OpenProps & {
       <header>
         <h2 className="text-sm font-semibold leading-5 break-words">{repoName(repos, repo.repoId)}</h2>
         {report.homes.claude.found && <p className={MUTED}>{sessions}</p>}
+        {repo.partial && <p className={MUTED}>{NOT_IN_FULL}</p>}
       </header>
       <Section title="A session here starts with">
         <Entries entries={starts(report, repo)} />

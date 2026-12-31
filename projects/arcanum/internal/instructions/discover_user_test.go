@@ -95,9 +95,14 @@ func TestDiscoverCancelled(t *testing.T) {
 	f := newFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	r := Discover(ctx, Options{Home: f.home, Repos: []RepoInput{{ID: "app", Path: f.repo}}})
-	if len(r.Repos) != 0 {
-		t.Errorf("repos = %v", r.Repos)
+	f.write("code/app/CLAUDE.md", "x")
+	r := Build(ctx, Options{Home: f.home, Repos: []RepoInput{{ID: "app", Path: f.repo}}})
+	// What was not reached in time is listed, and marked as not looked through.
+	if len(r.Repos) != 1 || !r.Repos[0].Partial || r.Repos[0].FileIDs == nil || !r.UserPartial {
+		t.Errorf("user partial %v, repos = %+v", r.UserPartial, r.Repos)
+	}
+	if len(r.Files) != 0 || len(r.Findings) != 0 {
+		t.Errorf("%d files and findings %v from nothing looked at", len(r.Files), r.Findings)
 	}
 }
 

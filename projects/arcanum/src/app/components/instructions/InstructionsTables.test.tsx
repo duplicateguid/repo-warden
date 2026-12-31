@@ -120,7 +120,7 @@ describe('InstructionsTables', () => {
     expect(rows('Repositories')[0]).not.toHaveTextContent('session');
   });
 
-  const bare = (repoId: string, sessions30d: number) => ({ repoId, fileIds: [], sessions30d, tokens: { claude: 2000, copilot: 0 } });
+  const bare = (repoId: string, sessions30d: number) => ({ repoId, fileIds: [], sessions30d, tokens: { claude: 2000, copilot: 0 }, partial: false });
   const bareReport = {
     ...TABLE_REPORT,
     repos: ['a', 'b', 'c', 'd'].map((id, index) => bare(id, 9 - index)),

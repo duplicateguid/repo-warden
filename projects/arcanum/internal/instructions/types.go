@@ -119,6 +119,8 @@ type Import struct {
 
 	// resolved is Path with symlinks followed, or empty if it leads nowhere.
 	resolved string
+	// dir reports that a directory is there.
+	dir bool
 }
 
 // Repo is what one repository has.
@@ -131,11 +133,14 @@ type Repo struct {
 	// Tokens estimates what a session there starts with, user files included.
 	Tokens map[Tool]int `json:"tokens"`
 
+	// Partial reports that the repository was not looked through in full: a
+	// limit, its budget of work or the time for the whole report ended the
+	// listing or a rule. It may hold files that are not listed, and lack
+	// findings; the rules that would report something missing say nothing.
+	Partial bool `json:"partial"`
+
 	path       string
 	automation bool
-	// partial reports that the budget of work, or a limit on what is looked at,
-	// ended the listing before every file of the repository was looked at.
-	partial bool
 }
 
 // Finding is one thing wrong with a file or a repository.
@@ -164,4 +169,6 @@ type Report struct {
 	Files              []File       `json:"files"`
 	Repos              []Repo       `json:"repos"`
 	Findings           []Finding    `json:"findings"`
+	// UserPartial is Repo.Partial for the user's own files.
+	UserPartial bool `json:"userPartial"`
 }

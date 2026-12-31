@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -61,6 +62,8 @@ type evaluation struct {
 	// cur is the scope a rule is working in. Only one is kept, so that what is
 	// remembered for a repository is dropped when the rule goes on to the next.
 	cur *evalScope
+	// clock replaces the clock of the rules' meters, in tests.
+	clock func() time.Time
 }
 
 // useKey names one rule's work for the repository with the ID, or for the
@@ -116,6 +119,9 @@ func (e *evaluation) use(kind Kind, repoID string) *scopeUse {
 	key := useKey{kind, repoID}
 	if _, ok := e.uses[key]; !ok {
 		e.uses[key] = &scopeUse{m: newMeter(e.budget(kind))}
+		if e.clock != nil {
+			e.uses[key].m.clock = e.clock
+		}
 	}
 	return e.uses[key]
 }

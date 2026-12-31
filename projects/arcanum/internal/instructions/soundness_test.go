@@ -122,11 +122,16 @@ func TestARepositoryCannotChangeWhatIsSaidOfAnother(t *testing.T) {
 		f.write("code/app/.git/HEAD", "ref")
 		f.write("code/victim/.git/HEAD", "ref")
 		f.write("code/victim/.github/copilot-instructions.md", "c")
+		// Copilot's own files are not read for imports by their owners.
+		f.write("code/victim/.github/instructions/a.instructions.md", "---\napplyTo: \"**\"\n---\nUse @types/node.js here.\n")
+		f.write(".copilot/instructions/u.instructions.md", "---\napplyTo: \"**\"\n---\nUse @types/node.js here.\n")
 		f.write(".claude/projects/"+projectSlug(f.path("code/victim"))+"/a.jsonl", "x")
 		f.write(".claude/rules/big.md", rulePaths("*.go")+strings.Repeat("word ", 8000))
 		f.write("code/app/CLAUDE.md", "x")
 		if hostile {
-			f.write("code/app/CLAUDE.md", "@../victim/.github/copilot-instructions.md @~/.claude/rules/big.md\n")
+			f.write("code/app/CLAUDE.md", "@../victim/.github/copilot-instructions.md @~/.claude/rules/big.md\n"+
+				"@../victim/.github/instructions/a.instructions.md @~/.copilot/instructions/u.instructions.md\n")
+			f.link(f.path("code/victim/.github/copilot-instructions.md"), "code/app/CLAUDE.local.md")
 		}
 		return f, []RepoInput{{ID: "app", Path: f.repo}, {ID: "victim", Path: f.path("code/victim")}}
 	}
@@ -140,7 +145,12 @@ func TestARepositoryCannotChangeWhatIsSaidOfAnother(t *testing.T) {
 			report := Discover(context.Background(), Options{Home: f.home, Repos: repos, Now: func() time.Time { return testNow }})
 			for _, found := range Evaluate(context.Background(), report) {
 				if found.RepoID != "app" {
-					seen[i] = append(seen[i], string(found.Kind)+" "+found.RepoID)
+					seen[i] = append(seen[i], string(found.Kind)+" "+found.RepoID+": "+found.Text)
+				}
+			}
+			for _, repo := range report.Repos {
+				if repo.RepoID == "app" && len(repo.FileIDs) > 2 {
+					t.Errorf("hostile %v: the importing repository lists %d files as its own", hostile, len(repo.FileIDs))
 				}
 			}
 			if f.file(report, ".claude/rules/big.md").LoadedAtStart(ToolClaude) {
@@ -211,7 +221,7 @@ func TestTaskLookupsArePaidForByTheirBytes(t *testing.T) {
 	f := newFixture(t)
 	long := strings.Repeat("n", 4000)
 	f.write("code/app/Taskfile.yml", "version: '3'\ntasks:\n  a:\n    aliases: ["+strings.Repeat(long+", ", 30)+"b]\n")
-	deep := "code/app/" + strings.Repeat(strings.Repeat("d", 100)+"/", 30)
+	deep := "code/app/" + strings.Repeat(strings.Repeat("d", 100)+"/", 7)
 	f.mkdir(deep)
 	s := testScope(scopeBudget, f.repo)
 	if defined, told := s.tasks.defines(s.tasks.chain(f.repo, f.repo), "b"); !defined || !told {
@@ -230,7 +240,7 @@ func TestTaskLookupsArePaidForByTheirBytes(t *testing.T) {
 	if !slices.Equal(first, []string{f.path("code/app/Taskfile.yml")}) || !slices.Equal(first, again) {
 		t.Errorf("chains %q and %q", first, again)
 	}
-	if built < 30*1500/chainShare || s.m.spent != before || used > 1<<10 {
+	if built < 7*(partCost+400/chainShare) || s.m.spent != before || used > 1<<10 {
 		t.Errorf("building spent %d; asking again spent %d and allocated %d", built, s.m.spent-before, used)
 	}
 	if out := testScope(100, f.repo); out.tasks.chain(f.repo, dir) != nil || !out.m.over() {
@@ -248,5 +258,95 @@ func TestEndsOfLeavesSetsAlone(t *testing.T) {
 		if got := endsOf(pattern); !slices.Equal(got, want) {
 			t.Errorf("%s: %q, want %q", pattern, got, want)
 		}
+	}
+}
+
+// TestDriftComparesARepositorysOwnFiles: a file of another repository that a
+// rule imports is not one of the main files that should agree.
+func TestDriftComparesARepositorysOwnFiles(t *testing.T) {
+	f := newFixture(t)
+	f.write("code/app/.git/HEAD", "ref")
+	f.write("code/b/.git/HEAD", "ref")
+	f.write("code/app/CLAUDE.md", "one\n")
+	f.write("code/b/CLAUDE.md", "two\n")
+	f.write("code/app/.claude/rules/r.md", "@../../../b/CLAUDE.md\n")
+	if found := f.findingsOf(RepoInput{ID: "b", Path: f.path("code/b")}); len(found) != 0 {
+		t.Errorf("findings %q", found)
+	}
+}
+
+// TestRulesLeaveAPartialRepositoryAlone: of a repository that was not looked
+// through, nothing is said that a file not seen could make untrue.
+func TestRulesLeaveAPartialRepositoryAlone(t *testing.T) {
+	f := newFixture(t)
+	f.write("code/app/.git/HEAD", "ref")
+	f.write("code/app/CLAUDE.md", "one\n")
+	f.write("code/app/AGENTS.md", "two\n")
+	f.write("code/b/.git/HEAD", "ref")
+	f.write("code/b/.github/copilot-instructions.md", "c")
+	f.write(".claude/projects/"+projectSlug(f.path("code/b"))+"/a.jsonl", "x")
+	opts := Options{Home: f.home, Repos: []RepoInput{{ID: "app", Path: f.repo}, {ID: "b", Path: f.path("code/b")}}, Now: func() time.Time { return testNow }}
+	report := Discover(context.Background(), opts)
+	kinds := func(r Report) []string {
+		var kinds []string
+		for _, found := range Evaluate(context.Background(), r) {
+			kinds = append(kinds, string(found.Kind)+" "+found.RepoID)
+		}
+		return kinds
+	}
+	if got, want := kinds(report), []string{"wrong_tool b", "drift app"}; !slices.Equal(got, want) {
+		t.Fatalf("findings %q, want %q", got, want)
+	}
+	for i := range report.Repos {
+		report.Repos[i].Partial = true
+	}
+	if got := kinds(report); len(got) != 0 {
+		t.Errorf("findings %q for partial repositories", got)
+	}
+}
+
+// TestHonestGlobsAreNotSaidToMatchNothing: globs that the program cannot read
+// as the tools do, and globs for directories that are not looked in, give no
+// finding.
+func TestHonestGlobsAreNotSaidToMatchNothing(t *testing.T) {
+	f := newFixture(t)
+	f.write("code/app/.git/HEAD", "ref")
+	f.write("code/app/CLAUDE.md", "x")
+	f.write("code/app/app/[slug]/CLAUDE.md", "See @docs/v1.2 for more.")
+	f.write("code/app/app/[slug]/.claude/rules/nested.md", "x")
+	f.mkdir("code/app/app/[slug]/docs/v1.2")
+	f.write("code/app/app/[slug]/page.tsx", "")
+	f.write("code/app/app/(group)/page.tsx", "")
+	f.write("code/app/internal/worktrees/a.go", "")
+	f.write("code/app/node_modules/x/index.js", "")
+	f.write("code/app/a.test.ts", "")
+	globs := []string{`app/\\[slug\\]/*.tsx`, "*.@(test|spec).ts", "a.test.{t..u}s", "internal/worktrees/*.go", "node_modules/**", "app/", "app/(group)/*.tsx"}
+	f.write("code/app/.claude/rules/r.md", "---\npaths:\n  - '"+strings.Join(globs, "'\n  - '")+"'\n  - 'gone/*.go'\n---\n")
+	found := f.findingsOf()
+	if len(found) != 1 || !strings.Contains(found[0], "gone/*.go") {
+		t.Errorf("findings %q", found)
+	}
+}
+
+// TestALinkedMakefileGivesOneAnswer: a Makefile or a Taskfile that is a link
+// out of the repository counts the same whether it leads to a file, to a
+// directory or nowhere.
+func TestALinkedMakefileGivesOneAnswer(t *testing.T) {
+	var seen []string
+	for _, target := range []string{"nothing", "file", "dir"} {
+		f := newFixture(t)
+		f.write("code/app/.git/HEAD", "ref")
+		f.write("secret/file", "x")
+		f.mkdir("secret/dir")
+		f.link(f.path("secret/"+target), "code/app/Makefile")
+		f.link(f.path("secret/"+target), "code/app/Taskfile.yml")
+		// A link at the deepest level of the rules that are walked.
+		f.link(f.path("secret/"+target), "code/app/.claude/rules/1/2/3/4/5/6/7/8/l")
+		f.write("code/app/Taskfile.yaml", "version: '3'\ntasks:\n  a: {}\n")
+		f.write("code/app/sub/CLAUDE.md", "Run `task zz`.\n")
+		seen = append(seen, strings.Join(f.findingsOf(), "\n"))
+	}
+	if seen[0] != seen[1] || seen[1] != seen[2] {
+		t.Errorf("answers differ: %q", seen)
 	}
 }

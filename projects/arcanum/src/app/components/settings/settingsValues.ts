@@ -3,6 +3,7 @@ import { defaultPRDisplayFields } from '../PRBadge';
 
 export type SettingsConfigSnapshot = {
   terminal: string;
+  editor: string;
   port: number;
 };
 
@@ -126,6 +127,7 @@ export function getCopilotSourceNotice(source: string | undefined): string | nul
 
 export type DerivedSettingsState = {
   terminalEmulator: string;
+  editor: string;
   refreshInterval: number;
   clusterPollInterval: number;
   serverPort: number;
@@ -140,10 +142,12 @@ export type DerivedSettingsState = {
 
 export function deriveSettingsState(cfg: AppConfig): DerivedSettingsState {
   const terminalEmulator = cfg.terminal_emulator || '';
+  const editor = cfg.editor || '';
   const serverPort = cfg.server_port || 8420;
 
   return {
     terminalEmulator,
+    editor,
     refreshInterval: cfg.refresh_interval ?? 30,
     clusterPollInterval: cfg.cluster_poll_interval ?? 300,
     serverPort,
@@ -155,6 +159,7 @@ export function deriveSettingsState(cfg: AppConfig): DerivedSettingsState {
     prExpanded: cfg.pr_expanded_view === true,
     prevConfig: {
       terminal: terminalEmulator,
+      editor,
       port: serverPort,
     },
   };

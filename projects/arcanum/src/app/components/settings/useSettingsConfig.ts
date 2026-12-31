@@ -22,6 +22,7 @@ type SettingsLoadActions = {
   setLoading: Setter<boolean>;
   setConfig: Setter<AppConfig | null>;
   setTerminalEmulator: Setter<string>;
+  setEditor: Setter<string>;
   setRefreshInterval: Setter<number>;
   setClusterPollInterval: Setter<number>;
   setServerPort: Setter<number>;
@@ -38,6 +39,7 @@ function applyLoadedSettings(cfg: AppConfig, actions: SettingsLoadActions): void
 
   actions.setConfig(cfg);
   actions.setTerminalEmulator(settings.terminalEmulator);
+  actions.setEditor(settings.editor);
   actions.setRefreshInterval(settings.refreshInterval);
   actions.setClusterPollInterval(settings.clusterPollInterval);
   actions.setServerPort(settings.serverPort);
@@ -70,6 +72,7 @@ type DebouncedSaveInputs = {
   initialLoadRef: React.RefObject<boolean>;
   prevConfigRef: React.RefObject<SettingsConfigSnapshot | null>;
   debouncedTerminal: string;
+  debouncedEditor: string;
   debouncedPort: number;
   saveConfig: SaveConfig;
 };
@@ -84,6 +87,14 @@ export function useDebouncedConfigSaves(inputs: DebouncedSaveInputs): void {
       void saveConfig({ terminal_emulator: inputs.debouncedTerminal });
     }
   }, [initialLoadRef, inputs.debouncedTerminal, prevConfigRef, saveConfig]);
+
+  useEffect(() => {
+    if (initialLoadRef.current || !prevConfigRef.current) return;
+    if (inputs.debouncedEditor !== prevConfigRef.current.editor) {
+      prevConfigRef.current.editor = inputs.debouncedEditor;
+      void saveConfig({ editor: inputs.debouncedEditor });
+    }
+  }, [initialLoadRef, inputs.debouncedEditor, prevConfigRef, saveConfig]);
 
   useEffect(() => {
     if (initialLoadRef.current || !prevConfigRef.current) return;

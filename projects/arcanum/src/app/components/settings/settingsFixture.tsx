@@ -55,6 +55,7 @@ export const baseConfig = {
   refresh_interval: 30,
   max_session_size_mb: 2,
   terminal_emulator: '',
+  editor: '',
   pr_display: { review_decision: true, ci_status: true, diff_stats: true, age: true, target_branch: true, draft: true },
   pr_layout: 'current' as const,
   cluster_poll_interval: 300,

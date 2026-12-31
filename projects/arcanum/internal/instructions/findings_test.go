@@ -76,7 +76,7 @@ func TestEvaluateIsStable(t *testing.T) {
 	evaluate := func() []Finding {
 		report := f.discover()
 		report.Repos = append(report.Repos, Repo{RepoID: "bare"})
-		return Evaluate(report)
+		return Evaluate(t.Context(), report)
 	}
 	first, second := evaluate(), evaluate()
 	if !slices.Equal(first, second) {
@@ -98,7 +98,7 @@ func TestEvaluateIsStable(t *testing.T) {
 }
 
 func TestEvaluateEmptyAndUnreadable(t *testing.T) {
-	if got := Evaluate(Report{}); got == nil || len(got) != 0 {
+	if got := Evaluate(t.Context(), Report{}); got == nil || len(got) != 0 {
 		t.Errorf("Evaluate = %v, want an empty list", got)
 	}
 	if _, ok := readText(File{}); ok {

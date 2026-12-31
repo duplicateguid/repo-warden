@@ -1,6 +1,7 @@
 package instructions
 
 import (
+	"context"
 	"slices"
 	"strings"
 )
@@ -17,15 +18,18 @@ var sharedSources = []string{
 
 // driftFindings reports repositories whose main instruction files say different
 // things and have no import between them to share any of it.
-func driftFindings(r Report) []Finding {
+func driftFindings(ctx context.Context, r Report) []Finding {
 	files := map[string]File{}
 	for _, f := range r.Files {
 		files[f.ID] = f
 	}
 	var findings []Finding
 	for _, repo := range r.Repos {
+		if ctx.Err() != nil {
+			break
+		}
 		sources, texts := sharedTexts(repo, files)
-		if len(texts) < 2 || importsAnother(sources, files) {
+		if len(texts) < 2 || importsAnother(ctx, sources, files) {
 			continue
 		}
 		names := make([]string, len(sources))
@@ -59,18 +63,21 @@ func sharedTexts(repo Repo, files map[string]File) ([]File, map[string]bool) {
 
 // importsAnother reports whether one of the sources reaches another through its
 // imports, directly or by way of further files.
-func importsAnother(sources []File, files map[string]File) bool {
+func importsAnother(ctx context.Context, sources []File, files map[string]File) bool {
 	others := map[string]bool{}
 	for _, f := range sources {
 		others[f.ResolvedPath()] = true
 	}
 	return slices.ContainsFunc(sources, func(from File) bool {
-		return reaches(from, files, others, map[string]bool{from.ID: true})
+		return reaches(ctx, from, files, others, map[string]bool{from.ID: true})
 	})
 }
 
-func reaches(from File, files map[string]File, targets, visited map[string]bool) bool {
+func reaches(ctx context.Context, from File, files map[string]File, targets, visited map[string]bool) bool {
 	for _, imported := range from.Imports() {
+		if ctx.Err() != nil {
+			return false
+		}
 		resolved := resolve(imported.Path)
 		if resolved != "" && resolved != from.ResolvedPath() && targets[resolved] {
 			return true
@@ -79,7 +86,7 @@ func reaches(from File, files map[string]File, targets, visited map[string]bool)
 		next, ok := files[id]
 		if ok && !visited[id] {
 			visited[id] = true
-			if reaches(next, files, targets, visited) {
+			if reaches(ctx, next, files, targets, visited) {
 				return true
 			}
 		}

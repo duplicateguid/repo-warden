@@ -1,21 +1,33 @@
 package instructions
 
-import "strings"
+import (
+	"context"
+	"strings"
+)
 
 // rule finds one sort of problem in a report.
-type rule func(Report) []Finding
+type rule func(context.Context, Report) []Finding
 
 // rules returns every rule, in the order their findings are listed.
 func rules() []rule {
-	return []rule{missingRule, wrongToolRule, weightRule, brokenFindings, driftFindings, riskFindings}
+	return []rule{whole(missingRule), whole(wrongToolRule), whole(weightRule), brokenFindings, driftFindings, riskFindings}
+}
+
+// whole is a rule that reads no files and so is not stopped part-way.
+func whole(find func(Report) []Finding) rule {
+	return func(_ context.Context, r Report) []Finding { return find(r) }
 }
 
 // Evaluate runs every rule on the report. The same report gives the same
-// findings, with the same IDs, in the same order.
-func Evaluate(r Report) []Finding {
+// findings, with the same IDs, in the same order. It stops once ctx is done, and
+// the findings are then incomplete.
+func Evaluate(ctx context.Context, r Report) []Finding {
 	findings := []Finding{}
 	for _, find := range rules() {
-		findings = append(findings, find(r)...)
+		if ctx.Err() != nil {
+			break
+		}
+		findings = append(findings, find(ctx, r)...)
 	}
 	return findings
 }

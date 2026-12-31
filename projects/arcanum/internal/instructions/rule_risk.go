@@ -1,6 +1,7 @@
 package instructions
 
 import (
+	"context"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -60,7 +61,7 @@ func isSecret(value string) bool {
 
 // riskFindings reports lines that seem to hold a credential. The text names the
 // line and never the value.
-func riskFindings(r Report) []Finding {
+func riskFindings(ctx context.Context, r Report) []Finding {
 	var findings []Finding
 	for _, f := range r.Files {
 		text, ok := readText(f)
@@ -68,6 +69,9 @@ func riskFindings(r Report) []Finding {
 			continue
 		}
 		for i, line := range strings.Split(text, "\n") {
+			if ctx.Err() != nil {
+				return findings
+			}
 			what := secretIn(line)
 			if what == "" {
 				continue

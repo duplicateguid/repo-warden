@@ -1,0 +1,116 @@
+package instructions
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+)
+
+// brokenReport has a repository with a problem for each file-reading rule.
+func brokenReport(t *testing.T, globs int) (fixture, Report) {
+	f := newFixture(t)
+	patterns := make([]string, globs)
+	for i := range patterns {
+		patterns[i] = fmt.Sprintf("  - \"none/%d/*\"", i)
+	}
+	f.write("code/app/.claude/rules/g.md", "---\npaths:\n"+strings.Join(patterns, "\n")+"\n---\n")
+	f.write("code/app/Taskfile.yml", "tasks:\n  a: x\n")
+	f.write("code/app/CLAUDE.md", "`task b` `task c`\nAKIAABCDEFGHIJKLMNO1\n@gone.md")
+	f.write("code/app/AGENTS.md", "other")
+	return f, f.discover()
+}
+
+func TestEvaluateStops(t *testing.T) {
+	_, report := brokenReport(t, 10)
+	all := Evaluate(t.Context(), report)
+	if len(all) < 14 {
+		t.Fatalf("findings = %d", len(all))
+	}
+	last := 0
+	for _, checks := range []int{0, 8, 20, 40} {
+		got := len(Evaluate(countdownAfter(t, checks), report))
+		if got < last || got >= len(all) {
+			t.Errorf("after %d checks: %d findings, of %d", checks, got, len(all))
+		}
+		last = got
+	}
+}
+
+func TestFileRulesStop(t *testing.T) {
+	_, report := brokenReport(t, 1)
+	done, cancel := context.WithCancel(t.Context())
+	cancel()
+	for name, find := range map[string]rule{"broken": brokenFindings, "drift": driftFindings, "risk": riskFindings} {
+		if len(find(t.Context(), report)) == 0 {
+			t.Errorf("%s finds nothing", name)
+		}
+		if got := find(done, report); len(got) != 0 {
+			t.Errorf("%s = %v", name, got)
+		}
+	}
+	files := map[string]File{}
+	for _, file := range report.Files {
+		files[file.ID] = file
+	}
+	sources, _ := sharedTexts(report.Repos[0], files)
+	if importsAnother(done, sources, files) {
+		t.Error("imports are followed after the end")
+	}
+}
+
+func TestGlobsAreBounded(t *testing.T) {
+	f, report := brokenReport(t, maxGlobsPerFile+20)
+	file := f.file(report, "code/app/.claude/rules/g.md")
+	if got := unmatchedPatterns(t.Context(), file, &repoTree{root: f.repo}); len(got) != maxGlobsPerFile {
+		t.Errorf("findings = %d", len(got))
+	}
+	if matchesNothing(t.Context(), &repoTree{root: f.repo}, "", strings.Repeat("a", maxGlobBytes+1)) {
+		t.Error("an oversized glob is checked")
+	}
+}
+
+func TestTreeAndTasksStop(t *testing.T) {
+	f, _ := brokenReport(t, 1)
+	done, cancel := context.WithCancel(t.Context())
+	cancel()
+	tree := &repoTree{root: f.repo}
+	if matchesNothing(done, tree, "", "none") || len(tree.files) != 0 || !tree.partial {
+		t.Errorf("tree = %+v", tree)
+	}
+	tasks := newTaskLookup().at(done, f.repo, f.repo)
+	if tasks == nil || !tasks.has("anything") {
+		t.Error("tasks that were not read must count as unknown")
+	}
+}
+
+func TestTreeStaysInTheRepository(t *testing.T) {
+	outside := newFixture(t)
+	outside.write("elsewhere/out.go", "o")
+	cases := []struct {
+		name    string
+		target  func(fixture) string
+		partial bool
+		found   bool
+	}{
+		{"inside", func(f fixture) string { return f.path("code/app/src") }, false, true},
+		{"outside", func(fixture) string { return outside.path("elsewhere") }, true, false},
+		{"the home", func(f fixture) string { return f.home }, true, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.write("code/app/src/in.go", "i")
+			f.link(tc.target(f), "code/app/linked")
+			tree := &repoTree{root: f.repo}
+			files := tree.list(t.Context())
+			found := false
+			for _, file := range files {
+				found = found || strings.HasPrefix(file, "linked/")
+			}
+			if tree.partial != tc.partial || found != tc.found {
+				t.Errorf("partial %v files %v", tree.partial, files)
+			}
+		})
+	}
+}

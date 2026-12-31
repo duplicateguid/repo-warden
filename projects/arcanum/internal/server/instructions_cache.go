@@ -9,10 +9,15 @@ import (
 	"context"
 	"slices"
 	"sync"
+	"time"
 
 	"udit.ca/arcanum/internal/git"
 	"udit.ca/arcanum/internal/instructions"
 )
+
+// instructionsBuildTimeout bounds one build, so that no tree of files can keep
+// the requests for the report waiting.
+const instructionsBuildTimeout = time.Minute
 
 // instructionsBuild is one build of the report, waiting or under way. report and
 // err are set before done is closed.
@@ -43,6 +48,8 @@ type instructionsCache struct {
 	// options says where the user's own files are. The repositories are added
 	// for each build.
 	options func() (instructions.Options, error)
+	// timeout bounds each build.
+	timeout time.Duration
 
 	mu sync.Mutex
 	// built is the last build that succeeded, nil before there is one.
@@ -53,7 +60,7 @@ type instructionsCache struct {
 }
 
 func newInstructionsCache() *instructionsCache {
-	return &instructionsCache{options: instructions.DefaultOptions}
+	return &instructionsCache{options: instructions.DefaultOptions, timeout: instructionsBuildTimeout}
 }
 
 // covering returns the build whose report covers exactly the repositories at
@@ -128,7 +135,8 @@ func (s *Server) runInstructionsBuilds(ctx context.Context) {
 
 // buildInstructions lists the user's files and those of the repositories at
 // paths, and evaluates them. A repository whose directory is gone is left out:
-// it would be reported as one without instructions.
+// it would be reported as one without instructions. It fails once ctx is done or
+// the build takes too long.
 func (s *Server) buildInstructions(ctx context.Context, paths []string) (instructions.Report, error) {
 	opts, err := s.instructions.options()
 	if err != nil {
@@ -139,12 +147,14 @@ func (s *Server) buildInstructions(ctx context.Context, paths []string) (instruc
 			opts.Repos = append(opts.Repos, instructions.RepoInput{ID: git.PathToID(path), Path: path})
 		}
 	}
+	ctx, cancel := context.WithTimeout(ctx, s.instructions.timeout)
+	defer cancel()
 	report := instructions.Discover(ctx, opts)
+	report.Findings = instructions.Evaluate(ctx, report)
 	if ctx.Err() != nil {
-		// The report may lack repositories.
+		// The report may lack repositories or findings.
 		return instructions.Report{}, context.Cause(ctx)
 	}
-	report.Findings = instructions.Evaluate(report)
 	return report, nil
 }
 

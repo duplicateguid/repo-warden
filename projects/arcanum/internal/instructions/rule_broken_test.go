@@ -1,6 +1,7 @@
 package instructions
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -9,7 +10,7 @@ import (
 // findingTexts returns the texts of the report's findings of a kind.
 func findingTexts(r Report, kind Kind) []string {
 	texts := []string{}
-	for _, finding := range Evaluate(r) {
+	for _, finding := range Evaluate(context.Background(), r) {
 		if finding.Kind == kind {
 			texts = append(texts, finding.Text)
 		}
@@ -194,7 +195,7 @@ func TestGlobMatcher(t *testing.T) {
 
 func TestPartialTreeReportsNothing(t *testing.T) {
 	tree := &repoTree{root: newFixture(t).path("absent")}
-	if matchesNothing(tree, "", "*.go") {
+	if matchesNothing(t.Context(), tree, "", "*.go") {
 		t.Error("an unreadable repository cannot be said to lack a file")
 	}
 }

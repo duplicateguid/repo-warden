@@ -105,7 +105,7 @@ func (c *collector) follow(s *scope, file *File, e entry, t trust, depth int, vi
 		return
 	}
 	file.imports = c.parseImports(file.path, string(data))
-	t = c.narrow(c.narrowByLinks(t, file.path), file.resolved)
+	t = c.narrow(narrowByLinks(t, c.walkPath(s, file.path)), file.resolved)
 	for _, imported := range file.imports {
 		if c.ctx.Err() != nil || s.imports >= c.maxImports {
 			return

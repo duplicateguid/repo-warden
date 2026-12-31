@@ -63,7 +63,7 @@ An imported file's own imports are read with no more rights than its importer ha
 
 At most 1,000 imports are followed for your own files and for each repository. Globs are checked for the first 100 patterns of a file, and not for a pattern over 1 KB. Where a repository links to a directory outside itself, the link is not followed and no glob of that repository is reported as matching nothing.
 
-A link from a repository's rules, or one a repository holds on the way to your own rules, to a directory outside the repository, your home and the tools' directories is not followed, and at most 10,000 entries of one repository's rules directories are looked at. A repository's file that another one imports is listed as its own repository's.
+A link from a repository's rules, or one a repository holds on the way to your own rules, to a directory outside the repository, your home and the tools' directories is not followed, and at most 10,000 entries of one repository's rules directories are looked at. Following links costs at most 524,288 path components for one repository, or for each tool's user files; files past that are listed without their content. A repository's file that another one imports is listed as its own repository's.
 
 A report is made on the first request, after a [scan](../sync-and-scan/#scan), on a refresh, and when the tracked repositories have changed. A request waits only when there is no report for the repositories tracked now. `500` when the files cannot be listed, which includes a report that takes more than a minute to build.
 

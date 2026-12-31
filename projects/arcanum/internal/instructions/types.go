@@ -2,7 +2,7 @@
 // Copilot read, at user level and in each repository, and describes when each
 // one is loaded.
 //
-// Entry points: Discover, DefaultOptions.
+// Entry points: Discover, DefaultOptions, Evaluate.
 //
 // # Claude Code
 //

@@ -9,10 +9,10 @@
  * instance when a session moves in. Marks are not written to the address.
  */
 import { useMemo, useState } from 'react';
-import type { Familiar } from '../api/client';
-import { mostUrgentRow, type FamiliarGroupBy } from '../components/familiar/familiarRows';
-import { removeBlocker } from '../components/familiar/FamiliarDetails';
-import { familiarKeys, isUnder, linkParents, visibleInLineage } from '../components/familiar/lineage';
+import type { Familiar } from '../../api/client';
+import { mostUrgentRow, type FamiliarGroupBy } from '../../components/familiar/familiarRows';
+import { removeBlocker } from '../../components/familiar/FamiliarDetails';
+import { familiarKeys, isUnder, linkParents, visibleInLineage } from '../../components/familiar/lineage';
 
 interface SelectionInput {
   /** Every row, whatever the filters show. */

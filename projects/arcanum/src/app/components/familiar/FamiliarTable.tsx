@@ -7,7 +7,7 @@ import { useCallback, useMemo } from 'react';
 import type { Familiar } from '../../api/client';
 import { accentAction } from '../../lib/controls';
 import { DataTable, GroupedDataTable, type DataGroup } from '../../skins/primitives/DataTable';
-import type { FamiliarActions } from '../../views/useFamiliarActions';
+import type { FamiliarActions } from '../../views/familiars/useFamiliarActions';
 import type { FamiliarListProps } from '../../views/useFamiliars';
 import type { NameNote } from './columns';
 import { familiarColumns, type NameParts } from './familiarColumns';

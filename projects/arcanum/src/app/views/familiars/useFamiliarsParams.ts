@@ -4,8 +4,8 @@ import {
   parseFamiliarsParams,
   withFamiliarsParams,
   type FamiliarsLinkFields,
-} from '../components/familiar/familiarsLink';
-import { useShell } from '../shell/ShellContext';
+} from '../../components/familiar/familiarsLink';
+import { useShell } from '../../shell/ShellContext';
 
 /**
  * The Familiars page's filters, read from the URL and written back to it with

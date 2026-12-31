@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { Familiar } from '../api/client';
-import { coordinator, firstAgent, LINEAGE_ROWS, loner, otherRepo, root, second } from '../components/familiar/lineageFixture';
+import type { Familiar } from '../../api/client';
+import { coordinator, firstAgent, LINEAGE_ROWS, loner, otherRepo, root, second } from '../../components/familiar/lineageFixture';
 import { useFamiliarSelection } from './useFamiliarSelection';
 
 interface Given {

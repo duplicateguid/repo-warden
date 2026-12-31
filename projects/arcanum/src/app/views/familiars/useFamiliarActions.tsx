@@ -1,13 +1,13 @@
 import { useMemo, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { useConfirmDialog } from '@loom/ui/confirm-dialog';
-import { api, ApiError, SESSION_LIVE_CODE, type Familiar, type ResumeResponse, type Session, type WorktreeInfo } from '../api/client';
-import { bulkRemoveConfirmation, removeWorktreesInBulk, reportBulkRemoval, worktreeNeedsForce, type BulkRemovalFailure } from '../components/familiar/bulkRemoval';
-import { familiarName, familiarPath } from '../components/familiar/familiarRows';
-import { appSessionLink } from '../components/familiar/RowActionButton';
-import { PRUNE_IGNORED_FILES } from '../lib/familiar-constants';
-import { openedWindow } from '../lib/openedWindow';
-import { UNKNOWN_ERROR_MID_SENTENCE, errorMessage } from '../lib/errorMessage';
+import { api, ApiError, SESSION_LIVE_CODE, type Familiar, type ResumeResponse, type Session, type WorktreeInfo } from '../../api/client';
+import { bulkRemoveConfirmation, removeWorktreesInBulk, reportBulkRemoval, worktreeNeedsForce, type BulkRemovalFailure } from '../../components/familiar/bulkRemoval';
+import { familiarName, familiarPath } from '../../components/familiar/familiarRows';
+import { appSessionLink } from '../../components/familiar/RowActionButton';
+import { PRUNE_IGNORED_FILES } from '../../lib/familiar-constants';
+import { openedWindow } from '../../lib/openedWindow';
+import { UNKNOWN_ERROR_MID_SENTENCE, errorMessage } from '../../lib/errorMessage';
 
 /** What a Familiars presenter calls back into. */
 export interface FamiliarActions {

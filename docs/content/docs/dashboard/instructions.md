@@ -61,9 +61,9 @@ The files are read when the tab is first opened, after a scan of your repositori
 | Kind | What it means | What to do |
 |------|---------------|------------|
 | Missing | The repository has no instruction file for any tool | Add `AGENTS.md` or `CLAUDE.md`, starting with the repositories you use most |
-| Wrong tool | Claude Code ran there in the last 30 days, but only Copilot reads the repository's files | Add a `CLAUDE.md` that imports them, such as `@.github/copilot-instructions.md`. Where no `CLAUDE.md` or `CLAUDE.local.md` is in a directory above, you can move the text to `AGENTS.md` instead |
+| Wrong tool | Claude Code ran there in the last 30 days, but only Copilot reads the repository's files | Move the text to `AGENTS.md`, which both tools read. Where a `CLAUDE.md` or `CLAUDE.local.md` in a directory above hides it from Claude Code, also add a `CLAUDE.md` that only imports it, with `@AGENTS.md` |
 | Broken | A file points at something that is not there | Fix or remove the reference |
-| Drift | The repository's main files differ and none imports another | Keep the shared text in one file, and have the others import it or be symbolic links to it |
+| Drift | The repository has a Claude or Copilot file beside `AGENTS.md`, or a file for each of the two and no `AGENTS.md` | Move the text into one `AGENTS.md` and remove the other files |
 | Weight | More of your own instructions start every session of a tool than your [weight budget](#weight-budget), 8,000 tokens unless you change it | Move text that applies to some files only into a rule with `paths` or a file with a narrower `applyTo`, or cut it |
 | Risk | A line looks like it holds a key or token | Remove it, and replace the credential: it may already be in the repository's history |
 
@@ -76,7 +76,16 @@ The files are read when the tab is first opened, after a scan of your repositori
 
 A very large or unusual repository can reach one of the report's [limits](../../api-reference/instructions/#limits). It then gets fewer findings, and not wrong ones, with the one exception below: at most 50 broken references or risks for a file and 500 of each for a repository are shown. A repository that was not looked through in full says so under its name, except for a few limits, such as a Taskfile too large or a pattern too involved to check, an import more than four steps down, or a directory of rules outside the repository, reached by a link, with more than 10,000 entries. Rules missed in such a directory can make a repository show as **Missing** or **Wrong tool** ([why](../../api-reference/instructions/#rules-in-a-directory-outside)). Each repository has a few seconds at most, and the whole report a minute, so a repository cannot hold up the tab: when the minute is over the report shows what was finished, and every repository says that it was not looked through in full.
 
-**Drift** compares `CLAUDE.md`, `.claude/CLAUDE.md`, `AGENTS.md`, `.claude/AGENTS.md` and `.github/copilot-instructions.md` at the root of a repository. One import between any two of them clears the finding, so with three or more files, check the rest yourself. So does an import that leads back to the file it starts from by way of another file.
+**Drift** looks at the root of a repository, at `AGENTS.md`, the Claude files (`CLAUDE.md` and `.claude/CLAUDE.md`) and the Copilot file (`.github/copilot-instructions.md`). It is found when:
+
+- there is an `AGENTS.md` and also a Claude file or the Copilot file; or
+- there is a Claude file and the Copilot file, and no `AGENTS.md`.
+
+Whether the texts differ does not matter, and neither does an import between a Claude file and the Copilot file. A symbolic link and the file it leads to count as one file.
+
+A Claude or Copilot file that only points to `AGENTS.md` is left out, since it has nothing to move and cannot go out of date. That is a file with one line besides headings, blank lines and HTML comments, of at most 200 bytes, which is an import or a Markdown link that leads to the `AGENTS.md` at the root: `@AGENTS.md` or `[AGENTS.md](AGENTS.md)` in `CLAUDE.md`, and `@../AGENTS.md` in `.claude/CLAUDE.md` or the Copilot file. A sentence such as "See AGENTS.md" is not one.
+
+`CLAUDE.local.md`, files in subdirectories, rules and `*.instructions.md` files are not looked at, and neither is a file whose content is not shown.
 
 **Weight** counts Claude and Copilot separately. When one file makes up over a quarter of the total, a second finding names it.
 

@@ -1,144 +1,140 @@
 package instructions
 
 import (
-	"context"
+	"path"
+	"regexp"
+	"slices"
 	"strings"
 )
 
-// sharedSources are the files of a repository root that each hold its main
-// instructions for some tool.
-var sharedSources = []string{
-	claudeFileName,
-	claudeDirName + "/" + claudeFileName,
-	agentsFileName,
-	claudeDirName + "/" + agentsFileName,
-	githubDirName + "/" + copilotFileName,
-}
+// maxPointerBytes is the longest line by which a file can only point to
+// AGENTS.md.
+const maxPointerBytes = 200
 
-// driftFindings reports repositories whose main instruction files say different
-// things and have no import between them to share any of it.
+var (
+	claudeSources = []string{claudeFileName, claudeDirName + "/" + claudeFileName}
+	copilotSource = githubDirName + "/" + copilotFileName
+
+	htmlComment  = regexp.MustCompile(`(?s)` + commentOpen + `.*?` + commentClose)
+	markdownLink = regexp.MustCompile(`^\[[^\]]*\]\(([^()\s]+)\)$`)
+)
+
+// driftFindings reports repositories with instruction files of one tool that one
+// AGENTS.md should take the place of: any of them beside AGENTS.md, or those of
+// both Claude and Copilot without one.
 func driftFindings(e *evaluation) []Finding {
-	files := map[string]File{}
-	for _, f := range e.report.Files {
-		files[f.ID] = f
-	}
+	files := newFileIndex(e.report.Files)
 	var findings []Finding
 	for _, repo := range e.report.Repos {
 		if e.ctx.Err() != nil {
 			break
 		}
 		if repo.Partial {
-			// Its imports may not all be known.
+			// A file not listed may change what is said.
 			continue
 		}
 		scope := e.scope(KindDrift, repo.RepoID)
-		sources, texts := e.sharedTexts(scope, repo, files)
-		if len(texts) < 2 || e.stopped(scope) {
+		text := e.driftText(scope, rootFiles(repo, files))
+		if text == "" || e.stopped(scope) {
 			continue
 		}
-		if imports, told := importsAnother(e.ctx, scope.m, sources, e.report.scopeViews[repo.RepoID]); imports || !told {
-			continue
-		}
-		names := make([]string, len(sources))
-		for i, f := range sources {
-			names[i] = f.Name
-		}
-		findings = append(findings, keyedFinding(KindDrift, "", repo.RepoID, "sources", driftText(names)))
+		findings = append(findings, keyedFinding(KindDrift, "", repo.RepoID, "sources", text))
 	}
 	return findings
 }
 
-// sharedTexts returns the repository's readable main files, in the order of
-// sharedSources, and their distinct texts.
-func (e *evaluation) sharedTexts(s *evalScope, repo Repo, files map[string]File) ([]File, map[string]bool) {
-	var sources []File
-	texts := map[string]bool{}
-	for _, name := range sharedSources {
-		for _, id := range repo.FileIDs {
-			f, ok := files[id]
-			if !ok || f.Name != name || f.RepoID != repo.RepoID {
-				continue
-			}
-			text, cut, readable := e.textCut(s, f)
-			if cut {
-				// Its end, which may differ or hold an import, was not read.
-				return nil, nil
-			}
-			if readable {
-				sources = append(sources, f)
-				texts[strings.TrimSpace(text)] = true
-			}
+// rootFiles are the repository's own instruction files by name.
+func rootFiles(repo Repo, files *fileIndex) map[string]File {
+	byName := map[string]File{}
+	for _, id := range repo.FileIDs {
+		if f, ok := files.get(id); ok && f.RepoID == repo.RepoID {
+			byName[f.Name] = f
 		}
 	}
-	return sources, texts
+	return byName
 }
 
-// importsAnother reports whether one of the sources reaches another through its
-// imports, directly or by way of further files, going by all that the repository
-// itself reaches. told is false where that cannot be known: a file on the way is
-// not one the repository may read, or the budget, which pays for each import gone
-// through, is used up.
-func importsAnother(ctx context.Context, m *meter, sources []File, all views) (imports, told bool) {
-	others := map[string]bool{}
-	for _, f := range sources {
-		others[f.ResolvedPath()] = true
+// driftText says what to do about the main files of a repository, or is empty
+// if nothing is to be done.
+func (e *evaluation) driftText(s *evalScope, root map[string]File) string {
+	agents, shared := root[agentsFileName]
+	if shared {
+		_, _, shared = e.textCut(s, agents)
 	}
-	search := importSearch{ctx: ctx, m: m, views: all, targets: others}
-	for _, f := range sources {
-		from, reached := all[f.ID]
-		if !reached {
+	var names []string
+	// distinct holds the files that the names lead to: two names of one file
+	// are not two files to keep in step.
+	distinct := map[string]bool{}
+	claude, copilot := false, false
+	for _, name := range append(slices.Clone(claudeSources), copilotSource) {
+		f, ok := root[name]
+		if !ok || shared && f.ResolvedPath() == agents.ResolvedPath() || !e.holdsOwnText(s, f) {
 			continue
 		}
-		search.visited = map[string]bool{f.ID: true}
-		if search.reaches(from) {
-			return true, true
-		}
+		names = append(names, name)
+		distinct[f.ResolvedPath()] = true
+		claude = claude || name != copilotSource
+		copilot = copilot || name == copilotSource
 	}
-	return false, !search.unread && !m.over() && ctx.Err() == nil
+	switch {
+	case shared && len(names) > 0:
+		return besideText(names)
+	case !shared && claude && copilot && len(distinct) > 1:
+		return joinNames(names) + " are separate files to keep in step: move their text into one " + agentsFileName + ", then remove them."
+	}
+	return ""
 }
 
-// importSearch looks for a way from one file to any of the targets.
-type importSearch struct {
-	ctx     context.Context
-	m       *meter
-	views   views
-	targets map[string]bool
-	visited map[string]bool
-	// unread reports that a file on the way could not be read, so that where it
-	// leads is not known.
-	unread bool
+// holdsOwnText reports whether the file may be read and holds more than a
+// pointer to AGENTS.md. A file that was cut may hold anything.
+func (e *evaluation) holdsOwnText(s *evalScope, f File) bool {
+	text, cut, readable := e.textCut(s, f)
+	return readable && (cut || !onlyPointsToAgents(path.Dir(f.Name), text))
 }
 
-// reaches reports whether an import of from, or of a file it imports, leads to
-// one of the targets. Where each import leads was found when the files were
-// listed, so that nothing is looked up here.
-func (s *importSearch) reaches(from *view) bool {
-	for _, imported := range from.imports {
-		if s.ctx.Err() != nil || !s.m.spend(partCost+len(imported.Path)/lookupShare) {
+// onlyPointsToAgents reports whether text, of a file in dir of a repository,
+// holds nothing but headings, comments, blank lines and one line that imports
+// or links to the AGENTS.md at the root.
+func onlyPointsToAgents(dir, text string) bool {
+	text = htmlComment.ReplaceAllString(strings.TrimPrefix(text, "\ufeff"), "")
+	only := ""
+	for line := range strings.SplitSeq(text, "\n") {
+		if strings.TrimSpace(line) == "" || heading.MatchString(line) {
+			continue
+		}
+		if only != "" || indentColumn(line) >= codeIndent {
 			return false
 		}
-		if imported.resolved != from.file.resolved && s.targets[imported.resolved] {
-			return true
-		}
-		id := fileID(imported.Path)
-		next, reached := s.views[id]
-		if !reached || s.visited[id] {
-			continue
-		}
-		s.visited[id] = true
-		s.unread = s.unread || !next.readable
-		if s.reaches(next) {
-			return true
-		}
+		only = strings.TrimSpace(line)
 	}
-	return false
+	return len(only) <= maxPointerBytes && leadsToAgents(dir, only)
 }
 
-func driftText(names []string) string {
-	last := len(names) - 1
-	list := strings.Join(names[:last], ", ") + " and " + names[last]
-	if len(names) == 2 {
-		return list + " differ and neither imports the other."
+// leadsToAgents reports whether line is an import of, or a Markdown link to,
+// the AGENTS.md at the root, as written in a file in dir.
+func leadsToAgents(dir, line string) bool {
+	target, found := strings.CutPrefix(line, "@")
+	if match := markdownLink.FindStringSubmatch(line); match != nil {
+		target, found = match[1], true
 	}
-	return list + " differ and none imports another."
+	target, _, _ = strings.Cut(target, "#")
+	return found && !path.IsAbs(target) && path.Join(dir, target) == agentsFileName
+}
+
+func besideText(names []string) string {
+	verb, held, them := " is", "it holds", "it"
+	if len(names) > 1 {
+		verb, held, them = " are", "they hold", "them"
+	}
+	return joinNames(names) + verb + " beside " + agentsFileName + ", which should be the only one: move what " +
+		held + " into " + agentsFileName + ", then remove " + them + "."
+}
+
+// joinNames joins names as a sentence names them.
+func joinNames(names []string) string {
+	last := len(names) - 1
+	if last == 0 {
+		return names[0]
+	}
+	return strings.Join(names[:last], ", ") + " and " + names[last]
 }

@@ -431,7 +431,7 @@ func (c *collector) importOf(from, ref string) (Import, bool) {
 	if !c.m.report(len(ref) + len(path)) {
 		return Import{}, false
 	}
-	return Import{Ref: ref, Path: path, Exists: at.regular, resolved: at.resolved, dir: at.dir}, true
+	return Import{Ref: ref, Path: path, Exists: at.regular, dir: at.dir}, true
 }
 
 func (c *collector) importPath(from, ref string) string {

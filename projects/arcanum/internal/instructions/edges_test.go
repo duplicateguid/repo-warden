@@ -165,24 +165,6 @@ func TestAFileReplacedWhileItIsOpenedIsNotRead(t *testing.T) {
 	}
 }
 
-// TestDriftLeavesAloneAFileThatGrew: one of the main files is over the limit of
-// what is read by the time it is compared, so that the others are not said to
-// differ either: it may import both.
-func TestDriftLeavesAloneAFileThatGrew(t *testing.T) {
-	f := newFixture(t)
-	f.write("code/app/CLAUDE.md", "one")
-	f.write("code/app/AGENTS.md", "two")
-	f.write("code/app/.github/copilot-instructions.md", "three")
-	report := f.discover()
-	if got := Evaluate(t.Context(), report); len(got) != 1 {
-		t.Fatalf("findings %v", got)
-	}
-	f.write("code/app/.github/copilot-instructions.md", strings.Repeat("text\n", MaxReadBytes/5+1))
-	if got := Evaluate(t.Context(), report); len(got) != 0 {
-		t.Errorf("findings %v", got)
-	}
-}
-
 // TestALateReportMarksEverything: once the time for the report is over, wherever
 // that is, every repository and the user's files are partial, those that were
 // looked through included: not every rule has seen them.

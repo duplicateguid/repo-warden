@@ -173,3 +173,6 @@ export interface InstructionSetupInstall {
   /** `error` is why the state is failed or stopped. */
   error: string;
 }
+
+/** `InstructionAgentSessionKind` is what an agent session is started for. */
+export type InstructionAgentSessionKind = 'draft' | 'shared_source' | 'work';

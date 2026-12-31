@@ -154,7 +154,7 @@ The price is that rules can be missing from the list without a sign of it: those
 
 A repository has no way to read any of this: the report goes only to you. The content of a file is served only as [Read an Instruction File](#read-an-instruction-file) allows.
 
-A report is made on the first request, after a [scan](../sync-and-scan/#scan), on a refresh, and when the tracked repositories have changed. A request waits only when there is no report for the repositories tracked now. `500` when the server is stopping before a report is made.
+A report is made on the first request, after a [scan](../sync-and-scan/#scan), on a refresh, after an [agent session](../websockets/#agent-session) in a terminal, and when the tracked repositories have changed. A request waits only when there is no report for the repositories tracked now. `500` when the server is stopping before a report is made.
 
 ## Refresh Instruction Files
 

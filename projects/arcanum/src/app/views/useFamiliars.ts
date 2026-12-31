@@ -3,7 +3,7 @@ import { api, type Familiar, type FamiliarsResponse, type WorktreeState } from '
 import type { FamiliarGroupBy } from '../components/familiar/familiarRows';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { FAMILIAR_LIVE_EVENTS } from '../lib/familiar-constants';
-import type { FamiliarActions } from './useFamiliarActions';
+import type { FamiliarActions } from './familiars/useFamiliarActions';
 import { errorMessage } from '../lib/errorMessage';
 
 const DEBOUNCE_MS = 300;
@@ -59,8 +59,8 @@ export interface FamiliarStateFilterProps {
 export interface FamiliarsState {
   /** The last successful response; a failed refresh keeps it. */
   data: FamiliarsResponse | null;
-  /** True only once the server has said that there is a session registry. */
-  available: boolean;
+  /** True only once the server has said that Claude Code or Copilot is set up. */
+  toolFound: boolean;
   loading: boolean;
   error: string;
   reload: () => void;
@@ -99,5 +99,5 @@ export function useFamiliars(enabled = true): FamiliarsState {
   useLiveRefresh(FAMILIAR_LIVE_EVENTS, reload, { debounceMs: DEBOUNCE_MS, visibilityGated: true });
 
   const shown = enabled ? data : null;
-  return { data: shown, available: shown?.available === true, loading, error, reload };
+  return { data: shown, toolFound: shown?.toolFound === true, loading, error, reload };
 }

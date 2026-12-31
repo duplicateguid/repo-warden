@@ -23,9 +23,9 @@ Familiars is a core [aspect](../aspects/): it is enabled by default and cannot b
 
 There is nothing to install: Familiars ships with Arcanum and is on by default.
 
-1. Run at least one Claude Code session on the same machine. The Familiars icon appears in the dock once Claude Code's [session registry](#where-the-sessions-come-from) exists.
+1. Have Claude Code or Copilot set up on the same machine. The Familiars icon appears in the dock when `~/.claude` or `~/.copilot` exists, or the directory that `CLAUDE_CONFIG_DIR` or `COPILOT_HOME` names instead. Sessions are listed once Claude Code's [session registry](#where-the-sessions-come-from) exists.
 2. Select the icon, or open `/familiars`. The count of waiting sessions in the header opens the same page.
-3. Select a row to see its details, and use **Open**, **Open terminal**, **Copy path** or **Remove** there.
+3. Select a row to see its details, and use **Open**, **Open terminal**, **Open in editor**, **Copy path** or **Remove** there.
 
 The [dashboard guide](../../dashboard/familiars/) walks through the page. The rest of this page is the reference.
 
@@ -53,7 +53,9 @@ The daemon stops polling the session registry, and nothing is resumed. **Remove 
 
 ## The Familiars page
 
-The page is one table of every session and every linked worktree across the tracked repositories, with the details of the selected row always shown beside it. Sessions that share a worktree have one row each. Unattached sessions form the last group, except when the rows are grouped by lineage.
+The page has two tabs. **Sessions** is described below. **Instructions/rules** lists the instruction files that Claude Code and GitHub Copilot read and what is wrong with them; see [Using the Instructions tab](../../dashboard/instructions/).
+
+The Sessions tab is one table of every session and every linked worktree across the tracked repositories, with the details of the selected row always shown beside it. Sessions that share a worktree have one row each. Unattached sessions form the last group, except when the rows are grouped by lineage.
 
 ![The Familiars page grouped by lineage: the table on the left and the details of the selected row on the right](../../../screenshots/familiars.jpg)
 
@@ -102,7 +104,7 @@ The details pane shows these parts, leaving out what there is nothing to say of:
 | Part | Content |
 |------|---------|
 | Heading | Name, state and the time in it, repository |
-| Actions | **Open**, **Open terminal**, **Copy path** and **Remove**. One that cannot be used is greyed out, and its tooltip says why |
+| Actions | **Open**, **Open terminal**, **Open in editor**, **Copy path** and **Remove**. One that cannot be used is greyed out, and its tooltip says why |
 | Session | Where it runs, what it is waiting for and since when, the session that started it, and when it started |
 | Worktree | Branch, path (cut from the start when it does not fit), commits against the upstream, uncommitted files and the last commit |
 | Pull request | Number, title, checks and review, where your cached pull request list has them |
@@ -169,6 +171,7 @@ The actions of a row are in its [details](#the-selected-row).
 | Action | Offered on | What it does |
 |--------|------------|--------------|
 | Open terminal | A worktree in a tracked repository | Opens a window of the configured [terminal emulator](../../configuration/) in it |
+| Open in editor | A worktree in a tracked repository | Opens it in your [editor](../../configuration/repositories-and-sync/#editor) |
 | Open | A row with a session | Opens the session, in one of the ways described [below](#opening-a-session) |
 | Copy path | A row with a worktree or a session directory | Copies the path to the clipboard |
 | Remove | A linked worktree without a session | Removes the worktree after you confirm, with force if it is locked or has uncommitted changes. The branch is kept. Arcanum refuses, with or without force, if a session is live in the worktree by then, or if the sessions cannot all be read |
@@ -319,7 +322,7 @@ A file counts only while its process is running. On Linux the process start time
 
 | Situation | What happens |
 |-----------|--------------|
-| The directory does not exist | The Familiars icon is hidden from the dock. `/familiars` still opens and says that no registry was found. There are no notifications and no Summons count, and worktrees are classified as if no session were running. **A prune is then not protected by sessions.** |
+| The directory does not exist | The Sessions tab says that no registry was found. There are no notifications and no Summons count, and worktrees are classified as if no session were running. **A prune is then not protected by sessions.** |
 | The directory cannot be read | The sessions are unknown, not absent. Worktree lists come without states, and prune removes nothing. The Familiars page reports the error when no earlier sessions are known |
 | A file cannot be read or understood | That session is missing from the list, and prune removes nothing until the file is repaired or deleted |
 | A session has a status Arcanum does not know | It is shown as resting |

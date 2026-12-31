@@ -1,204 +1,140 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
-import { api } from '../api/client';
-import { ShellProvider, useShell } from '../shell/ShellContext';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FamiliarsResponse } from '../api/client';
+import { ShellProvider } from '../shell/ShellContext';
 import { FIXTURE_FAMILIARS } from '../skins/fixtureFamiliars';
-import { FamiliarStateFilter } from '../skins/ledger/FamiliarStateFilter';
-import type { FamiliarListProps, FamiliarStateFilterProps, FamiliarsState } from './useFamiliars';
+import { FIXTURE_INSTRUCTIONS } from '../skins/fixtureInstructions';
 import { FamiliarsView } from './FamiliarsView';
 
-const mocks = vi.hoisted(() => ({ topbar: vi.fn() }));
+const mocks = vi.hoisted(() => ({ topbar: vi.fn(), instructions: vi.fn(), refresh: vi.fn() }));
 
 vi.mock('../shell/ShellContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../shell/ShellContext')>()),
   useTopbar: mocks.topbar,
 }));
-vi.mock('../skins/SkinSlot', () => ({
-  SkinSlot: (props: (FamiliarListProps | FamiliarStateFilterProps) & { name: string }) => {
-    if (props.name === 'familiarStateFilter') return <FamiliarStateFilter {...(props as FamiliarStateFilterProps)} />;
-    const { rows, unattached, allRows, groupBy, totalCount, available } = props as FamiliarListProps;
-    return <output data-all-rows={allRows.length}>{[rows.length, unattached.length, groupBy, totalCount, available].join(' ')}</output>;
-  },
-}));
-
-const state: FamiliarsState = { data: FIXTURE_FAMILIARS, available: true, loading: false, error: '', reload: vi.fn() };
+vi.mock('./familiars/useInstructions', () => ({ useInstructions: () => mocks.instructions() }));
+vi.mock('../skins/SkinSlot', () => ({ SkinSlot: ({ name }: { name: string }) => <output>{name}</output> }));
 
 function Search() {
   return <span data-testid="search">{useLocation().search}</span>;
 }
 
-/** The shell's search box, and the history controls a test needs. */
-function Shell({ to }: Readonly<{ to: string }>) {
-  const { searchQuery, setSearchQuery } = useShell();
-  const navigate = useNavigate();
-  return (
-    <>
-      <input aria-label="Search" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
-      <button type="button" onClick={() => navigate(to)}>follow</button>
-      <button type="button" onClick={() => navigate(-1)}>back</button>
-    </>
-  );
-}
-
-const REPOS = [{ id: 'repo-kite', name: 'paper-kite' }, { id: 'repo-empty', name: 'empty' }];
-
-function renderView(url = '/familiars', familiars = state, to = '/familiars') {
+function renderView(url = '/familiars', data: FamiliarsResponse | null = FIXTURE_FAMILIARS) {
   return render(
     <ShellProvider>
-      <MemoryRouter initialEntries={['/before', url]} initialIndex={1}>
-        <Routes>
-          <Route path="/before" element={<p>before</p>} />
-          <Route path="/familiars" element={<FamiliarsView familiars={familiars} repos={REPOS} />} />
-        </Routes>
+      <MemoryRouter initialEntries={[url]}>
+        <FamiliarsView familiars={{ data, toolFound: true, loading: false, error: '', reload: vi.fn() }} />
         <Search />
-        <Shell to={to} />
       </MemoryRouter>
     </ShellProvider>,
   );
 }
 
-const searchBox = () => screen.getByRole('textbox', { name: 'Search' });
+const tabs = () => screen.getAllByRole('tab').map((tab) => tab.textContent);
+const openTab = () => screen.getByRole('tab', { selected: true }).textContent;
 const url = () => screen.getByTestId('search').textContent;
-const pills = () => within(screen.getByRole('group', { name: 'Filter by state' })).getAllByRole('button');
-const slot = () => screen.getByRole('status').textContent;
+const HEADLINE = /of your instructions start every/;
+
+const instructionsState = (data: typeof FIXTURE_INSTRUCTIONS | null) => ({
+  data,
+  loading: data === null,
+  error: '',
+  refreshing: false,
+  reload: vi.fn(),
+  refresh: mocks.refresh,
+});
 
 describe('FamiliarsView', () => {
-  it('counts each state on its pill and publishes the session count', () => {
-    renderView();
-    expect(pills().map((p) => p.textContent)).toEqual([
-      'All 8', 'Needs you 1', 'Active 2', 'Resting 1', 'At risk 1', 'Parked 1', 'Landed 1', 'Orphaned 1',
-    ]);
-    expect(slot()).toBe('7 1 lineage 8 true');
-    expect(mocks.topbar).toHaveBeenLastCalledWith(expect.objectContaining({ subtitle: '4 agent sessions' }));
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.instructions.mockReturnValue(instructionsState(FIXTURE_INSTRUCTIONS));
   });
 
   it.each([
-    { url: '/familiars?state=needs-you', pressed: 'Needs you 1', want: '1 0 lineage 8 true' },
-    { url: '/familiars?state=active', pressed: 'Active 2', want: '1 1 lineage 8 true' },
-    { url: '/familiars?state=bogus', pressed: 'All 8', want: '7 1 lineage 8 true' },
-  ])('preselects from $url', ({ url, pressed, want }) => {
-    renderView(url);
-    expect(screen.getByRole('button', { name: pressed })).toHaveAttribute('aria-pressed', 'true');
-    expect(slot()).toBe(want);
-  });
-
-  it('keeps the chosen pill in the URL and releases it on a second press', () => {
-    renderView();
-    fireEvent.click(screen.getByRole('button', { name: 'Parked 1' }));
-    expect(screen.getByTestId('search')).toHaveTextContent('?state=parked');
-    fireEvent.click(screen.getByRole('button', { name: 'Parked 1' }));
-    expect(screen.getByTestId('search')).toHaveTextContent('');
-    fireEvent.click(screen.getByRole('button', { name: 'Landed 1' }));
-    fireEvent.click(screen.getByRole('button', { name: 'All 8' }));
-    expect(slot()).toBe('7 1 lineage 8 true');
-  });
-
-  it('shows how old the data is beside the refresh button', () => {
-    renderView('/familiars', { ...state, data: { ...FIXTURE_FAMILIARS, sessionsCheckedAt: new Date().toISOString() } });
-    expect(screen.getByText(/Sessions checked/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Refresh Familiars' })).toBeEnabled();
-  });
-
-  it.each(['State', 'Repository', 'Origin', 'Lineage'])('offers the clean-up of every repository under %s', (name) => {
-    renderView('/familiars?state=needs-you');
-    fireEvent.click(screen.getByRole('button', { name }));
-    expect(screen.getByRole('button', { name: /^Clean up \(\d+\)$/ })).toHaveTextContent('Clean up (2)');
+    { on: 'the fixture', data: FIXTURE_FAMILIARS, subtitle: '4 agent sessions' },
+    { on: 'one session', data: { ...FIXTURE_FAMILIARS, rows: FIXTURE_FAMILIARS.rows.slice(0, 1), unattached: [] }, subtitle: '1 agent session' },
+    { on: 'nothing loaded', data: null, subtitle: undefined },
+  ])('publishes the session count and the search box, on $on', ({ data, subtitle }) => {
+    renderView('/familiars', data);
+    expect(mocks.topbar).toHaveBeenLastCalledWith(expect.objectContaining({ subtitle, showSearch: true }));
+    expect(screen.getByText('familiarList')).toBeInTheDocument();
   });
 
   it.each([
-    { name: 'Repository', want: '7 1 repo 8 true' },
-    { name: 'Origin', want: '7 1 origin 8 true' },
-    { name: 'State', want: '7 1 state 8 true' },
-  ])('groups by $name', ({ name, want }) => {
-    renderView();
-    fireEvent.click(screen.getByRole('button', { name }));
-    expect(slot()).toBe(want);
+    { data: FIXTURE_FAMILIARS, want: ['Sessions 4', 'Instructions/rules 2'] },
+    { data: null, want: ['Sessions', 'Instructions/rules 2'] },
+  ])('labels its tabs $want', ({ data, want }) => {
+    renderView('/familiars', data);
+    expect(tabs()).toEqual(want);
   });
 
-  it('passes every row on, whatever the filters show', () => {
-    renderView('/familiars?state=needs-you');
-    expect(screen.getByRole('status')).toHaveAttribute('data-all-rows', '8');
-  });
-
-  it('writes the topbar search to the URL and clears it again', () => {
-    renderView();
-    fireEvent.change(searchBox(), { target: { value: 'paper-kite' } });
-    expect(slot()).toBe('3 0 lineage 8 true');
-    expect(url()).toBe('?q=paper-kite');
-    fireEvent.change(searchBox(), { target: { value: '' } });
-    expect(url()).toBe('');
-    expect(slot()).toBe('7 1 lineage 8 true');
-  });
-
-  it('seeds the search box from q and follows it while open', () => {
-    renderView('/familiars?q=paper-kite', state, '/familiars?q=lantern');
-    expect(searchBox()).toHaveValue('paper-kite');
-    expect(slot()).toBe('3 0 lineage 8 true');
-    fireEvent.click(screen.getByRole('button', { name: 'follow' }));
-    expect(searchBox()).toHaveValue('lantern');
-    expect(url()).toBe('?q=lantern');
-  });
-
-  it.each([
-    { from: '/familiars?group=repo', want: '7 1 repo 8 true' },
-    { from: '/familiars?group=state', want: '7 1 state 8 true' },
-    { from: '/familiars?group=lineage&state=needs-you', want: '1 0 lineage 8 true' },
-    { from: '/familiars?group=colour', want: '7 1 lineage 8 true' },
-  ])('groups as $from says', ({ from, want }) => {
+  it.each(['/familiars', '/familiars?tab=sessions', '/familiars?tab=runes', '/familiars?state=parked'])('opens Sessions from %s', (from) => {
     renderView(from);
-    expect(slot()).toBe(want);
+    expect(openTab()).toBe('Sessions 4');
+    expect(screen.queryByText(HEADLINE)).toBeNull();
   });
 
-  it('keeps the grouping in the URL, leaving the other parameters', () => {
-    renderView('/familiars?row=some-row');
-    fireEvent.click(screen.getByRole('button', { name: 'Origin' }));
-    expect(url()).toBe('?row=some-row&group=origin');
-    fireEvent.click(screen.getByRole('button', { name: 'State' }));
-    expect(url()).toBe('?row=some-row&group=state');
-    fireEvent.click(screen.getByRole('button', { name: 'Lineage' }));
-    expect(url()).toBe('?row=some-row');
+  it('opens Instructions from its link, without the search box', () => {
+    renderView('/familiars?tab=instructions');
+    expect(openTab()).toBe('Instructions/rules 2');
+    expect(screen.getByRole('tabpanel', { name: 'Instructions/rules 2' })).toHaveTextContent(HEADLINE);
+    expect(screen.queryByText('familiarList')).toBeNull();
+    expect(mocks.topbar).toHaveBeenLastCalledWith(expect.objectContaining({ showSearch: false }));
   });
 
-  it('replaces the history entry, so that Back leaves the page', () => {
+  it('writes the tab to the address, keeping the filters of the sessions', () => {
+    renderView('/familiars?state=parked&q=kite');
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Instructions/rules 2' }));
+    expect(url()).toBe('?state=parked&q=kite&tab=instructions');
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Sessions 4' }));
+    expect(url()).toBe('?state=parked&q=kite');
+    expect(screen.getByText('familiarList')).toBeInTheDocument();
+  });
+
+  it('moves between the tabs with the arrow keys', async () => {
     renderView();
-    fireEvent.click(screen.getByRole('button', { name: 'Origin' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Parked 1' }));
-    fireEvent.change(searchBox(), { target: { value: 'a' } });
-    fireEvent.click(screen.getByRole('button', { name: 'back' }));
-    expect(screen.getByText('before')).toBeInTheDocument();
-  });
-
-  it('shows one repository, named on a chip that removes the filter', () => {
-    renderView('/familiars?repo=repo-kite');
-    expect(slot()).toBe('3 0 lineage 8 true');
-    expect(pills()[0]).toHaveTextContent('All 3');
-    fireEvent.click(screen.getByRole('button', { name: 'Remove repository filter: paper-kite' }));
+    const sessions = screen.getByRole('tab', { name: 'Sessions 4' });
+    sessions.focus();
+    fireEvent.keyDown(sessions, { key: 'ArrowRight' });
+    await waitFor(() => expect(openTab()).toBe('Instructions/rules 2'));
+    expect(document.activeElement).toHaveTextContent('Instructions/rules');
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' });
+    await waitFor(() => expect(openTab()).toBe('Sessions 4'));
     expect(url()).toBe('');
-    expect(slot()).toBe('7 1 lineage 8 true');
   });
 
-  it('shows the raw id and no rows for an unknown repository', () => {
-    renderView('/familiars?repo=nowhere');
-    expect(screen.getByRole('button', { name: 'Remove repository filter: nowhere' })).toBeInTheDocument();
-    expect(slot()).toBe('0 0 lineage 8 true');
-    expect(screen.queryByRole('button', { name: /^Clean up/ })).not.toBeInTheDocument();
+  it.each(['/familiars', '/familiars?tab=instructions'])('greys %s when neither tool is set up', (from) => {
+    mocks.instructions.mockReturnValue(
+      instructionsState({
+        ...FIXTURE_INSTRUCTIONS,
+        homes: { claude: { found: false, dir: '~/.claude' }, copilot: { found: false, dir: '~/.copilot' } },
+      }),
+    );
+    renderView(from);
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('Arcanum looked for ~/.claude and ~/.copilot');
+    expect(tabs()).toEqual(['Sessions –', 'Instructions/rules –']);
+    for (const tab of screen.getAllByRole('tab')) expect(tab).toBeDisabled();
+    expect(screen.queryByText('familiarList')).toBeNull();
+    expect(screen.getByText(HEADLINE).closest('p')).toHaveTextContent('– tokens');
+    expect(screen.queryByText(/^Checked /)).toBeNull();
+    expect(mocks.topbar).toHaveBeenLastCalledWith(expect.objectContaining({ subtitle: undefined, showSearch: false }));
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh instruction files' }));
+    expect(mocks.refresh).toHaveBeenCalledOnce();
   });
 
-  it('cleans up only the filtered repository, and says so', async () => {
-    const prune = vi.spyOn(api, 'pruneWorktrees').mockResolvedValue({ worktrees: [], removed: [], skipped: [] });
-    renderView('/familiars?repo=repo-kite');
-    fireEvent.click(screen.getByRole('button', { name: 'Clean up paper-kite (1)' }));
-    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Clean up' }));
-    await waitFor(() => expect(state.reload).toHaveBeenCalled());
-    expect(prune.mock.calls).toEqual([['repo-kite', { includeParked: false }]]);
+  it('says when the files were read, and reads them again, on the Instructions tab only', () => {
+    renderView('/familiars?tab=instructions');
+    expect(screen.getByText(/^Checked /)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh instruction files' }));
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Sessions 4' }));
+    expect(screen.queryByRole('button', { name: 'Refresh instruction files' })).toBeNull();
   });
 
-  it.each([
-    { data: null, want: '0 0 lineage 0 true' },
-    { data: { ...FIXTURE_FAMILIARS, available: false, rows: [], unattached: [] }, want: '0 0 lineage 0 false' },
-  ])('passes $want to the presenter', ({ data, want }) => {
-    renderView('/familiars?state=parked', { ...state, data });
-    expect(slot()).toBe(want);
+  it('blocks a second refresh while one runs', () => {
+    mocks.instructions.mockReturnValue({ ...instructionsState(FIXTURE_INSTRUCTIONS), refreshing: true });
+    renderView('/familiars?tab=instructions');
+    expect(screen.getByRole('button', { name: 'Refresh instruction files' })).toBeDisabled();
   });
 });

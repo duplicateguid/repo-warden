@@ -35,6 +35,10 @@ var typeFiles = []outputFile{
 		{"server.deployDriftResponse", "DeployDriftResponse"},
 		{"server.deployDrift", "DeployDrift"},
 	}},
+	{name: "editor", types: []entry{
+		{"server.openInEditorRequest", "OpenInEditorRequest"},
+		{"server.EditorResponse", "EditorResponse"},
+	}},
 	{name: "familiars", types: []entry{
 		{"git.WorktreeInfo", "WorktreeInfo"},
 		{"git.Commit", "Commit"},
@@ -67,6 +71,19 @@ var typeFiles = []outputFile{
 		{"golemstats.Achievement", "GolemAchievement"},
 		{"golemstats.Summary", "GolemStatsSummary"},
 		{"server.golemStatsResponse", "GolemStatsResponse"},
+	}},
+	{name: "instructions", types: []entry{
+		{"instructions.Tool", "InstructionTool"},
+		{"instructions.Loads", "InstructionLoads"},
+		{"instructions.Kind", "InstructionFindingKind"},
+		{"instructions.File", "InstructionFile"},
+		{"instructions.Repo", "InstructionRepo"},
+		{"instructions.Finding", "InstructionFinding"},
+		{"instructions.ToolHome", "InstructionToolHome"},
+		{"instructions.Report", "InstructionsReport"},
+		{"server.instructionFileResponse", "InstructionFileContent"},
+		{"instructions.SetupState", "InstructionSetupState"},
+		{"instructions.SetupRow", "InstructionSetupRow"},
 	}},
 	{name: "notifications", types: []entry{
 		{"notification.Severity", "Severity"},

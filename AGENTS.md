@@ -40,6 +40,7 @@ In `projects/arcanum`, Go:
 | `internal/scanner/`, `internal/refresh/`, `internal/scheduler/` | Finding repositories; fetch and fast-forward; periodic refresh |
 | `internal/background/` | Background work that is stopped and waited for together |
 | `internal/repolock/` | The one lock per repository, for whatever moves `HEAD` or rewrites a branch |
+| `internal/instructions/` | Instruction files that Claude Code and Copilot read; findings about them |
 | `internal/notification/` | Event bus, preferences, digest, stored history |
 | `internal/familiar/`, `internal/agentcli/`, `internal/copilotmodels/` | Agent sessions and their worktrees; AI CLI command lines; Copilot's models |
 | `internal/plugin/`, `internal/codex/`, `internal/cantrip/` | Installing and running runes and aspects; the registry of bundled plugins; cantrip scripts |
@@ -62,7 +63,7 @@ Frontend, in the same directory:
 | Path | What it holds |
 |---|---|
 | `src/app/views/`, `src/app/shell/` | One view per tab, with its hooks; the frame around them |
-| `src/app/components/` | Shared components, with a folder each for the background animation, clusters, familiars, notifications, pull requests, security and settings |
+| `src/app/components/` | Shared components, with a folder each for the background animation, clusters, familiars, instruction files, notifications, pull requests, security and settings |
 | `src/app/api/` | Typed API calls, one file per domain, types in `types/`, most of them re-exported from `generated/`; import from `client.ts` |
 | `src/app/skins/` | Skin registry, slots, shared primitives, and the `ledger/` and `tarot/` presenters |
 | `src/app/lib/`, `src/app/hooks/`, `src/app/context/` | Helpers, themes and control classes; shared hooks; React contexts |

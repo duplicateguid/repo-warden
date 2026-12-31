@@ -52,6 +52,7 @@ refresh_interval: 30               # minutes; 0 turns auto-sync off
 auto_update: true
 max_session_size_mb: 2.0
 terminal_emulator: ""              # empty: ghostty
+editor: ""                         # empty: $VISUAL, then $EDITOR
 cluster_poll_interval: 300         # seconds
 zellij_reap_interval_minutes: 5    # 0 or less: off
 zellij_reap_min_age_minutes: 2

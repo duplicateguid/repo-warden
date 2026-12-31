@@ -136,7 +136,7 @@ function AppInner() {
   const destinationContext: DestinationContext = {
     golemInUse: ws.repositories.some((repo) => repo.hasGolem),
     installedPlugins: ws.installedPlugins,
-    familiarsAvailable: familiars.available,
+    familiarsAvailable: familiars.toolFound,
   };
   const clustersEnabled = isAspectEnabled(ws.installedPlugins, CLUSTERS_ASPECT);
   const achievementsEnabled = isAspectEnabled(ws.installedPlugins, ACHIEVEMENTS_ASPECT);

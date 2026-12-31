@@ -158,12 +158,12 @@ func (s *Server) findWorktree(ctx context.Context, repoPath, requested string) (
 	return git.WorktreeInfo{}, http.StatusNotFound, errWorktreeNotFound
 }
 
-// terminalDir is the directory a terminal request opens: the repository when
-// the body names no path, otherwise the worktree of that repository the path
-// names, as git spells it. The requested string is only ever compared, so it
-// reaches no command. It returns an HTTP status and message when the request
-// is refused.
-func (s *Server) terminalDir(repoPath string, r *http.Request) (dir string, status int, msg string) {
+// worktreeDir is the directory that a request to open a terminal or the editor
+// means: the repository when the body names no path, otherwise the worktree of
+// that repository the path names, as git spells it. The requested string is
+// only ever compared, so it reaches no command. It returns an HTTP status and
+// message when the request is refused.
+func (s *Server) worktreeDir(repoPath string, r *http.Request) (dir string, status int, msg string) {
 	var body familiar.TerminalRequest
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
 		return "", http.StatusBadRequest, errInvalidJSON

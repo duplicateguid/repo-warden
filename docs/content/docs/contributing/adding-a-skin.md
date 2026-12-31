@@ -50,6 +50,7 @@ Put them in `src/app/skins/<id>/` and list them in the skin's `slots` as lazy im
 | `pullRequestList` | The Pull Requests page below the header |
 | `familiarList` | The table of the Familiars page, below its filter bar |
 | `familiarStateFilter` | The state filter at the start of the Familiars filter bar |
+| `instructionKindFilter` | The finding filter of the Familiars page's Instructions/rules tab |
 | `clusterOverview` | The Overview pane of Clusters |
 | `codexCatalog` | The listing of one Codex section |
 | `golemStats` | The golem summary of one repository |

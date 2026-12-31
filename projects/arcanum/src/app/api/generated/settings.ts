@@ -78,6 +78,11 @@ export interface AppConfig {
    * `arc sync` always rolls back.
    */
   assisted_rebase?: boolean;
+  /**
+   * `editor` is the command "Open in editor" starts, with any arguments; see
+   * EditorArgv. Empty means $VISUAL, then $EDITOR.
+   */
+  editor?: string;
 }
 
 /** `AgentCli` identifies a supported AI coding CLI. */

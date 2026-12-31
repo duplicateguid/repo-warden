@@ -103,18 +103,18 @@
     bottom: calc(-1 * var(--arc-density-row-pad));
   }
 
-  /* Familiars: a row is selected by click or key, and marked apart from a hovered one. */
-  [data-skin='tarot'] .arc-table-row[data-familiar-row] {
+  /* Familiars and instructions: a row is selected by click or key, and marked apart from a hovered one. */
+  [data-skin='tarot'] .arc-table-row:is([data-familiar-row], [data-instruction-row]) {
     cursor: pointer;
     user-select: none;
   }
 
-  [data-skin='tarot'] .arc-table-row[data-familiar-row]:focus-visible {
+  [data-skin='tarot'] .arc-table-row:is([data-familiar-row], [data-instruction-row]):focus-visible {
     outline: 2px solid var(--arc-accent-purple);
     outline-offset: -2px;
   }
 
-  [data-skin='tarot'] .arc-table-row[data-familiar-row][data-selected] > .arc-table-cell:first-child {
+  [data-skin='tarot'] .arc-table-row:is([data-familiar-row], [data-instruction-row])[data-selected] > .arc-table-cell:first-child {
     box-shadow: inset 3px 0 0 var(--arc-accent-purple);
   }
 

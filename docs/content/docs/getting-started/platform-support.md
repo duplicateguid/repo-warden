@@ -36,7 +36,7 @@ In the macOS column, "Yes" means that the feature is expected to work; most of i
 | Low CPU and I/O priority for the [daily security scan](../../dashboard/repository-detail/#daily-scan) | Yes | No, it runs at the usual priority | Yes |
 | Removal of abandoned Zellij sessions | Yes | Exited sessions only, not tried | Yes |
 | Telling a running agent session from a reused process id ([Familiars](../../plugins/familiars/)) | Yes | No | Yes |
-| [Terminal windows](../../configuration/repositories-and-sync/#terminal_emulator) opened from the dashboard | Yes | Not tried | Not tried |
+| [Terminal windows](../../configuration/repositories-and-sync/#terminal_emulator) opened from the dashboard, for a shell or a terminal editor | Yes | Not tried | Not tried |
 
 ## macOS gaps and what to do
 
@@ -81,7 +81,7 @@ The macOS binaries are built on Linux, and the automated tests run on Linux only
 
 - the Intel binary;
 - `arc tls trust` and `arc update`;
-- the terminal in the dashboard, and terminal windows opened from it;
+- the terminal in the dashboard, and terminal windows opened from it, editor windows included;
 - the `darwin` downloads of the bundled plugins.
 
 The Windows column has not been tested under WSL for this page: it follows from WSL running the Linux binary.

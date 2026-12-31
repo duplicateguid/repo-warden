@@ -23,14 +23,17 @@ describe('useFamiliars', () => {
   beforeEach(() => mocks.listFamiliars.mockResolvedValue(FIXTURE_FAMILIARS));
   afterEach(() => vi.resetAllMocks());
 
-  it('loads the rows and reports the registry as available', async () => {
+  it('loads the rows and reports that a tool is set up', async () => {
     const { result } = await loaded();
-    expect(result.current).toMatchObject({ data: FIXTURE_FAMILIARS, available: true, error: '' });
+    expect(result.current).toMatchObject({ data: FIXTURE_FAMILIARS, toolFound: true, error: '' });
   });
 
-  it('is unavailable when the server has no registry', async () => {
-    mocks.listFamiliars.mockResolvedValue({ ...FIXTURE_FAMILIARS, available: false });
-    expect((await loaded()).result.current.available).toBe(false);
+  it.each([
+    { name: 'a tool without a session registry', over: { available: false, toolFound: true }, want: true },
+    { name: 'neither tool', over: { available: false, toolFound: false }, want: false },
+  ])('reports $want for $name', async ({ over, want }) => {
+    mocks.listFamiliars.mockResolvedValue({ ...FIXTURE_FAMILIARS, ...over });
+    expect((await loaded()).result.current.toolFound).toBe(want);
   });
 
   it.each([
@@ -39,7 +42,7 @@ describe('useFamiliars', () => {
   ])('reports a failed first load as $want', async ({ thrown, want }) => {
     mocks.listFamiliars.mockRejectedValue(thrown);
     const { result } = await loaded();
-    expect(result.current).toMatchObject({ data: null, available: false, error: want });
+    expect(result.current).toMatchObject({ data: null, toolFound: false, error: want });
   });
 
   it('refreshes on a change and keeps the rows when that fails', async () => {
@@ -50,7 +53,7 @@ describe('useFamiliars', () => {
     expect(events).toEqual(['familiar_changed', 'refresh.pr.complete']);
     await act(async () => { onChange(); });
     expect(mocks.listFamiliars).toHaveBeenCalledTimes(2);
-    expect(result.current).toMatchObject({ data: FIXTURE_FAMILIARS, available: true, error: 'gone' });
+    expect(result.current).toMatchObject({ data: FIXTURE_FAMILIARS, toolFound: true, error: 'gone' });
   });
 
   it.each([
@@ -70,11 +73,11 @@ describe('useFamiliars', () => {
     const hook = renderHook(({ enabled }) => useFamiliars(enabled), { initialProps: { enabled: false } });
     await act(async () => { hook.result.current.reload(); });
     expect(mocks.listFamiliars).not.toHaveBeenCalled();
-    expect(hook.result.current).toMatchObject({ data: null, available: false });
+    expect(hook.result.current).toMatchObject({ data: null, toolFound: false });
 
     hook.rerender({ enabled: true });
     await waitFor(() => expect(hook.result.current.data).toEqual(FIXTURE_FAMILIARS));
     hook.rerender({ enabled: false });
-    expect(hook.result.current).toMatchObject({ data: null, available: false });
+    expect(hook.result.current).toMatchObject({ data: null, toolFound: false });
   });
 });

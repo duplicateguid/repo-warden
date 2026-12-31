@@ -173,11 +173,13 @@ export interface Familiar {
  * than null.
  */
 export interface FamiliarsResponse {
-  /**
-   * `available` is false when there is no session registry, so that the
-   * destination is hidden.
-   */
+  /** `available` is false when there is no session registry. */
   available: boolean;
+  /**
+   * `toolFound` is true when the user directory of Claude Code or Copilot
+   * exists. The destination is hidden without it.
+   */
+  toolFound: boolean;
   /**
    * `rows` are the rows in tracked repos, most urgent first. A main checkout
    * appears only while it has a live session.

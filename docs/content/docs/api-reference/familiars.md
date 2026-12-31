@@ -21,6 +21,7 @@ Every session and linked worktree across the tracked repositories, with all thei
 ```json
 {
   "available": true,
+  "toolFound": true,
   "rows": [{
     "id": "home-user-Git-my-project:/home/user/Git/my-project-feature",
     "state": "parked", "stateSince": "2026-01-10T09:00:00Z", "origin": "user",
@@ -40,6 +41,7 @@ Every session and linked worktree across the tracked repositories, with all thei
 | Field | Meaning |
 |-------|---------|
 | `available` | False without a session registry |
+| `toolFound` | True when the user directory of Claude Code or Copilot exists; the dock icon is hidden without it |
 | `rows` | Sessions in tracked repositories and linked worktrees without one, most urgent first |
 | `unattached` | Sessions in no tracked repository; they have no `repoId`, `repoName` or `worktree` |
 | `counts` | Rows and unattached per state |

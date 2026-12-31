@@ -10,7 +10,7 @@ tags = ["dashboard", "familiars", "sessions", "worktrees", "ai"]
 
 Familiars shows every live agent session and linked worktree across your repositories in one table. Open it with its icon, or select the Summons count in the top bar to see only the sessions waiting for you. It is on by default and can be turned off with the `familiars` aspect.
 
-This page covers day-to-day use. For what each state means, which sessions are seen and how to configure the feature, see [Familiars](../../plugins/familiars/).
+This page covers day-to-day use of its **Sessions** tab. The other tab is about [instruction files](../instructions/). For what each state means, which sessions are seen and how to configure the feature, see [Familiars](../../plugins/familiars/).
 
 ![The Familiars view grouped by lineage, with the details of the selected row beside the table](../../../screenshots/familiars.jpg)
 
@@ -36,6 +36,7 @@ The most urgent row is selected to start with. Click a row, or move with the arr
 |--------|--------------|
 | **Open** | Opens the session: in the Claude desktop app if it runs there, otherwise in a terminal |
 | **Open terminal** | Opens a terminal in the worktree |
+| **Open in editor** | Opens the worktree in your [editor](../settings/#general) |
 | **Copy path** | Copies the directory |
 | **Remove** | Removes the worktree after you confirm. The branch is not deleted |
 

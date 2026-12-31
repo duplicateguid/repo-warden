@@ -30,8 +30,8 @@ const (
 	flagNoExpand = "--expand-environment=no"
 )
 
-// terminalStartGrace is how long a terminal emulator is watched for a failure
-// to start, such as having no display. One that is still running by then, or
+// terminalStartGrace is how long a terminal emulator or editor is watched for a
+// failure to start, such as having no display. One that is still running by then, or
 // that handed the window to a running instance and exited cleanly, has opened.
 var terminalStartGrace = 300 * time.Millisecond
 
@@ -39,6 +39,9 @@ var terminalStartGrace = 300 * time.Millisecond
 // and returns the emulator's name. The window runs argv, or the user's shell
 // without one. dir and argv reach the emulator as arguments of their own, never
 // as a shell string. dir must be absolute.
+//
+// What the emulator does with the arguments after -e is up to it. Ghostty runs
+// them as they are since 1.2; an older one joins them into a line for sh.
 func (s *Server) openTerminalWindow(dir string, argv ...string) (terminal string, err error) {
 	s.readConfig(func() { terminal = s.cfg.TerminalEmulator })
 	terminal = cmp.Or(terminal, defaultTerminalEmulator)
@@ -52,14 +55,21 @@ func (s *Server) openTerminalWindow(dir string, argv ...string) (terminal string
 	if len(argv) > 0 {
 		args = append(append(args, "-e"), argv...)
 	}
+	if err := startDetached(dir, path, args, expandedPath); err != nil {
+		return "", fmt.Errorf(errTerminalFailedFmt, err)
+	}
+	return terminal, nil
+}
+
+// startDetached starts the program at path in dir, without a shell, so that it
+// outlives this request and, where it can, the service. It returns once the
+// program has ended or terminalStartGrace has passed.
+func startDetached(dir, path string, args []string, expandedPath string) error {
 	name, args := outsideService(path, args, expandedPath)
 	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
 	cmd.Env = shellenv.CommandEnv(expandedPath)
-	if err := startWindow(cmd); err != nil {
-		return "", fmt.Errorf(errTerminalFailedFmt, err)
-	}
-	return terminal, nil
+	return startWindow(cmd)
 }
 
 // outsideService is the command line that starts path. A child of a systemd
@@ -108,7 +118,7 @@ func (s *Server) handleRepoTerminal(w http.ResponseWriter, r *http.Request) {
 	}
 	// From here on repoPath is the directory to open: the repository, or a
 	// worktree out of its own list.
-	repoPath, status, msg := s.terminalDir(repo, r)
+	repoPath, status, msg := s.worktreeDir(repo, r)
 	if msg != "" {
 		writeJSON(w, status, errorBody(msg))
 		return

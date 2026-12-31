@@ -80,6 +80,7 @@ The git state of a repository is one of: Clean, Uncommitted, Ahead of Remote, Be
 | Amend last commit & force push | There is uncommitted or unpushed work, and the branch is not `main`, `master` or `release/*` | See [Amending](#amending) |
 | Sync: fetch, rebase & push | Always | Syncs this repository, even when it is frozen |
 | Open in terminal | Always | Opens your [terminal emulator](../settings/#general) in the repository |
+| Open in editor | Always | Opens the repository in your [editor](../settings/#general) |
 | Serve docs | The repository has a Hugo site in `docs/` | Runs it and links to it |
 | Cantrips | Always | Opens the [cantrip palette](../cantrip-palette/) for this repository |
 

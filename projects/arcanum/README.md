@@ -128,6 +128,8 @@ src/                      # React + Tailwind frontend
 | `/api/repos/:id/fetch` | POST | Fetch all remotes for a repo |
 | `/api/repos/:id/refresh-branches` | POST | Fetch + fast-forward all branches |
 | `/api/repos/:id/terminal` | POST | Open terminal in a repo directory |
+| `/api/repos/:id/open-in-editor` | POST | Open a repo, or a file in it, in the editor |
+| `/api/repos/:id/worktrees/open-in-editor` | POST | Open one of the repo's worktrees in the editor |
 | `/api/scan` | POST | Trigger a scan (`{"path": "..."}`) |
 | `/api/config` | GET | Get config |
 | `/api/config` | PUT | Update config (partial) |
@@ -180,6 +182,7 @@ refresh_interval: 30
 daily_scan: true         # background security scan of what has none from the last 24 hours
 assisted_rebase: false   # an agent resolves a sync's rebase conflicts
 terminal_emulator: ghostty
+editor: code             # opens files and repositories; empty = $VISUAL, then $EDITOR
 agent_cli: claude        # AI CLI for agent workflows (Fix CVEs, assisted rebase): claude | copilot
 claude:
   model: default         # passed to `claude --model`; default = the CLI's own choice

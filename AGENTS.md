@@ -45,6 +45,7 @@ In `projects/arcanum`, Go:
 | `internal/familiar/`, `internal/agentcli/`, `internal/copilotmodels/` | Agent sessions and their worktrees; AI CLI command lines; Copilot's models |
 | `internal/plugin/`, `internal/codex/`, `internal/cantrip/` | Installing and running runes and aspects; the registry of bundled plugins; cantrip scripts |
 | `internal/security/` | Vulnerability scans and fixes |
+| `internal/jobs/` | Records of background jobs, one file each, safe to write from two processes |
 | `internal/rebaseassist/` | The agent run on a rebase that a sync left stopped |
 | `internal/syncstate/` | Why a repository cannot be synced, kept on disk until a sync succeeds |
 | `internal/terminal/`, `internal/session/`, `internal/shellenv/` | Browser terminal; saved command output; the shell and environment commands run in |

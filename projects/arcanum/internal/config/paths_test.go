@@ -62,3 +62,12 @@ func TestExpandPath(t *testing.T) {
 		}
 	}
 }
+
+func TestJobsDir(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	want := filepath.Join(dir, "arcanum", "jobs")
+	if got := JobsDir(); got != want {
+		t.Errorf("JobsDir() = %q, want %q", got, want)
+	}
+}

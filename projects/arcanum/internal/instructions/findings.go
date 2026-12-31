@@ -25,7 +25,7 @@ type rule func(*evaluation) []Finding
 
 // rules returns every rule, in the order their findings are listed.
 func rules() []rule {
-	return []rule{whole(missingRule), whole(wrongToolRule), whole(weightRule), brokenFindings, driftFindings, riskFindings}
+	return []rule{whole(missingRule), wrongToolRule, whole(weightRule), brokenFindings, driftFindings, riskFindings}
 }
 
 // whole is a rule that reads no files and so is not stopped part-way.
@@ -79,6 +79,9 @@ type scopeUse struct {
 	findings int
 	// capped reports that a finding was left out for being one too many.
 	capped bool
+	// treeCut reports that a limit ended the listing of the repository's files,
+	// so that its globs were not checked.
+	treeCut bool
 }
 
 // evalScope is what one rule reads for the files of one repository, or for the
@@ -169,8 +172,9 @@ func Evaluate(ctx context.Context, r Report) []Finding {
 }
 
 // Check is Evaluate, and also lists the IDs of the repositories that were not
-// checked in full: a rule used up its budget of work there, or found more than
-// it lists. The empty ID stands for the user's own files.
+// checked in full: a rule used up its budget of work there, found more than it
+// lists, or could not list all the files to check globs against. The empty ID
+// stands for the user's own files.
 func Check(ctx context.Context, r Report) (found []Finding, unchecked []string) {
 	e := newEvaluation(ctx, r, ruleBudget)
 	return e.run(), e.unchecked()
@@ -192,7 +196,7 @@ func (e *evaluation) run() []Finding {
 func (e *evaluation) unchecked() []string {
 	ids := []string{}
 	for key, use := range e.uses {
-		if (use.m.over() || use.capped) && !slices.Contains(ids, key.repoID) {
+		if (use.m.over() || use.capped || use.treeCut) && !slices.Contains(ids, key.repoID) {
 			ids = append(ids, key.repoID)
 		}
 	}

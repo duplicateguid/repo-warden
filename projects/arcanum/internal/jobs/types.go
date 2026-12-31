@@ -26,9 +26,11 @@ const (
 	StateDone State = "done"
 	// StateFailed ended with an error.
 	StateFailed State = "failed"
-	// StateCancelled was stopped by the user.
+	// StateCancelled was stopped before it finished, after the user asked for
+	// that.
 	StateCancelled State = "cancelled"
-	// StateInterrupted vanished before its runner could say how it ended.
+	// StateInterrupted was stopped before it finished although nobody asked for
+	// that, as by a logout, or vanished before its runner could say how it ended.
 	StateInterrupted State = "interrupted"
 )
 
@@ -82,6 +84,36 @@ type Record struct {
 	RepoPath string `json:"repoPath,omitempty"`
 	// Input is what to run, in the form that the job's kind reads.
 	Input json.RawMessage `json:"input,omitempty"`
+	// Runner is the process that runs the job, once it does.
+	Runner *Process `json:"runner,omitempty"`
+	// Groups are the programs that the runner started. Each leads a process
+	// group of its own, which can outlive a runner that was killed.
+	Groups []Process `json:"groups,omitempty"`
+	// CancelAskedAt is when a running job was asked to stop. It then has
+	// stopGrace to do so. The daemon saves it before it signals the runner, and
+	// without it a job that is stopped counts as interrupted, not cancelled.
+	CancelAskedAt time.Time `json:"cancelAskedAt,omitzero"`
+}
+
+// stoppedState is the state of a job that was stopped before it finished. It
+// has to be asked of the record as it is when the end is written, inside
+// Store.Update, so that no request to cancel is missed.
+func (r *Record) stoppedState() State {
+	if r.CancelAskedAt.IsZero() {
+		return StateInterrupted
+	}
+	return StateCancelled
+}
+
+// end records that the job ended in state, along with the steps that ran.
+func (r *Record) end(state State, now time.Time) {
+	now = now.UTC()
+	r.State, r.FinishedAt = state, now
+	for i := range r.Steps {
+		if r.Steps[i].State == StateRunning {
+			r.Steps[i].State, r.Steps[i].FinishedAt = state, now
+		}
+	}
 }
 
 // ListResponse is the answer to a request for jobs.

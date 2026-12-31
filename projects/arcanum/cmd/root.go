@@ -67,6 +67,7 @@ func init() {
 	rootCmd.AddCommand(newCodexCmd())
 	rootCmd.AddCommand(tlsCmd(platform.Current()))
 	rootCmd.AddCommand(updateCmd())
+	rootCmd.AddCommand(jobCmd())
 
 	// Discover and register rune plugins after built-in commands.
 	registerRunes(rootCmd, config.RunesDir())

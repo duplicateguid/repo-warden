@@ -17,7 +17,8 @@
 // Run, Output, CombinedOutput and Wait return the context's error when it ended
 // the command, nil when only a grandchild held the output (exec.ErrWaitDelay),
 // and otherwise what os/exec returned. Output that was read is returned with an
-// error too.
+// error too. OutputCut reports the nil that stands for a held output, for a
+// caller that needs all of it.
 package boundedexec
 
 import (
@@ -44,6 +45,7 @@ type Cmd struct {
 	terminate bool
 	group     bool
 	endGroup  bool
+	outputCut bool
 }
 
 // Command returns the command name with args, bounded by ctx.
@@ -106,6 +108,13 @@ func (c *Cmd) Wait() error {
 	return c.finish(c.Cmd.Wait())
 }
 
+// OutputCut reports whether the command ended well while something it left
+// running still held its output, which was then closed: what was read may be
+// only a part. Ask once the command has been waited for.
+func (c *Cmd) OutputCut() bool {
+	return c.outputCut
+}
+
 // abandonDelays is how many WaitDelays RunOrAbandon waits, after the end of the
 // context, for the command: more than it takes to end one that can be killed.
 const abandonDelays = 4
@@ -160,6 +169,7 @@ func (c *Cmd) finish(err error) error {
 		return ctxErr
 	}
 	if errors.Is(err, exec.ErrWaitDelay) {
+		c.outputCut = true
 		return nil
 	}
 	return err

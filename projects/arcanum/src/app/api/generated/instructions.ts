@@ -153,11 +153,11 @@ export interface InstructionSetupPreview {
    */
   script: string;
   /**
-   * `output` is the end of what a dry run printed. Empty when the part has no
-   * dry run.
+   * `output` is the end of what a dry run printed. When lines before it are left
+   * out, the first one says how many. Empty when the part has no dry run.
    */
   output: string[];
-  /** `error` is why the dry run failed. The part cannot be installed then. */
+  /** `error` is why the dry run failed or was refused. The part cannot be installed then. */
   error: string;
 }
 

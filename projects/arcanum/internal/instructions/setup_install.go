@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -27,6 +28,8 @@ const (
 
 	maxInstallLines = 200
 	maxInstallLine  = 4 << 10
+	// lineCutMark ends a line of which the rest is not shown.
+	lineCutMark = " [cut]"
 )
 
 var (
@@ -39,6 +42,7 @@ var (
 
 	errInstallCancelled = errors.New("cancelled by user")
 	errPreviewOutdated  = errors.New("nothing was installed: what it would do has changed since the preview")
+	errDryRunCut        = errors.New("the dry run left something running, so not all it printed was read")
 )
 
 // SetupInstallState is how far an install has got.
@@ -67,10 +71,10 @@ type SetupPreview struct {
 	// Script is the file of a tracked repository that the commands run, to be
 	// shown to the user. Empty when they run none.
 	Script string `json:"script"`
-	// Output is the end of what a dry run printed. Empty when the part has no
-	// dry run.
+	// Output is the end of what a dry run printed. When lines before it are left
+	// out, the first one says how many. Empty when the part has no dry run.
 	Output []string `json:"output"`
-	// Error is why the dry run failed. The part cannot be installed then.
+	// Error is why the dry run failed or was refused. The part cannot be installed then.
 	Error string `json:"error"`
 }
 
@@ -111,8 +115,10 @@ type SetupInstaller struct {
 
 // shownPreview is what the user was shown of a part.
 type shownPreview struct {
-	plan   *setupPlan
-	digest [sha256.Size]byte
+	plan *setupPlan
+	// digest is of the script, and printed of all that its dry run printed.
+	digest, printed [sha256.Size]byte
+	// output is the part of it that was shown.
 	output []string
 	at     time.Time
 }
@@ -183,8 +189,17 @@ func (i *SetupInstaller) look(ctx context.Context, plan *setupPlan) (shownPrevie
 	}
 	bounded, cancel := context.WithTimeout(ctx, i.previewTimeout)
 	defer cancel()
-	err = i.runStep(bounded, plan, plan.dryRun, func(line string) { shown.output = appendLine(shown.output, line) })
-	return shown, boundedexec.StoppedAfter(ctx, i.previewTimeout, err)
+	output := newDryRunOutput()
+	cut, err := i.runStep(bounded, plan, plan.dryRun, output)
+	shown.output = output.shown()
+	if err != nil {
+		return shown, boundedexec.StoppedAfter(ctx, i.previewTimeout, err)
+	}
+	if cut {
+		return shown, errDryRunCut
+	}
+	shown.printed, err = output.digest()
+	return shown, err
 }
 
 // Install starts the install that the last preview of the part showed. It does
@@ -240,11 +255,14 @@ func (i *SetupInstaller) install(ctx context.Context, host SetupHost, job *setup
 		return err
 	}
 	for _, step := range plan.steps {
-		err := i.runStep(bounded, plan, step, func(line string) {
+		output := boundedexec.NewLineWriter(maxInstallLine, func(line string) {
 			i.mu.Lock()
 			defer i.mu.Unlock()
 			job.Output = appendLine(job.Output, line)
 		})
+		// A step that leaves something running has still done its work.
+		_, err := i.runStep(bounded, plan, step, output)
+		output.Flush()
 		if err != nil {
 			return boundedexec.StoppedAfter(ctx, i.timeout, err)
 		}
@@ -253,9 +271,10 @@ func (i *SetupInstaller) install(ctx context.Context, host SetupHost, job *setup
 }
 
 // confirm fails unless the script is the one that was previewed and its dry run
-// still prints the same. The script is compared before the dry run, so that one
-// that was not previewed is not run at all, and after it, so that one replaced
-// while it ran is not installed with.
+// still prints the same, to the last byte and not only in what was shown. The
+// script is compared before the dry run, so that one that was not previewed is
+// not run at all, and after it, so that one replaced while it ran is not
+// installed with.
 func (i *SetupInstaller) confirm(ctx context.Context, shown shownPreview) error {
 	if err := shown.sameScript(); err != nil {
 		return err
@@ -264,7 +283,7 @@ func (i *SetupInstaller) confirm(ctx context.Context, shown shownPreview) error 
 	if err != nil {
 		return err
 	}
-	if !slices.Equal(again.output, shown.output) {
+	if again.printed != shown.printed {
 		return errPreviewOutdated
 	}
 	return shown.sameScript()
@@ -282,19 +301,18 @@ func (p shownPreview) sameScript() error {
 	return nil
 }
 
-// runStep runs one command to its end, with nothing left behind.
-func (i *SetupInstaller) runStep(ctx context.Context, plan *setupPlan, step []string, emit func(line string)) error {
+// runStep runs one command to its end, with nothing left behind. cut is set
+// when the command left something running, so that output may not have got all
+// that was printed.
+func (i *SetupInstaller) runStep(ctx context.Context, plan *setupPlan, step []string, output io.Writer) (cut bool, err error) {
 	cmd := boundedexec.Command(ctx, step[0], step[1:]...).TerminateFirst().EndGroup()
 	cmd.Dir, cmd.Env, cmd.WaitDelay = plan.dir, plan.env, i.waitDelay
-	output := boundedexec.NewLineWriter(maxInstallLine, emit)
 	cmd.Stdout = output
 	cmd.Stderr = output // the same writer, so that os/exec gives both one pipe
-	err := cmd.Run()
-	output.Flush()
-	if err != nil {
-		return fmt.Errorf("%s: %w", filepath.Base(step[0]), err)
+	if err := cmd.Run(); err != nil {
+		return false, fmt.Errorf("%s: %w", filepath.Base(step[0]), err)
 	}
-	return nil
+	return cmd.OutputCut(), nil
 }
 
 // finish looks for the part again, has the report built again and then sets how
@@ -385,12 +403,12 @@ func (j *setupJob) snapshot() SetupInstall {
 }
 
 // appendLine keeps the last maxInstallLines lines, each cut to maxInstallLine
-// bytes.
+// bytes and marked when it is.
 func appendLine(lines []string, line string) []string {
 	if len(line) > maxInstallLine {
 		// A copy, so that the rest of the line is not held on to, and without
 		// the part of a rune that the cut may have left.
-		line = strings.Clone(strings.ToValidUTF8(line[:maxInstallLine], ""))
+		line = strings.ToValidUTF8(line[:maxInstallLine], "") + lineCutMark
 	}
 	lines = append(lines, line)
 	return lines[max(0, len(lines)-maxInstallLines):]

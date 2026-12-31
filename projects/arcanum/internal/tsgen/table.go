@@ -35,6 +35,10 @@ var typeFiles = []outputFile{
 		{"server.deployDriftResponse", "DeployDriftResponse"},
 		{"server.deployDrift", "DeployDrift"},
 	}},
+	{name: "editor", types: []entry{
+		{"server.openInEditorRequest", "OpenInEditorRequest"},
+		{"server.EditorResponse", "EditorResponse"},
+	}},
 	{name: "familiars", types: []entry{
 		{"git.WorktreeInfo", "WorktreeInfo"},
 		{"git.Commit", "Commit"},

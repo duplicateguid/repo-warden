@@ -22,7 +22,7 @@ var mustNotBeBounded = map[string]string{
 	"cmd/update.go":                      "runs the updated arc in place of this one, for as long as it takes",
 	"internal/docserver/docserver.go":    "hugo serves until the user stops it, long after the request that started it",
 	"internal/plugin/executor.go":        "a rune is the user's own command, and runs in the foreground until it or the user ends it",
-	"internal/server/terminal_window.go": "a terminal window has to outlive the request that opened it",
+	"internal/server/terminal_window.go": "a terminal or editor window has to outlive the request that opened it",
 	"internal/terminal/pty_unix.go":      "the shell of a browser terminal lives as long as its session",
 	"internal/testenv/testenv.go":        "test set-up: boundedexec's own tests import this package, so it cannot import boundedexec",
 	"internal/tls/bootstrap.go":          sudoPrompt,

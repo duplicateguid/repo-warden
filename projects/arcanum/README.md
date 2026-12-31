@@ -180,6 +180,7 @@ refresh_interval: 30
 daily_scan: true         # background security scan of what has none from the last 24 hours
 assisted_rebase: false   # an agent resolves a sync's rebase conflicts
 terminal_emulator: ghostty
+editor: code             # opens files and repositories; empty = $VISUAL, then $EDITOR
 agent_cli: claude        # AI CLI for agent workflows (Fix CVEs, assisted rebase): claude | copilot
 claude:
   model: default         # passed to `claude --model`; default = the CLI's own choice

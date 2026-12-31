@@ -9,8 +9,15 @@ vi.mock('../../api/client', () => ({ api: { getInstructionsSetup: mocks.setup } 
 vi.mock('sonner', () => ({ toast: { success: mocks.success, error: mocks.error } }));
 
 const rows: InstructionSetupRow[] = [
-  { id: 'rung', name: 'rung', state: 'present', detail: '0.5.11', command: '' },
-  { id: 'pueue', name: 'pueue', state: 'missing', detail: 'not found', command: 'cargo install --locked pueue' },
+  { id: 'rung', name: 'rung', state: 'present', detail: '0.5.11', command: '', installable: false },
+  {
+    id: 'pueue',
+    name: 'pueue',
+    state: 'missing',
+    detail: 'not found',
+    command: 'cargo install --locked pueue',
+    installable: false,
+  },
 ];
 
 describe('SetupStrip', () => {

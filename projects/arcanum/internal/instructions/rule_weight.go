@@ -2,6 +2,7 @@ package instructions
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 )
 
@@ -58,14 +59,15 @@ func alwaysLoadedTokens(files []File) map[Tool]int {
 	return totals
 }
 
-// startLoad adds up the user files a session of tool starts with, counting a
-// file reached by two names once.
+// startLoad adds up what the user's own files make every session of tool start
+// with, counting a file reached by two names once. A file of a repository that
+// they import counts too, whether or not the repository reads it itself.
 func startLoad(files []File, tool Tool) userLoad {
 	var load userLoad
 	seen := map[string]bool{}
 	for _, file := range files {
 		key := file.ResolvedPath()
-		if file.RepoID != "" || !file.LoadedAtStart(tool) || key == "" || seen[key] {
+		if !slices.Contains(file.userStart, tool) || key == "" || seen[key] {
 			continue
 		}
 		seen[key] = true

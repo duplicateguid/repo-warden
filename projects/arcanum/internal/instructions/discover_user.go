@@ -7,9 +7,10 @@ import (
 
 const matchAll = "**"
 
-// discoverUser records the user-level files of both tools and returns their
-// scope, whose start sets every repository's sessions share.
-func (c *collector) discoverUser() *scope {
+// discoverUser records the user-level files of both tools and returns what they
+// reach together, which every repository's sessions share. Each directory has a
+// budget of its own, and both are one owner, the user.
+func (c *collector) discoverUser() views {
 	claude := newScope(c.opts.ClaudeDir, "")
 	c.begin(claude)
 	c.addInstructions(claude, filepath.Join(c.opts.ClaudeDir, claudeFileName), always(ToolClaude))
@@ -19,6 +20,7 @@ func (c *collector) discoverUser() *scope {
 		}
 		c.addInstructions(claude, path, c.ruleEntry(claude, path, ""))
 	}
+	c.followImports(claude)
 	c.userPartial = c.stopped() || claude.partial
 	copilot := newScope(c.opts.CopilotDir, "")
 	c.begin(copilot)
@@ -29,21 +31,21 @@ func (c *collector) discoverUser() *scope {
 		}
 		c.add(copilot, path, c.applyToEntry(copilot, path, ""), copilot.trust())
 	}
+	c.followImports(copilot)
 	c.userPartial = c.userPartial || c.stopped() || copilot.partial
-	for tool, ids := range copilot.start {
-		for id := range ids {
-			claude.start[tool][id] = true
-		}
-	}
-	return claude
+	c.reached[""] = claude.views.merge(copilot.views)
+	return c.reached[""]
 }
 
-// addInstructions records the file if it is there, and what it imports.
+// addInstructions records the file if it is there, and has its imports followed
+// once the scope's own files are listed.
 func (c *collector) addInstructions(s *scope, path string, e entry) {
 	if !c.w.present(path) {
 		return
 	}
-	c.expand(s, c.add(s, path, e, s.trust()), e)
+	if v, readable := c.add(s, path, e, s.trust()); readable {
+		s.placed = append(s.placed, placement{v, e})
+	}
 }
 
 // ruleEntry is how a .claude rule loads: at launch, or for its paths. A rule of

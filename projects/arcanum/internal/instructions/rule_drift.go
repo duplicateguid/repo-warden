@@ -36,7 +36,7 @@ func driftFindings(e *evaluation) []Finding {
 		if len(texts) < 2 || e.stopped(scope) {
 			continue
 		}
-		if imports, told := importsAnother(e.ctx, scope.m, sources, files); imports || !told {
+		if imports, told := importsAnother(e.ctx, scope.m, sources, e.report.scopeViews[repo.RepoID]); imports || !told {
 			continue
 		}
 		names := make([]string, len(sources))
@@ -74,48 +74,59 @@ func (e *evaluation) sharedTexts(s *evalScope, repo Repo, files map[string]File)
 }
 
 // importsAnother reports whether one of the sources reaches another through its
-// imports, directly or by way of further files. told is false once the budget,
-// which pays for each import gone through, is used up.
-func importsAnother(ctx context.Context, m *meter, sources []File, files map[string]File) (imports, told bool) {
+// imports, directly or by way of further files, going by all that the repository
+// itself reaches. told is false where that cannot be known: a file on the way is
+// not one the repository may read, or the budget, which pays for each import gone
+// through, is used up.
+func importsAnother(ctx context.Context, m *meter, sources []File, all views) (imports, told bool) {
 	others := map[string]bool{}
 	for _, f := range sources {
 		others[f.ResolvedPath()] = true
 	}
-	search := importSearch{ctx: ctx, m: m, files: files, targets: others}
-	for _, from := range sources {
-		search.visited = map[string]bool{from.ID: true}
+	search := importSearch{ctx: ctx, m: m, views: all, targets: others}
+	for _, f := range sources {
+		from, reached := all[f.ID]
+		if !reached {
+			continue
+		}
+		search.visited = map[string]bool{f.ID: true}
 		if search.reaches(from) {
 			return true, true
 		}
 	}
-	return false, !m.over() && ctx.Err() == nil
+	return false, !search.unread && !m.over() && ctx.Err() == nil
 }
 
 // importSearch looks for a way from one file to any of the targets.
 type importSearch struct {
 	ctx     context.Context
 	m       *meter
-	files   map[string]File
+	views   views
 	targets map[string]bool
 	visited map[string]bool
+	// unread reports that a file on the way could not be read, so that where it
+	// leads is not known.
+	unread bool
 }
 
 // reaches reports whether an import of from, or of a file it imports, leads to
 // one of the targets. Where each import leads was found when the files were
 // listed, so that nothing is looked up here.
-func (s *importSearch) reaches(from File) bool {
+func (s *importSearch) reaches(from *view) bool {
 	for _, imported := range from.imports {
 		if s.ctx.Err() != nil || !s.m.spend(partCost+len(imported.Path)/lookupShare) {
 			return false
 		}
-		if imported.resolved != from.ResolvedPath() && s.targets[imported.resolved] {
+		if imported.resolved != from.file.resolved && s.targets[imported.resolved] {
 			return true
 		}
-		next, listed := s.files[fileID(imported.Path)]
-		if !listed || s.visited[next.ID] {
+		id := fileID(imported.Path)
+		next, reached := s.views[id]
+		if !reached || s.visited[id] {
 			continue
 		}
-		s.visited[next.ID] = true
+		s.visited[id] = true
+		s.unread = s.unread || !next.readable
 		if s.reaches(next) {
 			return true
 		}

@@ -52,12 +52,13 @@ GET /api/instructions
 | Field | Meaning |
 |-------|---------|
 | `homes` | Each tool's user directory, and whether it exists |
-| `alwaysLoadedTokens` | For each tool, about how many tokens of your own, user-level files start a session, a file reached by two names counted once. The `weight` finding and the tab's headline use it |
-| `files[].repoId` | Empty for one of your own, user-level files |
-| `files[].loads` | `always`, `paths` (for files that match `patterns`), `import` (another file imports it) or `local` (`CLAUDE.local.md`) |
+| `alwaysLoadedTokens` | For each tool, about how many tokens your own, user-level files start a session with, their imports included wherever those are, a file reached by two names counted once. The `weight` finding and the tab's headline use it |
+| `files[].repoId` | The repository whose directory the file's path is in; empty for any other file, which counts as yours |
+| `files[].loads` | `always`, `paths` (for files that match `patterns`), `import` (another file imports it; with no `tools`, only files of other repositories or of yours do) or `local` (`CLAUDE.local.md`) |
 | `files[].linkTarget` | The file an edit changes, when this one is a symbolic link, with `~` for the home directory; otherwise empty |
+| `repos[].fileIds` | The files in the repository that its own instruction files are or import. A file that it imports from elsewhere is not among them, and neither is one that only others import |
 | `repos[].sessions30d` | Claude Code transcripts changed in the last 30 days. They are counted, not opened |
-| `repos[].tokens` | About how much a session there starts with, your own files included |
+| `repos[].tokens` | About how much a session there starts with, your own files and imports from elsewhere included, a file reached by two names counted once |
 | `repos[].partial` | The repository was not looked through in full: it reached a [limit](#limits), or the report ran out of time. It may have files and findings that are not listed |
 | `userPartial` | The same for your own, user-level files. `alwaysLoadedTokens` and every `repos[].tokens` may then be too low |
 | `findings[].kind` | `missing`, `wrong_tool`, `broken`, `drift`, `weight` or `risk` |
@@ -65,7 +66,9 @@ GET /api/instructions
 
 Tokens are an estimate: the bytes divided by four. A repository whose directory is gone is left out.
 
-A file belongs to the repository it is in, or to you. Only that owner decides what the report says of it: which tools read it, how it loads, its imports and its findings. A repository that imports or links to a file of another one, or of yours, follows it and changes nothing about it, and lists as its own only the files it holds.
+A file belongs to the repository that its path is in, or to you. Links do not change that: a rule in `~/.claude/rules` that links into a repository is yours, and a `CLAUDE.md` that links to a file of yours is the repository's. A file with two such names is listed under each.
+
+Only the owner decides what the report says of a file: which tools read it, how it loads, its imports and its findings. A repository that imports a file of another one, or of yours, follows it for its own sessions and rules, and changes nothing about it. If the owner does not use the file itself, it is listed under the owner as `import`, with no `tools`, and only the Risk rule looks at it: a credential there is reported for whoever imports the file.
 
 An imported file's own imports are read with no more rights than its importer had, and with no more than the repository that holds it gives its own files. Each repository further down a chain adds its limit, so a chain cannot reach a file that one of the repositories on it could not.
 
@@ -79,8 +82,9 @@ A repository's files decide how much work a report takes, so every part of that 
 | Directories of a repository looked in | 20,000, and 100,000 entries of one directory |
 | Entries of the rules directories looked at | 10,000, to a depth of 8 |
 | Imports followed | 1,000 |
+| Files of other owners | A quarter of the two limits above on files and imports; they are followed last, after everything the repository or you hold |
 | Repositories whose links one path or chain of imports goes through | 8; nothing is followed or served past them |
-| File read for imports, task names and comparison | 256 KB; a line or an HTML comment that the limit cuts is not judged |
+| File read for imports, task names and comparison | 256 KB; a line or an HTML comment that the limit cuts is not judged, and a file whose imports are cut leaves its repository partial |
 | Frontmatter read | 16 KB, and the first 100 patterns of a file; a pattern over 1 KB is left out |
 | Taskfile read | 128 KB, with those it includes to a depth of 5, and 32 other namespaces of an include |
 | Files and directories listed to check globs | 100,000, to a depth of 128 |

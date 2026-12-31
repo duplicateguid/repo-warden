@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, SESSION_LIVE_CODE, type Familiar } from '../api/client';
-import { FIXTURE_FAMILIARS } from '../skins/fixtureFamiliars';
+import { ApiError, SESSION_LIVE_CODE, type Familiar } from '../../api/client';
+import { FIXTURE_FAMILIARS } from '../../skins/fixtureFamiliars';
 import { useFamiliarActions } from './useFamiliarActions';
 
 const mocks = vi.hoisted(() => ({
@@ -11,8 +11,8 @@ const mocks = vi.hoisted(() => ({
   writeText: vi.fn(),
 }));
 
-vi.mock('../api/client', async (original) => ({
-  ...(await original<typeof import('../api/client')>()),
+vi.mock('../../api/client', async (original) => ({
+  ...(await original<typeof import('../../api/client')>()),
   api: mocks.api,
 }));
 vi.mock('sonner', () => ({ toast: mocks.toast }));

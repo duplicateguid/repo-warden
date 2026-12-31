@@ -3,7 +3,7 @@ import { api, type Familiar, type FamiliarsResponse, type WorktreeState } from '
 import type { FamiliarGroupBy } from '../components/familiar/familiarRows';
 import { useLiveRefresh } from '../hooks/useLiveRefresh';
 import { FAMILIAR_LIVE_EVENTS } from '../lib/familiar-constants';
-import type { FamiliarActions } from './useFamiliarActions';
+import type { FamiliarActions } from './familiars/useFamiliarActions';
 import { errorMessage } from '../lib/errorMessage';
 
 const DEBOUNCE_MS = 300;

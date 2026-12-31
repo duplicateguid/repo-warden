@@ -4,7 +4,7 @@
  */
 import { vi } from 'vitest';
 import { FIXTURE_FAMILIARS } from '../../skins/fixtureFamiliars';
-import type { FamiliarActions } from '../../views/useFamiliarActions';
+import type { FamiliarActions } from '../../views/familiars/useFamiliarActions';
 import type { FamiliarListProps } from '../../views/useFamiliars';
 
 export function spyActions(): FamiliarActions {

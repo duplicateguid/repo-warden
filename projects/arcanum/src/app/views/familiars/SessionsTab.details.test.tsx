@@ -2,18 +2,13 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { FamiliarsResponse } from '../api/client';
-import { DETAILS_LABEL } from '../components/familiar/FamiliarDetails';
-import { coordinator, firstAgent, LINEAGE_ROWS } from '../components/familiar/lineageFixture';
-import { ShellProvider } from '../shell/ShellContext';
-import { FIXTURE_FAMILIARS } from '../skins/fixtureFamiliars';
-import type { FamiliarsState } from './useFamiliars';
-import { FamiliarsView, WIDE_PAGE_PX } from './FamiliarsView';
-
-vi.mock('../shell/ShellContext', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../shell/ShellContext')>()),
-  useTopbar: vi.fn(),
-}));
+import type { FamiliarsResponse } from '../../api/client';
+import { DETAILS_LABEL } from '../../components/familiar/FamiliarDetails';
+import { coordinator, firstAgent, LINEAGE_ROWS } from '../../components/familiar/lineageFixture';
+import { ShellProvider } from '../../shell/ShellContext';
+import { FIXTURE_FAMILIARS } from '../../skins/fixtureFamiliars';
+import type { FamiliarsState } from '../useFamiliars';
+import { SessionsTab, WIDE_PAGE_PX } from './SessionsTab';
 
 const state = (data: FamiliarsResponse | null = FIXTURE_FAMILIARS): FamiliarsState => ({
   data,
@@ -30,7 +25,7 @@ function Search() {
 const page = (familiars: FamiliarsState, url: string) => (
   <ShellProvider>
     <MemoryRouter initialEntries={[url]}>
-      <FamiliarsView familiars={familiars} />
+      <SessionsTab familiars={familiars} />
       <Search />
     </MemoryRouter>
   </ShellProvider>
@@ -48,7 +43,7 @@ const selectedRow = () => screen.getByRole('row', { selected: true });
 const url = () => screen.getByTestId('search').textContent;
 const headers = () => screen.getAllByRole('columnheader').map((cell) => cell.textContent);
 
-describe('FamiliarsView with its details', () => {
+describe('SessionsTab with its details', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('selects the most urgent row on load and shows it', async () => {

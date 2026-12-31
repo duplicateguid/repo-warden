@@ -3,7 +3,6 @@ package instructions
 import (
 	"context"
 	"path"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -45,6 +44,8 @@ type repoTree struct {
 	resolvedRoot string
 	walked       bool
 	listed       bool
+	// links follows the links met in the listing, and does not leave the root.
+	links *walker
 	// dirs are the directories, in the order of their paths.
 	dirs []treeDir
 	// skipped are the paths, ending like treeDir.rel, of the directories that
@@ -70,6 +71,8 @@ func (t *repoTree) list(ctx context.Context) {
 		return
 	}
 	t.listed = true
+	t.links = newWalker(t.scope.m)
+	t.links.root = t.resolved()
 	t.walk(ctx, t.resolved(), "", nil)
 	slices.SortFunc(t.dirs, func(a, b treeDir) int { return strings.Compare(a.rel, b.rel) })
 }
@@ -123,21 +126,23 @@ func (t *repoTree) walk(ctx context.Context, dir, rel string, above []string) {
 			listing.files = append(listing.files, e.name)
 			continue
 		}
-		t.enter(ctx, &listing, filepath.Join(dir, e.name), e, above)
+		t.enter(ctx, &listing, dir, e, above)
 	}
 	t.dirs = append(t.dirs, listing)
 }
 
-// enter lists what the directory or the link at path, an entry of the
-// directory being listed, leads to.
-func (t *repoTree) enter(ctx context.Context, listing *treeDir, path string, e dirEntry, above []string) {
-	at := walk{resolved: path, dir: true}
+// enter lists what the directory or the link e, an entry of dir, leads to. dir is
+// the directory being listed, with its links followed.
+func (t *repoTree) enter(ctx context.Context, listing *treeDir, dir string, e dirEntry, above []string) {
+	at := walk{resolved: joinPart(dir, e.name), dir: true}
 	if e.isLink() {
-		at = t.scope.w.walk(path)
 		// A link that leads out of the repository, or nowhere, makes the
 		// listing partial whatever is at its end: what the report says must
-		// not tell whether a path outside the repository exists.
-		if _, inside := within(t.resolved(), at.resolved); !inside {
+		// not tell whether a path outside the repository exists. One that goes
+		// out and comes back would tell it too, by whether it arrives, and is
+		// not followed either; an absolute target starts outside.
+		at = t.links.entry(dir, e.name)
+		if at.resolved == "" {
 			t.partial = true
 			return
 		}

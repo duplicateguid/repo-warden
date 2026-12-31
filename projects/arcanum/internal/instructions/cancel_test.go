@@ -117,7 +117,8 @@ func TestTreeStaysInTheRepository(t *testing.T) {
 		partial bool
 		found   bool
 	}{
-		{"inside", func(f fixture) string { return f.path("code/app/src") }, false, true},
+		{"inside", func(fixture) string { return "src" }, false, true},
+		{"inside, by an absolute path", func(f fixture) string { return f.path("code/app/src") }, true, false},
 		{"outside", func(fixture) string { return outside.path("elsewhere") }, true, false},
 		{"the home", func(f fixture) string { return f.home }, true, false},
 	}

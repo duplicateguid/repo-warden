@@ -53,6 +53,10 @@ type walker struct {
 	// path may reach the same links with fewer before them.
 	followed int
 	cut      bool
+	// root, unless empty, is a directory with no links in its path that the walk
+	// does not leave: a path that goes out of it leads nowhere, even one that
+	// comes back, and nothing outside it is looked at.
+	root string
 }
 
 func newWalker(m *meter) *walker { return &walker{m: m, known: map[string]walk{}} }
@@ -70,6 +74,21 @@ func (w *walker) walk(path string) walk {
 	return w.along(startOf(path), path)
 }
 
+// entry follows name, an entry of dir, which has no links in its path.
+func (w *walker) entry(dir, name string) walk {
+	w.followed, w.cut = 0, false
+	return w.child(dir, name)
+}
+
+// strays reports whether path, which is clean, is outside the walker's root.
+func (w *walker) strays(path string) bool {
+	if w.root == "" || w.root == separator {
+		return false
+	}
+	rest, under := strings.CutPrefix(path, w.root)
+	return !under || rest != "" && rest[0] != filepath.Separator
+}
+
 // startOf is where a walk of path starts: the root, or the working directory.
 func startOf(path string) walk {
 	if filepath.IsAbs(path) {
@@ -82,7 +101,7 @@ func startOf(path string) walk {
 // last part may be something else than a directory, with nothing after it.
 func (w *walker) along(at walk, rest string) walk {
 	for name := range strings.SplitSeq(rest, separator) {
-		if !at.dir || !w.m.spend(partCost) {
+		if !at.dir || w.strays(at.resolved) || !w.m.spend(partCost+len(w.root)/lookupShare) {
 			return walk{}
 		}
 		switch name {
@@ -101,6 +120,9 @@ func (w *walker) along(at walk, rest string) walk {
 			}
 			at = through(at, next)
 		}
+	}
+	if w.strays(at.resolved) {
+		return walk{}
 	}
 	return at
 }

@@ -76,9 +76,10 @@ type EditorResponse struct {
 
 // OpenInEditor opens path, a file or directory, in the user's editor. The caller
 // has already decided that path may be opened; it must be absolute, which also
-// keeps an editor from taking it for an option. It reaches the editor as one
-// argument, and no shell sees it. The error is ErrEditorSetting when there is no
-// editor to start.
+// keeps an editor from taking it for an option. Arcanum passes it as one
+// argument, through no shell; for an editor in a terminal, see
+// openTerminalWindow for what the emulator does with it. The error is
+// ErrEditorSetting when there is no editor to start.
 func (s *Server) OpenInEditor(ctx context.Context, path string) (EditorResponse, error) {
 	if !filepath.IsAbs(path) {
 		return EditorResponse{}, fmt.Errorf(errEditorPathFmt, path)

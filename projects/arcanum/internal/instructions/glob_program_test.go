@@ -21,7 +21,7 @@ func randomText(r *rand.Rand, alphabet []string, n int) string {
 func TestGlobProgramsAgreeWithTheExpressions(t *testing.T) {
 	r := rand.New(rand.NewPCG(1, 2))
 	globChars := []string{"a", "b", "a", "/", "/", "*", "*", "**/", "?", "[", "]", "{", "}", ",", "!", "-", ".", "^", "é", "\\"}
-	pathChars := []string{"a", "b", "a", "/", ".", "-", "é", "[", ",", "\\", "^", "!"}
+	pathChars := []string{"a", "b", "a", "/", ".", "-", "é", "[", ",", "\\", "^", "!", "{", "}"}
 	compiled, compared := 0, 0
 	for range 30000 {
 		pattern := randomText(r, globChars, 1+r.IntN(12))
@@ -63,6 +63,7 @@ func TestGlobProgramsRefuseWhatTheyCannotRead(t *testing.T) {
 	}
 	accepted := map[string]string{
 		"": "", "[": "[", "[]": "[]", "a,b": "a,b", "{a,b}": "b", "{,a}": "", "{a,{b,c}}d": "cd",
+		"{id}": "{id}", "{}": "{}", "{{a,b}}": "{b}", "{x,{y}}": "{y}", "{[,]}": "{,}", "a/{*}.go": "a/{b}.go",
 		"[a-c]x": "bx", "app/(group)/*.tsx": "app/(group)/x.tsx", "a..b": "a..b", "[!a]": "/", "[^a]": "b", "**": "a/b/c", "**/x": "x", "a/**/b": "a/b", "***": "abc", "é?": "éé",
 	}
 	for pattern, path := range accepted {

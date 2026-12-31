@@ -16,8 +16,17 @@ const (
 	maxTreeDepth   = 128
 )
 
-// unlistedDirs are not looked in for the files a glob matches.
-var unlistedDirs = map[string]bool{gitName: true, "node_modules": true, "worktrees": true}
+// unlistedDirs are not looked in for the files a glob matches, wherever they
+// are. See unlisted.
+var unlistedDirs = map[string]bool{gitName: true, "node_modules": true}
+
+// unlisted reports whether the directory called name, in the one at parent, is
+// not looked in. Besides unlistedDirs, that is where Claude Code keeps the
+// linked worktrees of a repository; a "worktrees" directory anywhere else is
+// the repository's own.
+func unlisted(parent, name string) bool {
+	return unlistedDirs[name] || name == "worktrees" && path.Base(parent) == claudeDirName
+}
 
 // treeDir is one directory of a repository and the files in it.
 type treeDir struct {
@@ -38,6 +47,9 @@ type repoTree struct {
 	listed       bool
 	// dirs are the directories, in the order of their paths.
 	dirs []treeDir
+	// skipped are the paths, ending like treeDir.rel, of the directories that
+	// were met and not looked in, except those of Git.
+	skipped []string
 	// partial reports that not every file is listed, so that no glob can be
 	// said to match nothing.
 	partial bool
@@ -133,7 +145,8 @@ func (t *repoTree) enter(ctx context.Context, listing *treeDir, path string, e d
 	switch {
 	case !at.dir:
 		listing.files = append(listing.files, e.name)
-	case unlistedDirs[e.name]:
+	case unlisted(listing.rel, e.name):
+		t.skip(listing.rel, e.name)
 	case len(listing.rel)+len(e.name) >= maxPathBytes:
 		t.cutShort()
 	default:
@@ -141,13 +154,33 @@ func (t *repoTree) enter(ctx context.Context, listing *treeDir, path string, e d
 	}
 }
 
+// skip notes a directory that is not looked in, since a glob may be for files
+// in it. Git's own holds none that an agent works on, and every repository has
+// one, so it is left out.
+func (t *repoTree) skip(parent, name string) {
+	if name == gitName {
+		return
+	}
+	rel := parent + name + "/"
+	if !t.scope.m.keep(len(rel)) {
+		t.cutShort()
+		return
+	}
+	t.skipped = append(t.skipped, rel)
+}
+
+// dirPrefix is what the paths under baseDir start with.
+func dirPrefix(baseDir string) string {
+	if baseDir == "" {
+		return ""
+	}
+	return baseDir + "/"
+}
+
 // match reports whether a file matches the glob, which is relative to baseDir.
 // told is false if the scope's budget or ctx ended the search.
 func (t *repoTree) match(ctx context.Context, g glob, baseDir string) (found, told bool) {
-	base := ""
-	if baseDir != "" {
-		base = baseDir + "/"
-	}
+	base := dirPrefix(baseDir)
 	// Every match is in a directory whose path starts with that of the prefix.
 	within := path.Dir(base+g.prefix+"x") + "/"
 	if within == "./" {

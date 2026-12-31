@@ -66,7 +66,7 @@ describe('InstructionsTab', () => {
     expect(instructions.refresh).toHaveBeenCalledOnce();
   });
 
-  it('draws without tables or a pane', () => {
+  it('draws its own tables and pane', () => {
     render(
       <MemoryRouter>
         <InstructionsTab instructions={state({ refreshing: true, error: 'stale' })} />
@@ -74,6 +74,9 @@ describe('InstructionsTab', () => {
     );
     expect(screen.getByRole('button', { name: 'Refresh instruction files' })).toBeDisabled();
     expect(screen.getByRole('alert')).toHaveTextContent('stale');
+    expect(screen.getByRole('table', { name: 'Your instructions' })).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Repositories' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Instruction details' })).toBeInTheDocument();
   });
 
   it('says it is reading before there is a report', () => {

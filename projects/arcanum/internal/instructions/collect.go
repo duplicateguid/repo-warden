@@ -69,6 +69,8 @@ type collector struct {
 	roots []string
 	// gitRoots remembers what gitRoot found.
 	gitRoots map[string]string
+	// configured holds the links on the way to the directories in opts.
+	configured map[string]bool
 }
 
 func newCollector(ctx context.Context, opts Options) *collector {
@@ -79,6 +81,7 @@ func newCollector(ctx context.Context, opts Options) *collector {
 		maxEntries: maxRuleEntries,
 		maxImports: maxImportsPerScope,
 		gitRoots:   map[string]string{},
+		configured: configuredLinks(opts),
 	}
 	for _, repo := range opts.Repos {
 		if root := resolve(repo.Path); root != "" {

@@ -9,8 +9,8 @@ import (
 )
 
 // trust is what the references in a file may reach. It starts as the rights of
-// the scope that was discovered, and every repository that holds a file on the
-// way adds its own rule. A file is served only if all of them allow it, so the
+// the scope that was discovered, and every repository that holds a file or a
+// symlink on the way adds its own rule. A file is served only if all of them allow it, so the
 // rights never widen down a chain of imports.
 type trust struct {
 	// user reports that the chain began with the user's files, whose references
@@ -82,7 +82,8 @@ func (c *collector) gitRoot(dir string) string {
 // mayServe keeps links and imports from exposing other files. A repository
 // reads any file inside itself; everything else, and every file of the user's,
 // has to be a text file, which a repository reaches only under the home or the
-// tools' own directories. Nothing in a .git directory is read.
+// tools' own directories. The repositories that hold the links on the way to path
+// have to allow it too. Nothing in a .git directory is read.
 func (c *collector) mayServe(t trust, path, resolved string) bool {
 	if resolved == "" || inGitDir(path) || inGitDir(resolved) {
 		return false
@@ -90,7 +91,7 @@ func (c *collector) mayServe(t trust, path, resolved string) bool {
 	if t.user && !isText(resolved) && !c.isNamedUserFile(t, path) {
 		return false
 	}
-	return !slices.ContainsFunc(t.roots, func(root string) bool {
+	return !slices.ContainsFunc(c.narrowByLinks(t, path).roots, func(root string) bool {
 		_, own := within(root, resolved)
 		return !own && !(isText(resolved) && c.reachable(root, resolved))
 	})

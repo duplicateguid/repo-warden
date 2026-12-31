@@ -8,7 +8,7 @@
 import { Fragment, type ReactNode } from 'react';
 import { cn } from '@loom/utils';
 import type { Familiar, PRRef, WorktreeDetail } from '../../api/client';
-import type { FamiliarActions } from '../../views/useFamiliarActions';
+import type { FamiliarActions } from '../../views/familiars/useFamiliarActions';
 import { describePR, Line } from './columns';
 import { familiarName, familiarPath, isDesktopSession, worktreeLabel } from './familiarRows';
 import { OpenSessionButton, RowActionButton } from './RowActionButton';

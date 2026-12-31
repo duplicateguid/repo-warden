@@ -2,22 +2,18 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api, type Familiar, type FamiliarsResponse } from '../api/client';
-import { BULK_SELECTION_LABEL } from '../components/familiar/FamiliarBulkSelection';
-import { DETAILS_LABEL } from '../components/familiar/FamiliarDetails';
-import { UNSELECTABLE_PREFIX } from '../components/familiar/familiarColumns';
-import { useEscapeToHome } from '../hooks/useEscapeToHome';
-import { ShellProvider } from '../shell/ShellContext';
-import { FIXTURE_FAMILIARS } from '../skins/fixtureFamiliars';
-import type { FamiliarsState } from './useFamiliars';
-import { FamiliarsView } from './FamiliarsView';
+import { api, type Familiar, type FamiliarsResponse } from '../../api/client';
+import { BULK_SELECTION_LABEL } from '../../components/familiar/FamiliarBulkSelection';
+import { DETAILS_LABEL } from '../../components/familiar/FamiliarDetails';
+import { UNSELECTABLE_PREFIX } from '../../components/familiar/familiarColumns';
+import { useEscapeToHome } from '../../hooks/useEscapeToHome';
+import { ShellProvider } from '../../shell/ShellContext';
+import { FIXTURE_FAMILIARS } from '../../skins/fixtureFamiliars';
+import type { FamiliarsState } from '../useFamiliars';
+import { SessionsTab } from './SessionsTab';
 
 const confirmMock = vi.hoisted(() => vi.fn());
 vi.mock('@loom/ui/confirm-dialog', () => ({ useConfirmDialog: () => [null, confirmMock] }));
-vi.mock('../shell/ShellContext', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../shell/ShellContext')>()),
-  useTopbar: vi.fn(),
-}));
 
 const base = FIXTURE_FAMILIARS.rows.find((row) => !row.session && row.worktree && !row.worktree.isMain)!;
 
@@ -65,7 +61,7 @@ function Address() {
 const page = (response: FamiliarsResponse) => (
   <ShellProvider>
     <MemoryRouter initialEntries={['/familiars?group=repo']}>
-      <FamiliarsView familiars={state(response)} />
+      <SessionsTab familiars={state(response)} />
       <Address />
     </MemoryRouter>
   </ShellProvider>
@@ -90,7 +86,7 @@ const url = () => screen.getByTestId('search').textContent;
 
 const remove = () => vi.mocked(api.removeWorktree);
 
-describe('FamiliarsView with several rows selected', () => {
+describe('SessionsTab with several rows selected', () => {
   beforeEach(() => {
     reload.mockClear();
     confirmMock.mockReset().mockResolvedValue(true);

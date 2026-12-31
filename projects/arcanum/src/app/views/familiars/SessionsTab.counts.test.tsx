@@ -1,18 +1,18 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
-import type { Familiar, WorktreeState } from '../api/client';
-import { FAMILIAR_GROUPINGS } from '../components/familiar/familiarRows';
-import { familiarsLink, type FamiliarsLinkFields } from '../components/familiar/familiarsLink';
-import { familiar, LINEAGE_ROWS } from '../components/familiar/lineageFixture';
-import { ShellProvider } from '../shell/ShellContext';
-import { FIXTURE_FAMILIARS } from '../skins/fixtureFamiliars';
-import { FamiliarList } from '../skins/ledger/FamiliarList';
-import { FamiliarStateFilter } from '../skins/ledger/FamiliarStateFilter';
-import { FamiliarsView } from './FamiliarsView';
-import type { FamiliarListProps, FamiliarStateFilterProps } from './useFamiliars';
+import type { Familiar, WorktreeState } from '../../api/client';
+import { FAMILIAR_GROUPINGS } from '../../components/familiar/familiarRows';
+import { familiarsLink, type FamiliarsLinkFields } from '../../components/familiar/familiarsLink';
+import { familiar, LINEAGE_ROWS } from '../../components/familiar/lineageFixture';
+import { ShellProvider } from '../../shell/ShellContext';
+import { FIXTURE_FAMILIARS } from '../../skins/fixtureFamiliars';
+import { FamiliarList } from '../../skins/ledger/FamiliarList';
+import { FamiliarStateFilter } from '../../skins/ledger/FamiliarStateFilter';
+import { SessionsTab } from './SessionsTab';
+import type { FamiliarListProps, FamiliarStateFilterProps } from '../useFamiliars';
 
-vi.mock('../skins/SkinSlot', () => ({
+vi.mock('../../skins/SkinSlot', () => ({
   SkinSlot: (props: (FamiliarListProps | FamiliarStateFilterProps) & { name: string }) =>
     props.name === 'familiarStateFilter' ? (
       <FamiliarStateFilter {...(props as FamiliarStateFilterProps)} />
@@ -34,7 +34,7 @@ function show(fields: FamiliarsLinkFields) {
   return render(
     <ShellProvider>
       <MemoryRouter initialEntries={[familiarsLink(fields)]}>
-        <FamiliarsView familiars={{ data, available: true, loading: false, error: '', reload: vi.fn() }} repos={REPOS} />
+        <SessionsTab familiars={{ data, available: true, loading: false, error: '', reload: vi.fn() }} repos={REPOS} />
       </MemoryRouter>
     </ShellProvider>,
   );

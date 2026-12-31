@@ -20,6 +20,7 @@ import (
 
 	"udit.ca/arcanum/internal/codex"
 	"udit.ca/arcanum/internal/familiar"
+	"udit.ca/arcanum/internal/instructions"
 )
 
 const (
@@ -145,6 +146,18 @@ func (s *Server) shownSessions() (familiar.Snapshot, error) {
 	return s.liveSessions()
 }
 
+// anyToolHome reports whether Claude Code or Copilot is set up, from the same
+// directories as the instructions report. It only looks for the two
+// directories, so a request does not wait for a report to be built.
+func (s *Server) anyToolHome() bool {
+	opts, err := s.instructions.options()
+	if err != nil {
+		s.logf("familiars: %v\n", err)
+		return false
+	}
+	return instructions.AnyToolHome(opts)
+}
+
 // latestSession returns the session with the given id. When several entries
 // carry it, the one whose status changed last is returned.
 func latestSession(sessions []familiar.Session, id string) (latest familiar.Session, found bool) {
@@ -219,6 +232,7 @@ func (s *Server) handleListFamiliars(w http.ResponseWriter, r *http.Request) {
 
 	resp := s.joinFamiliars(s.familiars.cache.Repos(paths), snap.Sessions)
 	resp.Available = snap.Available
+	resp.ToolFound = s.anyToolHome()
 	s.stampReadTimes(paths, &resp)
 	s.currentLineage().Annotate(&resp, s.familiars.watcher.Load().NameOf)
 	s.attachPRs(paths, resp.Rows)

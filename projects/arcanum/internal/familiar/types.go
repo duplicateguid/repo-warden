@@ -158,9 +158,11 @@ type Familiar struct {
 // ListResponse is the body of GET /api/familiars. Slices are sent as [] rather
 // than null.
 type ListResponse struct {
-	// Available is false when there is no session registry, so that the
-	// destination is hidden.
+	// Available is false when there is no session registry.
 	Available bool `json:"available"`
+	// ToolFound is true when the user directory of Claude Code or Copilot
+	// exists. The destination is hidden without it.
+	ToolFound bool `json:"toolFound"`
 	// Rows are the rows in tracked repos, most urgent first. A main checkout
 	// appears only while it has a live session.
 	Rows []Familiar `json:"rows"`

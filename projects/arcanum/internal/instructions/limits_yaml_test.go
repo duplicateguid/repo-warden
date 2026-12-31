@@ -39,7 +39,8 @@ func TestFrontmatterCostsWhatItsBytesDo(t *testing.T) {
 		{"paths repeated", "paths: a\npaths: b\n" + strings.Repeat("a: b\n", 3000), 0},
 		{"many globs", "paths: " + list("a", 5000) + "\n", maxPatterns},
 		{"an alias repeated", "x: &x " + list("g", 100) + "\npaths: " + list("*x", 4000) + "\n", 0},
-		{"a long text repeated", "x: &x \"" + strings.Repeat("a,", 4000) + "\"\npaths: " + list("*x", 2000) + "\n", maxPatterns},
+		{"a long text repeated", "x: &x \"" + strings.Repeat("a,", 4000) + "\"\npaths: " + list("*x", 2000) + "\n", 0},
+		{"a long text of globs", "x: &x \"" + strings.Repeat("a,", 4000) + "\"\npaths: *x\n", maxPatterns},
 		{"commas only", "x: &x \"" + strings.Repeat(",", 8000) + "\"\npaths: " + list("*x", 2000) + "\n", 0},
 		{"long globs", "paths: [\"" + strings.Repeat("a", maxGlobBytes+1) + "\", b]\n", 1},
 		{"a merged mapping", "x: &x {paths: a}\n<<: *x\n", 0},
@@ -141,13 +142,20 @@ func taskRepo(t *testing.T, names string, taskfiles map[string]string) (fixture,
 	for rel, text := range taskfiles {
 		f.write("code/app/"+rel, text)
 	}
-	return f, f.discover()
+	return f, f.untimed()
+}
+
+// untimed is discover with a clock that stands still, so that only the work
+// counts, however slow the machine.
+func (f fixture) untimed() Report {
+	return f.capped(func(c *collector) { c.clock = tickingClock(0) })
 }
 
 // brokenRun runs the Broken rule alone, and gives its findings and its meter.
 func brokenRun(t *testing.T, report Report, budget int) ([]Finding, *evaluation) {
 	t.Helper()
 	e := newEvaluation(t.Context(), report, flat(budget))
+	e.clock = tickingClock(0)
 	return brokenFindings(e), e
 }
 
@@ -275,7 +283,7 @@ func TestATaskfileIsReadOnce(t *testing.T) {
 		for i := range dirs {
 			f.write(fmt.Sprintf("code/app/pkg%03d/AGENTS.md", i), "`task build` `task gone`\n")
 		}
-		found, e := brokenRun(t, f.discover(), brokenBudget)
+		found, e := brokenRun(t, f.untimed(), brokenBudget)
 		if len(found) != dirs {
 			t.Fatalf("%d findings for %d directories", len(found), dirs)
 		}

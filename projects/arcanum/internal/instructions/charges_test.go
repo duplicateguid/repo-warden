@@ -1,6 +1,7 @@
 package instructions
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -151,6 +152,11 @@ func TestSmallCharges(t *testing.T) {
 			tree.scope.m = m
 			_, _ = tree.holdsName("", map[string]bool{"x": true})
 		}, 1 + 3 + 201/lookupShare},
+		{"passing directories that were not looked in", func(m *meter) {
+			tree.scope.m = m
+			tree.skipped = slices.Repeat([]string{"other/node_modules/"}, 100)
+			_, _ = tree.reachesSkipped(alternatives.program, "sub/")
+		}, 100},
 		{"a name of a task with a star", func(m *meter) {
 			_, _ = (&taskDefs{wildcards: []string{"lint-*"}}).matchesWildcard(m, "build")
 		}, 1 + len("lint-*") + len("build")},

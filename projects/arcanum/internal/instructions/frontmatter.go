@@ -33,26 +33,24 @@ type frontmatter struct {
 	limited bool
 }
 
-// patternsOf reads a field that is a YAML list or a comma-separated string. It
-// keeps at most maxPatterns globs, none longer than maxGlobBytes, and pays for
-// each text it splits and each glob it keeps. ok is false for a value of
-// another shape, and once the budget is used up; cut reports that a limit left
-// a glob out, or a value that may hold one.
+// patternsOf reads a field that is a YAML list, of a glob an item, or a
+// comma-separated string. It keeps at most maxPatterns globs, none longer than
+// maxGlobBytes, and pays for each text it splits and each glob it keeps. ok is
+// false for a value of another shape, and once the budget is used up; cut
+// reports that a limit left a glob out, or a value that may hold one.
 func patternsOf(m *meter, node *yaml.Node) (patterns []string, cut, ok bool) {
 	values, ok := scalars(m, node, maxPatterns)
 	if !ok {
 		return nil, false, false
 	}
-	cut = len(deref(node).Content) > len(values)
+	node = deref(node)
+	cut = len(node.Content) > len(values)
 	for _, value := range values {
-		if len(patterns) == maxPatterns {
-			return patterns, true, true
-		}
 		if !m.spend(len(value)) {
 			return nil, false, false
 		}
 		var left bool
-		if patterns, left, ok = keepPatterns(m, patterns, splitPatterns(value)); !ok {
+		if patterns, left, ok = keepPatterns(m, patterns, globsOf(node.Kind, value)); !ok {
 			return nil, false, false
 		}
 		cut = cut || left
@@ -78,6 +76,18 @@ func keepPatterns(m *meter, patterns, globs []string) (kept []string, cut, ok bo
 		patterns = append(patterns, pattern)
 	}
 	return patterns, cut, true
+}
+
+// globsOf are the globs in one text of a field of the kind: a text on its own
+// lists them between commas, and an item of a list is one, commas and all.
+func globsOf(kind yaml.Kind, value string) []string {
+	if kind == yaml.ScalarNode {
+		return splitPatterns(value)
+	}
+	if item := strings.TrimSpace(value); item != "" {
+		return []string{item}
+	}
+	return nil
 }
 
 // splitPatterns splits at the commas that are not inside braces.

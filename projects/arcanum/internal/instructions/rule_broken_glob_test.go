@@ -112,3 +112,49 @@ func TestASkippedDirectoryThatCannotBeKept(t *testing.T) {
 		t.Errorf("partial %v, skipped %q", tree.partial, tree.skipped)
 	}
 }
+
+// listCase is a repository with one rule whose paths are a list of the one
+// pattern, and the other files.
+func listCase(name, pattern string, want []string, others ...string) ruleCase {
+	tc := globCase(name, pattern, want, others...)
+	tc.files["code/app/.claude/rules/r.md"] = "---\npaths:\n  - '" + pattern + "'\n---\nbody\n"
+	return tc
+}
+
+// TestAGlobThatNamesADirectory: a directory named outright is what the glob is
+// for, though no file has that name.
+func TestAGlobThatNamesADirectory(t *testing.T) {
+	const file = "src/api/x.ts"
+	runRuleCases(t, KindBroken, []ruleCase{
+		globCase("a directory", "src/api", nil, file),
+		globCase("from the root", "/src/api", nil, file),
+		globCase("from here", "./src/api", nil, file),
+		globCase("a directory with literal braces", "app/{id}", nil, "app/{id}/page.tsx"),
+		globCase("no such directory", "src/web", missingGlob("src/web"), file),
+		globCase("a directory further down only", "api", missingGlob("api"), file),
+		globCase("no file in the directory", "src/api/*.go", missingGlob("src/api/*.go"), file),
+		{
+			name: "below a subdirectory",
+			files: map[string]string{
+				"code/app/sub/.claude/rules/r.md": rulePaths("src/api"),
+				"code/app/sub/src/api/x.ts":       "",
+			},
+		},
+	})
+}
+
+// TestAnItemOfAListIsOnePattern: its commas are part of it. As a tool may also
+// read it as several, it is reported only if none of those matches either.
+func TestAnItemOfAListIsOnePattern(t *testing.T) {
+	const comma = "src/a,b.ts"
+	runRuleCases(t, KindBroken, []ruleCase{
+		listCase("a file with a comma", comma, nil, comma),
+		listCase("reported once", comma, missingGlob(comma), "src/c.ts"),
+		listCase("several that all match", "src/*.ts, lib/*.go", nil, "src/a.ts", "lib/a.go"),
+		listCase("several of which one matches", "src/*.ts, lib/*.go", nil, "lib/a.go"),
+		listCase("several that match nothing", "src/*.ts, lib/*.go", missingGlob("src/*.ts, lib/*.go"), "a.md"),
+		listCase("a part that cannot be told", "!src/**, lib/*.go", nil, "a.md"),
+		listCase("a comma at the end", "src/*.ts,", missingGlob("src/*.ts,"), "a.md"),
+		globCase("a text is several", "src/*.ts, lib/*.go", missingGlob("lib/*.go"), "src/a.ts"),
+	})
+}

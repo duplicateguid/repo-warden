@@ -83,9 +83,6 @@ func TestEveryLimitIsMarkedPartial(t *testing.T) {
 		{"patterns in one text", false, rule(appRule, func(past int) string {
 			return "paths: \"" + strings.Repeat(matchingGlob+",", maxPatterns+past) + "\""
 		})},
-		{"patterns over several texts", false, rule(appRule, func(past int) string {
-			return pathsList + "  - \"" + strings.Repeat(matchingGlob+",", maxPatterns) + "\"\n" + globList(past)
-		})},
 		{"patterns of a Copilot file", false, rule(appCopilot, list(applyToList))},
 		{"length of a pattern", false, rule(appRule, long(pathsList))},
 		{"length of a Copilot pattern", false, rule(appCopilot, long(applyToList))},

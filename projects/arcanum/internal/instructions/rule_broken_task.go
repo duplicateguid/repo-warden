@@ -13,8 +13,9 @@ const maxTaskNameBytes = 128
 var (
 	// taskCommand matches "task <name>" where a command starts.
 	taskCommand = regexp.MustCompile(`(?:^\s*(?:\$\s+)?|&&\s*|\|\|\s*|;\s*)task[ \t]+([A-Za-z0-9_:][A-Za-z0-9_.:-]*)(?:[ \t;&|)]|$)`)
-	// changesDir matches a command that leaves the directory it started in.
-	changesDir = regexp.MustCompile(`(?:^|[\s;&|(])cd(?:\s|$)`)
+	// changesDir matches a command that leaves the directory it started in: cd,
+	// and pushd or popd, which move the shell's directory in the same way.
+	changesDir = regexp.MustCompile(`(?:^|[\s;&|(])(?:cd|pushd|popd)(?:\s|$)`)
 	// blockFence is a line that may open or close a fenced block: its marker and
 	// what follows it.
 	blockFence = regexp.MustCompile("^\\s*(`{3,}|~{3,})(.*)$")

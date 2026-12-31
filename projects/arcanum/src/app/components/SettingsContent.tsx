@@ -48,6 +48,7 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
 
   // General tab state
   const [terminalEmulator, setTerminalEmulator] = useState('');
+  const [editor, setEditor] = useState('');
   const [refreshInterval, setRefreshInterval] = useState(30);
   const [clusterPollInterval, setClusterPollInterval] = useState(300);
   const [serverPort, setServerPort] = useState(8420);
@@ -74,6 +75,7 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
     setLoading,
     setConfig,
     setTerminalEmulator,
+    setEditor,
     setRefreshInterval,
     setClusterPollInterval,
     setServerPort,
@@ -105,12 +107,14 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
 
   // Debounced saves for text inputs
   const debouncedTerminal = useDebounce(terminalEmulator, 800);
+  const debouncedEditor = useDebounce(editor, 800);
   const debouncedPort = useDebounce(serverPort, 800);
 
   useDebouncedConfigSaves({
     initialLoadRef,
     prevConfigRef,
     debouncedTerminal,
+    debouncedEditor,
     debouncedPort,
     saveConfig,
   });
@@ -138,6 +142,8 @@ export function SettingsContent({ animationEnabled, onAnimationToggle, animation
               clustersEnabled={clustersEnabled}
               terminalEmulator={terminalEmulator}
               setTerminalEmulator={setTerminalEmulator}
+              editor={editor}
+              setEditor={setEditor}
               agentCli={agentCli}
               copilotModel={copilotModel}
               setCopilotModel={setCopilotModel}

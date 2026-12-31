@@ -19,6 +19,7 @@ import (
 	"udit.ca/arcanum/internal/copilotmodels"
 	"udit.ca/arcanum/internal/docserver"
 	"udit.ca/arcanum/internal/familiar"
+	"udit.ca/arcanum/internal/jobs"
 	"udit.ca/arcanum/internal/notification"
 	"udit.ca/arcanum/internal/platform"
 	"udit.ca/arcanum/internal/plugin"
@@ -182,7 +183,7 @@ func newServer(d serverDeps) *Server {
 		runeManager:   plugin.NewManager(d.runesDir),
 		aspectManager: plugin.NewAspectManager(d.aspectsDir),
 		sessions:      d.sessions,
-		limiter:       NewCommandLimiter(3, 10),
+		limiter:       NewCommandLimiter(jobs.MaxCommandsPerRepo, jobs.MaxCommands),
 		locks:         repolock.New(),
 		work:          background.NewGroup(),
 		terminals:     d.terminals,

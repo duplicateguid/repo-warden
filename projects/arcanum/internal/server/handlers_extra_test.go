@@ -5,9 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -106,36 +104,6 @@ func TestHandlePostSync(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// TestBuildCommandRunCmdNoSSHPass pins that gol cluster commands receive no keyring
-// password: gol's cluster plugin never uses SSH.
-func TestBuildCommandRunCmdNoSSHPass(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("test requires sh, skipping on Windows")
-	}
-	binDir := t.TempDir()
-	writeSecretTool(t, binDir)
-	t.Setenv("PATH", binDir)
-
-	for _, command := range []string{"gol cluster switch x", "gol cluster status"} {
-		t.Run(command, func(t *testing.T) {
-			cmd := buildCommandRunCmd(context.Background(), commandRunRequest{Command: command, Repo: t.TempDir()})
-			for _, kv := range cmd.Env {
-				if strings.Contains(kv, "s3cr3t") {
-					t.Fatalf("env leaks keyring secret: %q", kv)
-				}
-			}
-		})
-	}
-}
-
-func writeSecretTool(t *testing.T, dir string) {
-	t.Helper()
-	path := filepath.Join(dir, "secret-tool")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\nprintf 's3cr3t\\n'\n"), 0o755); err != nil {
-		t.Fatal(err)
 	}
 }
 

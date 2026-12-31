@@ -78,7 +78,10 @@ This request starts nothing.
 
 ## Events
 
-When a job ends, the daemon raises a `job.ended` [notification](../../configuration/notifications/) in the `job` category, with the job's `jobId` and `state` in its `metadata`: `success` for `done`, `error` for `failed`, `warning` for `interrupted` and `info` for `cancelled`. A job that ended while no daemon ran is reported when the next one starts.
+The daemon raises at most one [notification](../../configuration/notifications/) for a job that ends, by its `kind`. A job that ended while no daemon ran is reported when the next one starts.
+
+- A `command` job raises `command.complete`, in the `command` category, as a command that runs under its request does: only if it ran for 30 seconds or more, from its `startedAt` to its `finishedAt`, with `exitCode` and `duration` in its `metadata`. The severity is `error` for an exit code other than zero, which includes `-1` for a command with none, and `info` otherwise. A command job that never started raises nothing. No `command` job raises `job.ended`.
+- A job of any other kind raises `job.ended`, in the `job` category, with its `jobId` and `state` in its `metadata`: `success` for `done`, `error` for `failed`, `warning` for `interrupted` and `info` for `cancelled`. There is no such kind yet.
 
 ## How a Job Ends
 

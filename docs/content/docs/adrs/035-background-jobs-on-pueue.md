@@ -38,7 +38,8 @@ Chosen option: **Arcanum's own pueue instance**, as the only backend. It runs on
 
 - **A file for each job is the truth**, in the configuration directory, readable by the user only, and replaced whole. pueue supervises the process and holds the output.
 - **A task is always `arc job run <id>`.** That process reads the file, does all the work and records how it goes. Nothing that a job needs runs inside the daemon.
-- **The daemon is a starter and a viewer.** It writes the file, adds the task, lists jobs, relays the log from a byte offset and cancels. While a job is unfinished it compares the files with pueue's tasks, and it says once when each has ended.
+- **The daemon is a starter and a viewer.** It writes the file, adds the task, lists jobs, relays the log from a byte offset and cancels. While a job is unfinished it compares the files with pueue's tasks.
+- **The daemon says once when a job has ended**, also for one that ended while it was down. A command job is reported as a command that runs under its request is: `command.complete`, and only if it ran for 30 seconds or more, so that running commands as jobs makes no more noise. Other kinds raise `job.ended`, in a category of their own.
 - **`pueued` is started as a transient systemd user service**, outside the daemon's unit, whose `KillMode=mixed` would otherwise kill it ([ADR 022](../022-drain-before-stopping/)). Without systemd it starts in a session of its own.
 - Commands and cantrips run in one group and agent jobs in another, so a command never waits behind an agent.
 

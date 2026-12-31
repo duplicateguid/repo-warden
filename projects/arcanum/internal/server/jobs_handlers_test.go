@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -451,35 +452,134 @@ func TestJobSeverity(t *testing.T) {
 	}
 }
 
-// The daemon says that a job ended, once it looks.
-func TestJobEndIsPublished(t *testing.T) {
-	a := newJobsAPI(t)
-	heard := make(chan notification.Notification, 4)
-	unsubscribe := a.EventBus().Subscribe(notification.SubscribeFilter{Categories: []notification.Category{notification.CategoryJob}},
-		func(e notification.Event) { heard <- e.Notification })
+// otherKind is a kind of job that is not a command: there is none yet.
+const otherKind jobs.Kind = "other"
+
+// hearEnds returns what the server says from now on about commands and jobs.
+func (a jobsAPI) hearEnds(t *testing.T) <-chan notification.Notification {
+	t.Helper()
+	heard := make(chan notification.Notification, 8)
+	unsubscribe := a.EventBus().Subscribe(notification.SubscribeFilter{
+		Categories: []notification.Category{notification.CategoryCommand, notification.CategoryJob},
+	}, func(e notification.Event) { heard <- e.Notification })
 	t.Cleanup(unsubscribe)
-	labelled := a.job(t, jobs.StateFailed, "one", "")
-	plain, err := a.store.Create(jobs.Record{Job: jobs.Job{Kind: jobs.KindCommand, State: jobs.StateDone}})
-	if err != nil {
+	return heard
+}
+
+// next returns the next notification, which arrive in the order in which they
+// were published.
+func next(t *testing.T, heard <-chan notification.Notification) notification.Notification {
+	t.Helper()
+	select {
+	case n := <-heard:
+		return n
+	case <-time.After(10 * time.Second):
+		t.Fatal("nothing was said")
+		return notification.Notification{}
+	}
+}
+
+// ended is a job that ran for ran and ended in state, recently enough to be
+// kept.
+func ended(kind jobs.Kind, state jobs.State, ran time.Duration, exitCode *int) jobs.Job {
+	started := time.Now().Add(-time.Hour).UTC()
+	return jobs.Job{
+		ID: "id", Kind: kind, State: state, RepoID: "one", Label: "git fetch",
+		StartedAt: started, FinishedAt: started.Add(ran), ExitCode: exitCode,
+	}
+}
+
+func TestPublishJobEnded(t *testing.T) {
+	zero, two := 0, 2
+	never := ended(jobs.KindCommand, jobs.StateCancelled, 0, nil)
+	never.StartedAt = time.Time{}
+	unnamed := ended(otherKind, jobs.StateDone, time.Second, &zero)
+	unnamed.Label = ""
+	command := func(severity notification.Severity, title, exitCode, duration string) *notification.Notification {
+		n := notification.New(notification.EventCommandComplete, severity, title,
+			notification.WithRepoID("one"), notification.WithMetadata("exitCode", exitCode),
+			notification.WithMetadata("duration", duration))
+		return &n
+	}
+	job := func(severity notification.Severity, title, state string) *notification.Notification {
+		n := notification.New(notification.EventJobEnded, severity, title,
+			notification.WithRepoID("one"), notification.WithMetadata(metaJobID, "id"),
+			notification.WithMetadata(metaJobState, state))
+		return &n
+	}
+	for name, tt := range map[string]struct {
+		job  jobs.Job
+		want *notification.Notification
+	}{
+		"a short command":        {job: ended(jobs.KindCommand, jobs.StateDone, longCommandThreshold-time.Second, &zero)},
+		"a short failure":        {job: ended(jobs.KindCommand, jobs.StateFailed, time.Second, &two)},
+		"one that never started": {job: never},
+		"a long command": {
+			ended(jobs.KindCommand, jobs.StateDone, longCommandThreshold, &zero),
+			command(notification.SeverityInfo, "Command completed: git fetch (30.0s)", "0", "30.0s"),
+		},
+		"a long failure": {
+			ended(jobs.KindCommand, jobs.StateFailed, time.Minute, &two),
+			command(notification.SeverityError, "Command completed: git fetch (60.0s)", "2", "60.0s"),
+		},
+		"a long command that was stopped": {
+			ended(jobs.KindCommand, jobs.StateInterrupted, time.Minute, nil),
+			command(notification.SeverityError, "Command completed: git fetch (60.0s)", "-1", "60.0s"),
+		},
+		"another kind, however short": {
+			ended(otherKind, jobs.StateFailed, time.Second, &two),
+			job(notification.SeverityError, "Job failed: git fetch", "failed"),
+		},
+		"one without a label": {unnamed, job(notification.SeveritySuccess, "Job done: other", "done")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newJobsAPI(t)
+			heard := a.hearEnds(t)
+			a.publishJobEnded(tt.job)
+			// What follows it shows that nothing else was said.
+			a.publishJobEnded(ended(otherKind, jobs.StateCancelled, 0, nil))
+			if want := tt.want; want != nil {
+				got := next(t, heard)
+				got.ID, got.Timestamp = want.ID, want.Timestamp
+				if !reflect.DeepEqual(got, *want) {
+					t.Errorf("notification = %+v, want %+v", got, *want)
+				}
+			}
+			if got := next(t, heard); got.Title != "Job cancelled: git fetch" {
+				t.Errorf("also said %+v", got)
+			}
+		})
+	}
+}
+
+// The daemon says once that a job ended, also one that ended before it looked.
+func TestJobEndIsPublishedOnce(t *testing.T) {
+	a := newJobsAPI(t)
+	heard := a.hearEnds(t)
+	add := func(job jobs.Job) string {
+		rec, err := a.store.Create(jobs.Record{Job: job})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rec.ID
+	}
+	zero := 0
+	add(ended(jobs.KindCommand, jobs.StateDone, time.Second, &zero))
+	add(ended(jobs.KindCommand, jobs.StateDone, time.Minute, &zero))
+	marker := add(ended(otherKind, jobs.StateDone, time.Second, &zero))
+	a.WatchJobs()
+	// Oldest first: the short command says nothing.
+	if got := next(t, heard); got.Type != notification.EventCommandComplete {
+		t.Errorf("first = %+v", got)
+	}
+	if got := next(t, heard); got.Type != notification.EventJobEnded || got.Metadata[metaJobID] != marker {
+		t.Errorf("second = %+v", got)
+	}
+	later := add(ended(otherKind, jobs.StateDone, time.Second, &zero))
+	if err := a.jobs.Changed(later); err != nil {
 		t.Fatal(err)
 	}
-	a.WatchJobs()
-	want := map[string][2]string{
-		labelled: {"Job failed: git status", "failed"},
-		plain.ID: {"Job done: command", "done"},
-	}
-	for range len(want) {
-		select {
-		case n := <-heard:
-			expected, ok := want[n.Metadata[metaJobID]]
-			if !ok || n.Type != notification.EventJobEnded || n.Title != expected[0] || n.Metadata[metaJobState] != expected[1] {
-				t.Errorf("notification = %+v", n)
-			}
-			if n.Metadata[metaJobID] == labelled && n.RepoID != "one" {
-				t.Errorf("repository = %q", n.RepoID)
-			}
-		case <-time.After(10 * time.Second):
-			t.Fatal("the end of a job was not said")
-		}
+	if got := next(t, heard); got.Metadata[metaJobID] != later {
+		t.Errorf("after another look = %+v", got)
 	}
 }

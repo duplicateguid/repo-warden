@@ -10,8 +10,9 @@ import type { DigestWindow, NotificationCategory, NotificationPreferences, Sever
 export const NOTIFICATION_SESSION_WAITING = 'session_waiting';
 
 /**
- * `NOTIFICATION_JOB_ENDED` is emitted when a background job ends, however it did; the
- * severity says how, and Metadata has its "jobId" and "state".
+ * `NOTIFICATION_JOB_ENDED` is emitted when a background job other than a command ends,
+ * however it did; the severity says how, and Metadata has its "jobId" and
+ * "state". A command job is reported as EventCommandComplete.
  */
 export const NOTIFICATION_JOB_ENDED = 'job.ended';
 

@@ -145,12 +145,14 @@ const (
 	EventSecurityFixComplete  EventType = "security.fix.complete"
 	EventSecurityFixFailed    EventType = "security.fix.failed"
 
-	// Command events — emitted when long-running commands complete. Failures
-	// reuse this type with an error severity rather than a separate type.
+	// Command events — emitted when long-running commands complete, also those
+	// that ran as jobs. Failures reuse this type with an error severity rather
+	// than a separate type.
 	EventCommandComplete EventType = "command.complete"
 
-	// EventJobEnded is emitted when a background job ends, however it did; the
-	// severity says how, and Metadata has its "jobId" and "state".
+	// EventJobEnded is emitted when a background job other than a command ends,
+	// however it did; the severity says how, and Metadata has its "jobId" and
+	// "state". A command job is reported as EventCommandComplete.
 	EventJobEnded EventType = "job.ended"
 
 	// System events — emitted during server lifecycle.

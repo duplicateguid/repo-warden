@@ -102,12 +102,15 @@ func TestRunCommand(t *testing.T) {
 
 func TestRunWithoutARepository(t *testing.T) {
 	r := newRunner(t)
-	input := json.RawMessage(`{"command":"git --version"}`)
+	input := json.RawMessage(`{"command":"git -c alias.x='!echo $ARCANUM_REPO_PATH' x"}`)
 	id := mustCreate(t, r.store, Record{Job: Job{Kind: KindCommand}, Input: input}).ID
 	if err := r.Run(t.Context(), id); err != nil {
 		t.Fatal(err)
 	}
 	wantState(t, r.store, id, StateDone)
+	if got := strings.TrimSpace(r.out.String()); got != os.TempDir() {
+		t.Errorf("ran in %q, want %q", got, os.TempDir())
+	}
 }
 
 // The file of a job can have been changed, or its repository dropped, since it
@@ -120,8 +123,11 @@ func TestRunChecksTheJobAgain(t *testing.T) {
 		"another command":       {Job: Job{Kind: KindCommand}, Input: json.RawMessage(`{"command":"touch pwned"}`)},
 		"input that is not one": {Job: Job{Kind: KindCommand}, Input: json.RawMessage(`7`)},
 		"another repository":    {Job: Job{Kind: KindCommand, RepoID: git.PathToID("/x")}, RepoPath: "/x", Input: command},
-		"the id of another":     {Job: Job{Kind: KindCommand, RepoID: "x"}, RepoPath: repo, Input: command},
-		"no id":                 {Job: Job{Kind: KindCommand}, RepoPath: repo, Input: command},
+		"the path for no repository": {
+			Job: Job{Kind: KindCommand, RepoID: git.PathToID("/tmp")}, RepoPath: "/tmp", Input: command,
+		},
+		"the id of another": {Job: Job{Kind: KindCommand, RepoID: "x"}, RepoPath: repo, Input: command},
+		"no id":             {Job: Job{Kind: KindCommand}, RepoPath: repo, Input: command},
 	}
 	for name, rec := range tests {
 		t.Run(name, func(t *testing.T) {

@@ -78,7 +78,7 @@ func noOutput(err error) bool {
 
 // openLog opens the output of a job's task, and starts the queue if it takes
 // that: after a reboot nothing else does for the jobs that have ended.
-func (m *Manager) openLog(ctx context.Context, id string, offset int64) (io.ReadCloser, error) {
+func (m *Manager) openLog(ctx context.Context, id string, offset int64) (io.ReadSeekCloser, error) {
 	log, err := m.queue.OpenLog(ctx, id, offset)
 	if err == nil || noOutput(err) || errors.Is(err, pueue.ErrBadOffset) {
 		return log, err

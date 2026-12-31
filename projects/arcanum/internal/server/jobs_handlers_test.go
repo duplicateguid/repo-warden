@@ -63,7 +63,7 @@ func (q *apiQueue) Remove(_ context.Context, id string) error {
 	return nil
 }
 
-func (q *apiQueue) OpenLog(_ context.Context, id string, offset int64) (io.ReadCloser, error) {
+func (q *apiQueue) OpenLog(_ context.Context, id string, offset int64) (io.ReadSeekCloser, error) {
 	if q.broken {
 		return nil, errPueue
 	}

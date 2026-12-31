@@ -27,8 +27,9 @@ const (
 
 // Watch compares the unfinished jobs with their tasks until ctx ends: at once,
 // when it is woken, and on a ticker for as long as a job is unfinished. With none
-// it asks pueue only to remove the tasks of jobs it prunes, which it does when it
-// looks, at most once every pruneEvery. Call it once.
+// it asks pueue only for the output of jobs that it saves, and to remove the tasks
+// of those it prunes, which it does when it looks, at most once every pruneEvery.
+// Call it once.
 func (m *Manager) Watch(ctx context.Context) {
 	for {
 		var next <-chan time.Time
@@ -65,10 +66,12 @@ func (m *Manager) Changed(id string) error {
 // look does what is due and returns when to look again, zero for not before
 // Watch is woken.
 func (m *Manager) look(ctx context.Context) time.Duration {
-	m.prune(ctx)
 	unfinished, err := m.reconcile(ctx)
 	// After reconciling, which ends jobs too.
+	unsaved := m.saveEnded(ctx)
 	m.announce()
+	// Last, so that a job is given to save before it goes.
+	m.prune(ctx)
 	switch {
 	case err != nil:
 		if ctx.Err() == nil {
@@ -77,8 +80,50 @@ func (m *Manager) look(ctx context.Context) time.Duration {
 		return retryEvery
 	case unfinished:
 		return watchEvery
+	case unsaved:
+		return retryEvery
 	}
 	return 0
+}
+
+// saveEnded saves the jobs that have ended and are not saved yet, in the order in
+// which they were made, and reports whether one could not be.
+func (m *Manager) saveEnded(ctx context.Context) (unsaved bool) {
+	if m.save == nil {
+		return false
+	}
+	records, err := m.store.List(Filter{States: finishedStates})
+	if err != nil {
+		m.logf("looking for jobs to save: %v", err)
+		return true
+	}
+	for _, rec := range slices.Backward(records) {
+		if !m.saveJob(ctx, rec) {
+			unsaved = true
+		}
+	}
+	return unsaved
+}
+
+// saveJob saves a job that has ended, unless it is saved already, and reports
+// whether it is. That it is saved is recorded afterwards: a daemon that stops in
+// between has the next one save the job again, which save sees.
+func (m *Manager) saveJob(ctx context.Context, rec *Record) bool {
+	if rec.Saved || m.save == nil {
+		return true
+	}
+	err := m.save(ctx, rec)
+	if err == nil {
+		_, err = m.store.Update(rec.ID, func(rec *Record) error {
+			rec.Saved = true
+			return nil
+		})
+		err = ignoreMissing(err)
+	}
+	if err != nil && ctx.Err() == nil {
+		m.logf("job %s: saving it: %v", rec.ID, err)
+	}
+	return err == nil
 }
 
 // announce tells of the jobs that have ended and that nobody was told of, in the

@@ -105,12 +105,19 @@ func Discover(ctx context.Context, opts Options) Report {
 	slices.SortFunc(report.Files, func(a, b File) int {
 		return cmp.Or(strings.Compare(a.RepoID, b.RepoID), strings.Compare(a.path, b.path))
 	})
+	report.AlwaysLoadedTokens = alwaysLoadedTokens(report.Files)
 	return report
 }
 
+// AnyToolHome reports whether the user directory of Claude Code or Copilot
+// exists, as Report.Homes would say, without looking at anything else.
+func AnyToolHome(opts Options) bool {
+	opts = opts.withDefaults()
+	return isDir(opts.ClaudeDir) || isDir(opts.CopilotDir)
+}
+
 func (c *collector) home(dir string) ToolHome {
-	info, err := os.Stat(dir)
-	return ToolHome{Found: err == nil && info.IsDir(), Dir: c.display(dir)}
+	return ToolHome{Found: isDir(dir), Dir: c.display(dir)}
 }
 
 // display shortens a path under the home directory to start with "~".

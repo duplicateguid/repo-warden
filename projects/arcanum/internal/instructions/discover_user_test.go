@@ -73,11 +73,11 @@ func TestDiscoverUserFiles(t *testing.T) {
 	f.absent(r, ".copilot/instructions/readme.md")
 
 	linked := f.file(r, ".claude/rules/style.md")
-	if linked.LinkTarget != f.path("dotfiles/style.md") || !linked.Readable() || linked.Tokens != 1 {
+	if linked.LinkTarget != "~/dotfiles/style.md" || !linked.Readable() || linked.Tokens != 1 {
 		t.Errorf("linked = %+v", linked)
 	}
 	gone := f.file(r, ".claude/rules/gone.md")
-	if gone.LinkTarget != f.path("nowhere.md") || gone.Readable() || gone.Bytes != 0 || gone.ResolvedPath() != "" {
+	if gone.LinkTarget != "~/nowhere.md" || gone.Readable() || gone.Bytes != 0 || gone.ResolvedPath() != "" {
 		t.Errorf("dangling = %+v", gone)
 	}
 	want := 0

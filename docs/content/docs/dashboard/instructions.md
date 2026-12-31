@@ -1,0 +1,105 @@
++++
+title = "Using the Instructions tab"
+description = "See which instruction files your coding agents read, fix what is wrong with them and check what is installed."
+icon = "description"
+draft = false
+toc = true
+weight = 154
+tags = ["dashboard", "familiars", "instructions", "claude", "copilot", "ai"]
++++
+
+The **Instructions/rules** tab of [Familiars](../familiars/) lists the instruction files that Claude Code and GitHub Copilot read, for you and in each tracked repository, and says what is wrong with them. Its address is `/familiars?tab=instructions`.
+
+Arcanum only reads these files. You change them in your own editor, with [Open in editor](#open-in-editor).
+
+The tab is part of Familiars, so it is gone when the `familiars` aspect is off. With the aspect on, the Familiars icon appears when `~/.claude` or `~/.copilot` exists, and is hidden when neither does. Without any Claude Code sessions, such as with only Copilot, the **Sessions** tab is empty.
+
+If you open the page's address when neither directory exists, both tabs are greyed: they say so, and show the [setup strip](#setup) with the command for each tool that is missing. Install one, run it once, then select the refresh button.
+
+## What is listed
+
+| Where | Claude Code reads | GitHub Copilot reads |
+|-------|-------------------|----------------------|
+| Your own | `~/.claude/CLAUDE.md`, `~/.claude/rules/**/*.md` | `~/.copilot/copilot-instructions.md`, `~/.copilot/instructions/**/*.instructions.md` |
+| A repository | `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `.claude/rules/**/*.md` | `CLAUDE.md`, `.claude/CLAUDE.md`, `.github/copilot-instructions.md`, `.github/instructions/**/*.instructions.md`, `AGENTS.md` |
+
+Claude Code also reads `AGENTS.md` and `.claude/AGENTS.md`, but only where no `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` is in that directory or above it, or when a `CLAUDE.md` imports it or is a symbolic link to it. Files reached by an `@path` import are listed too. `CLAUDE_CONFIG_DIR` and `COPILOT_HOME` move your two directories; under the background service, [capture the environment again](../../getting-started/service/#environment-variables) after setting them.
+
+Files in subdirectories of a repository are included. Hidden directories, other repositories, linked worktrees, and dependency and build folders such as `node_modules`, `vendor`, `target`, `dist` and `build` are not looked in. Skills, agents, hooks, MCP servers and memory files are not listed.
+
+Each file has a **Loads** value:
+
+| Loads | Meaning |
+|-------|---------|
+| Always | A session starts with it |
+| For paths | It loads when the agent works on matching files: a rule with `paths`, a Copilot file with `applyTo`, or a file in a subdirectory. A Copilot file of your own or at a repository's root with `applyTo: "**"` counts as Always |
+| Imported | Another file imports it |
+| Local | The repository's own `CLAUDE.local.md` |
+
+Token counts are estimates, the size in bytes divided by four. The page says "about", and the tables mark a figure with `~`.
+
+## Reading the page
+
+The number on the **Instructions/rules** tab is how many findings there are.
+
+At the top is a filter for each kind of finding, with how many there are of each, none included: cards in the Tarot style, pills in Ledger. Select one to see only the rows with that kind, and select it again, or **All**, to see everything. The large figure beside the filters says about how many tokens of your own instructions start every Claude session. With only Copilot set up, it counts Copilot sessions, and so does the **Tokens** column of the repositories.
+
+**Your instructions** lists your own files, with `C` for Claude Code and `Co` for Copilot. A tool that is set up without a file of your own has a **No user instructions** row. A symbolic link names the directory it leads to.
+
+**Repositories** lists every tracked repository, with its files, its Claude Code sessions of the last 30 days and what a session there starts with. A repository with no instruction file shows no token figure. Two such repositories are listed and the rest are one row, **more with no instruction file**: select it to list them, or choose a filter. Without Claude Code there is no sessions column.
+
+Rows with more findings come first. A row names one kind of finding, and `+` counts those of other kinds. Select a row, or move with the arrow keys, to see its details in the pane beside the tables. To [open a file](#the-file-dialog), select its name in **Your instructions** or in the pane. The address keeps the filter, the selected row and the open file.
+
+### When the list is read again
+
+The files are read when the tab is first opened, after a scan of your repositories, when the tracked repositories change, and when you select the refresh button. **Checked** beside it says when that was. Editing a file does not read them again, so refresh after fixing a finding.
+
+## Findings
+
+| Kind | What it means | What to do |
+|------|---------------|------------|
+| Missing | The repository has no instruction file for any tool | Add `AGENTS.md` or `CLAUDE.md`, starting with the repositories you use most |
+| Wrong tool | Claude Code ran there in the last 30 days, but only Copilot reads the repository's files | Add a `CLAUDE.md` that imports them, such as `@.github/copilot-instructions.md`. Where no `CLAUDE.md` or `CLAUDE.local.md` is in a directory above, you can move the text to `AGENTS.md` instead |
+| Broken | A file points at something that is not there | Fix or remove the reference |
+| Drift | The repository's main files differ and none imports another | Keep the shared text in one file, and have the others import it or be symbolic links to it |
+| Weight | More than 8,000 tokens of your own instructions start every session of a tool | Move text that applies to some files only into a rule with `paths` or a file with a narrower `applyTo`, or cut it |
+| Risk | A line looks like it holds a key or token | Remove it, and replace the credential: it may already be in the repository's history |
+
+**Broken** covers:
+
+- a symbolic link whose target does not exist;
+- an `@path` import of a file that does not exist;
+- in a repository, a `paths` or `applyTo` pattern that matches no file;
+- in a repository with a Taskfile, a `task <name>` in a code block or code span that it does not define. Commands that change directory first, with `cd`, are not checked.
+
+**Drift** compares `CLAUDE.md`, `.claude/CLAUDE.md`, `AGENTS.md`, `.claude/AGENTS.md` and `.github/copilot-instructions.md` at the root of a repository. One import between any two of them clears the finding, so with three or more files, check the rest yourself.
+
+**Weight** counts Claude and Copilot separately. When one file makes up over a quarter of the total, a second finding names it.
+
+**Risk** looks for the well-known shapes of AWS, GitHub, GitLab, Anthropic, Slack, Google and npm credentials, other `sk-` keys and private keys. The finding names the line, never the value. It does not find every secret.
+
+## The file dialog
+
+The dialog shows one file, read only: its tools, how it loads, its size in tokens and when it changed. **Rendered** shows the Markdown without its frontmatter, and **Source** shows the text as it is. Because the text can come from a repository, the rendered view runs no HTML, shows an image as its description instead of loading it, and links only to web addresses.
+
+For a symbolic link, the foot of the dialog names the file an edit changes. A very long file is cut, and the dialog says so. Some files are listed but their content is not shown, such as a link into a `.git` directory, or a file outside the repository that is not Markdown or text.
+
+**Esc** or the close button closes the dialog.
+
+## Open in editor
+
+**Open in editor** in the dialog opens the file in your own editor, or for a symbolic link the file it leads to. When you return to the window, the dialog reads the file again. Refresh the tab to update the findings.
+
+Set the command in **Settings → General → Editor**, or as [`editor`](../../configuration/repositories-and-sync/#editor) in the configuration file. While it is empty, Arcanum uses `$VISUAL`, then `$EDITOR`. That page describes terminal editors and the background service. The same button is on repository cards, the repository page and the Sessions tab.
+
+## Setup
+
+The strip at the foot of the tab shows which of the tools that work on instruction files are installed:
+
+- Claude Code and Copilot CLI;
+- [rung](https://github.com/duplicateguid/rung) and its skill;
+- the rules of the [agentic-dev playbook](https://github.com/duplicateguid/agentic-dev/tree/main/playbook);
+- [pueue](https://github.com/Nukesor/pueue);
+- the `claude-md-management` plugin of Claude Code.
+
+Arcanum installs nothing. For a missing one, **Copy** copies the command that installs it, and hovering over the button shows the command. Read it, run it in a terminal yourself, then refresh the tab. [Check the Setup](../../api-reference/instructions/#check-the-setup) says how each one is detected.

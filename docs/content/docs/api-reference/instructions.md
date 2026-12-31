@@ -23,6 +23,7 @@ GET /api/instructions
     "claude": { "found": true, "dir": "~/.claude" },
     "copilot": { "found": false, "dir": "~/.copilot" }
   },
+  "alwaysLoadedTokens": { "claude": 2048, "copilot": 0 },
   "files": [{
     "id": "5f2b0c9a1d3e4f60718293a4b5c6d7e8",
     "tools": ["claude", "copilot"],
@@ -49,9 +50,10 @@ GET /api/instructions
 | Field | Meaning |
 |-------|---------|
 | `homes` | Each tool's user directory, and whether it exists |
+| `alwaysLoadedTokens` | For each tool, about how many tokens of your own, user-level files start a session, a file reached by two names counted once. The `weight` finding and the tab's headline use it |
 | `files[].repoId` | Empty for one of your own, user-level files |
 | `files[].loads` | `always`, `paths` (for files that match `patterns`), `import` (another file imports it) or `local` (`CLAUDE.local.md`) |
-| `files[].linkTarget` | The file an edit changes, when this one is a symbolic link; otherwise empty |
+| `files[].linkTarget` | The file an edit changes, when this one is a symbolic link, with `~` for the home directory; otherwise empty |
 | `repos[].sessions30d` | Claude Code transcripts changed in the last 30 days. They are counted, not opened |
 | `repos[].tokens` | About how much a session there starts with, your own files included |
 | `findings[].kind` | `missing`, `wrong_tool`, `broken`, `drift`, `weight` or `risk` |
@@ -100,3 +102,27 @@ POST /api/instructions/files/:id/open
 ```
 
 Opens the file in the configured [editor](../../configuration/repositories-and-sync/#editor), or for a symbolic link the file it leads to. No body. The response, and the errors about the editor, are those of [Open in Editor](../repositories/#open-in-editor); a file that cannot be read is refused as above.
+
+## Check the Setup
+
+```
+GET /api/instructions/setup
+```
+
+```json
+[
+  { "id": "rung", "name": "rung", "state": "present", "detail": "0.5.11", "command": "" },
+  { "id": "pueue", "name": "pueue", "state": "missing", "detail": "not found", "command": "cargo install --locked pueue" }
+]
+```
+
+Which of the tools that work on instruction files are installed. It is checked on each request, and nothing is installed: `command` is for you to run.
+
+| `id` | Present when |
+|------|--------------|
+| `claude`, `copilot`, `rung`, `pueue` | The program is on the service's `PATH`. `detail` is its `--version`, given 5 seconds |
+| `rung-skill` | `skills/rung/SKILL.md` is in the user directory of each tool that has one, Claude's when neither does |
+| `playbook` | The five rules of the [agentic-dev playbook](https://github.com/duplicateguid/agentic-dev/tree/main/playbook) are in `~/.claude/rules` |
+| `claude-md-management` | The plugin is in `~/.claude/plugins/installed_plugins.json` |
+
+`CLAUDE_CONFIG_DIR` and `COPILOT_HOME` move the two user directories.

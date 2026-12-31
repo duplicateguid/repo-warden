@@ -60,8 +60,8 @@ const ALL_STATES: Familiar[] = [
 
 function state(rows: Familiar[] | null, over: Partial<FamiliarsState> = {}, available = true): FamiliarsState {
   return {
-    data: rows && { available, rows, unattached: [], counts: {} as never },
-    available,
+    data: rows && { available, toolFound: true, rows, unattached: [], counts: {} as never },
+    toolFound: true,
     loading: false,
     error: '',
     reload: vi.fn(),

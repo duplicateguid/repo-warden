@@ -183,7 +183,7 @@ func (c *collector) newFile(s *scope, path string) *File {
 func (c *collector) assign(s *scope, file *File) {
 	file.RepoID, file.ownerRoot = s.repoID, s.root
 	c.name(s, file)
-	file.LinkTarget = linkTarget(s, file)
+	file.LinkTarget = c.display(linkTarget(s, file))
 }
 
 // name sets the display name and directory: relative to the scope's root, or

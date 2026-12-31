@@ -29,6 +29,13 @@ function renderTable(props: Partial<Parameters<typeof DataTable<Row>>[0]> = {}) 
 }
 
 describe('DataTable', () => {
+  it('gives a column the width it asks for', () => {
+    renderTable({ columns: [{ ...COLUMNS[0], width: '40%' }, COLUMNS[1]] });
+    const [name, count] = screen.getAllByRole('columnheader');
+    expect(name.style.width).toBe('40%');
+    expect(count.getAttribute('style')).toBeNull();
+  });
+
   it('renders the semantic classes, headers and one row per item', () => {
     renderTable({ className: 'mt-1' });
     const table = screen.getByRole('table', { name: LABEL });

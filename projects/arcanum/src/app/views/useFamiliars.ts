@@ -59,8 +59,8 @@ export interface FamiliarStateFilterProps {
 export interface FamiliarsState {
   /** The last successful response; a failed refresh keeps it. */
   data: FamiliarsResponse | null;
-  /** True only once the server has said that there is a session registry. */
-  available: boolean;
+  /** True only once the server has said that Claude Code or Copilot is set up. */
+  toolFound: boolean;
   loading: boolean;
   error: string;
   reload: () => void;
@@ -99,5 +99,5 @@ export function useFamiliars(enabled = true): FamiliarsState {
   useLiveRefresh(FAMILIAR_LIVE_EVENTS, reload, { debounceMs: DEBOUNCE_MS, visibilityGated: true });
 
   const shown = enabled ? data : null;
-  return { data: shown, available: shown?.available === true, loading, error, reload };
+  return { data: shown, toolFound: shown?.toolFound === true, loading, error, reload };
 }

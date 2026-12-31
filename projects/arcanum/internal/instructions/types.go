@@ -94,7 +94,7 @@ type File struct {
 	Tokens     int       `json:"tokens"`
 	ModifiedAt time.Time `json:"modifiedAt"`
 	// LinkTarget is set when the file is a symlink, or is reached through one:
-	// it is the file an edit really changes.
+	// it is the file an edit really changes, with "~" for the home, to be shown.
 	LinkTarget string `json:"linkTarget"`
 
 	path     string
@@ -152,7 +152,10 @@ type ToolHome struct {
 type Report struct {
 	CheckedAt time.Time         `json:"checkedAt"`
 	Homes     map[Tool]ToolHome `json:"homes"`
-	Files     []File            `json:"files"`
-	Repos     []Repo            `json:"repos"`
-	Findings  []Finding         `json:"findings"`
+	// AlwaysLoadedTokens estimates, for each tool, the user-level text its
+	// sessions start with, a file reached by two names counted once.
+	AlwaysLoadedTokens map[Tool]int `json:"alwaysLoadedTokens"`
+	Files              []File       `json:"files"`
+	Repos              []Repo       `json:"repos"`
+	Findings           []Finding    `json:"findings"`
 }

@@ -62,7 +62,7 @@ func TestBrokenLinksAndImports(t *testing.T) {
 		{
 			name:  "dangling link",
 			links: map[string]string{"code/app/CLAUDE.md": "nowhere.md"},
-			want:  []string{"CLAUDE.md is a symlink to $HOME/code/app/nowhere.md, which does not exist."},
+			want:  []string{"CLAUDE.md is a symlink to ~/code/app/nowhere.md, which does not exist."},
 		},
 		{
 			name:  "link to a file",

@@ -44,7 +44,7 @@ const data = (rows: Familiar[] = [a, b, c, busy], unattached: Familiar[] = [loos
 });
 
 const reload = vi.fn();
-const state = (response: FamiliarsResponse): FamiliarsState => ({ data: response, available: true, loading: false, error: '', reload });
+const state = (response: FamiliarsResponse): FamiliarsState => ({ data: response, toolFound: true, loading: false, error: '', reload });
 
 /** The address, and the app's own use of Escape. */
 function Address() {

@@ -30,7 +30,7 @@ export interface InstructionFile {
   modifiedAt: string;
   /**
    * `linkTarget` is set when the file is a symlink, or is reached through one:
-   * it is the file an edit really changes.
+   * it is the file an edit really changes, with "~" for the home, to be shown.
    */
   linkTarget: string;
 }
@@ -66,6 +66,11 @@ export interface InstructionToolHome {
 export interface InstructionsReport {
   checkedAt: string;
   homes: Record<InstructionTool, InstructionToolHome>;
+  /**
+   * `alwaysLoadedTokens` estimates, for each tool, the user-level text its
+   * sessions start with, a file reached by two names counted once.
+   */
+  alwaysLoadedTokens: Record<InstructionTool, number>;
   files: InstructionFile[];
   repos: InstructionRepo[];
   findings: InstructionFinding[];
@@ -79,4 +84,21 @@ export interface InstructionFileContent {
    * 256 KB.
    */
   truncated: boolean;
+}
+
+/** `InstructionSetupState` says whether a part of the setup is there. */
+export type InstructionSetupState = 'present' | 'missing';
+
+/** `InstructionSetupRow` is one part of the setup. */
+export interface InstructionSetupRow {
+  id: string;
+  name: string;
+  state: InstructionSetupState;
+  /** `detail` is the version found, or what is missing. */
+  detail: string;
+  /**
+   * `command` installs a missing part; empty for one that is present. The user
+   * runs it: nothing here does.
+   */
+  command: string;
 }

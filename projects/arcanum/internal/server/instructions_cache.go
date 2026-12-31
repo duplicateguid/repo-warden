@@ -48,6 +48,8 @@ type instructionsCache struct {
 	// options says where the user's own files are. The repositories are added
 	// for each build.
 	options func() (instructions.Options, error)
+	// setupOptions says where the setup is looked for.
+	setupOptions func() (instructions.SetupOptions, error)
 	// timeout bounds each build.
 	timeout time.Duration
 
@@ -60,7 +62,10 @@ type instructionsCache struct {
 }
 
 func newInstructionsCache() *instructionsCache {
-	return &instructionsCache{options: instructions.DefaultOptions, timeout: instructionsBuildTimeout}
+	return &instructionsCache{
+		options: instructions.DefaultOptions, setupOptions: instructions.DefaultSetupOptions,
+		timeout: instructionsBuildTimeout,
+	}
 }
 
 // covering returns the build whose report covers exactly the repositories at

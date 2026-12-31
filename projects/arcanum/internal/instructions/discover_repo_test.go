@@ -128,7 +128,7 @@ func TestLinkedClaudeFile(t *testing.T) {
 	if got := f.file(r, "code/app/AGENTS.md"); !slices.Equal(got.Tools, bothTools) || got.LoadedAtStart(ToolClaude) {
 		t.Errorf("AGENTS.md = %v", got.Tools)
 	}
-	if got := f.file(r, "code/app/CLAUDE.md").LinkTarget; got != f.path("code/app/AGENTS.md") {
+	if got := f.file(r, "code/app/CLAUDE.md").LinkTarget; got != "~/code/app/AGENTS.md" {
 		t.Errorf("link target = %q", got)
 	}
 	if got := r.Repos[0].Tokens; got[ToolClaude] != 2 || got[ToolCopilot] != 2 {

@@ -27,8 +27,10 @@ type scope struct {
 	// listed, and later the imports of other owners' files, which come last.
 	placed []placement
 	later  []reference
-	// entries counts what the walks of rules directories have visited.
+	// entries counts what the walks of rules directories have visited, except in
+	// the directories outside the scope, which outside is for.
 	entries int
+	outside outside
 	// imports counts the imports that were followed, foreignImports those of
 	// them that lead to files of other owners, and foreignFiles such files.
 	imports, foreignImports, foreignFiles int
@@ -73,7 +75,8 @@ type collector struct {
 	// files are the files found, each once whoever reaches it, with what does
 	// not depend on that.
 	files map[string]*File
-	// maxEntries caps the entries the rules walks of one scope visit,
+	// maxEntries caps the entries the rules walks of one scope visit, and again
+	// those they visit outside it,
 	// maxImports the imports that are followed for one scope, and maxFiles the
 	// files that are recorded for it. budget is the work done for one scope.
 	maxEntries int
@@ -94,14 +97,9 @@ type collector struct {
 	resolvedHome string
 	// toolDirs are the tools' user directories with symlinks followed.
 	toolDirs []string
-	// m is the meter of the scope whose files are being looked at, and w follows
-	// its paths. gitRoots, repos and holders remember what gitRoot, repoOf and
-	// holder found, by directory. All of them start anew with each scope.
-	m        *meter
-	w        *walker
-	gitRoots map[string]string
-	repos    map[string]string
-	holders  map[string]string
+	// lookups are those of the scope whose files are being looked at. They start
+	// anew with each scope.
+	lookups
 	// trusts numbers the rights met in the scope: see trustID.
 	trusts map[trustStep]int
 	// clock replaces the clock of the scopes' meters, in tests.
@@ -145,14 +143,9 @@ func newCollector(ctx context.Context, opts Options) *collector {
 // out of budget may have remembered wrongly.
 func (c *collector) begin(s *scope) {
 	c.cur = s
-	s.meter = newMeter(c.budget)
-	if c.clock != nil {
-		s.meter.clock = c.clock
-	}
-	c.m = s.meter
-	c.w = newWalker(c.m)
-	c.w.note = c.noteLink
-	c.gitRoots, c.repos, c.holders = map[string]string{}, map[string]string{}, map[string]string{}
+	c.lookups = c.newLookups(c.budget)
+	s.meter = c.m
+	s.outside = outside{lookups: c.newLookups(c.budget / outsideShare)}
 	c.trusts = map[trustStep]int{}
 }
 

@@ -36,19 +36,21 @@ Chosen option: **a clock in the count, a partial report, and records that only t
 - **A budget is also a limit on time.** Each budget of units gets 100 nanoseconds a unit on the clock and ends when that is over, whatever was counted. A rate that is too low now costs a repository part of its own listing, not everyone's report. The count stays: it bounds memory, and it is what tests check, since a count does not vary from run to run.
 - **Out of time means partial, not failed.** A repository whose listing or rules were cut short has `partial` set in the response. When the minute is over every repository has, those looked through included, since not every rule has seen them; the ones not reached are listed with no files. The dashboard says so under the repository's name. The rules that conclude from which files were listed (Missing, Wrong Tool and Drift) say nothing of a repository whose listing was cut short, and no glob or task is reported against files that were not all looked at.
 - **Only the owner of a file decides what is said of it.** A repository that imports or links to a file of another repository, or of the user, follows it with its own rights and budget, and changes nothing in that file's record. It lists as its own only the files it holds. [ADR 031](../031-per-scope-view-of-instruction-files/) says how.
+- **What a link leads to outside a repository has a count of its own, and marks nothing.** A directory of rules may be a link to one in the home. Its entries, work and time are counted apart, since a `partial` that depended on them would tell how many entries a directory of the repository's choice has. The alternative, to mark it and document the leak, was rejected: such a list is cut only past 10,000 entries, while the leak was open to every repository.
 - **No path over 1,024 bytes is looked at.** A repository in which the report comes to one is partial. The cost of most steps grows with the length of the path, so a short limit keeps every step cheap.
 
 ### Positive Consequences
 
 - The time one repository can take no longer depends on every rate being right.
 - A report is never withheld from all repositories because of one.
-- The API and the dashboard show which repositories are incomplete; before, only the server's log did. A few limits are not shown: on a single pattern or Taskfile, which cost a finding, and on the depth of imports, which leaves the files further down unlisted. The API page names them.
+- The API and the dashboard show which repositories are incomplete; before, only the server's log did. A few limits are not shown: on a single pattern or Taskfile, which cost a finding, on the depth of imports, which leaves the files further down unlisted, and on directories of rules outside the repository. The API page names them.
 
 ### Negative Consequences
 
 - The response has two new fields, `repos[].partial` and `userPartial`.
 - A repository with a path over 1,024 bytes, outside the directories that are not looked in, is always partial.
 - The clock is read between steps, so one file-system call that hangs is not interrupted.
+- A rule past a limit in a directory outside the repository is missing without a sign, and a repository with no other instruction file is then said to have none.
 - A partial report is cached like a full one, until the next scan or refresh.
 - Several repositories that each use all of their time can still use up the minute; the whole report is then partial.
 

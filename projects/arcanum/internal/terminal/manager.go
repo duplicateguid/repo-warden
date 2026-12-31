@@ -27,9 +27,20 @@ func NewManager(maxIdle time.Duration) *Manager {
 	return m
 }
 
-// Create starts a new session and registers it.
+// Create starts a new session with the user's shell and registers it.
 func (m *Manager) Create(repoPath string, cols, rows uint16) (*Session, error) {
 	sess, err := NewSession(repoPath, cols, rows)
+	return m.register(sess, err)
+}
+
+// CreateCommand starts a new session that runs command and registers it. The
+// caller chooses the program: nothing about it may come from a request.
+func (m *Manager) CreateCommand(command Command, repoPath string, cols, rows uint16) (*Session, error) {
+	sess, err := NewCommandSession(command, repoPath, cols, rows)
+	return m.register(sess, err)
+}
+
+func (m *Manager) register(sess *Session, err error) (*Session, error) {
 	if err != nil {
 		return nil, err
 	}

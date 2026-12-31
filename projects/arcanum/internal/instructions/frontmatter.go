@@ -79,7 +79,7 @@ func parseFrontmatter(data []byte) frontmatter {
 // readFrontmatter reads the frontmatter of the file at path, if it may be read.
 func (c *collector) readFrontmatter(s *scope, path string) frontmatter {
 	resolved := resolve(path)
-	if !c.mayServe(s, resolved) {
+	if !c.mayServe(s, path, resolved) {
 		return frontmatter{}
 	}
 	data, _, err := readCapped(resolved)

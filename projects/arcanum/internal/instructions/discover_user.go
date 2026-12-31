@@ -1,29 +1,23 @@
 package instructions
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 )
 
-const (
-	// maxRuleDepth bounds the walk of a rules directory.
-	maxRuleDepth = 8
-	matchAll     = "**"
-)
+const matchAll = "**"
 
 // discoverUser records the user-level files of both tools and returns their
 // scope, whose start sets every repository's sessions share.
 func (c *collector) discoverUser() *scope {
 	claude := newScope(c.opts.ClaudeDir, "")
 	c.addInstructions(claude, filepath.Join(c.opts.ClaudeDir, claudeFileName), always(ToolClaude))
-	for _, path := range markdownFiles(filepath.Join(c.opts.ClaudeDir, rulesDirName), markdownSuffix) {
+	for _, path := range c.markdownFiles(claude, filepath.Join(c.opts.ClaudeDir, rulesDirName), markdownSuffix) {
 		c.addInstructions(claude, path, c.ruleEntry(claude, path, ""))
 	}
 	copilot := newScope(c.opts.CopilotDir, "")
 	c.addInstructions(copilot, filepath.Join(c.opts.CopilotDir, copilotFileName), always(ToolCopilot))
-	for _, path := range markdownFiles(filepath.Join(c.opts.CopilotDir, instructionsDirName), instructionsSuffix) {
+	for _, path := range c.markdownFiles(copilot, filepath.Join(c.opts.CopilotDir, instructionsDirName), instructionsSuffix) {
 		c.add(copilot, path, c.applyToEntry(copilot, path, ""))
 	}
 	for tool, ids := range copilot.start {
@@ -71,34 +65,4 @@ func placed(e entry, dir string) entry {
 		return e
 	}
 	return onDemand([]string{dir + "/" + matchAll}, e.tools...)
-}
-
-// markdownFiles lists the files with the suffix under dir, following symlinked
-// directories once each.
-func markdownFiles(dir, suffix string) []string {
-	var files []string
-	seen := map[string]bool{}
-	var walk func(dir string, depth int)
-	walk = func(dir string, depth int) {
-		resolved := resolve(dir)
-		if depth > maxRuleDepth || resolved == "" || seen[resolved] {
-			return
-		}
-		seen[resolved] = true
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			return
-		}
-		for _, e := range entries {
-			path := filepath.Join(dir, e.Name())
-			switch {
-			case isDir(path):
-				walk(path, depth+1)
-			case strings.HasSuffix(e.Name(), suffix) && present(path):
-				files = append(files, path)
-			}
-		}
-	}
-	walk(dir, 0)
-	return files
 }

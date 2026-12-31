@@ -1,14 +1,15 @@
 package instructions
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 )
 
-// textExtensions are the files a repository may link or import from outside
-// itself and still have their content served.
+// textExtensions are the files whose content is served when they are the
+// user's, or a repository links or imports them from outside itself.
 var textExtensions = []string{markdownSuffix, ".markdown", ".mdc", ".txt"}
 
 // scope is where a file was found: the user's directories, or one repository.
@@ -22,6 +23,8 @@ type scope struct {
 	start map[Tool]map[string]bool
 	// own lists the IDs of the files that belong to the repository.
 	own map[string]bool
+	// entries counts what the walks of rules directories have visited.
+	entries int
 }
 
 func newScope(root, repoID string) *scope {
@@ -53,12 +56,16 @@ func onDemand(patterns []string, tools ...Tool) entry {
 }
 
 type collector struct {
+	// ctx ends the walks of one Discover call, which the collector lives for.
+	ctx   context.Context
 	opts  Options
 	files map[string]*File
+	// maxEntries caps the entries the rules walks of one scope visit.
+	maxEntries int
 }
 
-func newCollector(opts Options) *collector {
-	return &collector{opts: opts, files: map[string]*File{}}
+func newCollector(ctx context.Context, opts Options) *collector {
+	return &collector{ctx: ctx, opts: opts, files: map[string]*File{}, maxEntries: maxRuleEntries}
 }
 
 // present reports whether there is a file, or a link even to nothing, at path.
@@ -76,13 +83,16 @@ func isDir(path string) bool {
 }
 
 // add records the file at path, or merges how e loads it into the record there
-// is. A placement of its own takes precedence over having been imported.
+// is. A placement of its own takes precedence over having been imported, and a
+// repository takes over a file of its own that was reached by import before.
 func (c *collector) add(s *scope, path string, e entry) *File {
 	id := fileID(path)
 	file, ok := c.files[id]
 	if !ok {
 		file = c.newFile(s, path)
 		c.files[id] = file
+	} else if c.claims(s, file) {
+		c.assign(s, file)
 	}
 	if file.Loads == "" || file.Loads == LoadsImport && e.loads != LoadsImport {
 		file.Loads = e.loads
@@ -110,26 +120,49 @@ func union(have, more []Tool) []Tool {
 	return have
 }
 
+// claims reports whether the scope's repository takes file from whoever reached
+// it first by import: it holds the file, and the owner either does not or is a
+// repository around it. The tools' user directories stay the user's.
+func (c *collector) claims(s *scope, file *File) bool {
+	if s.repoID == "" || s.repoID == file.RepoID || file.Loads != LoadsImport {
+		return false
+	}
+	if _, ok := within(s.root, file.path); !ok {
+		return false
+	}
+	for _, dir := range []string{c.opts.ClaudeDir, c.opts.CopilotDir} {
+		if _, ok := within(dir, file.path); ok {
+			return false
+		}
+	}
+	_, held := within(file.ownerRoot, file.path)
+	return !held || len(s.root) > len(file.ownerRoot)
+}
+
 func (c *collector) newFile(s *scope, path string) *File {
 	file := &File{
 		ID:       fileID(path),
 		Tools:    []Tool{},
-		RepoID:   s.repoID,
 		Patterns: []string{},
 		path:     path,
 		resolved: resolve(path),
 	}
+	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+		file.Bytes = info.Size()
+		file.Tokens = int(info.Size() / bytesPerToken)
+		file.ModifiedAt = info.ModTime()
+		file.regular = true
+	}
+	c.assign(s, file)
+	return file
+}
+
+// assign makes file the scope's: its repository, names and whether it is read.
+func (c *collector) assign(s *scope, file *File) {
+	file.RepoID, file.ownerRoot = s.repoID, s.root
 	c.name(s, file)
 	file.LinkTarget = linkTarget(s, file)
-	info, err := os.Stat(path)
-	if err != nil || !info.Mode().IsRegular() {
-		return file
-	}
-	file.Bytes = info.Size()
-	file.Tokens = int(info.Size() / bytesPerToken)
-	file.ModifiedAt = info.ModTime()
-	file.readable = c.mayServe(s, file.resolved)
-	return file
+	file.readable = file.regular && c.mayServe(s, file.path, file.resolved)
 }
 
 // name sets the display name and directory: relative to the scope's root, or
@@ -165,24 +198,41 @@ func linkTarget(s *scope, file *File) string {
 	return target
 }
 
-// mayServe keeps a repository from exposing files through a link or an import:
-// outside itself it reaches only text files under the home or the tools' own
-// directories. The user's own files may lead anywhere.
-func (c *collector) mayServe(s *scope, resolved string) bool {
-	if resolved == "" {
+// mayServe keeps links and imports from exposing other files. A repository
+// reads any file inside itself; everything else, and every file of the user's,
+// has to be a text file, which a repository reaches only under the home or the
+// tools' own directories. Nothing in a .git directory is read.
+func (c *collector) mayServe(s *scope, path, resolved string) bool {
+	if resolved == "" || inGitDir(path) || inGitDir(resolved) {
 		return false
 	}
-	if s.repoID == "" {
-		return true
-	}
-	if _, ok := within(s.resolvedRoot, resolved); ok {
-		return true
+	if s.repoID != "" {
+		if _, ok := within(s.resolvedRoot, resolved); ok {
+			return true
+		}
 	}
 	if !slices.Contains(textExtensions, strings.ToLower(filepath.Ext(resolved))) {
 		return false
 	}
+	return s.repoID == "" || c.reachable(s, resolved)
+}
+
+// reachable reports whether resolved is under the scope's root, the home or one
+// of the tools' own directories.
+func (c *collector) reachable(s *scope, resolved string) bool {
+	if _, ok := within(s.resolvedRoot, resolved); ok {
+		return true
+	}
 	return slices.ContainsFunc([]string{c.opts.Home, c.opts.ClaudeDir, c.opts.CopilotDir}, func(dir string) bool {
 		_, ok := within(resolve(dir), resolved)
 		return ok
+	})
+}
+
+// inGitDir reports whether path is, or is inside, a .git directory, whose config
+// can hold a token. Case is ignored, as some file systems ignore it.
+func inGitDir(path string) bool {
+	return slices.ContainsFunc(strings.Split(filepath.ToSlash(path), "/"), func(part string) bool {
+		return strings.EqualFold(part, gitName)
 	})
 }

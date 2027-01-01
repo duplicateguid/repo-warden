@@ -1,11 +1,15 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Job } from '../../api/client';
-import { job, REPOS, RUNTIME } from './jobsFixture';
+import { ENDED, job, REPOS, RUNTIME, sessionJob } from './jobsFixture';
 import { ALL_JOBS_LABEL, JobsTray } from './JobsTray';
 
-const mocks = vi.hoisted(() => ({ jobs: vi.fn() }));
+const mocks = vi.hoisted(() => ({ jobs: vi.fn(), ask: vi.fn() }));
+vi.mock('./sessionDock', async (original) => {
+  const real = await original<typeof import('./sessionDock')>();
+  return { ...real, useShowSession: () => mocks.ask };
+});
 vi.mock('./jobStore', () => ({ useJobs: () => mocks.jobs() }));
 
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
@@ -18,11 +22,11 @@ function Where() {
   return <span data-testid="where">{pathname + search}</span>;
 }
 
-function renderTray(jobs: Job[], linked = true, runtime: typeof RUNTIME | null = RUNTIME) {
+function renderTray(jobs: Job[], linked = true, runtime: typeof RUNTIME | null = RUNTIME, waiting?: ReadonlySet<string>) {
   mocks.jobs.mockReturnValue({ jobs, runtime });
   return render(
     <MemoryRouter>
-      <JobsTray repos={REPOS} linked={linked} />
+      <JobsTray repos={REPOS} linked={linked} waiting={waiting} />
       <Where />
     </MemoryRouter>,
   );
@@ -74,5 +78,45 @@ describe('JobsTray', () => {
     fireEvent.click(screen.getByRole('menuitem'));
     expect(screen.getByTestId('where').textContent).toBe('/');
     expect(screen.getByRole('menu')).toBeInTheDocument();
+  });
+
+  const endedNow = (change: Partial<Job> = {}) => sessionJob({ ...ENDED, finishedAt: ago(1000), ...change });
+  it.each([
+    { what: 'a running session', jobs: [sessionJob()], label: 'Open terminal: Claude in golem', action: 'open' },
+    { what: 'a session that has just ended', jobs: [endedNow()], label: 'Resume: Claude in golem', action: 'resume' },
+  ])('asks for the terminal of $what', ({ jobs, label, action }) => {
+    renderTray(jobs);
+    open();
+    fireEvent.click(screen.getByRole('menuitem', { name: label }));
+    expect(mocks.ask).toHaveBeenCalledExactlyOnceWith(action, jobs[0]);
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it.each([
+    { what: 'an ended session of Copilot', jobs: [endedNow({ session: { tool: 'copilot', kind: 'work' } })], linked: true },
+    { what: 'a command', jobs: [running], linked: true },
+    { what: 'a session without the Familiars page', jobs: [sessionJob()], linked: false },
+  ])('offers no terminal for $what', ({ jobs, linked }) => {
+    renderTray(jobs, linked);
+    open();
+    expect(screen.queryByRole('menuitem', { name: /^(Open terminal|Resume)/ })).toBeNull();
+  });
+
+  it('says which session waits for the user', () => {
+    renderTray([sessionJob()], true, RUNTIME, new Set(['s1']));
+    open();
+    expect(screen.getAllByRole('menuitem')[0]).toHaveTextContent('Claude in golemagent · golem · needs you');
+  });
+
+  it('takes a job off once it is no longer new', () => {
+    vi.useFakeTimers();
+    try {
+      renderTray([justDone]);
+      expect(button()).not.toBeNull();
+      act(() => vi.advanceTimersByTime(5 * 60_000));
+      expect(button()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

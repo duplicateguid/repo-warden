@@ -1,19 +1,26 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
+import type { Job } from '../../api/client';
 import {
+  canResumeJob,
   commandSlotsInUse,
   elapsed,
   formatDuration,
   isUnfinished,
+  jobLook,
   JUST_ENDED_MS,
   justEnded,
+  kindText,
   matchesFilter,
+  needsYou,
+  pullRequestName,
   splitJobs,
   stateText,
   targetName,
   timeText,
+  unfinishedOf,
 } from './jobModel';
-import { job, REPOS } from './jobsFixture';
+import { ENDED, fixJob, job, REPOS, sessionJob } from './jobsFixture';
 
 const END = Date.parse('2026-01-01T10:03:10Z');
 const unfinished = { finishedAt: undefined } as const;
@@ -100,5 +107,83 @@ describe('jobModel', () => {
     { repoId: undefined, want: '—' },
   ])('names the target of $repoId as $want', ({ repoId, want }) => {
     expect(targetName(job({ repoId }), REPOS)).toBe(want);
+  });
+
+  const WAITING = new Set(['s1']);
+  it.each([
+    { what: 'a running session that waits', one: sessionJob(), want: true },
+    { what: 'a session that does not wait', one: sessionJob({ session: { tool: 'claude', kind: 'work', id: 's2' } }), want: false },
+    { what: 'a session without an id', one: sessionJob({ session: { tool: 'copilot', kind: 'work' } }), want: false },
+    { what: 'an ended session', one: sessionJob(ENDED), want: false },
+    { what: 'a command', one: job({ state: 'running' }), want: false },
+  ])('needs you for $what: $want', ({ one, want }) => {
+    expect(needsYou(one, WAITING)).toBe(want);
+    expect(matchesFilter(one, 'needs-you', WAITING)).toBe(want);
+    expect(stateText(one, WAITING) === 'needs you').toBe(want);
+    expect(jobLook(one, WAITING) === 'needs-you').toBe(want);
+  });
+
+  it.each([
+    { kind: 'command', agent: false, text: 'command' },
+    { kind: 'cantrip', agent: false, text: 'cantrip' },
+    { kind: 'session', agent: true, text: 'agent' },
+    { kind: 'fix', agent: true, text: 'agent' },
+  ] as const)('calls a $kind $text', ({ kind, agent, text }) => {
+    expect(matchesFilter(job({ kind }), 'agent')).toBe(agent);
+    expect(kindText(job({ kind }))).toBe(text);
+  });
+
+  it.each([
+    { state: 'done', look: 'done', text: 'ended' },
+    // How most of them end: the user ends them.
+    { state: 'cancelled', look: 'done', text: 'ended' },
+    { state: 'failed', look: 'failed', text: 'failed' },
+    { state: 'interrupted', look: 'interrupted', text: 'interrupted' },
+    { state: 'running', look: 'running', text: 'running' },
+  ] as const)('reads a $state session as $text', ({ state, look, text }) => {
+    const one = sessionJob({ state });
+    expect(jobLook(one)).toBe(look);
+    expect(stateText(one)).toBe(text);
+  });
+
+  const PR = 'https://github.com/o/r/pull/88';
+  it.each<{ change: Partial<Job>; want: string }>([
+    { change: {}, want: 'step 3 of 6: agent' },
+    { change: { state: 'queued', steps: [], fix: undefined }, want: 'queued' },
+    { change: { state: 'running', steps: [] }, want: 'running' },
+    { change: { state: 'failed' }, want: 'failed at step 3: agent' },
+    { change: { state: 'failed', steps: [], exitCode: 1 }, want: 'failed · exit 1' },
+    { change: { ...ENDED, fix: { step: 6, prUrl: PR } }, want: 'draft PR 88' },
+    { change: ENDED, want: 'done · nothing changed' },
+    { change: { state: 'cancelled' }, want: 'cancelled' },
+  ])('reads a fix as $want', ({ change, want }) => {
+    expect(stateText(fixJob(change))).toBe(want);
+  });
+
+  it.each([
+    { url: PR, want: 'PR 88' },
+    { url: `${PR}/`, want: 'PR 88' },
+    { url: 'https://example.com/changes', want: 'pull request' },
+  ])('names $url $want', ({ url, want }) => {
+    expect(pullRequestName(url)).toBe(want);
+  });
+
+  const ended = sessionJob(ENDED);
+  it.each([
+    { what: 'an ended session of Claude', one: ended, jobs: [ended], want: true },
+    { what: 'a running one', one: sessionJob(), jobs: [], want: false },
+    { what: 'one of Copilot', one: sessionJob({ ...ENDED, session: { tool: 'copilot', kind: 'work', id: 's1' } }), jobs: [], want: false },
+    { what: 'one without an id', one: sessionJob({ ...ENDED, session: { tool: 'claude', kind: 'work' } }), jobs: [], want: false },
+    { what: 'one that another job runs again', one: ended, jobs: [sessionJob({ id: 'again' }), ended], want: false },
+    { what: 'one whose other job has ended too', one: ended, jobs: [sessionJob({ ...ENDED, id: 'again' }), ended], want: true },
+    { what: 'a command', one: job(), jobs: [], want: false },
+  ])('can resume $what: $want', ({ one, jobs, want }) => {
+    expect(canResumeJob(one, jobs)).toBe(want);
+  });
+
+  it('counts the jobs of a kind that have not ended', () => {
+    const jobs = [sessionJob(), sessionJob({ state: 'queued' }), ended, fixJob()];
+    expect(unfinishedOf(jobs, 'session')).toBe(2);
+    expect(unfinishedOf(jobs, 'fix')).toBe(1);
   });
 });

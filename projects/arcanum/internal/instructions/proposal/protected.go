@@ -82,7 +82,7 @@ func treeTargets(root, tree string) ([]string, error) {
 	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
 		return []string{dir}, nil
 	case err != nil:
-		return nil, refused("%v", err)
+		return nil, untold("what a protected directory of a tool links to: %v", err)
 	}
 	targets := []string{dir}
 	for _, name := range names {

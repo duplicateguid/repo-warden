@@ -1,8 +1,6 @@
 package proposal
 
 import (
-	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 )
@@ -37,8 +35,7 @@ func (a *area) protectedInProject(root, real string) error {
 		err = reach.err
 	}
 	if err != nil {
-		return refused("it cannot be told whether %s is a skill or an agent of its repository too: %v",
-			a.env.Display(real), err)
+		return untold("whether %s is a skill or an agent of its repository too: %v", a.env.Display(real), err)
 	}
 	for _, key := range keys {
 		if by, ok := reach.by[key]; ok {
@@ -67,39 +64,6 @@ func (a *area) projectReach(root string) projectReach {
 	}
 	a.projects[root] = reach
 	return reach
-}
-
-// keysAbove are the keys of the file real, which has no links in its path, and of
-// every directory above it. Each also has those that a link made before it was
-// there, or one that spells it in another way, can have for it.
-func keysAbove(real string) ([]placeKey, error) {
-	var keys []placeKey
-	var rest []string // the names below path
-	for path := real; ; path = filepath.Dir(path) {
-		info, err := os.Lstat(path)
-		if ignoreMissing(err) != nil {
-			return nil, err
-		}
-		if err == nil {
-			keys = append(keys, keysFrom(info, rest)...)
-		}
-		if path == filepath.Dir(path) {
-			return keys, nil
-		}
-		rest = slices.Insert(rest, 0, filepath.Base(path))
-	}
-}
-
-// keysFrom are the keys of the directory that info describes, and of each of the
-// names below it, which are one in the other.
-func keysFrom(info fs.FileInfo, names []string) []placeKey {
-	key := keyOf(info)
-	keys := []placeKey{key}
-	for _, name := range names {
-		key = key.below(name)
-		keys = append(keys, key)
-	}
-	return keys
 }
 
 // within reports whether path is dir or below it.

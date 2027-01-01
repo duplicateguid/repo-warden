@@ -128,7 +128,7 @@ func TestW1_ProjectLinks_Allowed(t *testing.T) {
 		{".claude/skills", "../skills"}, {"skills/foo", "../tools/foo"}, {"tools/foo/SKILL.md", "../../docs/foo.md"},
 		{".claude/agents/r.md", "../../prompts/reviewer.md"}, {".agents/skills/gone", "../../gone"},
 		{".github/agents", "agents"}, {".github/skills/a", "b"}, {".github/skills/b", "a"},
-		{".claude/commands/x.md", "../../docs/foo.md/x.md"}, {".claude/hooks/x", "../../gone/../docs"},
+		{".claude/commands/x.md", "../../docs/foo.md/x.md"}, {".claude/hooks/x", "../../gone/../docs/foo.md"},
 		{".claude/rules", "../shared/rules"}, {".claude/memory/notes", "../../shared/notes"},
 	}
 	tests := []struct{ name, real, named string }{
@@ -207,6 +207,145 @@ func TestW1_ProjectLinks_ToWhatIsNotThere(t *testing.T) {
 			_, err := f.store.Undo(p.ID, f.env())
 			wantErr(t, err, ErrRefused)
 			f.holds(rel, "")
+		})
+	}
+}
+
+// A directory that a link passes through can be made by the write itself.
+func TestW1_ProjectLinks_ThroughWhatIsNotThere(t *testing.T) {
+	tests := []struct {
+		name, rel, gone string
+		links           []projectLink
+	}{
+		{"out of it and back", "prompts/r.md", "prompts", []projectLink{{".claude/agents/r.md", "../../prompts/../prompts/r.md"}}},
+		{"two deep", "a/b/r.md", "a", []projectLink{{".claude/agents/r.md", "../../a/b/../../a/b/r.md"}}},
+		{"then through a link", "prompts/r.md", "prompts",
+			[]projectLink{{".claude/agents/r.md", "../../prompts/../alias/r.md"}, {"alias", "prompts"}}},
+		{"a tool's directory", ".claude/CLAUDE.md", ".claude", []projectLink{{".agents/skills/x", "../../.claude/../.claude/CLAUDE.md"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			rel := path.Join("code/app", tt.rel)
+			f.write(rel, oldText)
+			if path.Base(rel) != claudeFileName {
+				f.imported("code/app", rel)
+			}
+			p := f.create(appID, f.removal(rel))
+			f.apply(p.ID)
+			f.remove(path.Join("code/app", tt.gone))
+			f.projectLinks("code/app", tt.links)
+			_, err := f.store.Undo(p.ID, f.env())
+			wantErr(t, err, ErrRefused)
+			f.holds(rel, "")
+		})
+	}
+	t.Run("a new rule", func(t *testing.T) {
+		f := newFixture(t)
+		f.mkdir("dots/claude")
+		f.remove(".claude")
+		f.link("dots/claude", ".claude")
+		f.link("../../claude/rules/../rules/x.md", "dots/.claude/agents/x.md")
+		_, err := f.store.Create(draft("", creation(PlaceClaudeRule, "x")), f.env())
+		wantErr(t, err, ErrRefused)
+		f.create("", creation(PlaceClaudeRule, "y"))
+	})
+}
+
+// Some file systems take names for one that only their own tables can tell, so a
+// missing name that is not ASCII is refused beside any link to a missing one.
+func TestW1_ProjectLinks_ToAMissingNameThatIsNotASCII(t *testing.T) {
+	tests := []struct {
+		name, file, target string
+		want               error
+	}{
+		{"Unicode forms", "prompts/\u00e9.md", "prompts/e\u0301.md", ErrRefused},
+		{"only the link's", "prompts/strasse.md", "prompts/stra\u00dfe.md", ErrRefused},
+		{"only the file's", "prompts/stra\u00dfe.md", "prompts/strasse.md", ErrRefused},
+		{"a directory", "\u00e9/r.md", "e\u0301/r.md", ErrRefused},
+		{"another directory", "prompts/\u00e9.md", "docs/e\u0301.md", nil},
+		{"beside a directory that a link goes into", "\u00e9/r.md", "prompts/r/s.md", ErrRefused},
+		{"both ASCII", "prompts/r.md", "prompts/s.md", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			rel := path.Join("code/app", tt.file)
+			f.write(rel, oldText)
+			f.mkdir("code/app/docs")
+			f.imported("code/app", rel)
+			p := f.create(appID, f.removal(rel))
+			f.apply(p.ID)
+			f.remove(path.Join("code/app", path.Dir(tt.file)))
+			f.link("../../"+tt.target, "code/app/.claude/agents/r.md")
+			_, err := f.store.Undo(p.ID, f.env())
+			wantErr(t, err, tt.want)
+		})
+	}
+	// The tools' own directories that are missing are no links.
+	t.Run("no link", func(t *testing.T) {
+		f := newFixture(t)
+		f.write("code/app/\u00e9/r.md", oldText)
+		f.imported("code/app", "code/app/\u00e9/r.md")
+		p := f.create(appID, f.removal("code/app/\u00e9/r.md"))
+		f.apply(p.ID)
+		f.remove("code/app/\u00e9")
+		f.undo(p.ID)
+	})
+	// What is there is told by the file system, whatever its name is.
+	f := newFixture(t)
+	f.write("code/app/prompts/\u00e9.md", oldText)
+	f.imported("code/app", "code/app/prompts/\u00e9.md")
+	f.link("../../prompts/gone.md", "code/app/.claude/agents/r.md")
+	f.create(appID, f.change("code/app/prompts/\u00e9.md", newText))
+}
+
+// An editor that saves the file puts another one in its place.
+func TestW1_ProjectLinks_SavedDuringTheCheck(t *testing.T) {
+	f := newFixture(t)
+	const rel = "code/app/prompts/r.md"
+	f.write(rel, oldText)
+	f.link("../../prompts/r.md", "code/app/.claude/agents/r.md")
+	a := f.env().area()
+	f.must(a.projectReach(f.path("code/app")).err)
+	f.write("code/app/prompts/new", oldText)
+	f.rename("code/app/prompts/new", rel)
+	wantErr(t, a.protectedInProject(f.path("code/app"), f.path(rel)), ErrRefused)
+}
+
+// A draft is not deleted for what could not be looked at.
+func TestW1_ProjectLinks_ADraftOutlivesAnUnfinishedWalk(t *testing.T) {
+	waits := func(f *fixture, p Proposal) {
+		f.t.Helper()
+		list, err := f.store.List(f.env())
+		f.must(err)
+		d, err := f.store.Detail(p.ID, f.env())
+		f.must(err)
+		if len(list) != 1 || !strings.Contains(d.Problem, "cannot be told") {
+			f.t.Errorf("list = %+v, problem = %q", list, d.Problem)
+		}
+	}
+	t.Run("too many files", func(t *testing.T) {
+		f := newFixture(t)
+		f.write(agentsPath, oldText)
+		p := f.create(appID, f.change(agentsPath, newText))
+		hook(t, &maxLooks, 1)
+		waits(f, p)
+	})
+	for _, dir := range []string{"code/app/.claude/skills/a", ".claude/skills"} {
+		t.Run(dir, func(t *testing.T) {
+			if os.Geteuid() == 0 {
+				t.Skip("root lists every directory")
+			}
+			f := newFixture(t)
+			f.write(agentsPath, oldText)
+			f.mkdir(dir)
+			p := f.create(appID, f.change(agentsPath, newText))
+			f.must(os.Chmod(f.path(dir), 0))
+			t.Cleanup(func() { _ = os.Chmod(f.path(dir), 0o755) })
+			waits(f, p)
+			f.must(os.Chmod(f.path(dir), 0o755))
+			f.apply(p.ID)
 		})
 	}
 }

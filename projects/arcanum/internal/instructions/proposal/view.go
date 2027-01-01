@@ -225,7 +225,7 @@ func (a *area) describeReal(d *ChangeDetail, c *Change, real string) {
 	if repo, ok := a.checkoutOf(real); ok {
 		d.RealRepoID = repo.id
 	}
-	if real != c.Path && !respelled(c.Path, real) {
+	if _, same := respelled(c.Path, real); !same {
 		d.RealPath = a.env.Display(real)
 	}
 }

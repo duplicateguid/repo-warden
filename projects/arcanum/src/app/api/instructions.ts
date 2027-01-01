@@ -3,9 +3,12 @@ import type {
   ApplyInstructionProposalRequest,
   FixInstructionFindingRequest,
   InstructionPassRequest,
+  StartAgentSessionRequest,
 } from './generated/instructions';
 import type { EditorResponse } from './types/editor';
 import type {
+  AgentSessionResponse,
+  InstructionAgentSessionKind,
   InstructionFileContent,
   InstructionFixKind,
   InstructionFixProposal,
@@ -23,6 +26,7 @@ const filePath = (id: string) => `${INSTRUCTIONS_PATH}/files/${encodeURIComponen
 const setupPath = (id: string, action: string) => `${INSTRUCTIONS_PATH}/setup/${encodeURIComponent(id)}/${action}`;
 const PASSES_PATH = `${INSTRUCTIONS_PATH}/passes`;
 const CURRENT_PASS_PATH = `${PASSES_PATH}/current`;
+const AGENT_SESSIONS_PATH = `${INSTRUCTIONS_PATH}/agent-sessions`;
 const fixPath = (id: string) => `${INSTRUCTIONS_PATH}/findings/${encodeURIComponent(id)}/fix`;
 const proposalPath = (id: string) => `${INSTRUCTIONS_PATH}/proposals/${encodeURIComponent(id)}`;
 // The one way a proposal is applied. The server compares the body as written.
@@ -78,6 +82,20 @@ export const instructionsApi = {
   /** Stop the running pass. */
   cancelInstructionPass(): Promise<InstructionPassResponse> {
     return request<InstructionPassResponse>(`${CURRENT_PASS_PATH}/cancel`, { method: 'POST' });
+  },
+
+  /**
+   * Start an agent session in a job, which a page can then attach to. It is
+   * refused with JOBS_UNAVAILABLE_CODE where jobs cannot be run.
+   */
+  startAgentSession(repoId: string, kind: InstructionAgentSessionKind): Promise<AgentSessionResponse> {
+    const body: StartAgentSessionRequest = { repoId, kind };
+    return request<AgentSessionResponse>(AGENT_SESSIONS_PATH, { method: 'POST', body: JSON.stringify(body) });
+  },
+
+  /** Go on with a session that has ended, in a new job. */
+  resumeAgentSession(jobId: string): Promise<AgentSessionResponse> {
+    return request<AgentSessionResponse>(`${AGENT_SESSIONS_PATH}/${encodeURIComponent(jobId)}/resume`, { method: 'POST' });
   },
 
   /** Make the proposal that fixes a finding with no agent. Nothing is written. */

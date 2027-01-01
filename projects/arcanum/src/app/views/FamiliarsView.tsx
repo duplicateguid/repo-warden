@@ -34,7 +34,7 @@ const countSessions = ({ rows, unattached }: FamiliarsResponse) =>
 /**
  * Familiars destination: the page's heading and its tabs. The open tab is the
  * URL's, and only that one is mounted: the others keep their filters in the URL.
- * The agent terminal is held here, so that changing tabs does not end it.
+ * The agent terminal is held here and shown under every tab.
  * `repos` names the repositories of the tabs. With neither tool set up on this
  * machine, the Sessions and Instructions tabs show that instead. The Jobs tab is
  * there only with the job runtime.
@@ -45,7 +45,8 @@ export function FamiliarsView({ familiars, repos }: Readonly<{
 }>) {
   const { data } = familiars;
   const { tab: urlTab, set } = useFamiliarsParams();
-  const { jobs, runtime } = useJobs();
+  const jobsState = useJobs();
+  const { jobs, runtime } = jobsState;
   const hasJobs = runtime?.present === true;
   // Until the runtime is known, a link to the Jobs tab waits for it.
   const tab = urlTab === 'jobs' && runtime && !hasJobs ? 'sessions' : urlTab;
@@ -53,7 +54,7 @@ export function FamiliarsView({ familiars, repos }: Readonly<{
   const instructions = useInstructions();
   const report = instructions.data;
   const unavailable = noToolHome(report);
-  const agent = useAgentSession(instructions.refresh);
+  const agent = useAgentSession(instructions.refresh, jobsState);
 
   useTopbar(
     useMemo(
@@ -98,7 +99,7 @@ export function FamiliarsView({ familiars, repos }: Readonly<{
       <TabsContent value="instructions" className={PANEL_CLASS}>
         {greyed || <InstructionsTab instructions={instructions} repos={repos} agent={agent} />}
       </TabsContent>
-      <AgentTerminal agent={agent} repos={repos} away={tab !== 'instructions'} />
+      <AgentTerminal agent={agent} repos={repos} />
     </Tabs>
   );
 }

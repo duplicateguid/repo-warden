@@ -15,7 +15,7 @@ export const FAMILIARS_TABS = ['sessions', 'jobs', 'instructions'] as const;
 export type FamiliarsTab = (typeof FAMILIARS_TABS)[number];
 
 export interface FamiliarsLinkFields {
-  /** The open tab. `state` to `row` are the Sessions tab's, `kind` to `file` the Instructions tab's, `show` and `job` the Jobs tab's. */
+  /** The open tab. `state` to `row` are the Sessions tab's, `kind` to `proposal` the Instructions tab's, `show` and `job` the Jobs tab's. */
   tab?: FamiliarsTab | null;
   /** Only worktrees in this state. */
   state?: WorktreeState | null;
@@ -32,6 +32,10 @@ export interface FamiliarsLinkFields {
   sel?: string | null;
   /** The file open in the dialog, by id. */
   file?: string | null;
+  /** Whether the files the active agent ignores are listed. */
+  ignored?: boolean | null;
+  /** The proposal open in the review dialog, by id. */
+  proposal?: string | null;
   /** Only these jobs. */
   show?: JobFilter | null;
   /** The selected job, by its id. */
@@ -48,6 +52,8 @@ export interface FamiliarsFilters {
   kind: InstructionFindingKind | null;
   sel: string | null;
   file: string | null;
+  ignored: boolean;
+  proposal: string | null;
   show: JobFilter;
   job: string | null;
 }
@@ -59,7 +65,9 @@ const DEFAULT_GROUP: FamiliarGroupBy = 'lineage';
  * among the faded rows that started them; this lists them together.
  */
 export const COUNTED_GROUP: FamiliarGroupBy = 'state';
-const FIELDS = ['tab', 'state', 'repo', 'group', 'q', 'row', 'kind', 'sel', 'file', 'show', 'job'] as const;
+const FIELDS = ['tab', 'state', 'repo', 'group', 'q', 'row', 'kind', 'sel', 'file', 'ignored', 'proposal', 'show', 'job'] as const;
+/** How a switch that is on is written. */
+const ON = '1';
 /** The values that a link leaves out. */
 const DEFAULT_SHOW: JobFilter = 'all';
 const DEFAULTS: FamiliarsLinkFields = { tab: DEFAULT_TAB, group: DEFAULT_GROUP, show: DEFAULT_SHOW };
@@ -78,6 +86,8 @@ export function parseFamiliarsParams(params: URLSearchParams): FamiliarsFilters 
     kind: oneOf(INSTRUCTION_KINDS, params.get('kind')),
     sel: params.get('sel') || null,
     file: params.get('file') || null,
+    ignored: params.get('ignored') === ON,
+    proposal: params.get('proposal') || null,
     show: oneOf(JOB_FILTERS, params.get('show')) ?? DEFAULT_SHOW,
     job: params.get('job') || null,
   };
@@ -91,8 +101,9 @@ export function parseFamiliarsParams(params: URLSearchParams): FamiliarsFilters 
 export function withFamiliarsParams(params: URLSearchParams, fields: FamiliarsLinkFields): URLSearchParams {
   const next = new URLSearchParams(params);
   for (const key of FIELDS) {
-    const value = fields[key];
-    if (value === undefined) continue;
+    const field = fields[key];
+    if (field === undefined) continue;
+    const value = field === true ? ON : field;
     if (!value || value === DEFAULTS[key]) next.delete(key);
     else next.set(key, value);
   }

@@ -95,8 +95,21 @@ func (s *Server) registerAPIRoutes(r chi.Router) {
 			r.Get(routeInstructions, s.handleGetInstructions)
 			r.Post(routeInstructions+"/refresh", s.handleRefreshInstructions)
 			r.Get(routeInstructionsSetup, s.handleGetInstructionsSetup)
+			r.Post(routeSetupPreview, s.handlePreviewSetup)
+			r.Post(routeSetupInstall, s.handleInstallSetup)
+			r.Delete(routeSetupInstall, s.handleCancelSetup)
+			r.Get(routeSetupStatus, s.handleSetupStatus)
 			r.Get(routeInstructionFile, s.handleGetInstructionFile)
 			r.Post(routeInstructionFile+"/open", s.handleOpenInstructionFile)
+			r.Post(routeInstructionFix, s.handleFixInstructionFinding)
+			r.Post(routeInstructionPasses, s.handleStartPass)
+			r.Get(routeInstructionPassCurrent, s.handleCurrentPass)
+			r.Post(routeInstructionPassCurrent+"/cancel", s.handleCancelPass)
+			r.Get(routeInstructionProposals, s.handleListProposals)
+			r.Get(routeInstructionProposal, s.handleGetProposal)
+			r.Post(routeInstructionProposal+"/apply", s.handleApplyProposal)
+			r.Post(routeInstructionProposal+"/discard", s.handleDiscardProposal)
+			r.Post(routeInstructionProposal+"/undo", s.handleUndoProposal)
 			r.Delete("/repos/{id}", s.handleDeleteRepo)
 			r.Post("/repos/{id}/docs", s.handleStartDocs)
 			r.Get("/docs", s.handleDocsStatus)
@@ -219,6 +232,12 @@ func (s *Server) registerWebSocketRoutes(r chi.Router) {
 			return
 		}
 		s.handleTerminalWS(w, r)
+	})
+	r.Get("/ws/terminal/agent", func(w http.ResponseWriter, r *http.Request) {
+		if !s.wsAuthorized(w, r) {
+			return
+		}
+		s.handleAgentTerminalWS(w, r)
 	})
 
 	// Notification WebSocket — auth via query param

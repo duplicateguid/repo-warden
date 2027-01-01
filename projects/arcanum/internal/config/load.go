@@ -81,6 +81,7 @@ func parse(data []byte) (*Config, error) {
 	if cfg.Claude.Model == "" {
 		cfg.Claude.Model = DefaultClaudeModel
 	}
+	cfg.Instructions = cfg.Instructions.Normalized()
 
 	return cfg, nil
 }

@@ -27,6 +27,10 @@ var (
 // build takes.
 const commandTimeout = time.Hour
 
+// MaxAgents is how many jobs of pueue.GroupAgents run at once. The kinds in that
+// group share it, since the limit is the group's.
+const MaxAgents = 4
+
 // kind is what there is to know about the jobs of one Kind.
 type kind struct {
 	// group is the queue that the jobs wait in, and parallel how many of it run
@@ -63,6 +67,8 @@ var kinds = map[Kind]kind{
 		check:    checkCantrip,
 		run:      runCantrip,
 	},
+	KindSession: sessionJobs,
+	KindFix:     fixJobs,
 }
 
 // Tracked reports whether Arcanum manages the repository at a path.

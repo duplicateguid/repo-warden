@@ -431,3 +431,26 @@ func TestRunOrAbandonReturnsWhatRunDoes(t *testing.T) {
 		})
 	}
 }
+
+func TestOutputCut(t *testing.T) {
+	tests := []struct {
+		name, script string
+		delay        time.Duration
+		want         bool
+	}{
+		{"all read", "echo done", DefaultWaitDelay, false},
+		{"a child holds the output", lingeringChild, shortDelay, true},
+		{"a failure", "exit 1", DefaultWaitDelay, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			cmd := Command(context.Background(), shell, "-c", tt.script).EndGroup()
+			cmd.WaitDelay = tt.delay
+			_ = within(t, func() error { _, err := cmd.Output(); return err })
+			if got := cmd.OutputCut(); got != tt.want {
+				t.Errorf("OutputCut() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

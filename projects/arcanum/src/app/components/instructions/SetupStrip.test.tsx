@@ -6,11 +6,28 @@ import { SetupStrip } from './SetupStrip';
 
 const mocks = vi.hoisted(() => ({ setup: vi.fn(), success: vi.fn(), error: vi.fn() }));
 vi.mock('../../api/client', () => ({ api: { getInstructionsSetup: mocks.setup } }));
+vi.mock('./SetupInstallDialog', () => ({
+  SetupInstallDialog: (props: { open: boolean; onClose: (running: boolean) => void; onEnded: () => void; returnFocus: () => void }) => (
+    <div data-testid="dialog" data-open={props.open}>
+      <button type="button" onClick={() => props.onClose(true)}>Hide</button>
+      <button type="button" onClick={() => props.onClose(false)}>Done</button>
+      <button type="button" onClick={props.onEnded}>End</button>
+      <button type="button" onClick={props.returnFocus}>Focus</button>
+    </div>
+  ),
+}));
 vi.mock('sonner', () => ({ toast: { success: mocks.success, error: mocks.error } }));
 
 const rows: InstructionSetupRow[] = [
-  { id: 'rung', name: 'rung', state: 'present', detail: '0.5.11', command: '' },
-  { id: 'pueue', name: 'pueue', state: 'missing', detail: 'not found', command: 'cargo install --locked pueue' },
+  { id: 'rung', name: 'rung', state: 'present', detail: '0.5.11', command: '', installable: false },
+  {
+    id: 'pueue',
+    name: 'pueue',
+    state: 'missing',
+    detail: 'not found',
+    command: 'cargo install --locked pueue',
+    installable: false,
+  },
 ];
 
 describe('SetupStrip', () => {
@@ -58,5 +75,47 @@ describe('SetupStrip', () => {
     rerender(<SetupStrip checkedAt="b" />);
 
     expect(mocks.setup).toHaveBeenCalledTimes(2);
+  });
+
+  const installable: InstructionSetupRow = {
+    id: 'rung-skill',
+    name: 'rung skill',
+    state: 'missing',
+    detail: 'not installed for Claude',
+    command: 'rung skill install --target claude',
+    installable: true,
+  };
+
+  it('offers Install in place of Copy, and keeps a running dialog mounted', async () => {
+    const user = userEvent.setup();
+    mocks.setup.mockResolvedValue([installable]);
+    render(<SetupStrip checkedAt="a" />);
+    const install = await screen.findByRole('button', { name: 'Install rung skill' });
+    expect(screen.queryByRole('button', { name: /Copy/ })).not.toBeInTheDocument();
+
+    await user.click(install);
+    await user.click(screen.getByRole('button', { name: 'Hide' }));
+    expect(screen.getByTestId('dialog')).toHaveAttribute('data-open', 'false');
+    await user.click(install);
+    expect(screen.getByTestId('dialog')).toHaveAttribute('data-open', 'true');
+    await user.click(screen.getByRole('button', { name: 'Focus' }));
+    expect(install).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.queryByTestId('dialog')).not.toBeInTheDocument();
+  });
+
+  it('reads the rows and the report again when an install ends', async () => {
+    const user = userEvent.setup();
+    const onInstalled = vi.fn();
+    mocks.setup.mockResolvedValueOnce([installable]).mockResolvedValue([{ ...installable, state: 'present', command: '' }]);
+    render(<SetupStrip checkedAt="a" onInstalled={onInstalled} />);
+    await user.click(await screen.findByRole('button', { name: 'Install rung skill' }));
+
+    await user.click(screen.getByRole('button', { name: 'End' }));
+
+    expect(await screen.findByRole('img', { name: 'Installed' })).toBeInTheDocument();
+    expect(onInstalled).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Install rung skill' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('dialog')).toBeInTheDocument();
   });
 });

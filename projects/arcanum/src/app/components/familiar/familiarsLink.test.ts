@@ -8,7 +8,7 @@ import {
   type FamiliarsLinkFields,
 } from './familiarsLink';
 
-const NONE: FamiliarsFilters = { tab: 'sessions', state: null, repo: null, group: 'lineage', q: '', row: null, kind: null, sel: null, file: null, show: 'all', job: null };
+const NONE: FamiliarsFilters = { tab: 'sessions', state: null, repo: null, group: 'lineage', q: '', row: null, kind: null, sel: null, file: null, ignored: false, proposal: null, show: 'all', job: null };
 const parse = (url: string) => parseFamiliarsParams(new URL(url, 'http://localhost').searchParams);
 
 describe('familiarsLink', () => {
@@ -24,6 +24,8 @@ describe('familiarsLink', () => {
     { fields: { tab: 'jobs', show: 'all', job: 'j1' }, want: '/familiars?tab=jobs&job=j1' },
     { fields: { kind: 'wrong_tool' }, want: '/familiars?kind=wrong_tool' },
     { fields: { tab: 'instructions', sel: 'repo-kite', file: 'f1' }, want: '/familiars?tab=instructions&sel=repo-kite&file=f1' },
+    { fields: { tab: 'instructions', ignored: true }, want: '/familiars?tab=instructions&ignored=1' },
+    { fields: { tab: 'instructions', ignored: false }, want: '/familiars?tab=instructions' },
     { fields: { q: 'paper kite & co' }, want: '/familiars?q=paper+kite+%26+co' },
   ])('builds $want', ({ fields, want }) => {
     expect(familiarsLink(fields)).toBe(want);
@@ -39,6 +41,7 @@ describe('familiarsLink', () => {
     { state: 'landed', repo: 'r', group: 'origin', q: 'x', row: 'y' },
     { tab: 'instructions', kind: 'drift', sel: 's', file: 'f' },
     { tab: 'jobs', show: 'failed', job: 'j1' },
+    { tab: 'instructions', ignored: true, proposal: 'p1' },
   ])('round-trips $tab $state $repo $group $q $row', (fields) => {
     expect(parse(familiarsLink(fields))).toEqual({ ...NONE, ...fields });
   });
@@ -48,7 +51,7 @@ describe('familiarsLink', () => {
   });
 
   it('ignores unknown values and parameters, in any order', () => {
-    expect(parse('/familiars?tab=runes&group=colour&extra=1&state=bogus&repo=&row=&kind=size&sel=&file=')).toEqual(NONE);
+    expect(parse('/familiars?tab=runes&group=colour&extra=1&state=bogus&repo=&row=&kind=size&sel=&file=&ignored=yes&proposal=')).toEqual(NONE);
   });
 
   it('keeps the fields and parameters it is not given', () => {

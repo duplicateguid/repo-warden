@@ -30,8 +30,11 @@ func (s *Server) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var dropped []string
+	var budgetChanged bool
+	toolBefore := s.agentTool()
 	saveErr := s.updateConfig(func() {
 		before := s.cfg.RepoPaths()
+		budget := s.cfg.Instructions.WeightBudgetTokens
 		s.applyNonZeroConfigFields(&newCfg)
 		dropped = missingFrom(s.cfg.RepoPaths(), before)
 
@@ -42,6 +45,7 @@ func (s *Server) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 		if json.Unmarshal(bodyBytes, &raw) == nil {
 			s.applyPresentConfigFields(raw, &newCfg)
 		}
+		budgetChanged = s.cfg.Instructions.WeightBudgetTokens != budget
 	})
 	if saveErr != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(errSaveFailed))
@@ -49,6 +53,9 @@ func (s *Server) handleUpdateConfig(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.syncStates.Forget(dropped...)
+	if budgetChanged || s.agentTool() != toolBefore {
+		s.requestInstructions(s.RepoPaths())
+	}
 	s.readConfig(func() { writeJSON(w, http.StatusOK, s.cfg) })
 }
 
@@ -110,6 +117,7 @@ func (s *Server) applyPresentConfigFields(raw map[string]json.RawMessage, newCfg
 	apply("daily_scan", func() { s.cfg.DailyScan = newCfg.DailyScan })
 	apply("assisted_rebase", func() { s.cfg.AssistedRebase = newCfg.AssistedRebase })
 	apply("editor", func() { s.cfg.Editor = strings.TrimSpace(newCfg.Editor) })
+	apply("instructions", func() { s.cfg.Instructions = newCfg.Instructions.Normalized() })
 	apply("auto_update", func() { s.cfg.AutoUpdate = newCfg.AutoUpdate })
 	apply("appearance", func() { s.cfg.Appearance = s.cfg.Appearance.ReplacedBy(newCfg.Appearance) })
 	apply("agent_cli", func() { s.applyAgentCLIConfig(newCfg) })

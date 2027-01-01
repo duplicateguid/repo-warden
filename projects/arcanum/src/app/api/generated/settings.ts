@@ -83,6 +83,8 @@ export interface AppConfig {
    * EditorArgv. Empty means $VISUAL, then $EDITOR.
    */
   editor?: string;
+  /** `instructions` holds the settings of the instruction files report. */
+  instructions?: InstructionsConfig;
 }
 
 /** `AgentCli` identifies a supported AI coding CLI. */
@@ -114,6 +116,15 @@ export interface CopilotConfig {
    * family.
    */
   model?: string;
+}
+
+/** `InstructionsConfig` holds the settings of the instruction files report. */
+export interface InstructionsConfig {
+  /**
+   * `weight_budget_tokens` is about how many tokens of the user's own
+   * instructions a session may start with before the report says so.
+   */
+  weight_budget_tokens: number;
 }
 
 /**

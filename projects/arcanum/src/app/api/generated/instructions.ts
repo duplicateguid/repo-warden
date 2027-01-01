@@ -70,6 +70,11 @@ export interface InstructionFinding {
   fileId: string;
   repoId: string;
   text: string;
+  /**
+   * `tool` is the only tool the finding concerns, and empty when it holds for
+   * either.
+   */
+  tool: InstructionTool | '';
 }
 
 /** `InstructionToolHome` is a tool's user-level directory. */
@@ -84,10 +89,20 @@ export interface InstructionsReport {
   checkedAt: string;
   homes: Record<InstructionTool, InstructionToolHome>;
   /**
+   * `activeTool` is the agent that Arcanum is set to use, or the only tool
+   * whose home was found if that one's was not.
+   */
+  activeTool: InstructionTool;
+  /**
    * `alwaysLoadedTokens` estimates, for each tool, the user-level text its
    * sessions start with, a file reached by two names counted once.
    */
   alwaysLoadedTokens: Record<InstructionTool, number>;
+  /**
+   * `weightBudgetTokens` is the budget that the Weight rule held that text
+   * against: instructions.weight_budget_tokens.
+   */
+  weightBudgetTokens: number;
   files: InstructionFile[];
   repos: InstructionRepo[];
   findings: InstructionFinding[];
@@ -116,8 +131,246 @@ export interface InstructionSetupRow {
   /** `detail` is the version found, or what is missing. */
   detail: string;
   /**
-   * `command` installs a missing part; empty for one that is present. The user
-   * runs it: nothing here does.
+   * `command` installs a missing part; empty for one that is present. It is for
+   * the user to read and run: Arcanum never runs or parses it.
    */
   command: string;
+  /**
+   * `installable` reports that Arcanum can install the missing part itself, once
+   * the user has confirmed a preview of it.
+   */
+  installable: boolean;
+}
+
+/** `InstructionSetupPreview` is what an install of a part would do, for the user to confirm. */
+export interface InstructionSetupPreview {
+  id: string;
+  /** `commands` are what would be run, in order. They are for reading only. */
+  commands: string[];
+  /**
+   * `script` is the file of a tracked repository that the commands run, to be
+   * shown to the user. Empty when they run none.
+   */
+  script: string;
+  /**
+   * `output` is the end of what a dry run printed. When lines before it are left
+   * out, the first one says how many. Empty when the part has no dry run.
+   */
+  output: string[];
+  /** `error` is why the dry run failed or was refused. The part cannot be installed then. */
+  error: string;
+}
+
+/** `InstructionSetupInstallState` is how far an install has got. */
+export type InstructionSetupInstallState = 'idle' | 'running' | 'succeeded' | 'failed' | 'stopped';
+
+/** `InstructionSetupInstall` is the last install of a part. */
+export interface InstructionSetupInstall {
+  id: string;
+  state: InstructionSetupInstallState;
+  /** `output` is the end of what the commands printed. */
+  output: string[];
+  /** `error` is why the state is failed or stopped. */
+  error: string;
+}
+
+/** `InstructionAgentSessionKind` is what an agent session is started for. */
+export type InstructionAgentSessionKind = 'draft' | 'shared_source' | 'work';
+
+/**
+ * `InstructionRisk` is one line of a text that seems to hold a credential, as the Risk rule
+ * sees it. The value itself is not repeated.
+ */
+export interface InstructionRisk {
+  /** `line` is counted from 1. */
+  line: number;
+  /** `what` says what sort of credential it looks like, such as "a GitHub token". */
+  what: string;
+}
+
+/** `InstructionProposalStatus` is how far a proposal has come. */
+export type InstructionProposalStatus = 'open' | 'applied' | 'undone' | 'discarded' | 'unfinished';
+
+/** `InstructionProposalAction` is what a change does to its file. */
+export type InstructionProposalAction = 'create' | 'change' | 'remove';
+
+/** `InstructionProposalFile` is one file of a proposal. */
+export interface InstructionProposalFile {
+  /** `path` is shown to the user, with "~" for the home. */
+  path: string;
+  action: InstructionProposalAction;
+}
+
+/** `InstructionProposal` is a proposal without its texts. */
+export interface InstructionProposal {
+  id: string;
+  status: InstructionProposalStatus;
+  createdAt: string;
+  /** `changedAt` is when the status was last set. */
+  changedAt: string;
+  /**
+   * `findingId` and `fileId` are what it answers and was made for; either can be
+   * empty.
+   */
+  findingId: string;
+  fileId: string;
+  /** `repoId` is the repository of its files, and empty for the user's own. */
+  repoId: string;
+  reason: string;
+  /** `pass` names what made it. */
+  pass: string;
+  /** `tool` is the agent that made it, "claude" or "copilot", or empty for none. */
+  tool: string;
+  files: InstructionProposalFile[];
+}
+
+/**
+ * `InstructionProposalLostUndo` is a proposal that was deleted to make room while its writes could be
+ * undone. It can no longer be undone, and the copies of the texts it replaced are
+ * gone with it.
+ */
+export interface InstructionProposalLostUndo {
+  id: string;
+  /** `createdAt` is when it was made, and `droppedAt` when it was deleted. */
+  createdAt: string;
+  droppedAt: string;
+  /** `files` are those of it, and are empty when its record was damaged. */
+  files: InstructionProposalFile[];
+}
+
+/** `InstructionProposalChange` is one file of a proposal, with its diff. */
+export interface InstructionProposalChange {
+  path: string;
+  action: InstructionProposalAction;
+  /**
+   * `realPath` is the file that really changes, where a link on the way, be it the
+   * file, a directory or the repository, makes that another one than `path`, and is
+   * empty otherwise.
+   */
+  realPath: string;
+  /**
+   * `realRepoId` is the repository whose checkout is written to. A file of the
+   * user's has one when it is linked into a repository.
+   */
+  realRepoId: string;
+  /**
+   * `diff` is a unified diff: of the text there now and the proposed one while the
+   * proposal is open, or was discarded before anything was written, and else of
+   * the replaced one and the written one. It is empty where the text may not be
+   * shown or is gone.
+   */
+  diff: string;
+  /** `risks` are lines of the proposed text that seem to hold a credential. */
+  risks: InstructionRisk[];
+  /** `risksCut` reports that there are more such lines than `risks` lists. */
+  risksCut: boolean;
+  /** `copyPath` is where the replaced text is kept, once it was replaced. */
+  copyPath: string;
+  /** `problem` says why this file cannot be changed or put back, or is empty. */
+  problem: string;
+}
+
+/**
+ * `InstructionProposalDetail` is a proposal with what the user has to see before approving it, as the
+ * files are now.
+ */
+export interface InstructionProposalDetail extends InstructionProposal {
+  /**
+   * `stale` reports that a file no longer holds the text it has to for the next
+   * step: applying an open proposal, or undoing an applied one.
+   */
+  stale: boolean;
+  /**
+   * `problem` says why the next step would be refused, and is empty if it would
+   * not.
+   */
+  problem: string;
+  changes: InstructionProposalChange[];
+}
+
+/** `InstructionProposalList` lists the proposals, newest first. */
+export interface InstructionProposalList {
+  proposals: InstructionProposal[];
+  /**
+   * `undoLost` are the last proposals that were deleted to make room while their
+   * writes could be undone, the last one first. It is empty when none was.
+   */
+  undoLost: InstructionProposalLostUndo[];
+}
+
+/** `InstructionProposalWriteMode` is how an approved proposal is applied. */
+export type InstructionProposalWriteMode = 'write';
+
+/**
+ * `ApplyInstructionProposalRequest` is the body of the request that approves a proposal. It
+ * names no file and carries no text: those are the stored proposal's.
+ */
+export interface ApplyInstructionProposalRequest {
+  mode: InstructionProposalWriteMode;
+}
+
+/** `InstructionFixKind` is a fix with no agent of a finding about a repository's files. */
+export type InstructionFixKind = 'remove' | 'migrate';
+
+/**
+ * `FixInstructionFindingRequest` is the body of the request for a fix with no agent. It
+ * names no file and carries no text.
+ */
+export interface FixInstructionFindingRequest {
+  fix: InstructionFixKind;
+}
+
+/** `InstructionFixProposal` names the proposal that was made. */
+export interface InstructionFixProposal {
+  proposalId: string;
+}
+
+/** `InstructionPassKind` is what a pass does. */
+export type InstructionPassKind = 'tighten';
+
+/** `InstructionPassStatus` is how far a pass has come. */
+export type InstructionPassStatus = 'running' | 'succeeded' | 'failed' | 'stopped';
+
+/** `InstructionPass` is one run of an agent. It is a copy: it does not change once returned. */
+export interface InstructionPass {
+  id: string;
+  kind: InstructionPassKind;
+  /**
+   * `fileId` is the file it works on, and `repoId` the repository of that, or empty
+   * for one of the user's own.
+   */
+  fileId: string;
+  repoId: string;
+  /** `tool` is the agent that runs. */
+  tool: InstructionTool;
+  status: InstructionPassStatus;
+  startedAt: string;
+  /**
+   * `output` is the end of what the agent wrote, which for most is nothing until
+   * it is done.
+   */
+  output: string[];
+  /** `error` says why the status is failed or stopped, and is empty otherwise. */
+  error: string;
+  /** `proposalId` is the proposal it made, once it has succeeded. */
+  proposalId: string;
+}
+
+/** `InstructionPassRequest` asks for a pass on one target. It carries no text, path or command. */
+export interface InstructionPassRequest {
+  kind: InstructionPassKind;
+  /** `fileId` is the file to work on. Every kind there is needs one. */
+  fileId?: string;
+  /** `repoId` is for a pass on a whole repository, of which there is no kind yet. */
+  repoId?: string;
+}
+
+/** `InstructionPassResponse` is the JSON payload of every route of passes. */
+export interface InstructionPassResponse {
+  /**
+   * `pass` is the one that runs, or else the last one. It is absent when there has
+   * been none since the server started, or the proposal it made was discarded or
+   * is gone.
+   */
+  pass?: InstructionPass;
 }

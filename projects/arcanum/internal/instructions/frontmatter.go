@@ -116,22 +116,58 @@ func splitPatterns(value string) []string {
 	return patterns
 }
 
+const byteOrderMark = "\ufeff"
+
+// fences finds the frontmatter that opens text: a line "---", after a byte order
+// mark if there is one, up to the next line that starts with "---". length is how
+// much of text it takes, with the mark and both fences, and is 0 unless it is
+// closed. block is what stands between the fences, each line after a "\n" and
+// with Unix line ends, or all that follows the first fence when there is no
+// second. A first line with blanks after the fence opens one too, and strict
+// reports that it has none.
+func fences(text string) (block string, length int, strict bool) {
+	rest := strings.TrimPrefix(text, byteOrderMark)
+	first, rest, found := strings.Cut(rest, "\n")
+	if !found || strings.TrimRight(first, " \t\r") != frontmatterFence {
+		return "", 0, false
+	}
+	strict = strings.TrimSuffix(first, "\r") == frontmatterFence
+	start := len(text) - len(rest)
+	at := start
+	for line := range strings.Lines(rest) {
+		if strings.HasPrefix(line, frontmatterFence) {
+			block = strings.TrimSuffix("\n"+unixLines(text[start:at]), "\n")
+			return block, at + len(line), strict
+		}
+		at += len(line)
+	}
+	return "\n" + unixLines(rest), 0, strict
+}
+
+func unixLines(text string) string { return strings.ReplaceAll(text, "\r\n", "\n") }
+
+// FrontmatterLength is how many bytes at the start of text are its frontmatter,
+// with a byte order mark before it and both fences, or 0 without one. It finds
+// what the report reads, and also one whose first fence has blanks after it.
+func FrontmatterLength(text string) int {
+	_, length, _ := fences(text)
+	return length
+}
+
 // parseFrontmatter reads the block between the "---" lines that open a file,
 // paid for by m. One that is missing, does not parse or names a field twice
 // gives the zero value; one that could not be read in full is marked unread, and
 // limited where that is for its size.
 func parseFrontmatter(m *meter, data []byte) frontmatter {
-	text := strings.ReplaceAll(strings.TrimPrefix(string(data), "\ufeff"), "\r\n", "\n")
-	rest, ok := strings.CutPrefix(text, frontmatterFence+"\n")
-	if !ok {
+	block, length, strict := fences(string(data))
+	if !strict {
 		return frontmatter{}
 	}
-	block, _, ok := strings.Cut("\n"+rest, "\n"+frontmatterFence)
 	if len(block) > maxFrontmatterBytes {
 		// Closed or not within what was read, it is too large to tell.
 		return frontmatter{unread: true, limited: true}
 	}
-	if !ok {
+	if length == 0 {
 		return frontmatter{}
 	}
 	root, ok := parseYAML(m, []byte(block))

@@ -76,6 +76,33 @@ func isSecret(value string) bool {
 	return strings.HasPrefix(value, "-----") || strings.ContainsFunc(value, unicode.IsDigit)
 }
 
+// Risk is one line of a text that seems to hold a credential, as the Risk rule
+// sees it. The value itself is not repeated.
+type Risk struct {
+	// Line is counted from 1.
+	Line int `json:"line"`
+	// What says what sort of credential it looks like, such as "a GitHub token".
+	What string `json:"what"`
+}
+
+// RisksIn runs the Risk rule on a text that is in no file yet, and lists as many
+// lines as the rule does for one file; cut reports that there are more. The caller
+// bounds the length of the text.
+func RisksIn(text string) (risks []Risk, cut bool) {
+	risks = []Risk{}
+	for i, line := range strings.Split(text, "\n") {
+		what, _ := secretIn(nil, line)
+		if what == "" {
+			continue
+		}
+		if len(risks) == maxFindingsPerFile {
+			return risks, true
+		}
+		risks = append(risks, Risk{Line: i + 1, What: what})
+	}
+	return risks, false
+}
+
 // riskFindings reports lines that seem to hold a credential. The text names the
 // line and never the value.
 func riskFindings(e *evaluation) []Finding {
@@ -108,6 +135,8 @@ func (e *evaluation) foreignRisks() []Finding {
 			}
 			f := *v.file
 			f.readable = v.readable
+			// The tools are those of this scope's sessions, not the owner's.
+			f.Tools = v.tools
 			if id != "" {
 				f.Name = f.Dir + "/" + f.Name
 			}

@@ -6,8 +6,12 @@ import '@xterm/xterm/css/xterm.css';
 import { useAppearance } from '../context/AppearanceContext';
 import { getAuthToken } from '../lib/authToken';
 
-interface XTerminalProps {
-  repoPath: string;
+/** What the socket is to: the shell of a repository, or a path the caller gives. */
+type XTerminalTarget =
+  | { repoPath: string; socketPath?: never }
+  | { socketPath: string; repoPath?: never };
+
+type XTerminalProps = XTerminalTarget & {
   visible: boolean;
   /** Shell command to execute once the PTY session is ready. */
   initialCommand?: string;
@@ -15,6 +19,38 @@ interface XTerminalProps {
   commandKey?: number;
   /** Called once a command has been written to the shell, so it can be discarded. */
   onCommandSent?: () => void;
+  /**
+   * Makes the socket one session: it is called once when that is over (the
+   * program ended, an error, or the socket closed), the socket is closed, and
+   * nothing reconnects.
+   */
+  onEnd?: () => void;
+};
+
+const SHELL_ENDED = '[Session ended. Press Enter to reconnect]';
+const SESSION_ENDED = '[Session ended]';
+const CONNECT_FAILED = 'WebSocket connection failed';
+
+const ended = (text: string) => `\r\n\x1b[90m${text}\x1b[0m\r\n`;
+
+/** The path and query of the shell of a repository; empty for no repository. */
+const shellSocketPath = (repoPath: string) => (repoPath ? `/ws/terminal?repo=${encodeURIComponent(repoPath)}` : '');
+
+function socketUrl(path: string): string {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const token = getAuthToken();
+  return `${proto}//${location.host}${path}${token ? `&token=${encodeURIComponent(token)}` : ''}`;
+}
+
+type ControlMessage = { type?: string; data?: unknown };
+
+/** A text message is a control message, or else output to show. */
+function parseControl(text: string): ControlMessage | null {
+  try {
+    return JSON.parse(text) as ControlMessage;
+  } catch {
+    return null;
+  }
 }
 
 export { getAuthToken };
@@ -85,7 +121,10 @@ function useTerminalCommand(
 }
 
 export default function XTerminal(props: Readonly<XTerminalProps>) {
-  const { repoPath, visible } = props;
+  const { visible, onEnd } = props;
+  const path = props.socketPath ?? shellSocketPath(props.repoPath);
+  const onEndRef = useRef(onEnd);
+  onEndRef.current = onEnd;
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -100,7 +139,7 @@ export default function XTerminal(props: Readonly<XTerminalProps>) {
   fontRef.current = { family: terminalFontStack, size: appearance.terminalFontSize };
 
   const connect = useCallback(() => {
-    if (!containerRef.current || !repoPath) return;
+    if (!containerRef.current || !path) return;
 
     // Clean up previous
     if (wsRef.current) {
@@ -134,21 +173,25 @@ export default function XTerminal(props: Readonly<XTerminalProps>) {
     fitRef.current = fitAddon;
     termRef.current = term;
 
-    // Build WebSocket URL
-    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const token = getAuthToken();
-    let wsUrl = `${proto}//${location.host}/ws/terminal?repo=${encodeURIComponent(repoPath)}`;
-    if (token) {
-      wsUrl += `&token=${encodeURIComponent(token)}`;
-    }
-
-    const ws = new WebSocket(wsUrl);
+    const ws = new WebSocket(socketUrl(path));
     ws.binaryType = 'arraybuffer';
     wsRef.current = ws;
+    setError(null);
+
+    // Set once the session is over, or this socket is given up.
+    let over = false;
+    const finish = () => {
+      setConnected(false);
+      const done = onEndRef.current;
+      if (over || !done) return;
+      over = true;
+      term.write(ended(SESSION_ENDED));
+      ws.close();
+      done();
+    };
 
     ws.onopen = () => {
       setConnected(true);
-      setError(null);
       // Send initial size
       const dims = fitAddon.proposeDimensions();
       if (dims) {
@@ -161,27 +204,29 @@ export default function XTerminal(props: Readonly<XTerminalProps>) {
     ws.onmessage = (ev) => {
       if (ev.data instanceof ArrayBuffer) {
         term.write(new Uint8Array(ev.data));
-      } else if (typeof ev.data === 'string') {
-        try {
-          const msg = JSON.parse(ev.data);
-          if (msg.type === 'exit') {
-            term.write('\r\n\x1b[90m[Session ended. Press Enter to reconnect]\x1b[0m\r\n');
-            setConnected(false);
-          }
-        } catch {
-          // Not JSON — write as text
-          term.write(ev.data);
-        }
+        return;
       }
+      if (typeof ev.data !== 'string') return;
+      const msg = parseControl(ev.data);
+      if (!msg) {
+        term.write(ev.data);
+        return;
+      }
+      if (msg.type === 'error') {
+        setError(String(msg.data));
+        finish();
+        return;
+      }
+      if (msg.type !== 'exit') return;
+      if (!onEndRef.current) term.write(ended(SHELL_ENDED));
+      finish();
     };
 
-    ws.onclose = () => {
-      setConnected(false);
-    };
+    ws.onclose = finish;
 
     ws.onerror = () => {
-      setError('WebSocket connection failed');
-      setConnected(false);
+      setError(CONNECT_FAILED);
+      finish();
     };
 
     // Terminal input → WebSocket
@@ -189,7 +234,7 @@ export default function XTerminal(props: Readonly<XTerminalProps>) {
       if (ws.readyState === WebSocket.OPEN) {
         // Send as binary for raw terminal data
         ws.send(new TextEncoder().encode(data));
-      } else if (!connected) {
+      } else if (!connected && !onEndRef.current) {
         // Reconnect on Enter when disconnected
         if (data === '\r') {
           connect();
@@ -210,12 +255,13 @@ export default function XTerminal(props: Readonly<XTerminalProps>) {
     resizeObserver.observe(containerRef.current);
 
     return () => {
+      over = true;
       resizeObserver.disconnect();
     };
-  }, [repoPath]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (visible && repoPath) {
+    if (visible && path) {
       const cleanup = connect();
       return () => {
         cleanup?.();
@@ -224,7 +270,7 @@ export default function XTerminal(props: Readonly<XTerminalProps>) {
       };
     }
     return undefined;
-  }, [visible, repoPath, connect]);
+  }, [visible, path, connect]);
 
   // Re-fit when visibility changes
   useEffect(() => {
@@ -255,7 +301,7 @@ export default function XTerminal(props: Readonly<XTerminalProps>) {
            style={{ borderColor: 'var(--arc-border)', color: 'var(--arc-text-secondary)' }}>
         <span className={`w-2 h-2 rounded-full ${connected ? 'bg-green-500' : 'bg-red-500'}`} />
         <span>{connected ? 'Connected' : 'Disconnected'}</span>
-        {error && <span className="text-red-400 ml-2">{error}</span>}
+        {error && <span role="alert" className="ml-2 break-words text-[var(--arc-text-primary)]">{error}</span>}
       </div>
       <div ref={containerRef} className="flex-1 min-h-0" />
     </div>

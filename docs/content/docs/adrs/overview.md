@@ -84,7 +84,9 @@ The dashboard is React and TypeScript, styled with Tailwind CSS and built with V
 | [029](../../adrs/029-instruction-files-findings-and-writes/) | Rules find problems in instruction files; nothing is written without approval |
 | [030](../../adrs/030-bounded-instructions-report/) | The instructions report gives each repository a budget of work and time, and is returned partial when time runs out |
 | [031](../../adrs/031-per-scope-view-of-instruction-files/) | Each repository, and the user, has its own view of the instruction files it reaches; the report says of a file what its owner's view is |
-
+| [032](../../adrs/032-writing-approved-instruction-files/) | Which instruction files an approved proposal may write, and how proposals and the replaced texts are stored |
+| [033](../../adrs/033-setup-installs-from-the-daemon/) | Arcanum installs three parts of the setup itself: a request names only the row, and what runs is what was previewed |
+| [034](../../adrs/034-background-passes-without-tools/) | An agent that works on an instruction file in the background has no tools and can only answer with a proposal |
 | [035](../../adrs/035-background-jobs-on-pueue/) | Background jobs run outside the daemon, on Arcanum's own pueue |
 
 The [full list](../../adrs/) has the rest.

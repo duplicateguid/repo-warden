@@ -101,6 +101,7 @@ func defaultConfig() *Config {
 		Claude:                    ClaudeConfig{Model: DefaultClaudeModel},
 		Copilot:                   CopilotConfig{Model: DefaultCopilotModel},
 		DailyScan:                 true,
+		Instructions:              InstructionsConfig{}.Normalized(),
 	}
 	useEmptyLists(cfg)
 	return cfg

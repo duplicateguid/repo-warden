@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
-import type { InstructionsReport } from '../../api/client';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { api, type InstructionsReport } from '../../api/client';
 import { FIXTURE_INSTRUCTIONS } from '../../skins/fixtureInstructions';
 import { InstructionsTab, type InstructionsPaneProps, type InstructionsTablesProps } from './InstructionsTab';
 import { noToolHome } from './instructionsSummary';
@@ -47,6 +47,11 @@ const show = (instructions = state(), url = '/familiars?tab=instructions') => {
 const url = () => screen.getByTestId('search').textContent;
 
 describe('InstructionsTab', () => {
+  beforeEach(() => {
+    vi.spyOn(api, 'getInstructionPass').mockResolvedValue({});
+    vi.spyOn(api, 'listInstructionProposals').mockResolvedValue({ proposals: [], undoLost: [] });
+  });
+
   const headline = () => screen.getByText(/of your instructions start every/).closest('p');
 
   it('says about how many tokens start a session', () => {

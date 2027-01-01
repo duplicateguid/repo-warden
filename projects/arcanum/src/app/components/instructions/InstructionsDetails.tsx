@@ -23,6 +23,9 @@ import {
   TOOL_LABELS,
   type RepoNames,
 } from './instructionRows';
+import { PaneSection } from './PaneSection';
+import { FindingAction, TightenButton, type PaneActions } from './PassActions';
+import { PassRun } from './PassRun';
 import { NO_INSTRUCTIONS } from './ReposTable';
 
 export const DETAILS_LABEL = 'Instruction details';
@@ -30,15 +33,6 @@ export const NOTHING_SELECTED = 'Nothing is selected.';
 export const NO_FINDINGS = 'No findings';
 
 const MUTED = 'text-[var(--arc-text-muted)]';
-
-function Section({ title, children }: Readonly<{ title: string; children: ReactNode }>) {
-  return (
-    <section aria-label={title} className="mt-3 border-t border-[var(--arc-border)] pt-2">
-      <h3 className={`mb-1 text-[11px] font-semibold uppercase tracking-[0.06em] ${MUTED}`}>{title}</h3>
-      {children}
-    </section>
-  );
-}
 
 /** A label and what it says; an entry that says nothing is left out. */
 type Entry = readonly [label: string, value: ReactNode];
@@ -58,19 +52,24 @@ function Entries({ entries }: Readonly<{ entries: ReadonlyArray<Entry> }>) {
   );
 }
 
-function Findings({ findings }: Readonly<{ findings: ReadonlyArray<InstructionFinding> }>) {
+function Findings({
+  findings,
+  report,
+  actions,
+}: Readonly<{ findings: ReadonlyArray<InstructionFinding>; report: InstructionsReport; actions: PaneActions }>) {
   return (
-    <Section title="Findings">
+    <PaneSection title="Findings">
       {findings.length === 0 && <p className={MUTED}>{NO_FINDINGS}</p>}
       <ul className="flex flex-col gap-2">
         {findings.map((finding) => (
           <li key={finding.id}>
             <KindName kind={finding.kind} />
             <p className="break-words">{finding.text}</p>
+            <FindingAction finding={finding} report={report} actions={actions} />
           </li>
         ))}
       </ul>
-    </Section>
+    </PaneSection>
   );
 }
 
@@ -123,7 +122,7 @@ function RepoFiles({ report, repo, onOpenFile, ignoredOpen, onToggleIgnored }: R
   const ignored = files.filter((file) => isIgnored(report, file));
   const read = files.filter((file) => !ignored.includes(file));
   return (
-    <Section title="Files">
+    <PaneSection title="Files">
       {files.length === 0 && <p className={MUTED}>{NO_INSTRUCTIONS}</p>}
       <FileList files={read} loads={(file) => LOADS_LABELS[file.loads]} onOpenFile={onOpenFile} />
       {ignored.length > 0 && (
@@ -132,11 +131,19 @@ function RepoFiles({ report, repo, onOpenFile, ignoredOpen, onToggleIgnored }: R
           {ignoredOpen && <FileList files={ignored} loads={(file) => readerLoads(file, report.activeTool)} onOpenFile={onOpenFile} muted />}
         </>
       )}
-    </Section>
+    </PaneSection>
   );
 }
 
-function RepoDetails({ repos, ...props }: Readonly<OpenProps & IgnoredProps & { repo: InstructionRepo; repos: RepoNames }>) {
+interface ActionProps {
+  actions: PaneActions;
+}
+
+function RepoDetails({
+  repos,
+  actions,
+  ...props
+}: Readonly<OpenProps & IgnoredProps & ActionProps & { repo: InstructionRepo; repos: RepoNames }>) {
   const { report, repo } = props;
   const sessions = `${repo.sessions30d} Claude ${repo.sessions30d === 1 ? 'session' : 'sessions'} in 30 days`;
   return (
@@ -146,11 +153,11 @@ function RepoDetails({ repos, ...props }: Readonly<OpenProps & IgnoredProps & { 
         {report.homes.claude.found && <p className={MUTED}>{sessions}</p>}
         {repo.partial && <p className={MUTED}>{NOT_IN_FULL}</p>}
       </header>
-      <Section title="A session here starts with">
+      <PaneSection title="A session here starts with">
         <Entries entries={starts(report, repo)} />
-      </Section>
+      </PaneSection>
       <RepoFiles {...props} />
-      <Findings findings={repoFindings(report.findings, repo)} />
+      <Findings findings={repoFindings(report.findings, repo)} report={report} actions={actions} />
     </>
   );
 }
@@ -174,7 +181,13 @@ function fileFacts(file: InstructionFile, repos: RepoNames): Entry[] {
   ];
 }
 
-function FileDetails({ report, file, repos, onOpenFile }: Readonly<OpenProps & { file: InstructionFile; repos: RepoNames }>) {
+function FileDetails({
+  report,
+  file,
+  repos,
+  onOpenFile,
+  actions,
+}: Readonly<OpenProps & ActionProps & { file: InstructionFile; repos: RepoNames }>) {
   return (
     <>
       <header>
@@ -182,29 +195,31 @@ function FileDetails({ report, file, repos, onOpenFile }: Readonly<OpenProps & {
           <FileName name={file.name} id={file.id} onOpenFile={onOpenFile} />
         </h2>
         <p className={`break-words ${MUTED}`}>{file.dir}</p>
+        <TightenButton key={file.id} fileId={file.id} pass={actions.pass} />
       </header>
-      <Section title="File">
+      <PaneSection title="File">
         <Entries entries={fileFacts(file, repos)} />
-      </Section>
-      <Findings findings={fileFindings(report.findings, file.id)} />
+      </PaneSection>
+      <Findings findings={fileFindings(report.findings, file.id)} report={report} actions={actions} />
     </>
   );
 }
 
-function Body({ report, repos, selected, onOpenFile, ignoredOpen, onToggleIgnored }: Readonly<Omit<InstructionsPaneProps, 'className'>>) {
+function Body({ report, repos, selected, onOpenFile, ignoredOpen, onToggleIgnored, actions }: Readonly<Omit<InstructionsPaneProps, 'className'>>) {
   const repo = report.repos.find((each) => each.repoId === selected);
   if (repo) {
     const ignored = { ignoredOpen, onToggleIgnored };
-    return <RepoDetails report={report} repo={repo} repos={repos} onOpenFile={onOpenFile} {...ignored} />;
+    return <RepoDetails report={report} repo={repo} repos={repos} onOpenFile={onOpenFile} actions={actions} {...ignored} />;
   }
   const file = report.files.find((each) => each.id === selected);
-  if (file) return <FileDetails report={report} file={file} repos={repos} onOpenFile={onOpenFile} />;
+  if (file) return <FileDetails report={report} file={file} repos={repos} onOpenFile={onOpenFile} actions={actions} />;
   return <p className={MUTED}>{NOTHING_SELECTED}</p>;
 }
 
 export function InstructionsDetails({ className, ...props }: Readonly<InstructionsPaneProps>) {
   return (
     <aside aria-label={DETAILS_LABEL} className={cn('arc-surface arc-familiar-pane text-xs', className)}>
+      <PassRun report={props.report} passes={props.actions.pass} />
       <Body {...props} />
     </aside>
   );

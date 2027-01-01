@@ -10,7 +10,7 @@ tags = ["dashboard", "familiars", "instructions", "claude", "copilot", "ai"]
 
 The **Instructions/rules** tab of [Familiars](../familiars/) lists the instruction files that Claude Code and GitHub Copilot read, for you and in each tracked repository, and says what is wrong with them. Its address is `/familiars?tab=instructions`.
 
-Looking at these files changes nothing. You change them in your own editor, with [Open in editor](#open-in-editor), or by approving a [proposal](#reviewing-a-proposal).
+Looking at these files changes nothing. You change them in your own editor, with [Open in editor](#open-in-editor), or by approving a [proposal](#reviewing-a-proposal), which the [pane beside the tables](#passes-and-fixes) makes.
 
 The tab is part of Familiars, so it is gone when the `familiars` aspect is off. With the aspect on, the Familiars icon appears when `~/.claude` or `~/.copilot` exists, and is hidden when neither does. Without any Claude Code sessions, such as with only Copilot, the **Sessions** tab is empty.
 
@@ -54,7 +54,7 @@ Rows with more findings come first. A row names one kind of finding, and `+` cou
 
 ### When the list is read again
 
-The files are read when the tab is first opened, after a scan of your repositories, after an install, when the tracked repositories change, and when you select the refresh button. **Checked** beside it says when that was. Approving or undoing a proposal reads them again. Editing a file yourself does not, so refresh after fixing a finding.
+The files are read when the tab is first opened, after a scan of your repositories, after an install, when the tracked repositories change, and when you select the refresh button. **Checked** beside it says when that was. Approving or undoing a proposal reads them again, as does the end of an agent pass and your return to the window after [Open in editor](#open-in-editor). Editing a file any other way does not, so refresh after fixing a finding.
 
 ## Findings
 
@@ -95,6 +95,24 @@ Set it in **Settings → General → Instruction weight budget**, or as `instruc
 
 **Risk** looks for the well-known shapes of AWS, GitHub, GitLab, Anthropic, Slack, Google and npm credentials, other `sk-` keys and private keys. The finding names the line, never the value. It does not find every secret.
 
+## Passes and fixes
+
+The pane beside the tables offers what can be done about the selected file or finding. Each of these makes a [proposal](#reviewing-a-proposal): nothing is written until you approve it.
+
+| Control | Where | What it does |
+|---------|-------|--------------|
+| **Tighten with agent** | A file | Runs an agent pass that shortens the file and keeps its rules |
+| **Propose…** | A Weight finding that names a file | The same pass on that file |
+| **Fix…**, then **Remove** or **Migrate** | A Wrong tool or Drift finding | Makes the proposal at once, with no agent: remove the other files, or move their text into `AGENTS.md` first |
+
+Missing, Broken and Risk findings have no control. **Fix…** is off for a repository that was not looked through in full, and hovering over it says why. A fix never removes a link. Where Arcanum refuses a fix or a pass, such as a file it does not offer one on, the pane shows the reason.
+
+Only one pass runs at a time. While it runs, the pane shows the agent, the time since it started and its output, with **Cancel**. A pass that fails or is stopped stays there until you select **Dismiss**.
+
+### Proposals
+
+Below the tables, **Proposals** lists the stored proposals, newest first, each with its status (`ready` while it waits for you), and the pass that runs. **Review** opens [the dialog](#reviewing-a-proposal). The section also names any proposal that was deleted to make room while it could still be undone. It is left out while there is nothing to list.
+
 ## The file dialog
 
 The dialog shows one file, read only: its tools, how it loads, its size in tokens and when it changed. **Rendered** shows the Markdown without its frontmatter, and **Source** shows the text as it is. Because the text can come from a repository, the rendered view runs no HTML, shows an image as its description instead of loading it, and links only to web addresses.
@@ -113,11 +131,11 @@ Before you approve, the dialog also says:
 - each line of the new text that looks like it holds a key or token;
 - why a file cannot be changed.
 
-**Approve** writes every file or none, in place. Changes in a repository are left uncommitted in its checkout. **Discard** turns the proposal down. After approval the dialog says where the old text is kept, and **Undo** puts it back, if the files still hold what was written. A proposal whose files changed since it was made cannot be approved. The dialog is read again when you return to the window. **Esc** or the close button closes it.
+**Approve** writes every file or none, in place. Changes in a repository are left uncommitted in its checkout. **Discard** turns the proposal down. After approval the dialog says where the old text is kept, and **Undo** puts it back, if the files still hold what was written. A proposal whose files changed since it was made cannot be approved; **Run the pass again** makes a new one. The dialog is read again when you return to the window. **Esc** or the close button closes it.
 
 ## Open in editor
 
-**Open in editor** in the dialog opens the file in your own editor, or for a symbolic link the file it leads to. When you return to the window, the dialog reads the file again. Refresh the tab to update the findings.
+**Open in editor** in the dialog opens the file in your own editor, or for a symbolic link the file it leads to. When you return to the window, the dialog reads the file again and the findings are updated.
 
 Set the command in **Settings → General → Editor**, or as [`editor`](../../configuration/repositories-and-sync/#editor) in the configuration file. While it is empty, Arcanum uses `$VISUAL`, then `$EDITOR`. That page describes terminal editors and the background service. The same button is on repository cards, the repository page and the Sessions tab.
 

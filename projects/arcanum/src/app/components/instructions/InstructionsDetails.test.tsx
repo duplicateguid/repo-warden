@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { InstructionsReport } from '../../api/client';
 import { InstructionsDetails } from './InstructionsDetails';
+import { idleActions } from './passFixtures';
 import { TABLE_REPORT, TABLE_REPOS } from './tableFixture';
 
 const show = (selected: string | null, report: InstructionsReport = TABLE_REPORT) => {
@@ -14,6 +15,7 @@ const show = (selected: string | null, report: InstructionsReport = TABLE_REPORT
       onOpenFile={onOpenFile}
       ignoredOpen={false}
       onToggleIgnored={vi.fn()}
+      actions={idleActions()}
       className="pane"
     />,
   );
@@ -71,6 +73,14 @@ describe('InstructionsDetails', () => {
     expect(section('Findings')).toHaveTextContent('No findings');
     fireEvent.click(screen.getByRole('button', { name: 'style.md' }));
     expect(onOpenFile).toHaveBeenCalledWith('style');
+  });
+
+  it('offers to tighten a file, and a fix for a wrong tool finding, but no pass for a repository', () => {
+    show('kite');
+    expect(screen.queryByRole('button', { name: 'Tighten with agent' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Fix…' })).toBeEnabled();
+    show('style');
+    expect(screen.getByRole('button', { name: 'Tighten with agent' })).toBeEnabled();
   });
 
   it('names a repository file, its patterns and when it changed', () => {

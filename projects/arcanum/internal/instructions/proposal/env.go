@@ -61,6 +61,9 @@ type area struct {
 	env       Env
 	checkouts []checkout
 	tools     []toolDir
+	// targets are those of linkedTargets, once targetsRead.
+	targets     []string
+	targetsRead bool
 }
 
 func (e Env) area() *area {

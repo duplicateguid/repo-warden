@@ -15,8 +15,10 @@
 //
 //   - W-1, only known places: a file the current report lists, or a new file at a
 //     Place. Settings, hooks, skills, agents, commands, memory and .git never, by
-//     whatever spelling the file system takes for their names. See names.go,
-//     spelling.go and Env.
+//     whatever spelling the file system takes for their names. This holds for a
+//     file that a tool's directory has as one of those, also where its repository
+//     is inside that directory, or a directory of it links into the repository.
+//     See names.go, spelling.go, protected.go and Env.
 //   - W-2, the file that really changes is checked: links are followed again at
 //     each step, and the end of them has to be inside the repository, or for the
 //     user's files inside a tool's directory or, by a link, a tracked repository.

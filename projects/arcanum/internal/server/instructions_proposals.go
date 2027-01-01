@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"udit.ca/arcanum/internal/instructions"
 	"udit.ca/arcanum/internal/instructions/proposal"
 	"udit.ca/arcanum/internal/repolock"
 )
@@ -17,6 +18,7 @@ import (
 const (
 	routeInstructionProposals = routeInstructions + "/proposals"
 	routeInstructionProposal  = routeInstructionProposals + "/{id}"
+	routeInstructionDropped   = routeInstructionProposals + "/dropped/{id}"
 
 	// maxProposalRequest bounds the body of a request about a proposal.
 	maxProposalRequest = 1 << 10
@@ -38,20 +40,33 @@ type applyProposalRequest struct {
 	Mode proposalWriteMode `json:"mode"`
 }
 
-// proposalListResponse lists the proposals, newest first.
+// proposalListResponse lists the drafts that wait and what was written, newest
+// first. Previews of fixes, and what was undone, are not in it.
 type proposalListResponse struct {
 	Proposals []proposal.Summary `json:"proposals"`
 	// UndoLost are the last proposals that were deleted to make room while their
 	// writes could be undone, the last one first. It is empty when none was.
 	UndoLost []proposal.LostUndo `json:"undoLost"`
+	// Dropped are the agents' drafts that were deleted because their files changed,
+	// the last one first, until the user dismisses them.
+	Dropped []proposal.Dropped `json:"dropped"`
+	// AgentRepoIDs are the repositories that an agent session works in. Until it
+	// ends nothing is proposed, applied or undone in them.
+	AgentRepoIDs []string `json:"agentRepoIds"`
 }
 
 // proposalEnv is what a proposal's files are checked with in the request r: the
-// current report, and the lock of the repository that is written in.
+// current report, and the lock of the repository that is written in, which is not to
+// be had while an agent session works there.
 func (s *Server) proposalEnv(r *http.Request) (proposal.Env, error) {
 	env, err := s.proposalFiles(r.Context())
 	env.Hold = func(repoPath string, change func() error) error {
-		return s.whileHeld(r, repoPath, func(context.Context) error { return change() })
+		return s.whileHeld(r, repoPath, func(context.Context) error {
+			if s.agentAtWork(repoPath) {
+				return errAgentSession
+			}
+			return change()
+		})
 	}
 	return env, err
 }
@@ -67,10 +82,21 @@ func (s *Server) proposalFiles(ctx context.Context) (proposal.Env, error) {
 	if err != nil {
 		return proposal.Env{}, err
 	}
+	return s.proposalEnvOf(report, opts), nil
+}
+
+func (s *Server) proposalEnvOf(report instructions.Report, opts instructions.Options) proposal.Env {
 	return proposal.Env{
 		Report: report, Home: opts.Home, ToolDirs: opts.ToolDirs(),
 		Rebuild: func() { s.requestInstructions(s.RepoPaths()) },
-	}, nil
+	}
+}
+
+// tidyProposals deletes the drafts that the files of a new report no longer allow.
+func (s *Server) tidyProposals(report instructions.Report, opts instructions.Options) {
+	if err := s.proposals.Tidy(s.proposalEnvOf(report, opts)); err != nil {
+		s.logf("%s%v\n", errProposals, err)
+	}
 }
 
 // withProposalEnv runs handle with the request's proposalEnv, or answers that there
@@ -96,8 +122,23 @@ func (s *Server) handleListProposals(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			s.logf("%s%v\n", errProposals, err)
 		}
-		writeJSON(w, http.StatusOK, proposalListResponse{Proposals: list, UndoLost: lost})
+		dropped, err := s.proposals.Dropped(env)
+		if err != nil {
+			s.logf("%s%v\n", errProposals, err)
+		}
+		writeJSON(w, http.StatusOK, proposalListResponse{
+			Proposals: list, UndoLost: lost, Dropped: dropped, AgentRepoIDs: s.agentRepoIDs(),
+		})
 	})
+}
+
+// handleDismissDropped forgets the notice of a deleted draft.
+func (s *Server) handleDismissDropped(w http.ResponseWriter, r *http.Request) {
+	if err := s.proposals.DismissDropped(chi.URLParam(r, "id")); err != nil {
+		writeProposalError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // handleGetProposal returns one proposal with its diffs and risks.
@@ -141,15 +182,16 @@ func (s *Server) handleUndoProposal(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleDiscardProposal turns a proposal down.
+// handleDiscardProposal deletes a proposal that waits, or gives up an unfinished
+// one. There may be no proposal to return then.
 func (s *Server) handleDiscardProposal(w http.ResponseWriter, r *http.Request) {
-	s.changeProposal(w, r, func(id string, _ proposal.Env) error {
-		_, err := s.proposals.Discard(id)
-		if err == nil {
-			s.forgetPassOf(id)
-		}
-		return err
-	})
+	id := chi.URLParam(r, "id")
+	if _, err := s.proposals.Discard(id); err != nil {
+		writeProposalError(w, err)
+		return
+	}
+	s.forgetPassOf(id)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // changeProposal runs change on the proposal of the request, and returns the
@@ -181,7 +223,8 @@ func writeProposalError(w http.ResponseWriter, err error) {
 	case errors.Is(err, repolock.ErrClosed):
 		status = http.StatusServiceUnavailable
 	case errors.Is(err, proposal.ErrStale), errors.Is(err, proposal.ErrStatus),
-		errors.Is(err, repolock.ErrBusy), errors.Is(err, errAgentAtWork):
+		errors.Is(err, repolock.ErrBusy), errors.Is(err, errAgentAtWork),
+		errors.Is(err, errAgentSession):
 		status = http.StatusConflict
 	case errors.Is(err, proposal.ErrRefused):
 		status = http.StatusForbidden

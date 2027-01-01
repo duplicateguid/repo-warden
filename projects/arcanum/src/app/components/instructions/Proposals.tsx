@@ -1,76 +1,49 @@
 /**
- * The Proposals section: what waits for the user, newest first, with the pass
- * that runs above them. Each row's button opens the review dialog.
+ * "Waiting for you", above the tables: an agent's drafts, changes that stopped
+ * half-way, the pass that runs, and the drafts that were deleted because their
+ * files changed. Each row's button opens the review dialog.
  */
-import type { ReactNode } from 'react';
-import type { InstructionProposal, InstructionProposalLostUndo, InstructionsReport } from '../../api/client';
+import type { InstructionProposal, InstructionProposalDropped, InstructionsReport } from '../../api/client';
 import { accentAction } from '../../lib/controls';
 import { formatRelativeTime } from '../../lib/relativeTime';
+import { atWorkReason } from './agentAtWork';
 import { Visible } from './hiddenText';
-import { repoName, TOOL_LABELS, type RepoNames } from './instructionRows';
+import { TOOL_LABELS, type RepoNames } from './instructionRows';
+import { DISMISS_LABEL } from './PassRun';
+import { LIST_HEADING, MUTED, ProposalRow } from './ProposalRow';
+import { filesText, passLabel, proposalTitle } from './proposalText';
 import type { PassState } from './usePass';
 import type { ProposalsState } from './useProposals';
 
-export const PROPOSALS_LABEL = 'Proposals';
+export const WAITING_LABEL = 'Waiting for you';
 export const REVIEW_LABEL = 'Review';
 export const READY_STATUS = 'ready';
 export const RUNNING_STATUS = 'running';
-export const DAMAGED_RECORD = 'a damaged record';
 
-const MUTED = 'text-[var(--arc-text-muted)]';
-
-const filesText = (count: number) => `${count} ${count === 1 ? 'file' : 'files'}`;
-
-/** `rung · AGENTS.md · tighten`: the repository, the file when there is one, and the pass. */
-function rowTitle({ repoId, files, pass }: InstructionProposal, repos: RepoNames): string {
-  return [repoId && repoName(repos, repoId), files.length === 1 && files[0].path, pass].filter(Boolean).join(' · ');
-}
-
-function Row({ name, sub, status, action }: Readonly<{ name: string; sub: string; status: string; action?: ReactNode }>) {
-  return (
-    <li className="flex items-center gap-3 border-b border-[var(--arc-border)] px-2 py-1.5 last:border-b-0">
-      <span className="min-w-0 flex-1">
-        <span className="block break-words font-medium">
-          <Visible text={name} />
-        </span>
-        <span className={`block text-[11.5px] ${MUTED}`}>{sub}</span>
-      </span>
-      <span className={MUTED}>{status}</span>
-      {action}
-    </li>
-  );
-}
+const waits = ({ status }: InstructionProposal) => status === 'open' || status === 'unfinished';
 
 function RunningRow({ report, passes }: Readonly<{ report: InstructionsReport; passes: PassState }>) {
   const { pass, running } = passes;
   if (!pass || !running) return null;
   const name = report.files.find((file) => file.id === pass.fileId)?.name;
   return (
-    <Row
-      name={[name, pass.kind].filter(Boolean).join(' · ')}
+    <ProposalRow
+      name={[name, passLabel(pass.kind)].filter(Boolean).join(' · ')}
       sub={`${TOOL_LABELS[pass.tool]} is working · started ${formatRelativeTime(pass.startedAt)}`}
       status={RUNNING_STATUS}
     />
   );
 }
 
-/** What was deleted to make room while it could still be undone. */
-function LostUndo({ lost }: Readonly<{ lost: InstructionProposalLostUndo[] }>) {
-  if (lost.length === 0) return null;
+function DroppedNotice({ dropped, onDismiss }: Readonly<{ dropped: InstructionProposalDropped; onDismiss: (id: string) => void }>) {
   return (
-    <div role="note" className="px-2 py-1.5">
-      <p>
-        These proposals were deleted to make room. They can no longer be undone, and the copies of the texts they replaced are gone
-        with them.
+    <div role="status" className={`flex items-center gap-3 px-2 py-1 ${MUTED}`}>
+      <p className="min-w-0 flex-1 break-words">
+        The draft for <Visible text={dropped.files.map((file) => file.path).join(', ')} /> was deleted, because the file changed.
       </p>
-      <ul className={`list-disc pl-5 text-[11.5px] ${MUTED}`}>
-        {lost.map((each) => (
-          <li key={each.id} className="break-words">
-            <Visible text={each.files.map((file) => file.path).join(', ') || DAMAGED_RECORD} />
-            {` · deleted ${formatRelativeTime(each.droppedAt)}`}
-          </li>
-        ))}
-      </ul>
+      <button type="button" className={accentAction('purple', 'sm')} onClick={() => onDismiss(dropped.id)}>
+        {DISMISS_LABEL}
+      </button>
     </div>
   );
 }
@@ -80,18 +53,21 @@ export interface ProposalsProps {
   repos: RepoNames;
   proposals: ProposalsState;
   passes: PassState;
-  onOpen: (id: string) => void;
+  /** The repositories that an agent session works in, where nothing can be approved. */
+  agentRepoIds?: ReadonlyArray<string>;
+  onOpen: (proposal: InstructionProposal) => void;
 }
 
 /** Left out while there is nothing to say. */
-export function Proposals({ report, repos, proposals: list, passes, onOpen }: Readonly<ProposalsProps>) {
-  const { proposals, undoLost, error } = list;
-  const count = proposals.length + (passes.running ? 1 : 0);
-  if (count === 0 && undoLost.length === 0 && !error) return null;
+export function Proposals({ report, repos, proposals: list, passes, agentRepoIds = [], onOpen }: Readonly<ProposalsProps>) {
+  const { proposals, dropped, error, dismissDropped } = list;
+  const waiting = proposals.filter(waits);
+  const count = waiting.length + (passes.running ? 1 : 0);
+  if (count === 0 && dropped.length === 0 && !error) return null;
   return (
-    <section aria-label={PROPOSALS_LABEL} className="mt-5 text-xs">
-      <h2 className="mb-1 text-center text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--arc-text-secondary)]">
-        {PROPOSALS_LABEL} ({count})
+    <section aria-label={WAITING_LABEL} className="mb-5 text-xs">
+      <h2 className={`mb-1 text-center ${LIST_HEADING}`}>
+        {WAITING_LABEL} ({count})
       </h2>
       {error && (
         <p role="alert" className="px-2 py-1 text-[var(--arc-text-primary)]">
@@ -100,21 +76,25 @@ export function Proposals({ report, repos, proposals: list, passes, onOpen }: Re
       )}
       <ul className="text-[var(--arc-text-primary)]">
         <RunningRow report={report} passes={passes} />
-        {proposals.map((proposal) => (
-          <Row
+        {waiting.map((proposal) => (
+          <ProposalRow
             key={proposal.id}
-            name={rowTitle(proposal, repos)}
-            sub={`${filesText(proposal.files.length)} · ${formatRelativeTime(proposal.createdAt)}`}
+            name={proposalTitle(proposal, repos)}
+            sub={[filesText(proposal.files.length), formatRelativeTime(proposal.createdAt), atWorkReason(agentRepoIds, proposal)]
+              .filter(Boolean)
+              .join(' · ')}
             status={proposal.status === 'open' ? READY_STATUS : proposal.status}
             action={
-              <button type="button" data-proposal={proposal.id} className={accentAction('purple', 'sm')} onClick={() => onOpen(proposal.id)}>
+              <button type="button" data-proposal={proposal.id} className={accentAction('purple', 'sm')} onClick={() => onOpen(proposal)}>
                 {REVIEW_LABEL}
               </button>
             }
           />
         ))}
       </ul>
-      <LostUndo lost={undoLost} />
+      {dropped.map((each) => (
+        <DroppedNotice key={each.id} dropped={each} onDismiss={dismissDropped} />
+      ))}
     </section>
   );
 }

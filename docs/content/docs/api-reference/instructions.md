@@ -59,6 +59,7 @@ GET /api/instructions
 | `weightBudgetTokens` | The budget that `alwaysLoadedTokens` is held against for the `weight` finding: [`instructions.weight_budget_tokens`](../api-reference/configuration/#update) |
 | `files[].repoId` | The innermost repository whose directory the file's path is in; empty for any other file, which counts as yours. The tools' user directories are yours even when one of them is a tracked repository |
 | `files[].loads` | `always`, `paths` (for files that match `patterns`), `import` (another file imports it; with no `tools`, only files of other repositories or of yours do) or `local` (`CLAUDE.local.md`) |
+| `files[].realRepoId` | The tracked repository whose checkout an edit changes, when that is another one than `repoId`: one of your own files has it when it, or the directory it is in, is a link into a repository. Otherwise absent |
 | `files[].linkTarget` | The file an edit changes, when this one is a symbolic link or is reached through one, with `~` for the home directory; for a link to nothing, what it names. Otherwise empty |
 | `repos[].fileIds` | The files in the repository that its own instruction files are or import. A file that it imports from elsewhere is not among them, though `tokens` counts it, and neither is one that only others import |
 | `repos[].sessions30d` | Claude Code transcripts changed in the last 30 days. They are counted, not opened |
@@ -216,6 +217,7 @@ The files it takes away, the sources, are the tool's own files that the finding 
 A source that stays is named in the proposal's `reason`, with why:
 
 - It is a symbolic link, is reached through one, or has a link leading to it. A fix neither removes a link nor edits through one.
+- Only Copilot code review reads it: its frontmatter has `excludeAgent: "cloud-agent"`.
 - With `migrate`, it loads only for some paths (an `applyTo` other than `**`, or a directory below the root), since in `AGENTS.md` it would always load.
 - With `migrate`, it is not at the root and imports a file by a relative path, which would lead elsewhere from there.
 
@@ -231,6 +233,7 @@ The request is refused, with `403`, when:
 | `400` | The body is not exactly `{"fix": "remove"}` or `{"fix": "migrate"}` |
 | `403` | As above, or the proposal could not be applied ([Apply](#apply-discard-or-undo-a-proposal)) |
 | `404` | The current report has no such finding |
+| `409` | An [agent session](../websockets/#agent-session) is open in the repository |
 | `422` | The finding's kind has no fix, or the proposal would change more than 8 files |
 
 ## Proposals
@@ -248,23 +251,31 @@ GET /api/instructions/proposals
     "status": "open",
     "createdAt": "2026-01-10T09:05:00Z", "changedAt": "2026-01-10T09:05:00Z",
     "findingId": "...", "fileId": "5f2b0c9a1d3e4f60718293a4b5c6d7e8", "repoId": "home-user-Git-my-project",
+    "realRepoId": "home-user-Git-my-project",
     "reason": "Says the same in fewer words.", "pass": "tighten", "tool": "claude",
-    "files": [{ "path": "~/Git/my-project/CLAUDE.md", "action": "change" }]
+    "files": [{ "path": "~/Git/my-project/CLAUDE.md", "action": "change" }],
+    "undoable": false
   }],
-  "undoLost": []
+  "undoLost": [],
+  "dropped": [],
+  "agentRepoIds": []
 }
 ```
 
-The newest come first. `repoId` is empty for your own files, and `tool` when no agent made it. `action` is `create`, `change` or `remove`. A proposal that cannot be read is left out, and named in the server's log. At most 200 are kept. To make room, the oldest `discarded` ones go first, then the `undone`, then the `open`; an `applied` one only when none of those is left, and last those that are `unfinished` or were discarded while they were. One whose file cannot be read is not dropped.
+The newest come first. The list has an agent's drafts (`open`), what was `applied`, what is `unfinished`, and what was `discarded` while unfinished. It leaves out the `undone` ones and the previews: the open proposals that a [fix](#fix-a-finding) made, of which only the newest is kept. Reading it, and each new report, deletes the open proposals that can no longer be applied. Making a proposal by a pass deletes an open one for the same file. `undoable` is true for an applied one whose files hold what it wrote and that no later one wrote to. `repoId` is empty for your own files. `realRepoId` is the tracked repository whose checkout the files are in, which one of your own has when a link leads into it. `tool` is empty when no agent made it. `action` is `create`, `change` or `remove`. A proposal that cannot be read is left out, and named in the server's log. At most 200 are kept. To make room, the oldest `discarded` ones go first, then the `undone`, then the `open`; an `applied` one only when none of those is left, and last those that are `unfinished` or were discarded while they were. One whose file cannot be read is not dropped.
 
 `undoLost` is empty until a proposal is dropped whose writes could still be undone: an `applied` or `unfinished` one, one discarded while `unfinished`, or a damaged one that had copies. It names the last 20 such, the last one first, and they stay across restarts until 20 newer ones have come. Each has the `id`, `createdAt`, `droppedAt` and the `files` as above (empty for a damaged one). Such a proposal can no longer be undone, and its copies of the replaced texts are deleted.
+
+`dropped` names the last 20 drafts that were deleted because their files changed or went, the last one first, each with its `id`, `repoId`, `droppedAt` and `files`. `DELETE /api/instructions/proposals/dropped/:id` takes one off the list and answers `204`.
+
+`agentRepoIds` are the repositories with an open [agent session](../websockets/#agent-session), also one that no page shows or that was started before Arcanum was restarted. Until it ends, a fix, a pass, `apply` and `undo` there are refused with `409`. The `open` proposals stay and can be discarded; one whose files the agent changes is deleted like any other, with an entry in `dropped`.
 
 | `status` | Meaning |
 |----------|---------|
 | `open` | Waits for you |
 | `applied` | Written. It can be undone |
 | `undone` | Written and put back |
-| `discarded` | Turned down, or given up while `unfinished`. The copies of replaced texts are kept |
+| `discarded` | Given up while `unfinished`. The copies of replaced texts are kept |
 | `unfinished` | Being written, or interrupted, or a write failed and another could not be put back. Undo puts back the files that hold the new text, and the proposal stays `unfinished` while one holds neither the old nor the new one. It can also be discarded |
 
 ### Get a Proposal
@@ -296,18 +307,18 @@ POST /api/instructions/proposals/:id/discard
 POST /api/instructions/proposals/:id/undo
 ```
 
-`apply` takes the body `{"mode": "write"}`, the only mode, and refuses any other field and anything after the object. The other two take no body. Each returns the proposal as [Get a Proposal](#get-a-proposal) does.
+`apply` takes the body `{"mode": "write"}`, the only mode, and refuses any other field and anything after the object. The other two take no body. `apply` and `undo` return the proposal as [Get a Proposal](#get-a-proposal) does, and delete the open ones for the same files. `discard` answers `204`.
 
 Applying writes every file or none, in place; one that is rolled back may leave a directory it made for a new file. Changes to a repository are left uncommitted in its checkout. Both write the files that were named when the proposal was made: where a link, a repository or a tool's directory leads elsewhere by then, the request is refused. Undoing also accepts a file or directory that was renamed only in case, on a file system that ignores case. Undoing an `applied` proposal puts every file back or none, and only if each still holds what was written: a removed file returns, and a created one goes. A file keeps its permission bits, but not a POSIX ACL, which can leave its group able to do more than before ([ADR 032](../../adrs/032-writing-approved-instruction-files/#negative-consequences)). Undoing an `unfinished` one puts back each file that it can, answers `200` with the proposal still `unfinished`, and says in `changes[].problem` what it left; when it can put back none, the request fails as in the table below. A proposal never removes a symbolic link: making or applying one whose removal names a link is refused. Changing a file through a link is allowed. Applying and undoing list the instruction files again in the background.
 
-`discard` takes an `open` proposal, or an `unfinished` one, which `undo` can then no longer be tried on: it changes none of the proposal's files, removes a temporary file that a crash left, and keeps the copies, whose places `changes[].copyPath` gives.
+`discard` deletes an `open` proposal. An `unfinished` one is kept as `discarded`, and `undo` can then no longer be tried on it: its copies stay, in the places that `changes[].copyPath` gives. It changes none of the proposal's files, and removes a temporary file that a crash left.
 
 | Status | Why |
 |--------|-----|
 | `400` | The body of `apply` is not the one above |
 | `403` | A file may not be changed: it is not in the report any more, is not an instruction file, is over 256 KB or not writable, or its links lead out of where it may be; it would remove a symbolic link, or two of its changes are to one file |
 | `404` | No such proposal |
-| `409` | A file no longer holds the text it has to or is another file than the proposal was made for, the proposal's `status` does not allow the step, or the repository is being changed by something else |
+| `409` | A file no longer holds the text it has to or is another file than the proposal was made for, the proposal's `status` does not allow the step, or the repository is being changed by something else or has an open agent session |
 | `500` | The stored proposal or a copy of a text is damaged, or a file could not be written |
 | `503` | The server is stopping |
 
@@ -358,8 +369,8 @@ POST /api/instructions/passes/current/cancel
 |--------|-----|
 | `400` | The body is not a known `kind` with the one target it needs |
 | `404` | The file is not in the report; for a cancel, nothing is running |
-| `409` | Another pass is running, neither CLI is on the service's `PATH`, or the file was replaced since it was listed |
-| `422` | No pass is made on this file: its content is not served, it is over 256 KB or not UTF-8, it holds no text, it starts with `---` without frontmatter that Arcanum reads, its frontmatter has `---` inside a line, or it is not a file that a proposal may change, such as a note that an instruction file imports |
+| `409` | Another pass is running, neither CLI is on the service's `PATH`, the file was replaced since it was listed, or an agent session is open in its repository |
+| `422` | No pass is made on this file: it has at most 500 tokens and no `weight` finding names it, its content is not served, it is over 256 KB or not UTF-8, it holds no text, it starts with `---` without frontmatter that Arcanum reads, its frontmatter has `---` inside a line, or it is not a file that a proposal may change, such as a note that an instruction file imports |
 | `503` | The server is stopping |
 
 ## Start an Agent Session
@@ -390,9 +401,9 @@ Starts a new job that goes on with the conversation of a session that has ended,
 |--------|-----|
 | `400` | The body, or an unknown `kind` |
 | `404` | No tracked repository has that `repoId`, or no session that `jobId` |
-| `409` | The repository has a session already, 4 run in all, the AI CLI was not found, or the session to resume has not ended or has no id. With `"code": "session_live"` its conversation is open elsewhere |
+| `409` | The repository has a session already, a file of it is being shortened by a [pass](#passes), 4 run in all, the AI CLI was not found, or the session to resume has not ended or has no id. With `"code": "session_live"` its conversation is open elsewhere |
 | `503` | With `"code": "jobs_unavailable"`: [jobs cannot be run](../jobs/#runtime) here. A [session without one](../websockets/#without-background-jobs) still can |
-| `500` | The agent did not start within 5 seconds, or ended before it did. `error` says why |
+| `500` | The instruction files could not be read, or the agent did not start within 5 seconds or ended before it did. `error` says why |
 
 ## Check the Setup
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 
 	"udit.ca/arcanum/internal/instructions"
 	"udit.ca/arcanum/internal/instructions/pass"
@@ -21,8 +22,14 @@ const (
 	maxPassRequest = 4 << 10
 
 	errPassBody   = `the body has to be a kind with one fileId or repoId, and nothing else`
+	errPassShort  = "this file is short already: only one of over 500 tokens, or with a Weight finding, is shortened"
 	errPassTarget = "this kind of pass works on a file: give its fileId"
 	errNoPass     = "no pass is running"
+
+	// shortenOverTokens is the size over which a file is offered to be shortened.
+	// A smaller one is only where a Weight finding names it. The dashboard has the
+	// same number in src/app/components/instructions/PassActions.tsx.
+	shortenOverTokens = 500
 )
 
 // passRequest asks for a pass on one target. It carries no text, path or command.
@@ -112,7 +119,11 @@ func (s *Server) handleStartPass(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, errorBody(errInstructionFileNotFound))
 		return
 	}
-	started, err := s.passes.Start(r.Context(), req.Kind, file, report.ActiveTool)
+	if !offersShorten(report, file) {
+		writeJSON(w, http.StatusUnprocessableEntity, errorBody(errPassShort))
+		return
+	}
+	started, err := s.startPass(r.Context(), req.Kind, file, report.ActiveTool)
 	if err != nil {
 		writeJSON(w, passErrorStatus(err), errorBody(err.Error()))
 		return
@@ -120,11 +131,20 @@ func (s *Server) handleStartPass(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, passResponse{Pass: &started})
 }
 
+// offersShorten reports whether the file is long enough to be shortened, or is the
+// one that a Weight finding names.
+func offersShorten(report instructions.Report, file instructions.File) bool {
+	return file.Tokens > shortenOverTokens || slices.ContainsFunc(report.Findings, func(f instructions.Finding) bool {
+		return f.Kind == instructions.KindWeight && f.FileID == file.ID
+	})
+}
+
 func passErrorStatus(err error) int {
 	switch {
 	case errors.Is(err, pass.ErrNotOffered):
 		return http.StatusUnprocessableEntity
-	case errors.Is(err, pass.ErrBusy), errors.Is(err, pass.ErrNoCLI), errors.Is(err, instructions.ErrChanged):
+	case errors.Is(err, pass.ErrBusy), errors.Is(err, pass.ErrNoCLI), errors.Is(err, instructions.ErrChanged),
+		errors.Is(err, errAgentSession):
 		return http.StatusConflict
 	case errors.Is(err, pass.ErrStopping):
 		return http.StatusServiceUnavailable

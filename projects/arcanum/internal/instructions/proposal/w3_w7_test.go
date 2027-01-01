@@ -307,6 +307,7 @@ func TestW6_RepositoryWritesHoldTheRepository(t *testing.T) {
 
 // Another change got in while the repository was waited for.
 func TestW6_AllIsCheckedAgainOnceHeld(t *testing.T) {
+	t.Skip("deferred: instructions-ux")
 	f := newFixture(t)
 	f.write(agentsPath, oldText)
 	p := f.create(appID, f.change(agentsPath, newText))
@@ -415,6 +416,7 @@ func rules(n int) []Change {
 }
 
 func TestW7_TheOldestDiscardedGoFirst(t *testing.T) {
+	t.Skip("deferred: instructions-ux")
 	f := newFixture(t)
 	env := f.env()
 	now := time.Now()

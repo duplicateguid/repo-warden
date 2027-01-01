@@ -10,7 +10,9 @@ import { cn } from '@loom/utils';
 import type { InstructionFile, InstructionFinding, InstructionRepo, InstructionsReport } from '../../api/client';
 import { formatRelativeTime } from '../../lib/relativeTime';
 import type { InstructionsPaneProps } from '../../views/familiars/InstructionsTab';
+import { atWorkReason, isShorteningIn, SHORTENING_REASON } from './agentAtWork';
 import { AgentSection } from './AgentSection';
+import { AgentWorked } from './AgentWorked';
 import { FileName, KindName } from './cells';
 import { IgnoredToggle, readerLoads } from './IgnoredSection';
 import {
@@ -25,7 +27,7 @@ import {
   type RepoNames,
 } from './instructionRows';
 import { PaneSection } from './PaneSection';
-import { FindingAction, TightenButton, type PaneActions } from './PassActions';
+import { FindingAction, offersShorten, TightenButton, type PaneActions } from './PassActions';
 import { PassRun } from './PassRun';
 import { NO_INSTRUCTIONS } from './ReposTable';
 
@@ -66,6 +68,7 @@ function Findings({
           <li key={finding.id}>
             <KindName kind={finding.kind} />
             <p className="break-words">{finding.text}</p>
+            <AgentWorked repoId={finding.repoId} actions={actions} />
             <FindingAction finding={finding} report={report} actions={actions} />
           </li>
         ))}
@@ -148,6 +151,7 @@ function RepoDetails({
   const { report, repo } = props;
   const sessions = `${repo.sessions30d} Claude ${repo.sessions30d === 1 ? 'session' : 'sessions'} in 30 days`;
   const findings = repoFindings(report.findings, repo);
+  const shortening = isShorteningIn(report, actions.pass.pass, repo.repoId) ? SHORTENING_REASON : '';
   return (
     <>
       <header>
@@ -159,7 +163,13 @@ function RepoDetails({
         <Entries entries={starts(report, repo)} />
       </PaneSection>
       <RepoFiles {...props} />
-      <AgentSection report={report} repo={repo} findings={findings} agent={actions.agent} />
+      <AgentSection
+        report={report}
+        repo={repo}
+        findings={findings}
+        agent={actions.agent}
+        blocked={atWorkReason(actions.agentRepoIds, repo) || shortening}
+      />
       <Findings findings={findings} report={report} actions={actions} />
     </>
   );
@@ -198,7 +208,9 @@ function FileDetails({
           <FileName name={file.name} id={file.id} onOpenFile={onOpenFile} />
         </h2>
         <p className={`break-words ${MUTED}`}>{file.dir}</p>
-        <TightenButton key={file.id} fileId={file.id} pass={actions.pass} />
+        {offersShorten(report, file) && (
+          <TightenButton key={file.id} fileId={file.id} pass={actions.pass} blocked={atWorkReason(actions.agentRepoIds, file)} />
+        )}
       </header>
       <PaneSection title="File">
         <Entries entries={fileFacts(file, repos)} />

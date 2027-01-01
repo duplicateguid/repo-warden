@@ -33,6 +33,7 @@ func (v *view) describe(e entry) {
 	if v.loads == "" || v.loads == LoadsImport && e.loads != LoadsImport {
 		v.loads, v.patterns, v.baseDir = e.loads, e.patterns, e.baseDir
 	}
+	v.reviewOnly = v.reviewOnly || e.reviewOnly
 	v.tools = union(v.tools, e.tools)
 	v.start = union(v.start, e.start)
 }
@@ -171,10 +172,12 @@ func (c *collector) listFiles() []File {
 		}
 	}
 	files := make([]File, 0, len(c.files))
+	checkouts := map[string]string{}
 	for id, file := range c.files {
 		if file.Loads == "" {
 			file.Loads, file.unowned, file.readable = LoadsImport, true, served[id]
 		}
+		file.RealRepoID = c.realRepoID(file, checkouts)
 		files = append(files, *file)
 	}
 	slices.SortFunc(files, func(a, b File) int {
@@ -183,12 +186,37 @@ func (c *collector) listFiles() []File {
 	return files
 }
 
+// realRepoID is File.RealRepoID. checkouts keeps the repository that each
+// directory is in.
+func (c *collector) realRepoID(file *File, checkouts map[string]string) string {
+	if file.resolved == "" {
+		return ""
+	}
+	dir := filepath.Dir(file.resolved)
+	id, known := checkouts[dir]
+	if !known {
+		held := ""
+		for _, root := range c.roots {
+			if _, ok := within(root, dir); ok && len(root) > len(held) {
+				held = root
+			}
+		}
+		id = c.rootIDs[held]
+		checkouts[dir] = id
+	}
+	if id == file.RepoID {
+		return ""
+	}
+	return id
+}
+
 // tell writes the view of the file's owner to the report's record of it.
 func (f *File) tell(v *view) {
 	f.Tools = union(f.Tools, v.tools)
 	f.Loads = v.loads
 	f.Patterns = append(f.Patterns, v.patterns...)
 	f.baseDir = v.baseDir
+	f.reviewOnly = v.reviewOnly
 	f.start = v.start
 	f.imports = v.imports
 	f.readable = v.readable

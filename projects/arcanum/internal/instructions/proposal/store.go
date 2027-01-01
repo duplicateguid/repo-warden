@@ -79,7 +79,9 @@ func NewStoreWithDir(dir string) *Store {
 // applied, and ErrStale when a file no longer holds the text the draft is for.
 // Nothing is written but the proposal. When MaxStored are kept, others make room
 // for it, with their copies: those that are not applied first. See keepRank and
-// UndoLost.
+// UndoLost. It then takes the place of what waits for the same: a fix with no agent
+// that of any other such fix, and an agent's draft that of another for the same
+// finding or one of the same files.
 func (s *Store) Create(d Draft, env Env) (Proposal, error) {
 	d.Changes = slices.Clone(d.Changes)
 	if err := d.check(); err != nil {
@@ -115,7 +117,10 @@ func (s *Store) Create(d Draft, env Env) (Proposal, error) {
 	if err := s.makeRoom(); err != nil {
 		return Proposal{}, err
 	}
-	err = s.save(&p)
+	if err := s.save(&p); err != nil {
+		return p, err
+	}
+	_, err = s.deleteThose(p.replaces)
 	return p, err
 }
 
@@ -197,9 +202,9 @@ func (s *Store) setStatus(p *Proposal, status Status) error {
 	return s.save(p)
 }
 
-// Discard turns down an open proposal, or gives up an unfinished one, which Undo
-// can then no longer be tried on. It changes none of the files of the proposal,
-// removes only a temporary file that a crash left, and keeps the copies.
+// Discard deletes an open proposal, or gives up an unfinished one, which Undo can
+// then no longer be tried on: that one is kept, with its copies. It changes none of
+// the files of the proposal, and removes only a temporary file that a crash left.
 func (s *Store) Discard(id string) (Proposal, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -211,6 +216,10 @@ func (s *Store) Discard(id string) (Proposal, error) {
 		return Proposal{}, err
 	}
 	removeTemps(&p) // no later Apply or Undo will
+	if p.Status == StatusOpen {
+		p.Status = StatusDiscarded
+		return p, s.delete(id)
+	}
 	err = s.setStatus(&p, StatusDiscarded)
 	return p, err
 }

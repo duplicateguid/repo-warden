@@ -263,6 +263,22 @@ func (m *Manager) StartSession(ctx context.Context, spec SessionSpec) (*Job, err
 	return nil, fmt.Errorf("%w within %s", ErrSessionStart, sessionStart)
 }
 
+// SessionRepos returns the ids of the repositories that have a session which has not
+// ended, as the files of the jobs say: it is right also after a restart.
+func (m *Manager) SessionRepos() ([]string, error) {
+	records, err := m.unfinished()
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, rec := range records {
+		if rec.Kind == KindSession {
+			ids = append(ids, rec.RepoID)
+		}
+	}
+	return ids, nil
+}
+
 // AttachSession attaches to the terminal of a session, for which it waits if that
 // is only starting. It fails with ErrNotFound if there is no such session and with
 // ErrFinished for one that has ended.

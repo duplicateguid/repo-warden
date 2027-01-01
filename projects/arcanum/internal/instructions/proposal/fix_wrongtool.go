@@ -79,9 +79,9 @@ type movedText struct {
 // The sources are the tool's own files that the finding is about: for drift the
 // root CLAUDE.md, .claude/CLAUDE.md and Copilot file, for wrong_tool the
 // Copilot files. One that is a symlink, is reached through one or has one
-// leading to it stays, and so does a pointer to AGENTS.md. Migration also
-// leaves what loads only for some paths. The reason of the proposal says what
-// stays.
+// leading to it stays, and so does a pointer to AGENTS.md or a file that only
+// Copilot code review reads. Migration also leaves what loads only for some
+// paths. The reason of the proposal says what stays.
 func (s *Store) Fix(findingID string, kind FixKind, env Env) (Proposal, error) {
 	draft, err := fixDraft(findingID, kind, env)
 	if err != nil {
@@ -164,6 +164,10 @@ func isSource(kind instructions.Kind, name string) bool {
 func (fx *fixing) choose(kind instructions.Kind) error {
 	for _, f := range fx.files {
 		if !isSource(kind, f.Name) {
+			continue
+		}
+		if f.ReviewOnly() {
+			fx.leave(f, "only Copilot code review reads it")
 			continue
 		}
 		if why := fx.linked(f); why != "" {

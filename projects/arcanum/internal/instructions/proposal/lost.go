@@ -19,9 +19,9 @@ const (
 	lostName = "undo-lost.json"
 	// MaxLost is how many proposals that can no longer be undone are named.
 	MaxLost = 20
-	// maxLostBytes is the largest note that is read: MaxLost entries of MaxChanges
+	// maxNoteBytes is the largest note that is read: MaxLost entries of MaxChanges
 	// paths, six bytes of JSON for one of a path.
-	maxLostBytes = 6*MaxLost*MaxChanges*maxPathBytes + 1<<20
+	maxNoteBytes = 6*MaxLost*(MaxChanges+1)*maxPathBytes + 1<<20
 )
 
 // LostUndo is a proposal that was deleted to make room while its writes could be
@@ -41,33 +41,50 @@ type LostUndo struct {
 // unfinished, and damaged ones that had copies. An entry is kept until MaxLost
 // newer ones have come, across restarts.
 func (s *Store) UndoLost(env Env) ([]LostUndo, error) {
-	lost, err := s.readLost()
+	lost, err := readNote[LostUndo](s, lostName)
 	for i := range lost {
-		for j := range lost[i].Files {
-			lost[i].Files[j].Path = env.Display(lost[i].Files[j].Path)
-		}
+		env.displayAll(lost[i].Files)
 	}
 	return lost, err
 }
 
-// readLost returns the note, with the paths as they are, which is empty when
-// there is none or it cannot be read.
-func (s *Store) readLost() ([]LostUndo, error) {
-	lost := []LostUndo{}
-	data, err := readBounded(filepath.Join(s.dir, lostName), maxLostBytes)
+// displayAll shortens the paths for the user.
+func (e Env) displayAll(files []SummaryFile) {
+	for i := range files {
+		files[i].Path = e.Display(files[i].Path)
+	}
+}
+
+// readNote returns the entries of a note beside the records, with the paths as
+// they are, which is empty when there is none or it cannot be read.
+func readNote[T any](s *Store, name string) ([]T, error) {
+	entries := []T{}
+	data, err := readBounded(filepath.Join(s.dir, name), maxNoteBytes)
 	if errors.Is(err, fs.ErrNotExist) {
-		return lost, nil
+		return entries, nil
 	}
 	if err == nil {
-		err = json.Unmarshal(data, &lost)
+		err = json.Unmarshal(data, &entries)
 	}
-	if err != nil || lost == nil {
-		if err != nil {
-			err = fmt.Errorf("%w: the note of what cannot be undone: %w", ErrDamaged, err)
-		}
-		return []LostUndo{}, err
+	if err != nil {
+		return []T{}, fmt.Errorf("%w: the note %s: %w", ErrDamaged, name, err)
 	}
-	return lost, nil
+	if entries == nil {
+		return []T{}, nil
+	}
+	return entries, nil
+}
+
+// writeNote stores the first MaxLost entries of a note, the last one to come first.
+func writeNote[T any](s *Store, name string, entries []T) error {
+	data, err := json.Marshal(entries[:min(len(entries), MaxLost)])
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(s.dir, dirPerm); err != nil {
+		return err
+	}
+	return atomicfile.Write(filepath.Join(s.dir, name), data, filePerm)
 }
 
 // noteLost adds to the note those of the proposals, which are about to be
@@ -80,29 +97,17 @@ func (s *Store) noteLost(dropped []Proposal) error {
 		if s.keepRank(p) < rankApplied {
 			continue
 		}
-		entry := LostUndo{ID: p.ID, CreatedAt: p.CreatedAt, DroppedAt: s.now(), Files: []SummaryFile{}}
-		for j := range p.Changes {
-			c := &p.Changes[j]
-			entry.Files = append(entry.Files, SummaryFile{c.Path, c.action()})
-		}
+		entry := LostUndo{ID: p.ID, CreatedAt: p.CreatedAt, DroppedAt: s.now(), Files: p.files()}
 		added = append(added, entry)
 	}
 	if len(added) == 0 {
 		return nil
 	}
-	lost, _ := s.readLost()
+	lost, _ := readNote[LostUndo](s, lostName)
 	// One that could not be deleted the last time is noted already.
 	lost = slices.DeleteFunc(lost, func(old LostUndo) bool {
 		return slices.ContainsFunc(added, func(e LostUndo) bool { return e.ID == old.ID })
 	})
 	slices.Reverse(added) // the last one to go comes first
-	lost = append(added, lost...)
-	data, err := json.Marshal(lost[:min(len(lost), MaxLost)])
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(s.dir, dirPerm); err != nil {
-		return err
-	}
-	return atomicfile.Write(filepath.Join(s.dir, lostName), data, filePerm)
+	return writeNote(s, lostName, append(added, lost...))
 }

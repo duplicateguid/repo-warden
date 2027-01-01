@@ -33,6 +33,10 @@ func (f File) Readable() bool { return f.readable }
 // forward slashes; empty for the repository root.
 func (f File) BaseDir() string { return f.baseDir }
 
+// ReviewOnly reports that only Copilot code review reads the file, by the
+// excludeAgent of its frontmatter. No fix is for such a file.
+func (f File) ReviewOnly() bool { return f.reviewOnly }
+
 // LoadedAtStart reports whether a session of tool starts with the file.
 func (f File) LoadedAtStart(tool Tool) bool { return slices.Contains(f.start, tool) }
 

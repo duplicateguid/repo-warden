@@ -104,7 +104,7 @@ export function FamiliarsView({ familiars: listed, repos = NO_REPOS }: Readonly<
         {hasJobs && <JobsTab repos={repos} waiting={waiting} />}
       </TabsContent>
       <TabsContent value="instructions" className={PANEL_CLASS}>
-        {greyed || <InstructionsTab instructions={instructions} repos={repos} agent={agent} />}
+        {greyed || <InstructionsTab instructions={instructions} repos={repos} agent={agent} jobs={jobs} />}
       </TabsContent>
       <AgentTerminal agent={agent} repos={repos} />
     </Tabs>

@@ -104,7 +104,7 @@ export const instructionsApi = {
     return request<InstructionFixProposal>(fixPath(findingId), { method: 'POST', body: JSON.stringify(body) });
   },
 
-  /** The stored proposals, newest first, and those whose undo was lost. */
+  /** The drafts that wait and what was written, with what can no longer be undone and the deleted drafts. */
   listInstructionProposals(): Promise<InstructionProposalList> {
     return request<InstructionProposalList>(`${INSTRUCTIONS_PATH}/proposals`);
   },
@@ -119,14 +119,19 @@ export const instructionsApi = {
     return request<InstructionProposalDetail>(`${proposalPath(id)}/apply`, { method: 'POST', body: JSON.stringify(APPLY_BODY) });
   },
 
-  /** Turn a proposal down. */
-  discardInstructionProposal(id: string): Promise<InstructionProposalDetail> {
-    return request<InstructionProposalDetail>(`${proposalPath(id)}/discard`, { method: 'POST' });
+  /** Delete a proposal that waits, or give up an unfinished one. */
+  discardInstructionProposal(id: string): Promise<void> {
+    return request<void>(`${proposalPath(id)}/discard`, { method: 'POST' });
   },
 
   /** Put back what the files of an applied proposal held. */
   undoInstructionProposal(id: string): Promise<InstructionProposalDetail> {
     return request<InstructionProposalDetail>(`${proposalPath(id)}/undo`, { method: 'POST' });
+  },
+
+  /** Forget the notice of a draft that was deleted because its files changed. */
+  dismissInstructionProposalNotice(id: string): Promise<void> {
+    return request<void>(`${INSTRUCTIONS_PATH}/proposals/dropped/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
 
   /** The content of a file of the last report, read now. */

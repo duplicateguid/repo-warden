@@ -134,6 +134,13 @@ func (s *Server) startAgentSession(w http.ResponseWriter, repoID string, session
 		writeJSON(w, http.StatusConflict, errorBody(err.Error()))
 		return
 	}
+	// The mark is for the time until the job is on file, which then says it.
+	started, err := s.agentSessionStarted(repo)
+	if err != nil {
+		writeAgentSessionError(w, err)
+		return
+	}
+	defer started()
 	job, err := s.jobs.StartSession(s.changeContext(), jobs.SessionSpec{
 		RepoPath: repo,
 		Label:    fmt.Sprintf(agentSessionLabelFmt, agentcli.CLI(session.Tool).Label()),
@@ -153,6 +160,8 @@ func writeAgentSessionError(w http.ResponseWriter, err error) {
 		body := errorBody(err.Error())
 		body[jsonKeyCode] = codeJobsUnavailable
 		writeJSON(w, http.StatusServiceUnavailable, body)
+	case errors.Is(err, errShortening):
+		writeJSON(w, http.StatusConflict, errorBody(err.Error()))
 	case errors.Is(err, jobs.ErrTooMany):
 		writeJSON(w, http.StatusConflict, errorBody(errAgentSessionInRepo))
 	case errors.Is(err, jobs.ErrTooManyInAll):

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, type ComponentType } from 'react';
 import { toast } from 'sonner';
 import { api, type InstructionFindingKind, type InstructionFixKind, type InstructionProposal, type InstructionsReport } from '../../api/client';
+import { NO_AGENT, type AgentSessionControl } from '../../components/instructions/agentSession';
 import { FileDialog } from '../../components/instructions/FileDialog';
 import { InstructionsDetails } from '../../components/instructions/InstructionsDetails';
 import { InstructionsTables } from '../../components/instructions/InstructionsTables';
@@ -81,11 +82,14 @@ export function InstructionsTab({
   repos = NO_REPOS,
   Tables = InstructionsTables,
   Pane = InstructionsDetails,
+  agent = NO_AGENT,
 }: Readonly<{
   instructions: InstructionsState;
   repos?: RepoNames;
   Tables?: ComponentType<InstructionsTablesProps>;
   Pane?: ComponentType<InstructionsPaneProps>;
+  /** The agent terminal, which the page holds so that it outlives the tab. */
+  agent?: AgentSessionControl;
 }>) {
   const { loading, error, reload, refresh } = instructions;
   const { kind, sel, file, ignored, proposal, set } = useFamiliarsParams();
@@ -176,7 +180,7 @@ export function InstructionsTab({
             onOpenFile={openFile}
             ignoredOpen={ignored}
             onToggleIgnored={toggleIgnored}
-            actions={{ pass: passes, fix }}
+            actions={{ pass: passes, fix, agent }}
             className={PANE_CLASS}
           />
         </div>

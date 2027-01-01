@@ -54,7 +54,7 @@ Rows with more findings come first. A row names one kind of finding, and `+` cou
 
 ### When the list is read again
 
-The files are read when the tab is first opened, after a scan of your repositories, after an install, when the tracked repositories change, and when you select the refresh button. **Checked** beside it says when that was. Approving or undoing a proposal reads them again, as does the end of an agent pass and your return to the window after [Open in editor](#open-in-editor). Editing a file any other way does not, so refresh after fixing a finding.
+The files are read when the tab is first opened, after a scan of your repositories, after an install, when the tracked repositories change, and when you select the refresh button. **Checked** beside it says when that was. Approving or undoing a proposal reads them again, as does the end of an agent pass or of an [agent session](#working-with-an-agent), and your return to the window after [Open in editor](#open-in-editor). Editing a file any other way does not, so refresh after fixing a finding.
 
 ## Findings
 
@@ -105,13 +105,27 @@ The pane beside the tables offers what can be done about the selected file or fi
 | **Propose…** | A Weight finding that names a file | The same pass on that file |
 | **Fix…**, then **Remove** or **Migrate** | A Wrong tool or Drift finding | Makes the proposal at once, with no agent: remove the other files, or move their text into `AGENTS.md` first |
 
-Missing, Broken and Risk findings have no control. **Fix…** is off for a repository that was not looked through in full, and hovering over it says why. A fix never removes a link. Where Arcanum refuses a fix or a pass, such as a file it does not offer one on, the pane shows the reason.
+Missing, Broken and Risk findings have no such control. **Fix…** is off for a repository that was not looked through in full, and hovering over it says why. A fix never removes a link. Where Arcanum refuses a fix or a pass, such as a file it does not offer one on, the pane shows the reason.
 
 Only one pass runs at a time. While it runs, the pane shows the agent, the time since it started and its output, with **Cancel**. A pass that fails or is stopped stays there until you select **Dismiss**.
 
 ### Proposals
 
 Below the tables, **Proposals** lists the stored proposals, newest first, each with its status (`ready` while it waits for you), and the pass that runs. **Review** opens [the dialog](#reviewing-a-proposal). The section also names any proposal that was deleted to make room while it could still be undone. It is left out while there is nothing to list.
+
+## Working with an agent
+
+For work that needs judgement, the pane of a repository can open your agent in a terminal docked under the tables. The agent is the one the page is shown for.
+
+| Control | Shown when the repository has |
+|---|---|
+| **Draft instructions** | A Missing finding |
+| **Give one shared source** | A Drift finding |
+| **Work on these with an agent** | Instruction files or findings |
+
+The server chooses the program and what it is told first, as [Agent Session](../../api-reference/websockets/#agent-session) describes. You steer the session: the agent asks for permissions as your own settings have it, and Arcanum makes no proposal and keeps no copy of what it changes.
+
+One agent terminal can be open at a time. **Hide** folds it to its header and the session runs on, as it does while you look at the Sessions tab. The session ends when you select **End session** or ✕, when you leave the Familiars page, or when you reload it. It also ends when the agent exits or after 30 minutes idle; the terminal then stays until you close it. A Claude conversation can be resumed from the Sessions tab. The files are read again when a session ends.
 
 ## The file dialog
 

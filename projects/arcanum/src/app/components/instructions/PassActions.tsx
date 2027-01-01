@@ -6,6 +6,7 @@ import { useState } from 'react';
 import type { InstructionFinding, InstructionFixKind, InstructionsReport } from '../../api/client';
 import { accentAction } from '../../lib/controls';
 import { errorMessage } from '../../lib/errorMessage';
+import type { AgentSessionControl } from './agentSession';
 import { Visible } from './hiddenText';
 import type { PassState } from './usePass';
 
@@ -21,6 +22,8 @@ export interface PaneActions {
   pass: PassState;
   /** Makes the proposal that fixes a finding and opens it; rejects with the reason. */
   fix: (findingId: string, kind: InstructionFixKind) => Promise<void>;
+  /** The agent terminal docked under the tab. */
+  agent: AgentSessionControl;
 }
 
 const BUTTON = accentAction('purple', 'sm');
@@ -116,7 +119,7 @@ export function FindingAction({
     case 'missing':
     case 'broken':
     case 'risk':
-      // Drafting is a terminal session's work; the others have no fix.
+      // Drafting is the agent section's (AgentSection); the others have no fix.
       return null;
   }
 }

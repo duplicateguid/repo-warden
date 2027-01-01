@@ -10,6 +10,7 @@ import { cn } from '@loom/utils';
 import type { InstructionFile, InstructionFinding, InstructionRepo, InstructionsReport } from '../../api/client';
 import { formatRelativeTime } from '../../lib/relativeTime';
 import type { InstructionsPaneProps } from '../../views/familiars/InstructionsTab';
+import { AgentSection } from './AgentSection';
 import { FileName, KindName } from './cells';
 import { IgnoredToggle, readerLoads } from './IgnoredSection';
 import {
@@ -146,6 +147,7 @@ function RepoDetails({
 }: Readonly<OpenProps & IgnoredProps & ActionProps & { repo: InstructionRepo; repos: RepoNames }>) {
   const { report, repo } = props;
   const sessions = `${repo.sessions30d} Claude ${repo.sessions30d === 1 ? 'session' : 'sessions'} in 30 days`;
+  const findings = repoFindings(report.findings, repo);
   return (
     <>
       <header>
@@ -157,7 +159,8 @@ function RepoDetails({
         <Entries entries={starts(report, repo)} />
       </PaneSection>
       <RepoFiles {...props} />
-      <Findings findings={repoFindings(report.findings, repo)} report={report} actions={actions} />
+      <AgentSection report={report} repo={repo} findings={findings} agent={actions.agent} />
+      <Findings findings={findings} report={report} actions={actions} />
     </>
   );
 }

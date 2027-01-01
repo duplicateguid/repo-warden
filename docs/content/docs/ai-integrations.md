@@ -48,14 +48,14 @@ With the Tarot skin, **Suggest** asks the AI CLI for a label of one to five word
 
 ## Agent sessions
 
-The server can start the AI CLI in a terminal in a tracked repository, with a fixed first prompt about its instruction files. You steer the session, and the agent asks for permissions as your own settings have it. The dashboard has no button for it yet.
+The server can start the AI CLI in a terminal in a tracked repository, with a fixed first prompt about its instruction files. You steer the session, and the agent asks for permissions as your own settings have it. The buttons are in the pane of a repository on the [Instructions/rules tab](../dashboard/instructions/#working-with-an-agent).
 
 - [Agent Session](../api-reference/websockets/#agent-session): the endpoint and the kinds of session
 - [AI CLI](../configuration/ai-cli/#what-an-agent-session-in-the-terminal-runs): the exact commands
 
 ## Shorter instruction files
 
-The server can ask the AI CLI to shorten one instruction file and keep its rules. The CLI gets the text of that file and nothing else of yours, and runs with no tools. What it answers is a proposal: the file changes only when you approve it. Nothing is sent until you ask for it, one file at a time. The dashboard has no button for it yet.
+The server can ask the AI CLI to shorten one instruction file and keep its rules. The CLI gets the text of that file and nothing else of yours, and runs with no tools. What it answers is a proposal: the file changes only when you approve it. Nothing is sent until you ask for it, one file at a time. You ask for it from the [pane of the Instructions/rules tab](../dashboard/instructions/#passes-and-fixes).
 
 - [Passes](../api-reference/instructions/#passes): the endpoints
 - [AI CLI](../configuration/ai-cli/#what-a-pass-on-an-instruction-file-runs): the exact commands

@@ -324,3 +324,53 @@ export interface FixInstructionFindingRequest {
 export interface InstructionFixProposal {
   proposalId: string;
 }
+
+/** `InstructionPassKind` is what a pass does. */
+export type InstructionPassKind = 'tighten';
+
+/** `InstructionPassStatus` is how far a pass has come. */
+export type InstructionPassStatus = 'running' | 'succeeded' | 'failed' | 'stopped';
+
+/** `InstructionPass` is one run of an agent. It is a copy: it does not change once returned. */
+export interface InstructionPass {
+  id: string;
+  kind: InstructionPassKind;
+  /**
+   * `fileId` is the file it works on, and `repoId` the repository of that, or empty
+   * for one of the user's own.
+   */
+  fileId: string;
+  repoId: string;
+  /** `tool` is the agent that runs. */
+  tool: InstructionTool;
+  status: InstructionPassStatus;
+  startedAt: string;
+  /**
+   * `output` is the end of what the agent wrote, which for most is nothing until
+   * it is done.
+   */
+  output: string[];
+  /** `error` says why the status is failed or stopped, and is empty otherwise. */
+  error: string;
+  /** `proposalId` is the proposal it made, once it has succeeded. */
+  proposalId: string;
+}
+
+/** `InstructionPassRequest` asks for a pass on one target. It carries no text, path or command. */
+export interface InstructionPassRequest {
+  kind: InstructionPassKind;
+  /** `fileId` is the file to work on. Every kind there is needs one. */
+  fileId?: string;
+  /** `repoId` is for a pass on a whole repository, of which there is no kind yet. */
+  repoId?: string;
+}
+
+/** `InstructionPassResponse` is the JSON payload of every route of passes. */
+export interface InstructionPassResponse {
+  /**
+   * `pass` is the one that runs, or else the last one. It is absent when there has
+   * been none since the server started, or the proposal it made was discarded or
+   * is gone.
+   */
+  pass?: InstructionPass;
+}

@@ -20,6 +20,7 @@ import (
 	"udit.ca/arcanum/internal/copilotmodels"
 	"udit.ca/arcanum/internal/docserver"
 	"udit.ca/arcanum/internal/familiar"
+	"udit.ca/arcanum/internal/instructions/pass"
 	"udit.ca/arcanum/internal/instructions/proposal"
 	"udit.ca/arcanum/internal/notification"
 	"udit.ca/arcanum/internal/platform"
@@ -114,6 +115,8 @@ type Server struct {
 	instructions *instructionsCache
 	// proposals holds the proposed changes to them.
 	proposals *proposal.Store
+	// passes has an agent make them, one at a time.
+	passes *pass.Runner
 
 	// PR cache
 	prCache     []prItem
@@ -199,6 +202,7 @@ func newServer(d serverDeps) *Server {
 		instructions:  newInstructionsCache(),
 		proposals:     d.proposals,
 	}
+	s.passes = s.newPassRunner()
 	s.securityScanner = security.NewScanner(d.securityStore, d.securityScanLog)
 	s.securityFixer = security.NewFixer(s.securityScanner, d.securityStore, d.securityFixLog)
 	s.securityFixer.RecoverStaleFixes()

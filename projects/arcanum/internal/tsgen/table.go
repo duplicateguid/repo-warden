@@ -102,6 +102,11 @@ var typeFiles = []outputFile{
 		{"instructions/proposal.FixKind", "InstructionFixKind"},
 		{"server.fixFindingRequest", "FixInstructionFindingRequest"},
 		{"server.fixFindingResponse", "InstructionFixProposal"},
+		{"instructions/pass.Kind", "InstructionPassKind"},
+		{"instructions/pass.Status", "InstructionPassStatus"},
+		{"instructions/pass.Pass", "InstructionPass"},
+		{"server.passRequest", "InstructionPassRequest"},
+		{"server.passResponse", "InstructionPassResponse"},
 	}},
 	{name: "notifications", types: []entry{
 		{"notification.Severity", "Severity"},

@@ -126,7 +126,14 @@ export function InstructionsTab({
       <div className="flex-1 overflow-y-auto px-4 py-3 [container-type:size]">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <Proposals report={data} repos={repos} proposals={proposals} passes={passes} onOpen={flow.open} />
+            <Proposals
+              report={data}
+              repos={repos}
+              proposals={proposals}
+              passes={passes}
+              agentRepoIds={agentRepoIds}
+              onOpen={flow.open}
+            />
             <Tables
               report={data}
               repos={repos}
@@ -153,7 +160,7 @@ export function InstructionsTab({
             onOpenFile={openFile}
             ignoredOpen={ignored}
             onToggleIgnored={toggleIgnored}
-            actions={{ pass: passes, fix: flow.fix, agent, agentRepoIds, proposals: proposals.proposals }}
+            actions={{ pass: passes, fix: flow.fix, agent, agentRepoIds }}
             className={PANE_CLASS}
           />
         </div>

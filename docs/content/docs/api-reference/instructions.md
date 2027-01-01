@@ -268,7 +268,7 @@ The newest come first. The list has an agent's drafts (`open`), what was `applie
 
 `dropped` names the last 20 drafts that were deleted because their files changed or went, the last one first, each with its `id`, `repoId`, `droppedAt` and `files`. `DELETE /api/instructions/proposals/dropped/:id` takes one off the list and answers `204`.
 
-`agentRepoIds` are the repositories with an open [agent session](../websockets/#agent-session). Starting one deletes the `open` proposals whose files are in the repository, with no entry in `dropped`. Until it ends, a fix, a pass, `apply` and `undo` there are refused with `409`.
+`agentRepoIds` are the repositories with an open [agent session](../websockets/#agent-session). Until it ends, a fix, a pass, `apply` and `undo` there are refused with `409`. The `open` proposals stay and can be discarded; one whose files the agent changes is deleted like any other, with an entry in `dropped`.
 
 | `status` | Meaning |
 |----------|---------|

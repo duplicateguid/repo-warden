@@ -1,9 +1,9 @@
 package server
 
 // An agent session changes the instruction files of its repository itself, so
-// while one is open nothing else proposes or writes there: what waits is deleted
-// when it starts, and the two functions below say when it starts and whether it is
-// still open.
+// while one is open nothing else proposes or writes there. What waits stays, and can
+// be approved once it ends if its files are unchanged. The two functions below say
+// when a session starts and whether it is still open.
 
 import (
 	"context"
@@ -71,25 +71,20 @@ func (a *agentSessions) repoIDs() []string {
 
 // agentSessionStarted is called before an agent session starts in the repository
 // tracked at repoPath. It fails while a file of the repository is being shortened.
-// Otherwise it deletes the drafts that wait there, and agentAtWork reports true
-// until ended is called, which may be more than once.
+// Otherwise agentAtWork reports true until ended is called, which may be more than
+// once.
 func (s *Server) agentSessionStarted(repoPath string) (ended func(), err error) {
-	env, err := s.proposalFiles(s.changeContext())
+	report, err := s.currentInstructions(s.changeContext())
 	if err != nil {
 		return nil, err
 	}
 	repoID := git.PathToID(repoPath)
 	s.agents.starting.Lock()
 	defer s.agents.starting.Unlock()
-	if s.isShorteningIn(env.Report, repoID) {
+	if s.isShorteningIn(report, repoID) {
 		return nil, errShortening
 	}
-	ended = s.agents.mark(repoID)
-	if _, err := s.proposals.DropWaiting(repoID, env); err != nil {
-		ended()
-		return nil, err
-	}
-	return ended, nil
+	return s.agents.mark(repoID), nil
 }
 
 // agentAtWork reports whether an agent session is open in the repository tracked at

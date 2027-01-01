@@ -20,23 +20,17 @@ function kindFor(repo: InstructionRepo, findings: ReadonlyArray<InstructionFindi
   return repo.fileIds.length > 0 || findings.length > 0 ? 'work' : null;
 }
 
-/** Said on the button: starting a session deletes the drafts that wait there. */
-export const discardsText = (drafts: number) => `Discards ${drafts} ${drafts === 1 ? 'draft' : 'drafts'}`;
-
 export function AgentSection({
   report,
   repo,
   findings,
   agent,
-  drafts = 0,
   blocked = '',
 }: Readonly<{
   report: InstructionsReport;
   repo: InstructionRepo;
   findings: ReadonlyArray<InstructionFinding>;
   agent: AgentSessionControl;
-  /** How many drafts wait in the repository. */
-  drafts?: number;
   /** Why no session can start here now, or nothing. */
   blocked?: string;
 }>) {
@@ -69,7 +63,6 @@ export function AgentSection({
         onClick={() => agent.start(repo.repoId, kind, report.activeTool)}
       >
         {AGENT_SESSION_LABELS[kind]}
-        {drafts > 0 && ` · ${discardsText(drafts)}`}
       </button>
       {blocked && <p className="mt-1 text-[var(--arc-text-muted)]">{blocked}</p>}
     </PaneSection>

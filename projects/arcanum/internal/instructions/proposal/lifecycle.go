@@ -66,29 +66,6 @@ func (s *Store) dropTouching(p *Proposal) error {
 	return err
 }
 
-// DropWaiting deletes every proposal that waits for the user and changes a file
-// in the checkout of the repository with the ID, also one of the user's own files
-// that is linked into it. It returns how many of them were an agent's drafts.
-// Applied and unfinished ones stay, and nothing is noted for Dropped: the caller
-// has told the user.
-func (s *Store) DropWaiting(repoID string, env Env) (drafts int, err error) {
-	a := env.area()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	deleted, err := s.deleteThose(func(p *Proposal) bool {
-		return p.Status == StatusOpen && (p.RepoID == repoID || slices.ContainsFunc(p.Changes, func(c Change) bool {
-			in, ok := a.checkoutOf(c.Real)
-			return ok && in.id == repoID
-		}))
-	})
-	for i := range deleted {
-		if !deleted[i].isPreview() {
-			drafts++
-		}
-	}
-	return drafts, err
-}
-
 // Tidy deletes what the list has no place for: the drafts and previews that can
 // no longer be applied, any preview but the newest, and what was discarded before
 // anything was written. The drafts among them are noted for Dropped. No copy of a

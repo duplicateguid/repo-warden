@@ -6,6 +6,7 @@
 import type { InstructionProposal, InstructionProposalDropped, InstructionsReport } from '../../api/client';
 import { accentAction } from '../../lib/controls';
 import { formatRelativeTime } from '../../lib/relativeTime';
+import { atWorkReason } from './agentAtWork';
 import { Visible } from './hiddenText';
 import { TOOL_LABELS, type RepoNames } from './instructionRows';
 import { DISMISS_LABEL } from './PassRun';
@@ -52,11 +53,13 @@ export interface ProposalsProps {
   repos: RepoNames;
   proposals: ProposalsState;
   passes: PassState;
+  /** The repositories that an agent session works in, where nothing can be approved. */
+  agentRepoIds?: ReadonlyArray<string>;
   onOpen: (proposal: InstructionProposal) => void;
 }
 
 /** Left out while there is nothing to say. */
-export function Proposals({ report, repos, proposals: list, passes, onOpen }: Readonly<ProposalsProps>) {
+export function Proposals({ report, repos, proposals: list, passes, agentRepoIds = [], onOpen }: Readonly<ProposalsProps>) {
   const { proposals, dropped, error, dismissDropped } = list;
   const waiting = proposals.filter(waits);
   const count = waiting.length + (passes.running ? 1 : 0);
@@ -77,7 +80,9 @@ export function Proposals({ report, repos, proposals: list, passes, onOpen }: Re
           <ProposalRow
             key={proposal.id}
             name={proposalTitle(proposal, repos)}
-            sub={`${filesText(proposal.files.length)} · ${formatRelativeTime(proposal.createdAt)}`}
+            sub={[filesText(proposal.files.length), formatRelativeTime(proposal.createdAt), atWorkReason(agentRepoIds, proposal)]
+              .filter(Boolean)
+              .join(' · ')}
             status={proposal.status === 'open' ? READY_STATUS : proposal.status}
             action={
               <button type="button" data-proposal={proposal.id} className={accentAction('purple', 'sm')} onClick={() => onOpen(proposal)}>

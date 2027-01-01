@@ -3,7 +3,7 @@
  * repository. A file of the user's own that is linked into a repository goes
  * with that repository.
  */
-import type { InstructionPass, InstructionProposal, InstructionsReport } from '../../api/client';
+import type { InstructionPass, InstructionsReport } from '../../api/client';
 import { isOpen, type AgentSession } from './agentSession';
 
 export const AGENT_AT_WORK_REASON = 'An agent is working in this repository';
@@ -31,7 +31,3 @@ export function isShorteningIn(report: InstructionsReport, pass: InstructionPass
   const file = report.files.find(({ id }) => id === pass.fileId);
   return isIn({ repoId: pass.repoId, realRepoId: file?.realRepoId }, repoId);
 }
-
-/** How many of the listed drafts go when an agent session starts in the repository. */
-export const draftsIn = (proposals: ReadonlyArray<InstructionProposal>, repoId: string) =>
-  proposals.filter((proposal) => proposal.status === 'open' && isIn(proposal, repoId)).length;

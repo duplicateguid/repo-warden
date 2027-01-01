@@ -33,12 +33,25 @@ type FixJob struct {
 	// discarding marks the job that holds the slot while the last fix is
 	// cleared. It is not a fix: nothing of it is saved.
 	discarding bool
+	// refused is why such a job discarded nothing, empty if it did.
+	refused string
 	// restarts marks a job that discards the last fix before it starts.
 	restarts bool
 	// waiting is set until the job's run takes over the repository's worktree
 	// and saved state. Until then both are of the run before it, and nothing of
 	// the job is saved.
 	waiting bool
+
+	// baseBranch is the branch that the fix started from, and that its pull
+	// request is for.
+	baseBranch string
+	// host is the background job that the fix runs in, nil if it runs in the
+	// daemon. jobID is that of such a job, also for a saved fix.
+	host  *FixHost
+	jobID string
+	// outputBefore is how much of output is of the runs that a resume goes on
+	// from.
+	outputBefore int
 }
 
 // VerifyDelta holds the before/after CVE counts from a post-fix verification scan.
@@ -75,6 +88,30 @@ func (j *FixJob) GetError() string {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.err
+}
+
+func (j *FixJob) refuse(reason string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.refused = reason
+}
+
+func (j *FixJob) refusal() string {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.refused
+}
+
+func (j *FixJob) setBaseBranch(branch string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.baseBranch = branch
+}
+
+func (j *FixJob) getBaseBranch() string {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.baseBranch
 }
 
 // GetPRURL returns the pull request URL, if created.
@@ -141,6 +178,7 @@ func (j *FixJob) startOver() {
 	j.worktree, j.branchName = "", ""
 	j.step = 1
 	j.output = []string{}
+	j.outputBefore = 0
 }
 
 // GetBranchName returns the fix branch name, if set.
@@ -157,12 +195,29 @@ func (j *FixJob) IsDone() bool {
 	return j.status == FixDone || j.status == FixFailed
 }
 
-// AppendOutput adds a timestamped line of output to the job's output buffer.
-func (j *FixJob) AppendOutput(line string) {
-	ts := time.Now().Format("15:04:05")
+// GetJobID returns the id of the background job that runs the fix, or ran it,
+// empty for a fix that ran in the daemon.
+func (j *FixJob) GetJobID() string {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	j.output = append(j.output, fmt.Sprintf("[%s] %s", ts, line))
+	return j.jobID
+}
+
+// outputLine is a line of output with the time in front.
+func outputLine(line string) string {
+	return fmt.Sprintf("[%s] %s", time.Now().Format("15:04:05"), line)
+}
+
+// AppendOutput adds a timestamped line of output to the job's output buffer, and
+// to the output of the background job if there is one.
+func (j *FixJob) AppendOutput(line string) {
+	line = outputLine(line)
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.output = append(j.output, line)
+	if j.host != nil {
+		_, _ = fmt.Fprintln(j.host.Out, line)
+	}
 }
 
 // GetOutputSince returns output lines from the given index onward.
@@ -214,6 +269,7 @@ func fixJobFromState(state *FixJobState) *FixJob {
 		branchName: state.BranchName,
 		cves:       state.CVEs,
 		agentCLI:   agentcli.CLI(state.AgentCLI),
+		jobID:      state.JobID,
 	}
 }
 

@@ -22,7 +22,8 @@ type Fixer struct {
 	log      func(format string, args ...any)
 	eventBus *notification.EventBus
 	agentFn  func() FixAgent
-	work     *background.Group // runs the fixes; its context ends them
+	work     *background.Group         // runs the fixes; its context ends them
+	stopJob  func(repoID string) error // see SetStopJob
 }
 
 // FixAgent names the AI CLI, and the model it should use, for a fix run.
@@ -126,7 +127,7 @@ func (f *Fixer) Cancel(repoID string) bool {
 	}
 	if job.status != FixDone && job.status != FixFailed {
 		job.status = FixFailed
-		job.err = "cancelled by user"
+		job.err = ErrFixCancelled.Error()
 	}
 	job.mu.Unlock()
 	cancel()
@@ -137,22 +138,21 @@ func (f *Fixer) Cancel(repoID string) bool {
 
 // RecoverStaleFixes marks any persisted in-progress fix states as failed
 // (they were interrupted by a service restart). Their worktrees are kept so the
-// user can resume.
-func (f *Fixer) RecoverStaleFixes() {
+// user can resume. A fix that runs in a background job goes on without the
+// service, so it is left alone if hosted, which may be nil, says that there is a
+// job with its id: whoever looks after the jobs says how it ended.
+func (f *Fixer) RecoverStaleFixes(hosted func(jobID string) bool) {
 	states, err := f.store.ListFixStates()
 	if err != nil {
 		f.log("RecoverStaleFixes: listing fix states: %v", err)
 		return
 	}
 
-	terminalStatuses := map[FixStatus]bool{
-		FixDone:   true,
-		FixFailed: true,
-		FixIdle:   true,
-	}
-
 	for _, state := range states {
-		if terminalStatuses[state.Status] {
+		if state.Status.Ended() {
+			continue
+		}
+		if state.JobID != "" && hosted != nil && hosted(state.JobID) {
 			continue
 		}
 
@@ -171,22 +171,7 @@ func (f *Fixer) RecoverStaleFixes() {
 
 // emitFixCompleteEvent publishes a fix-complete notification.
 func (f *Fixer) emitFixCompleteEvent(job *FixJob, repoID string) {
-	f.mu.Lock()
-	bus := f.eventBus
-	f.mu.Unlock()
-
-	prURL := job.GetPRURL()
-	opts := []notification.Option{notification.WithRepoID(repoID)}
-	if prURL != "" {
-		opts = append(opts, notification.WithMetadata("prUrl", prURL))
-	}
-
-	notification.PublishIfBus(bus, notification.New(
-		notification.EventSecurityFixComplete,
-		notification.SeveritySuccess,
-		fmt.Sprintf("Security fix PR created for %s", filepath.Base(repoID)),
-		opts...,
-	))
+	f.PublishFixComplete(repoID, job.GetPRURL())
 }
 
 // emitFixFailedEvent publishes a fix-failed notification.

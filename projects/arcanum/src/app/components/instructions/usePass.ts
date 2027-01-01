@@ -23,9 +23,9 @@ export interface PassState {
 /**
  * The one agent pass of the daemon, read when first shown and on each return to
  * the window, and followed while it runs. `onEnded` is called once when a pass
- * that was seen running has ended.
+ * that was seen running has ended, with that pass unless another is there by then.
  */
-export function usePass(onEnded: () => void): PassState {
+export function usePass(onEnded: (pass?: InstructionPass) => void): PassState {
   const [current, setCurrent] = useState<InstructionPass | null>(null);
   const [dismissed, setDismissed] = useState('');
   const [error, setError] = useState('');
@@ -38,9 +38,9 @@ export function usePass(onEnded: () => void): PassState {
       setCurrent(pass ?? null);
       setError('');
       const running = pass?.status === 'running' ? pass.id : '';
-      const ended = watched.current !== '' && watched.current !== running;
+      const before = watched.current;
       watched.current = running;
-      if (ended) onEnded();
+      if (before !== '' && before !== running) onEnded(pass?.id === before ? pass : undefined);
     },
     [onEnded],
   );

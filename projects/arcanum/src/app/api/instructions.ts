@@ -3,9 +3,12 @@ import type {
   ApplyInstructionProposalRequest,
   FixInstructionFindingRequest,
   InstructionPassRequest,
+  StartAgentSessionRequest,
 } from './generated/instructions';
 import type { EditorResponse } from './types/editor';
 import type {
+  AgentSessionResponse,
+  InstructionAgentSessionKind,
   InstructionFileContent,
   InstructionFixKind,
   InstructionFixProposal,
@@ -23,6 +26,7 @@ const filePath = (id: string) => `${INSTRUCTIONS_PATH}/files/${encodeURIComponen
 const setupPath = (id: string, action: string) => `${INSTRUCTIONS_PATH}/setup/${encodeURIComponent(id)}/${action}`;
 const PASSES_PATH = `${INSTRUCTIONS_PATH}/passes`;
 const CURRENT_PASS_PATH = `${PASSES_PATH}/current`;
+const AGENT_SESSIONS_PATH = `${INSTRUCTIONS_PATH}/agent-sessions`;
 const fixPath = (id: string) => `${INSTRUCTIONS_PATH}/findings/${encodeURIComponent(id)}/fix`;
 const proposalPath = (id: string) => `${INSTRUCTIONS_PATH}/proposals/${encodeURIComponent(id)}`;
 // The one way a proposal is applied. The server compares the body as written.
@@ -80,13 +84,27 @@ export const instructionsApi = {
     return request<InstructionPassResponse>(`${CURRENT_PASS_PATH}/cancel`, { method: 'POST' });
   },
 
+  /**
+   * Start an agent session in a job, which a page can then attach to. It is
+   * refused with JOBS_UNAVAILABLE_CODE where jobs cannot be run.
+   */
+  startAgentSession(repoId: string, kind: InstructionAgentSessionKind): Promise<AgentSessionResponse> {
+    const body: StartAgentSessionRequest = { repoId, kind };
+    return request<AgentSessionResponse>(AGENT_SESSIONS_PATH, { method: 'POST', body: JSON.stringify(body) });
+  },
+
+  /** Go on with a session that has ended, in a new job. */
+  resumeAgentSession(jobId: string): Promise<AgentSessionResponse> {
+    return request<AgentSessionResponse>(`${AGENT_SESSIONS_PATH}/${encodeURIComponent(jobId)}/resume`, { method: 'POST' });
+  },
+
   /** Make the proposal that fixes a finding with no agent. Nothing is written. */
   fixInstructionFinding(findingId: string, fix: InstructionFixKind): Promise<InstructionFixProposal> {
     const body: FixInstructionFindingRequest = { fix };
     return request<InstructionFixProposal>(fixPath(findingId), { method: 'POST', body: JSON.stringify(body) });
   },
 
-  /** The stored proposals, newest first, and those whose undo was lost. */
+  /** The drafts that wait and what was written, with what can no longer be undone and the deleted drafts. */
   listInstructionProposals(): Promise<InstructionProposalList> {
     return request<InstructionProposalList>(`${INSTRUCTIONS_PATH}/proposals`);
   },
@@ -101,14 +119,19 @@ export const instructionsApi = {
     return request<InstructionProposalDetail>(`${proposalPath(id)}/apply`, { method: 'POST', body: JSON.stringify(APPLY_BODY) });
   },
 
-  /** Turn a proposal down. */
-  discardInstructionProposal(id: string): Promise<InstructionProposalDetail> {
-    return request<InstructionProposalDetail>(`${proposalPath(id)}/discard`, { method: 'POST' });
+  /** Delete a proposal that waits, or give up an unfinished one. */
+  discardInstructionProposal(id: string): Promise<void> {
+    return request<void>(`${proposalPath(id)}/discard`, { method: 'POST' });
   },
 
   /** Put back what the files of an applied proposal held. */
   undoInstructionProposal(id: string): Promise<InstructionProposalDetail> {
     return request<InstructionProposalDetail>(`${proposalPath(id)}/undo`, { method: 'POST' });
+  },
+
+  /** Forget the notice of a draft that was deleted because its files changed. */
+  dismissInstructionProposalNotice(id: string): Promise<void> {
+    return request<void>(`${INSTRUCTIONS_PATH}/proposals/dropped/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
 
   /** The content of a file of the last report, read now. */

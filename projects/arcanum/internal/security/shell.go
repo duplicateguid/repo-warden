@@ -1,7 +1,9 @@
 package security
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -48,7 +50,67 @@ func boundedCommand(ctx context.Context, dir, name string, args ...string) *boun
 	cmd := boundedexec.Command(ctx, name, args...).TerminateFirst().KillGroup()
 	cmd.Dir = dir
 	cmd.WaitDelay = commandWaitDelay
+	if host := commandHostOf(ctx); host != nil {
+		cmd.Env = append(os.Environ(), host.Env...)
+		cmd.WaitDelay = host.StopDelay
+	}
 	return cmd
+}
+
+// CommandHost is what the background job of a fix has to do with the programs
+// that the fix starts.
+type CommandHost struct {
+	// Env is added to the environment of each, to tell it from others.
+	Env []string
+	// Started is told of each that leads a process group and can take long. An
+	// error ends the program.
+	Started func(pid int) error
+	// StopDelay is how long each step of stopping one may take, in place of the
+	// delays of a fix that runs in the daemon.
+	StopDelay time.Duration
+}
+
+// commandHostKey is the key of the CommandHost in a context.
+type commandHostKey struct{}
+
+func withCommandHost(ctx context.Context, host CommandHost) context.Context {
+	return context.WithValue(ctx, commandHostKey{}, &host)
+}
+
+// commandHostOf returns the CommandHost of ctx, nil outside of a background job.
+func commandHostOf(ctx context.Context) *CommandHost {
+	host, _ := ctx.Value(commandHostKey{}).(*CommandHost)
+	return host
+}
+
+// waitHosted waits for a command that was started, having told the background job
+// of it, if there is one. stop ends the command's context.
+func waitHosted(ctx context.Context, cmd *boundedexec.Cmd, stop context.CancelFunc) error {
+	host := commandHostOf(ctx)
+	if host == nil {
+		return cmd.Wait()
+	}
+	if err := host.Started(cmd.Process.Pid); err != nil {
+		// Nobody would find it if this process were killed.
+		stop()
+		return errors.Join(err, cmd.Wait())
+	}
+	return cmd.Wait()
+}
+
+// combinedOutput is that of a command which, in a background job, the job is told
+// of. stop ends the command's context.
+func combinedOutput(ctx context.Context, cmd *boundedexec.Cmd, stop context.CancelFunc) ([]byte, error) {
+	if commandHostOf(ctx) == nil {
+		return cmd.CombinedOutput()
+	}
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	err := waitHosted(ctx, cmd, stop)
+	return out.Bytes(), err
 }
 
 // commandWaitDelay is how long a command that was asked to stop, or that left
@@ -63,9 +125,7 @@ func runCommand(ctx context.Context, dir, command string, timeout time.Duration)
 	defer cancel()
 
 	cmd := boundedCommand(bounded, dir, shellPath(), shellArgs(command)...)
-	cmd.Env = os.Environ()
-
-	out, err := cmd.CombinedOutput()
+	out, err := combinedOutput(bounded, cmd, cancel)
 	return strings.TrimSpace(string(out)), explainStop(ctx, timeout, err)
 }
 

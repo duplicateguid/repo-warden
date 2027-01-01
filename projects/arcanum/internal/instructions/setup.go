@@ -51,7 +51,8 @@ type SetupRow struct {
 	// the user to read and run: Arcanum never runs or parses it.
 	Command string `json:"command"`
 	// Installable reports that Arcanum can install the missing part itself, once
-	// the user has confirmed a preview of it.
+	// the user has confirmed a preview of it. For a part that is present, which
+	// is pueue only, it reports that Arcanum can start it, in the same way.
 	Installable bool `json:"installable"`
 }
 
@@ -68,6 +69,9 @@ type SetupOptions struct {
 	// Playbooks are the checkouts of the playbook that its script may be run
 	// from. The caller has checked the remote of each with IsPlaybookRemote.
 	Playbooks []string
+	// Jobs is what runs background jobs. Without it, the row of pueue says only
+	// whether that is installed.
+	Jobs *JobRuntime
 	// Timeout bounds each run of a tool; zero means setupTimeout.
 	Timeout time.Duration
 }
@@ -102,7 +106,7 @@ const (
 
 	installClaude  = "curl -fsSL https://claude.ai/install.sh | bash"
 	installCopilot = "curl -fsSL https://gh.io/copilot-install | bash"
-	installPueue   = "cargo install --locked pueue"
+	installPueue   = "cargo install --locked pueue --version '~4.0'"
 	installRungGo  = "go install udit.ca/rung@latest"
 	installRung    = "mkdir -p ~/.local/bin && gh release download --repo duplicateguid/rung --pattern %s" +
 		" --output ~/.local/bin/rung --clobber && chmod +x ~/.local/bin/rung"
@@ -165,7 +169,7 @@ var setupChecks = []setupCheck{
 	}},
 	{skillID, func(_ context.Context, o SetupOptions) setupPart { return o.skillPart() }},
 	{playbookID, func(_ context.Context, o SetupOptions) setupPart { return o.playbookPart() }},
-	toolCheck("pueue", "pueue", installPueue),
+	{pueueName, func(ctx context.Context, o SetupOptions) setupPart { return o.pueuePart(ctx) }},
 	{pluginName, func(_ context.Context, o SetupOptions) setupPart { return o.pluginPart() }},
 }
 

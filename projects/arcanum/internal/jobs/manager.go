@@ -36,10 +36,12 @@ type Queue interface {
 // Manager is the daemon's side of jobs: it starts, cancels and watches them. It
 // does none of their work, so that they do not need it.
 type Manager struct {
-	store     *Store
-	queue     Queue
-	tracked   Tracked
-	cantrips  FindCantrip
+	store    *Store
+	queue    Queue
+	tracked  Tracked
+	cantrips FindCantrip
+	// enabled is nil when jobs cannot be switched off: see SwitchedBy.
+	enabled   func() bool
 	logf      func(format string, args ...any)
 	processes processTable
 	now       func() time.Time
@@ -77,8 +79,24 @@ func (m *Manager) OnEnd(tell func(Job)) { m.onEnd = tell }
 // are none, and no such job can be made. Call it before Start.
 func (m *Manager) UseCantrips(find FindCantrip) { m.cantrips = find }
 
+// SwitchedBy has new jobs refused while enabled returns false. Those that there
+// are go on, and can still be read, cancelled and deleted. Call it before Start.
+func (m *Manager) SwitchedBy(enabled func() bool) { m.enabled = enabled }
+
+func (m *Manager) switchedOff() bool { return m.enabled != nil && !m.enabled() }
+
+// StartRuntime has the queue running, as the first job would.
+func (m *Manager) StartRuntime(ctx context.Context) error {
+	if m.switchedOff() {
+		return ErrSwitchedOff
+	}
+	m.setup.Lock()
+	defer m.setup.Unlock()
+	return m.ensure(ctx)
+}
+
 // Ready has the queue ready for jobs of a kind, starting it if need be. It fails
-// if such jobs cannot be run now, as without pueue, so that the caller can do
+// if such jobs cannot be run now, as without pueue or switched off, so that the caller can do
 // the work another way without leaving a failed job behind.
 func (m *Manager) Ready(ctx context.Context, of Kind) error {
 	k, ok := kinds[of]
@@ -103,18 +121,20 @@ type Spec struct {
 	Label    string
 	// Input is what the kind reads, such as a CommandInput.
 	Input any
+	// Session is for a KindSession job only.
+	Session *Session
 }
 
-// Start makes a job and queues it. It fails with ErrNotAllowed or ErrTooMany for
-// a job that may not run, with ErrUnavailable, before any job is made, if there
-// is no pueue to run it, and otherwise when pueue does not take it. The job is
+// Start makes a job and queues it. It fails with ErrNotAllowed, ErrTooMany or
+// ErrTooManyInAll for a job that may not run, with ErrUnavailable, before any job is made, if there
+// is no pueue to run it or jobs are switched off, and otherwise when pueue does not take it. The job is
 // then not run later either.
 func (m *Manager) Start(ctx context.Context, spec Spec) (*Job, error) {
 	input, err := json.Marshal(spec.Input)
 	if err != nil {
 		return nil, fmt.Errorf("the input of the job: %w", err)
 	}
-	rec := Record{Job: Job{Kind: spec.Kind, Label: spec.Label}, RepoPath: spec.RepoPath, Input: input}
+	rec := Record{Job: Job{Kind: spec.Kind, Label: spec.Label, Session: spec.Session}, RepoPath: spec.RepoPath, Input: input}
 	if spec.RepoPath != "" {
 		rec.RepoID = git.PathToID(spec.RepoPath)
 	}
@@ -137,6 +157,9 @@ func (m *Manager) Start(ctx context.Context, spec Spec) (*Job, error) {
 
 // prepare has the queue running, with the group of k.
 func (m *Manager) prepare(ctx context.Context, k kind) error {
+	if m.switchedOff() {
+		return ErrSwitchedOff
+	}
 	m.setup.Lock()
 	defer m.setup.Unlock()
 	if err := m.ensure(ctx); err != nil {
@@ -282,6 +305,9 @@ func (m *Manager) finishCancel(ctx context.Context, id string) error {
 func (m *Manager) bury(ctx context.Context, id string) error {
 	if err := m.stopSurvivors(ctx, id); err != nil {
 		return err
+	}
+	if err := removeSocket(id); err != nil {
+		m.logf("job %s: %v", id, err)
 	}
 	_, err := m.store.Update(id, func(rec *Record) error {
 		if rec.State.Finished() {

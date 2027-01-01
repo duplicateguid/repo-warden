@@ -14,10 +14,12 @@ type Runtime struct {
 	// Version is that of the installed pueue, absent if there is none or it
 	// cannot be told.
 	Version string `json:"version,omitempty"`
+	// Supported says that the installed version is one that jobs can run with.
+	Supported bool `json:"-"`
 	// Running says that Arcanum's own pueued answers. It is started when a job
 	// first needs it, so it need not run for jobs to be possible.
 	Running bool `json:"running"`
-	// Reason is why jobs cannot be run, or why pueued does not run although it
+	// Reason is why jobs cannot be run, that they are switched off included, or why pueued does not run although it
 	// was to be started. It is absent if nothing is known to be wrong.
 	Reason string `json:"reason,omitempty"`
 }
@@ -26,13 +28,16 @@ type Runtime struct {
 func (m *Manager) Runtime(ctx context.Context) Runtime {
 	version, err := m.queue.Installed(ctx)
 	runtime := Runtime{
-		Present: !errors.Is(err, pueue.ErrNotInstalled),
-		Version: version,
-		Running: m.queue.Running(ctx),
+		Present:   !errors.Is(err, pueue.ErrNotInstalled),
+		Version:   version,
+		Supported: err == nil,
+		Running:   m.queue.Running(ctx),
 	}
 	switch last := m.failure.Load(); {
 	case err != nil:
 		runtime.Reason = err.Error()
+	case m.switchedOff():
+		runtime.Reason = ErrSwitchedOff.Error()
 	case !runtime.Running && last != nil:
 		runtime.Reason = *last
 	}

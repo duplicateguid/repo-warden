@@ -32,19 +32,21 @@ Surviving a reboot is not part of the question.
 
 ## Decision Outcome
 
-Chosen option: **Arcanum's own pueue instance**, as the only backend. It runs on Linux, macOS and Windows, and has queues with parallel limits, output logs and process supervision. A supervisor of Arcanum's own would have to grow each of these. The other queue options are bound to one platform, need a server, or keep no record of how a task ended. Several backends were not wanted. Without pueue, or with an unsupported version, everything that runs without it goes on as before.
+Chosen option: **Arcanum's own pueue instance**, as the only backend. It runs on Linux, macOS and Windows, and has queues with parallel limits, output logs and process supervision. A supervisor of Arcanum's own would have to grow each of these. The other queue options are bound to one platform, need a server, or keep no record of how a task ended. Several backends were not wanted. Without pueue, or with an unsupported version, everything that runs without it goes on as before. So it does when the user switches jobs off, with `jobs.enabled`: no job is made then, and those that there are go on.
 
 ### How it works
 
 - **A file for each job is the truth**, in the configuration directory, readable by the user only, and replaced whole. pueue supervises the process and holds the output.
 - **A task is always `arc job run <id>`.** That process reads the file, does all the work and records how it goes. Nothing that a job needs runs inside the daemon.
 - **The daemon is a starter and a viewer.** It writes the file, adds the task, lists jobs, relays the log from a byte offset and cancels. While a job is unfinished it compares the files with pueue's tasks.
-- **The daemon says once when a job has ended**, also for one that ended while it was down. Running work as jobs is to make no more noise, so a cancel raises nothing, for any kind. A command job is reported as a command that runs under its request is: `command.complete`, and only if it ran for 30 seconds or more. A cantrip job raises `job.ended`, in a category of its own, if it failed, was interrupted or ran for 30 seconds or more. Every other kind raises `job.ended` however it ended.
+- **The daemon says once when a job has ended**, also for one that ended while it was down. Running work as jobs is to make no more noise, so a cancel raises nothing, for any kind. A command job is reported as a command that runs under its request is: `command.complete`, and only if it ran for 30 seconds or more. A cantrip job raises `job.ended`, in a category of its own, if it failed, was interrupted or ran for 30 seconds or more. A fix raises the security events that one in the daemon does. Every other kind raises `job.ended` however it ended.
 - **The daemon writes the command history, once for each command.** The job's process does not, since the history has no lock that other processes see. The entry has the job's id, and one that is there is not added again. After it is written the job's file says so, and until then each daemon tries again, so neither a page that left nor a restart loses or doubles it.
 - **Only a repository of the configuration, or none, can be that of a job.** A command for any other path runs under its request, as every command does without pueue.
 - **`pueued` is started as a transient systemd user service**, outside the daemon's unit, whose `KillMode=mixed` would otherwise kill it ([ADR 022](../022-drain-before-stopping/)). Without systemd it starts in a session of its own.
 - Commands and cantrips run in one group and agent jobs in another, so a command never waits behind an agent.
 - A cantrip is one job for each repository it runs in. The job holds the cantrip's name, and the command is read from the configuration when it runs. A detached cantrip and a directory that Arcanum does not manage make no job, and `arc cantrip run` makes none of its own. The Fleet Operations pane runs exactly that command, which is a `command` job like any other there.
+
+- **A fix of CVEs runs whole in its job**: the worktree, the agent, the push, the scan and the pull request. The state that the Security tab reads stays the record of the fix, written by the job's process and naming the job. The daemon writes it only for a job that ended without saying how, and never marks a fix failed at its start while its job is known. Git, `gh` and the agent run in a login shell, which has what J-1 leaves out. Without pueue the daemon runs the fix, as before.
 
 ### Job rules
 
@@ -60,7 +62,7 @@ Chosen option: **Arcanum's own pueue instance**, as the only backend. It runs on
 | J-8 Agent jobs are careful | Always a new worktree, never the default branch, a draft pull request, started by hand. The permission flags of the CVE fixer are not widened |
 | J-9 No lock across a stop | A job holds no repository lock while the daemon is away. The [assisted rebase](../028-assisted-rebase/), which works in the user's checkout, stays outside the runtime |
 
-J-8 binds the agent jobs, of which there are none yet.
+J-8 binds jobs in which an agent works by itself, of which the fix of CVEs is the first. A `session` job is not an agent job in this sense: the user drives it, in the checkout, under the rules of [ADR 007](../007-pty-terminal-and-command-allowlist/#decision-outcome). [ADR 036](../036-agent-sessions-hosted-in-jobs/) says how it runs.
 
 ### Why a cancel has two steps
 
@@ -78,6 +80,8 @@ The task of a finished job stays, since its log goes with it; so does that of an
 |-------|-------|
 | Commands and cantrips at once | 10 |
 | Commands, and cantrips, for one repository | 3 of each, waiting or running |
+| Agent sessions | 1 for each repository and 4 in all. One more is refused |
+| Fixes | 1 for each repository and 4 in all, waiting or running. One more is refused |
 | Time a command or a cantrip may run | 1 hour |
 | Finished jobs kept | 14 days, and no more than 200 |
 | Size of a job's log | none |

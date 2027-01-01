@@ -38,9 +38,9 @@ Input to either is queued, so that a program that does not read cannot keep the 
 - A request names a tracked repository and a kind of session. It carries no command, and an unknown kind is refused.
 - The program is started from an argument list, with no shell. Its first prompt is fixed text for the kind. No text or file name of the repository, and nothing of the request, is in it.
 - The first prompt is never a command of a plugin. A repository can define a command or skill of the same name, and on Claude Code 2.1.358 and Copilot CLI 1.0.125-1 the repository's text then reached the model in place of the plugin's.
-- The program is looked for, and runs, with the absolute entries only of the service's `PATH` and the usual install directories, since a relative one would be looked up in the repository. No login shell runs, so the user's profile does not apply.
+- The program is looked for, and runs, with the absolute entries only of the service's `PATH` and the usual install directories, since a relative one would be looked up in the repository. No login shell runs it, so the user's profile does not apply, but for the few variables that ADR 036 names.
 - No flag changes the agent's permissions: it asks as the user's settings have it. Arcanum neither proposes nor keeps a copy of what it changes.
-- It ends with its socket, like a shell. The instruction files are then read again.
+- It runs in a background job and ends when the agent does or the user ends it, not with its socket ([ADR 036](../036-agent-sessions-hosted-in-jobs/)). Where jobs cannot be run it ends with its socket, like a shell. The instruction files are then read again.
 
 **Command runner.** `internal/server/command_runner.go` accepts only commands, listed in `internal/jobs/command.go`, that begin with `arc`, `git`, `gol`, `kubectl` or `helm`. It rejects line breaks, chaining characters and command or process substitution. Output returns as server-sent events, with standard output and standard error labelled. Where it can, it runs the command as a [background job](../035-background-jobs-on-pueue/), whose two outputs are one. Commands that run as jobs and those that are bound to their request each have their own limit: at most 3 per repository and 10 in total.
 
@@ -58,5 +58,5 @@ Input to either is queued, so that a program that does not read cannot keep the 
 - The allowlist checks how a command begins, not its arguments, and it does not block output redirection.
 - Two transports and two output components have to be maintained.
 - An agent session reads a repository whose text is not to be trusted. What it may do there is up to the agent's own permission prompts and the user who answers them.
-- Reloading the page ends the shell or agent, and normally whatever was running in it.
+- Reloading the page ends the shell, and normally whatever was running in it. It ends an agent only where jobs cannot be run.
 - The interactive terminal needs a Unix host, which includes WSL. Native Windows returns an error.

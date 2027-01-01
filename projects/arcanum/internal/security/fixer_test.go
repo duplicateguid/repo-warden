@@ -150,7 +150,7 @@ func TestRecoverStaleFixes(t *testing.T) {
 			f := NewFixer(scanner, store, func(format string, args ...any) {
 				logs = append(logs, fmt.Sprintf(format, args...))
 			})
-			f.RecoverStaleFixes()
+			f.RecoverStaleFixes(nil)
 
 			got, err := store.GetFixState(repoID)
 			if err != nil {
@@ -200,7 +200,7 @@ func TestRecoverStaleFixesMultipleRepos(t *testing.T) {
 	}
 
 	f := NewFixer(scanner, store, nil)
-	f.RecoverStaleFixes()
+	f.RecoverStaleFixes(nil)
 
 	// Only the stale one should be marked as failed.
 	gotStale, _ := store.GetFixState("repo-stale")
@@ -262,7 +262,7 @@ func TestRecoverStaleFixesPreservesWorktree(t *testing.T) {
 	}
 
 	f := NewFixer(scanner, store, nil)
-	f.RecoverStaleFixes()
+	f.RecoverStaleFixes(nil)
 
 	// State should be marked failed.
 	got, err := store.GetFixState("stale-with-worktree")

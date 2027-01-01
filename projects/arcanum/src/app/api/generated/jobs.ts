@@ -23,7 +23,10 @@ export interface JobSession {
   tool: InstructionTool;
   /** `kind` is what the session was started for, as the request named it. */
   kind: string;
-  /** `id` is the tool's own id of the session, absent if it is not known. */
+  /**
+   * `id` is the tool's own id of the session, absent if it is not known. A session
+   * without one cannot be resumed.
+   */
   id?: string;
 }
 
@@ -100,7 +103,7 @@ export interface JobRuntime {
    */
   running: boolean;
   /**
-   * `reason` is why jobs cannot be run, or why pueued does not run although it
+   * `reason` is why jobs cannot be run, that they are switched off included, or why pueued does not run although it
    * was to be started. It is absent if nothing is known to be wrong.
    */
   reason?: string;

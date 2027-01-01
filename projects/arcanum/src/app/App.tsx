@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef } from 'react';
 import { Route, Routes, useLocation } from 'react-router';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
@@ -24,6 +24,7 @@ import { ShellProvider, useShell } from './shell/ShellContext';
 import { AppShell } from './shell/AppShell';
 import { DocsServerProvider } from './context/DocsServerContext';
 import { HeaderDocsStatus } from './components/DocsControls';
+import { waitingSessions } from './components/familiar/sessionJobs';
 import { JobsTray } from './components/jobs/JobsTray';
 import {
   ACHIEVEMENTS_ASPECT,
@@ -134,6 +135,7 @@ function AppInner() {
   useOnToggle(ws.installedPlugins.length > 0 ? familiarsEnabled : undefined, ws.fetchRepos);
   // Loaded here because the dock needs to know whether the destination exists.
   const familiars = useFamiliars(familiarsEnabled);
+  const waiting = useMemo(() => waitingSessions(familiars.data), [familiars.data]);
   const destinationContext: DestinationContext = {
     golemInUse: ws.repositories.some((repo) => repo.hasGolem),
     installedPlugins: ws.installedPlugins,
@@ -188,7 +190,7 @@ function AppInner() {
         status={
           <>
             <HeaderDocsStatus />
-            <JobsTray repos={ws.repositories} linked={familiarsEnabled} />
+            <JobsTray repos={ws.repositories} waiting={waiting} linked={familiarsEnabled} />
           </>
         }
         // The waiting sessions, from the one familiars load above.

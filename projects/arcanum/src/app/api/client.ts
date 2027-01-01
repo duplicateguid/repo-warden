@@ -3,6 +3,7 @@
 
 export { api } from './api';
 export { SESSION_LIVE_CODE } from './familiars';
+export { JOBS_UNAVAILABLE_CODE } from './generated/jobValues';
 export { streamJobOutput, type JobOutputHandlers } from './jobs';
 export { ApiError, reportUsage, request } from './request';
 export { isSSEHeartbeat, parseSSEFrame } from './security';

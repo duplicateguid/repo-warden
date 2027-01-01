@@ -118,6 +118,7 @@ func (s *Server) applyPresentConfigFields(raw map[string]json.RawMessage, newCfg
 	apply("assisted_rebase", func() { s.cfg.AssistedRebase = newCfg.AssistedRebase })
 	apply("editor", func() { s.cfg.Editor = strings.TrimSpace(newCfg.Editor) })
 	apply("instructions", func() { s.cfg.Instructions = newCfg.Instructions.Normalized() })
+	apply("jobs", func() { s.cfg.Jobs = newCfg.Jobs })
 	apply("auto_update", func() { s.cfg.AutoUpdate = newCfg.AutoUpdate })
 	apply("appearance", func() { s.cfg.Appearance = s.cfg.Appearance.ReplacedBy(newCfg.Appearance) })
 	apply("agent_cli", func() { s.applyAgentCLIConfig(newCfg) })

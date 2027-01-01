@@ -85,6 +85,8 @@ export interface AppConfig {
   editor?: string;
   /** `instructions` holds the settings of the instruction files report. */
   instructions?: InstructionsConfig;
+  /** `jobs` holds the settings of the background jobs. */
+  jobs?: JobsConfig;
 }
 
 /** `AgentCli` identifies a supported AI coding CLI. */
@@ -125,6 +127,15 @@ export interface InstructionsConfig {
    * instructions a session may start with before the report says so.
    */
   weight_budget_tokens: number;
+}
+
+/** `JobsConfig` holds the settings of the background jobs. */
+export interface JobsConfig {
+  /**
+   * `enabled` has work run in background jobs where pueue is installed. Off, it
+   * runs as it does without pueue. Absent means on.
+   */
+  enabled?: boolean;
 }
 
 /**

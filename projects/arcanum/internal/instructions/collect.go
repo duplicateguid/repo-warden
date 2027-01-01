@@ -57,6 +57,8 @@ type entry struct {
 	loads    Loads
 	patterns []string
 	baseDir  string
+	// reviewOnly is that of the file's frontmatter.
+	reviewOnly bool
 }
 
 // always is a file a session starts with; onDemand one that loads for paths.
@@ -89,6 +91,8 @@ type collector struct {
 	budget    int
 	// roots are the tracked repositories, with symlinks followed.
 	roots []string
+	// rootIDs are the IDs of the repositories at roots.
+	rootIDs map[string]string
 	// owners says whose the files below a directory are; see ownerOf.
 	owners map[string]owner
 	// configured holds the links on the way to the directories in opts.
@@ -128,11 +132,15 @@ func newCollector(ctx context.Context, opts Options) *collector {
 		resolvedHome: resolve(opts.Home),
 		toolDirs:     []string{resolve(opts.ClaudeDir), resolve(opts.CopilotDir)},
 		owners:       ownersOf(opts),
+		rootIDs:      map[string]string{},
 		reached:      map[string]views{},
 	}
 	for _, repo := range opts.Repos {
 		if root := resolve(repo.Path); root != "" {
 			c.roots = append(c.roots, root)
+			if _, known := c.rootIDs[root]; !known {
+				c.rootIDs[root] = repo.ID
+			}
 		}
 	}
 	return c

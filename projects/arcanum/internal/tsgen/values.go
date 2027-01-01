@@ -46,6 +46,9 @@ var valueFiles = []valueFile{
 		name: "jobValues",
 		constants: []constantEntry{
 			{"jobs.MaxCommands", "MAX_RUNNING_COMMAND_JOBS", ""},
+			{"jobs.MaxSessions", "MAX_AGENT_SESSIONS", ""},
+			{"jobs.MaxFixes", "MAX_FIX_JOBS", ""},
+			{"server.codeJobsUnavailable", "JOBS_UNAVAILABLE_CODE", ""},
 		},
 	},
 	{

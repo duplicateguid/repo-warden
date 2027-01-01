@@ -3,3 +3,17 @@
 
 /** `MAX_RUNNING_COMMAND_JOBS` is how many commands run at once. */
 export const MAX_RUNNING_COMMAND_JOBS = 10;
+
+/**
+ * `MAX_AGENT_SESSIONS` and MaxFixes are how many jobs of these kinds there may be that
+ * have not ended.
+ */
+export const MAX_AGENT_SESSIONS = 4;
+
+export const MAX_FIX_JOBS = 4;
+
+/**
+ * `JOBS_UNAVAILABLE_CODE` marks the refusal to start a session because this
+ * machine cannot run jobs. One that ends with the page can still be started.
+ */
+export const JOBS_UNAVAILABLE_CODE = 'jobs_unavailable';

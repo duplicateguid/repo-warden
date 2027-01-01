@@ -1,4 +1,5 @@
 export type {
+  AgentSessionResponse,
   InstructionAgentSessionKind,
   InstructionFile,
   InstructionFileContent,
@@ -14,6 +15,7 @@ export type {
   InstructionProposalAction,
   InstructionProposalChange,
   InstructionProposalDetail,
+  InstructionProposalDropped,
   InstructionProposalList,
   InstructionProposalLostUndo,
   InstructionProposalStatus,

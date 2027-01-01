@@ -2,8 +2,20 @@
  * How the Familiars rows are named, searched and grouped. Shared by the view and
  * by each skin's presenter.
  */
-import { WORKTREE_STATES, type Familiar, type Origin, type PRRef, type Session, type SessionStatus, type WorktreeInfo } from '../../api/client';
+import {
+  WORKTREE_STATES,
+  type Familiar,
+  type InstructionAgentSessionKind,
+  type Job,
+  type Origin,
+  type PRRef,
+  type Session,
+  type SessionStatus,
+  type WorktreeInfo,
+} from '../../api/client';
 import type { DataGroup } from '../../skins/primitives/DataTable';
+import { AGENT_SESSION_LABELS } from '../instructions/agentSession';
+import { isUnfinished } from '../jobs/jobModel';
 import { NO_VALUE, ORIGIN_LABELS, STATE_META } from './stateMeta';
 
 export const FAMILIAR_GROUPINGS = ['state', 'repo', 'origin', 'lineage'] as const;
@@ -24,17 +36,24 @@ export interface FamiliarGroup extends DataGroup<Familiar> {
 
 const lastSegment = (path: string) => path.replace(/\/+$/, '').split('/').pop() || path;
 
-/** The session's name, or else the worktree's branch or folder. */
-export function familiarName({ session, worktree }: Familiar): string {
+/** What a session of Arcanum was started for, in the words of the button that did. */
+export const sessionPurpose = ({ session }: Job): string | undefined =>
+  session && AGENT_SESSION_LABELS[session.kind as InstructionAgentSessionKind];
+
+/** Whether the row is an agent session of Arcanum that has ended. */
+export const isEndedSession = ({ job }: Familiar) => job !== undefined && !isUnfinished(job);
+
+/** The session's name, or else the worktree's branch or folder, or what its job is called. */
+export function familiarName({ session, worktree, job }: Familiar): string {
   if (session) return session.name || lastSegment(session.cwd);
   if (worktree) return worktree.branch || lastSegment(worktree.path);
-  return NO_VALUE;
+  return job?.label ?? NO_VALUE;
 }
 
-/** The line under the name: a session's branch or directory, else the path. */
-export function familiarLocation({ session, worktree }: Familiar): string | undefined {
+/** The line under the name: a session's branch or directory, else the path, or what the session was for. */
+export function familiarLocation({ session, worktree, job }: Familiar): string | undefined {
   if (session) return worktree?.branch || session.cwd;
-  return worktree?.path;
+  return worktree?.path ?? (job && sessionPurpose(job));
 }
 
 /** The branch, or else where a detached worktree stands. */
@@ -74,7 +93,8 @@ function worktreeReason({ state, worktree, nothingToLose, pr }: Familiar): strin
 
 /** The reason sentence: what is waited for, or why the worktree is in its state. */
 export function familiarReason(row: Familiar): string {
-  const { session } = row;
+  const { session, job } = row;
+  if (!session && job) return isEndedSession(row) ? 'The session has ended' : 'The session is running';
   if (!session) return worktreeReason(row);
   return session.waitingFor ? `Waiting for ${session.waitingFor}` : SESSION_REASONS[session.status];
 }
@@ -104,7 +124,8 @@ function enteredAt({ stateSince }: Familiar): number {
   return Number.isNaN(at) ? Number.MAX_SAFE_INTEGER : at;
 }
 
-const byUrgency = (a: Familiar, b: Familiar) => STATE_META[a.state].order - STATE_META[b.state].order || enteredAt(a) - enteredAt(b);
+/** The most urgent first: by state, then the longest in it. */
+export const byUrgency = (a: Familiar, b: Familiar) => STATE_META[a.state].order - STATE_META[b.state].order || enteredAt(a) - enteredAt(b);
 
 /** The most urgent row: by state, then the longest in it. */
 export function mostUrgentRow(rows: ReadonlyArray<Familiar>): Familiar | undefined {
@@ -114,7 +135,7 @@ export function mostUrgentRow(rows: ReadonlyArray<Familiar>): Familiar | undefin
 /** Whether a row matches the topbar search. */
 export function matchesFamiliar(row: Familiar, query: string): boolean {
   const needle = query.trim().toLowerCase();
-  const fields = [row.session?.name, row.session?.cwd, row.repoName, row.worktree?.branch, row.worktree?.path];
+  const fields = [row.session?.name, row.session?.cwd, row.repoName, row.worktree?.branch, row.worktree?.path, row.job?.label, row.job && sessionPurpose(row.job)];
   return needle === '' || fields.some((field) => field?.toLowerCase().includes(needle));
 }
 

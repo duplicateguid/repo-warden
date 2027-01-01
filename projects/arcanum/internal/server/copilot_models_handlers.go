@@ -38,17 +38,7 @@ func effectiveCopilotModel(
 	available []copilotmodels.Model,
 	src copilotmodels.Source,
 ) (model string, corrected bool) {
-	resolved, changed := copilotmodels.Resolve(configured, available)
-	if !changed {
-		return resolved, false
-	}
-	if !src.Authoritative() {
-		if copilotmodels.IsValid(configured) {
-			return configured, false
-		}
-		return copilotmodels.Default, false
-	}
-	return resolved, true
+	return copilotmodels.Effective(configured, available, src)
 }
 
 // resolveCopilotModel returns the model the CVE fix workflow should use.

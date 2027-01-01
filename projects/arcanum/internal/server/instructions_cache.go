@@ -170,6 +170,7 @@ func (s *Server) buildInstructions(ctx context.Context, paths []string) (instruc
 		s.logf("instructions: %d not looked through in full, and may lack files or findings: %s\n",
 			len(cut), strings.Join(cut[:min(len(cut), maxCutShortNamed)], ", "))
 	}
+	s.tidyProposals(report, opts)
 	return report, nil
 }
 

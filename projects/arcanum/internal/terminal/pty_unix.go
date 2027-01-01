@@ -46,10 +46,11 @@ func startSession(cmd *exec.Cmd, repoPath string, cols, rows uint16) (*Session, 
 		return nil, err
 	}
 	// Collect the shell's exit status however it ends, so it never stays a zombie.
-	ended := make(chan struct{})
+	ended, result := make(chan struct{}), &exit{}
 	go func() {
 		defer close(ended)
-		_ = cmd.Wait()
+		result.err = cmd.Wait()
+		result.state = cmd.ProcessState
 	}()
 
 	master, err := interruptible(ptmx)
@@ -65,7 +66,9 @@ func startSession(cmd *exec.Cmd, repoPath string, cols, rows uint16) (*Session, 
 		Cols:     cols,
 		Rows:     rows,
 		pty:      master,
+		pid:      cmd.Process.Pid,
 		ended:    ended,
+		exit:     result,
 		lastUsed: time.Now(),
 	}, nil
 }

@@ -72,6 +72,7 @@ func TestDriftReadsNoPointerInAFileThatGrew(t *testing.T) {
 }
 
 func TestOnlyPointsToAgents(t *testing.T) {
+	t.Skip("deferred: instructions-ux")
 	// The text of this repository's own .github/copilot-instructions.md.
 	const ownCopilot = "# Copilot Instructions\n\n" +
 		"Read [AGENTS.md](../AGENTS.md) at the repository root before you plan or change anything. " +

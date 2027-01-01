@@ -2,6 +2,7 @@ package security
 
 import (
 	"context"
+	"errors"
 	"fmt"
 )
 
@@ -51,6 +52,10 @@ func (f *Fixer) ClearFix(ctx context.Context, repoID string) error {
 	}
 	select {
 	case <-job.ended:
+		// Set if the background job of the fix could not be stopped.
+		if reason := job.refusal(); reason != "" {
+			return errors.New(reason)
+		}
 		return nil
 	case <-ctx.Done():
 		return fmt.Errorf("the cancelled fix is still stopping, and is cleared once it has: %w", ctx.Err())
@@ -72,6 +77,11 @@ func (f *Fixer) startDiscarding(repoID string) (*FixJob, bool) {
 	f.startRun(job, repoID, "security fix clear", func(context.Context) {
 		// Deferred, so that a panic does not leave the repository clearing.
 		defer f.removeActiveIfSame(repoID, job)
+		if err := f.stopHostedFix(repoID); err != nil {
+			f.log("not discarding the fix of %s: %v", repoID, err)
+			job.refuse(fmt.Sprintf("the fix that runs could not be stopped: %v", err))
+			return
+		}
 		f.discardLastFix(repoID)
 	})
 	return job, true

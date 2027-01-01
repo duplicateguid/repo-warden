@@ -42,6 +42,14 @@ The most urgent row is selected to start with. Click a row, or move with the arr
 
 A button that does not apply is disabled, and its tooltip says why. A worktree with a live session cannot be removed, and neither can a repository's main checkout. One with uncommitted changes, or one that is locked, is force-removed, and the confirmation says so.
 
+## Sessions started by Arcanum
+
+An [agent session](../instructions/#working-with-an-agent) that you start from Arcanum runs in a [job](../jobs/) and is marked **job** here. It is listed under its repository, also when it runs in the main checkout. Once it has ended it stays, as a parked row, for as long as the job is kept: 14 days, or until you dismiss it.
+
+The pane has the buttons of the job: **Open terminal** and **End** while it runs, **Resume** (Claude only) and **Dismiss** once it has ended. **Open terminal** and **Resume** show the session in the terminal at the foot of the page. So does `Enter` or a double-click. **New terminal** opens a separate terminal in the worktree.
+
+Copilot keeps no list of its sessions, so only those that Arcanum started are shown.
+
 ## Select and remove several
 
 `Ctrl`-click (`Cmd`-click) or `Space` marks a row, and `Shift`-click marks a range. `Esc` returns to one. Only rows whose worktree can be removed can be marked.

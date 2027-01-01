@@ -5,16 +5,16 @@ package server
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/gorilla/websocket"
+
+	"udit.ca/arcanum/internal/terminal"
 )
 
 const (
@@ -115,7 +115,7 @@ func TestTerminalInputOverflowEndsTheSession(t *testing.T) {
 	conn, _ := openShell(t, deafShell)
 	// One message is being written and the rest wait.
 	message := make([]byte, 1<<20)
-	for range 3 * maxWaitingInput / len(message) {
+	for range 3 * terminal.MaxWaitingInput / len(message) {
 		send(t, conn, message)
 	}
 
@@ -160,89 +160,4 @@ func sessionID(t *testing.T, conn *websocket.Conn) string {
 		t.Fatalf("first message = %+v", msg)
 	}
 	return id
-}
-
-// gatedWriter keeps what is written, once it is let.
-type gatedWriter struct {
-	gate chan struct{}
-	err  error
-
-	mu  sync.Mutex
-	got []byte
-}
-
-func (w *gatedWriter) Write(p []byte) (int, error) {
-	<-w.gate
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.got = append(w.got, p...)
-	return len(p), w.err
-}
-
-func (w *gatedWriter) written() string {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return string(w.got)
-}
-
-func TestInputQueueBound(t *testing.T) {
-	tests := []struct {
-		name string
-		// waiting is queued behind a write that does not return.
-		waiting, next int
-		want          bool
-	}{
-		{"nothing waits, a large paste", 0, maxWaitingInput + 1, true},
-		{"up to the bound", maxWaitingInput - 1, 1, true},
-		{"past the bound", maxWaitingInput, 1, false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			terminal := &gatedWriter{gate: make(chan struct{})}
-			q := startInput(terminal)
-			q.add([]byte("a"))
-			eventually(t, "the writer took nothing", func() bool {
-				q.mu.Lock()
-				defer q.mu.Unlock()
-				return len(q.waiting) == 0
-			})
-			if tt.waiting > 0 {
-				q.add(make([]byte, tt.waiting))
-			}
-			if got := q.add(make([]byte, tt.next)); got != tt.want {
-				t.Errorf("add() = %v, want %v", got, tt.want)
-			}
-			close(terminal.gate)
-			q.finish(famWait)
-			q.wait()
-		})
-	}
-}
-
-func TestInputQueueFinish(t *testing.T) {
-	terminal := &gatedWriter{gate: make(chan struct{})}
-	q := startInput(terminal)
-	q.add([]byte("one "))
-	q.add([]byte("two"))
-	// A terminal that takes nothing is not waited for.
-	q.finish(time.Millisecond)
-	close(terminal.gate)
-	q.wait()
-	if got := terminal.written(); got != "one two" {
-		t.Errorf("written = %q", got)
-	}
-}
-
-func TestInputQueueStopsAtAFailedWrite(t *testing.T) {
-	terminal := &gatedWriter{gate: make(chan struct{}), err: errors.New("closed")}
-	close(terminal.gate)
-	q := startInput(terminal)
-	q.add([]byte("one"))
-	q.wait()
-	if !q.add(make([]byte, 2*maxWaitingInput)) || !q.add([]byte("two")) {
-		t.Error("input for a failed terminal overflowed")
-	}
-	if got := terminal.written(); got != "one" {
-		t.Errorf("written = %q", got)
-	}
 }

@@ -61,7 +61,7 @@ The files are read when the tab is first opened, after a scan of your repositori
 | Kind | What it means | What to do |
 |------|---------------|------------|
 | Missing | The repository has no instruction file for any tool | Add `AGENTS.md` or `CLAUDE.md`, starting with the repositories you use most |
-| Wrong tool | Claude Code ran there in the last 30 days, but only Copilot reads the repository's files | Move the text to `AGENTS.md`, which both tools read. Where a `CLAUDE.md` or `CLAUDE.local.md` in a directory above hides it from Claude Code, also add a `CLAUDE.md` that only imports it, with `@AGENTS.md` |
+| Wrong tool | Claude Code ran there in the last 30 days, but only Copilot reads the repository's files. Files for Copilot code review only, with `excludeAgent: "cloud-agent"`, do not count, and the fixes leave them alone | Move the text to `AGENTS.md`, which both tools read. Where a `CLAUDE.md` or `CLAUDE.local.md` in a directory above hides it from Claude Code, also add a `CLAUDE.md` that only imports it, with `@AGENTS.md` |
 | Broken | A file points at something that is not there | Fix or remove the reference |
 | Drift | The repository has a Claude or Copilot file beside `AGENTS.md`, or a file for each of the two and no `AGENTS.md` | Move the text into one `AGENTS.md` and remove the other files |
 | Weight | More of your own instructions start every session of a tool than your [weight budget](#weight-budget), 8,000 tokens unless you change it | Move text that applies to some files only into a rule with `paths` or a file with a narrower `applyTo`, or cut it |
@@ -83,7 +83,7 @@ A very large or unusual repository can reach one of the report's [limits](../../
 
 Whether the texts differ does not matter, and neither does an import between a Claude file and the Copilot file. A symbolic link and the file it leads to count as one file.
 
-A Claude or Copilot file that only points to `AGENTS.md` is left out, since it has nothing to move and cannot go out of date. That is a file with one line besides headings, blank lines and HTML comments, of at most 400 bytes, that imports or has a Markdown link to the `AGENTS.md` at the root: `@AGENTS.md` or `[AGENTS.md](AGENTS.md)` in `CLAUDE.md`, and `@../AGENTS.md` or `[AGENTS.md](../AGENTS.md)` in `.claude/CLAUDE.md` or the Copilot file. The line may say more around it, such as `Read [AGENTS.md](AGENTS.md) before you change anything`. The name alone, as in "See AGENTS.md", is neither, and nor is an import or link in a code span.
+A Claude or Copilot file that only points to `AGENTS.md` is left out, since it has nothing to move and cannot go out of date. That is a file of at most 400 bytes in which every paragraph, besides headings and HTML comments, imports or has a Markdown link to the `AGENTS.md` at the root: `@AGENTS.md` or `[AGENTS.md](AGENTS.md)` in `CLAUDE.md`, and `@../AGENTS.md` or `[AGENTS.md](../AGENTS.md)` in `.claude/CLAUDE.md` or the Copilot file. A paragraph may say more around the link and run over several lines, such as `Read [AGENTS.md](AGENTS.md) before you change anything`. A line that starts with an import, a list item and a table row each count as a paragraph, so `@AGENTS.md` followed by `Use tabs.` is not a pointer. The name alone, as in "See AGENTS.md", is neither, and nor is an import or link in a code span.
 
 `CLAUDE.local.md`, files in subdirectories, rules and `*.instructions.md` files are not looked at, and neither is a file whose content is not shown.
 
@@ -97,35 +97,63 @@ Set it in **Settings → General → Instruction weight budget**, or as `instruc
 
 ## Passes and fixes
 
-The pane beside the tables offers what can be done about the selected file or finding. Each of these makes a [proposal](#reviewing-a-proposal): nothing is written until you approve it.
+The pane beside the tables offers what can be done about the selected file or finding. Nothing is written until you [approve it](#reviewing-a-proposal).
 
 | Control | Where | What it does |
 |---------|-------|--------------|
-| **Tighten with agent** | A file | Runs an agent pass that shortens the file and keeps its rules |
-| **Propose…** | A Weight finding that names a file | The same pass on that file |
-| **Fix…**, then **Remove** or **Migrate** | A Wrong tool or Drift finding | Makes the proposal at once, with no agent: remove the other files, or move their text into `AGENTS.md` first |
+| **Shorten with an agent** | A file of over 500 tokens, and a Weight finding that names a file | Runs an agent pass that drafts a shorter text with the same rules. The draft [waits for you](#waiting-for-you) |
+| **Move into AGENTS.md** | A Wrong tool or Drift finding | Opens the diff of moving the other files' text into `AGENTS.md` and removing them |
+| **Remove** | A Wrong tool or Drift finding | Opens the diff of removing the other files |
 
-Missing, Broken and Risk findings have no such control. **Fix…** is off for a repository that was not looked through in full, and hovering over it says why. A fix never removes a link. Where Arcanum refuses a fix or a pass, such as a file it does not offer one on, the pane shows the reason.
+Missing, Broken and Risk findings have no such control. The two fixes need no agent, and are off for a repository that was not looked through in full, which hovering over them says. A fix never removes a link. Where Arcanum refuses a fix or a pass, such as a file it does not offer one on, the pane shows the reason.
 
-Only one pass runs at a time. While it runs, the pane shows the agent, the time since it started and its output, with **Cancel**. A pass that fails or is stopped stays there until you select **Dismiss**.
+A fix is only a preview while its diff is open: closing it without approving leaves nothing behind, and a draft that waits for the same file stays until you approve the fix.
 
-### Proposals
+All three are off for a repository while an [agent session](#working-with-an-agent) is open there, which hovering over them says.
 
-Below the tables, **Proposals** lists the stored proposals, newest first, each with its status (`ready` while it waits for you), and the pass that runs. **Review** opens [the dialog](#reviewing-a-proposal). The section also names any proposal that was deleted to make room while it could still be undone. It is left out while there is nothing to list.
+Only one pass runs at a time. While it runs, the pane shows the agent, the time since it started and its output, with **Cancel**. When it is done, a **Draft ready** message has **Review**. A pass that fails or is stopped stays there until you select **Dismiss**.
+
+### Waiting for you
+
+Above the tables, **Waiting for you** lists the agents' drafts, a change that stopped half-way (`unfinished`) and the pass that runs. **Review** selects the repository and opens [the dialog](#reviewing-a-proposal). The section is left out while there is nothing in it.
+
+At most one draft waits for a file: a new one takes the place of the old, which stays if the pass fails. A draft is deleted when you discard it, when you approve or undo another change to its file, and when the file changes in any other way, such as in your editor, by a pull or by an agent. In the last case a line says so until you select **Dismiss**.
+
+A draft stays while an [agent session](#working-with-an-agent) is open in its repository. Its line and its dialog say that an agent is working there, and **Approve** is off until the session ends. **Discard** stays on.
+
+### History
+
+Below the tables, **History** lists what was applied, the last one first. It is closed to begin with. **View** opens the diff, and **Undo** puts the old texts back, which takes the entry out of the list. An entry has no **Undo** once its files have changed, or a later change was applied to one of them, and it is off while an agent session is open in the repository. A change that stopped half-way and that you discarded is listed as `given up`, and the dialog says where the copies of its old texts are. The section also names any entry that was deleted to make room while it could still be undone.
 
 ## Working with an agent
 
-For work that needs judgement, the pane of a repository can open your agent in a terminal docked under the tables. The agent is the one the page is shown for.
+For work that needs judgement, the pane of a repository can open your agent in a terminal docked at the foot of the page. The agent is the one the page is shown for. There is one button, and what it says depends on the repository:
 
-| Control | Shown when the repository has |
+| Button | Shown when the repository has |
 |---|---|
 | **Draft instructions** | A Missing finding |
-| **Give one shared source** | A Drift finding |
-| **Work on these with an agent** | Instruction files or findings |
+| **Give one shared source** | Otherwise, a Drift finding |
+| **Work on these with an agent** | Otherwise, instruction files or any finding |
 
-The server chooses the program and what it is told first, as [Agent Session](../../api-reference/websockets/#agent-session) describes. You steer the session: the agent asks for permissions as your own settings have it, and Arcanum makes no proposal and keeps no copy of what it changes.
+The server chooses the program and what it is told first, as [Agent Session](../../api-reference/websockets/#agent-session) describes. You steer the session: the agent asks for permissions as your own settings have it, and Arcanum makes no proposal and keeps no copy of what it changes. It is asked to work on a new branch, to stop only before it removes a file, and to ask you at the end whether to commit and open a draft pull request.
 
-One agent terminal can be open at a time. **Hide** folds it to its header and the session runs on, as it does while you look at the Sessions tab. The session ends when you select **End session** or ✕, when you leave the Familiars page, or when you reload it. It also ends when the agent exits or after 30 minutes idle; the terminal then stays until you close it. A Claude conversation can be resumed from the Sessions tab. The files are read again when a session ends.
+The session changes the files itself, so nothing else does while it is open, whether or not a page shows it:
+
+- A draft that waits for the repository stays, unless the agent changes its file: it is then [deleted](#waiting-for-you), and a line says so.
+- **Shorten with an agent**, **Move into AGENTS.md**, **Remove**, **Approve** and **Undo** are off for the repository, and say that an agent is working there. They return once it ends, and **Undo** only where the files are unchanged.
+- It cannot start while a file of the repository is being shortened. Wait until that ends, or cancel it.
+
+A file of your own that is linked into a repository follows that repository's sessions.
+
+Once a session has ended, each finding that the repository still has says "An agent worked on this 2h ago". That can be because the agent's work is on a branch and the checkout is back on `main`. Select the line to open the session in the [Jobs tab](../jobs/), where you can resume it. The line goes when you dismiss that job, or when Arcanum [removes it](../jobs/).
+
+The terminal shows one session at a time, under all three tabs of the Familiars page. **Hide** folds it to its header, and the session runs on.
+
+The session runs in a [background job](../jobs/), so it goes on when you leave the page, reload it, close the browser or restart Arcanum. When you come back, the page shows the newest session that is running. If the connection is lost, the header says "reconnecting" until the terminal is attached again. A session can be shown in one window at a time: a second window takes it over, and the first offers **Show it here**.
+
+The session ends when you select **End session** or when the agent exits. The terminal then stays until you select **Close**. **Resume** goes on with a Claude conversation that has ended; Copilot sessions cannot be resumed here. The files are read again when a session ends.
+
+Where [jobs cannot be run](../jobs/), the header says that leaving the page ends the session. Such a session ends with **End session**, when you leave or reload the page, when the agent exits, or after 30 minutes idle. A Claude conversation can then be resumed from the Sessions tab.
 
 ## The file dialog
 
@@ -137,7 +165,7 @@ For a symbolic link, the foot of the dialog names the file an edit changes. A ve
 
 ## Reviewing a proposal
 
-A proposal is a change to instruction files that waits for you. Its dialog opens at `/familiars?tab=instructions&proposal=<id>`. It shows why the change was proposed, what made it, and a diff of each file. Characters that cannot be seen, such as zero-width and text-direction characters, are written out as their code points, for example `U+202E`.
+A proposal is a change to instruction files that waits for you: an agent's draft, or the preview of a fix. Its dialog opens at `/familiars?tab=instructions&proposal=<id>`. It shows why the change was proposed, what made it, and a diff of each file. Characters that cannot be seen, such as zero-width and text-direction characters, are written out as their code points, for example `U+202E`.
 
 Before you approve, the dialog also says:
 
@@ -145,7 +173,7 @@ Before you approve, the dialog also says:
 - each line of the new text that looks like it holds a key or token;
 - why a file cannot be changed.
 
-**Approve** writes every file or none, in place. Changes in a repository are left uncommitted in its checkout. **Discard** turns the proposal down. After approval the dialog says where the old text is kept, and **Undo** puts it back, if the files still hold what was written. A proposal whose files changed since it was made cannot be approved; **Run the pass again** makes a new one. The dialog is read again when you return to the window. **Esc** or the close button closes it.
+**Approve** writes every file or none, in place, and closes the dialog. Changes in a repository are left uncommitted in its checkout. The message that confirms it has **Undo**, as has the entry in the [history](#history), where **View** also says where the old text is kept. **Discard** deletes the proposal. If the files change while the dialog is open, it says so, and **Make it again** makes a new one from the files as they are. The dialog is read again when you return to the window. **Esc** or the close button closes it.
 
 ## Open in editor
 
@@ -164,6 +192,8 @@ The strip at the foot of the tab shows which of the tools that work on instructi
 - the `claude-md-management` plugin of Claude Code.
 
 A missing one has **Install** or **Copy**.
+
+pueue runs Arcanum's [background jobs](../jobs/). Its row also says which version you have, if Arcanum cannot use that one, and whether Arcanum's own instance is ready, not running or switched off in Settings. **Start** starts one that is not running. You need not: the first job does.
 
 **Copy** copies the command that installs it, and hovering over the button shows the command. Read it, run it in a terminal yourself, then refresh the tab. This is the way for Claude Code, Copilot CLI, rung and pueue, and for the playbook when it would have to be cloned first.
 

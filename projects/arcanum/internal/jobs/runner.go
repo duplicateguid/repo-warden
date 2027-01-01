@@ -12,13 +12,19 @@ import (
 	"time"
 
 	"udit.ca/arcanum/internal/boundedexec"
+	"udit.ca/arcanum/internal/security"
 )
+
+// reportPrefix is before each error that the runner prints.
+const reportPrefix = "arc: "
 
 // Runner does the work of jobs in this process, which a task of pueue is.
 type Runner struct {
 	store     *Store
 	tracked   Tracked
 	cantrips  FindCantrip
+	sessions  SessionCommand
+	fixer     func() *security.Fixer
 	notify    func(ctx context.Context, id string)
 	out       io.Writer
 	processes processTable
@@ -37,6 +43,10 @@ func NewRunner(store *Store, tracked Tracked, notify func(ctx context.Context, i
 // UseCantrips has cantrip jobs find their cantrips with find. Without it there
 // are none, and such a job fails.
 func (r *Runner) UseCantrips(find FindCantrip) { r.cantrips = find }
+
+// UseFixer has fix jobs run on the Fixer that make returns, which is asked for
+// only when there is one to run. Without it such a job fails.
+func (r *Runner) UseFixer(make func() *security.Fixer) { r.fixer = make }
 
 // Run does the work of a queued job and records how it went. When ctx ends, what
 // the job started is stopped, within stopGrace, and the job is cancelled if that
@@ -88,14 +98,18 @@ func (r *Runner) claim(id string) (*Record, error) {
 	})
 }
 
-// report writes err to the output, unless it only says that a program exited
-// with an error, which the program has said itself.
+// saidError is an error that is in the output already.
+type saidError struct{ error }
+
+// report writes err to the output, unless it is there already or only says that
+// a program exited with an error, which the program has said itself.
 func (r *Runner) report(err error) {
 	var exit *exec.ExitError
-	if err == nil || errors.As(err, &exit) && exit.Exited() {
+	var said saidError
+	if err == nil || errors.As(err, &said) || errors.As(err, &exit) && exit.Exited() {
 		return
 	}
-	_, _ = fmt.Fprintf(r.out, "arc: %v\n", err)
+	_, _ = fmt.Fprintf(r.out, reportPrefix+"%v\n", err)
 }
 
 // outcome is the state that the work of rec, or a step of it, ends in with err.

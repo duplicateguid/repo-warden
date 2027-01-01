@@ -22,7 +22,7 @@ export interface FixStreamHandlers extends Pick<StreamHandlers, 'onStep'> {
 
 /**
  * Follows a running fix until it is done, reconnecting with backoff when the
- * stream breaks: the fix itself goes on in the daemon meanwhile. Returns a
+ * stream breaks: the fix itself goes on meanwhile. Returns a
  * function that stops following.
  */
 export function followFixStream(repoId: string, handlers: FixStreamHandlers): () => void {

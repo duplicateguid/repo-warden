@@ -18,6 +18,12 @@ const STALL_TIMEOUT_MS = 5 * 60_000;
 /** The answer to a clear that the server refuses. */
 const CONFLICT_STATUS = 409;
 
+/** What the output says of a fix that did not start, with the server's reason if it gave one. */
+function startFailure(action: 'start' | 'resume' | 'restart', error: unknown): string {
+  const reason = error instanceof ApiError ? `: ${error.message}` : '';
+  return `Failed to ${action} fix workflow${reason}`;
+}
+
 export interface SecurityFix {
   status: FixStatus;
   steps: FixProgress[];
@@ -189,9 +195,9 @@ export function useSecurityFix(repoId: string, selectedCves: ReadonlySet<string>
 
       // Subscribe to SSE for live updates — reuse shared handler.
       followFix();
-    } catch {
+    } catch (error) {
       setStatus('failed');
-      setOutput(prev => [...prev, 'Failed to start fix workflow']);
+      setOutput(prev => [...prev, startFailure('start', error)]);
     }
   }, [repoId, selectedCves, unfollow, resetRun, followFix]);
 
@@ -204,9 +210,9 @@ export function useSecurityFix(repoId: string, selectedCves: ReadonlySet<string>
       // Keep existing output to show history.
       await api.triggerSecurityFix(repoId, Array.from(selectedCves), { resume: true });
       followFix();
-    } catch {
+    } catch (error) {
       setStatus('failed');
-      setOutput(prev => [...prev, 'Failed to resume fix workflow']);
+      setOutput(prev => [...prev, startFailure('resume', error)]);
     }
   }, [repoId, selectedCves, unfollow, followFix]);
 
@@ -218,9 +224,9 @@ export function useSecurityFix(repoId: string, selectedCves: ReadonlySet<string>
       resetRun(buildFixStepsFromBackend(1));
       await api.triggerSecurityFix(repoId, Array.from(selectedCves), { restart: true });
       followFix();
-    } catch {
+    } catch (error) {
       setStatus('failed');
-      setOutput(prev => [...prev, 'Failed to restart fix workflow']);
+      setOutput(prev => [...prev, startFailure('restart', error)]);
     }
   }, [repoId, selectedCves, unfollow, resetRun, followFix]);
 

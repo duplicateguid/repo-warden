@@ -63,6 +63,8 @@ worktree_stale_after_days: 7
 worktree_auto_prune: false
 daily_scan: true                   # scan what has no scan from the last 24 hours
 assisted_rebase: false             # an agent resolves a sync's rebase conflicts
+jobs:
+  enabled: true                    # commands, cantrips, CVE fixes and agent sessions as jobs, with pueue
 familiar_poll_interval: 3          # seconds
 
 theme: arcanum

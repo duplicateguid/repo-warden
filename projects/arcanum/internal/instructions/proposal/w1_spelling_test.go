@@ -69,6 +69,20 @@ func lenient(t *testing.T) {
 		}
 		return os.Lstat(found)
 	})
+	hook(t, &readNames, func(dir string) ([]string, error) {
+		found, err := find(dir)
+		if err != nil {
+			return nil, err
+		}
+		return list(found)
+	})
+	hook(t, &readlink, func(path string) (string, error) {
+		found, err := find(path)
+		if err != nil {
+			return "", err
+		}
+		return os.Readlink(found)
+	})
 }
 
 // protectedSpellings are paths in a repository that reach a protected file on a

@@ -3,7 +3,6 @@ package proposal
 import (
 	"errors"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 )
@@ -68,7 +67,7 @@ func followLink(dir string, todo, links []string) (from string, parts []string, 
 	if len(links) > maxLinks {
 		return "", nil, refused("%s leads through too many links", link)
 	}
-	target, err := os.Readlink(link)
+	target, err := readlink(link)
 	if err != nil {
 		return "", nil, refused("%v", err)
 	}
@@ -165,7 +164,7 @@ func (a *area) inRepo(repo checkout, real string, links []string) (location, err
 }
 
 // inCheckout checks that real is an instruction file of the repository, and not of
-// another one inside it.
+// another one inside it, and not a protected file of a tool.
 func (a *area) inCheckout(repo checkout, real string) (location, error) {
 	rel, ok := below(repo.root, real)
 	if !ok {
@@ -177,6 +176,9 @@ func (a *area) inCheckout(repo checkout, real string) (location, error) {
 	inner, _ := a.checkoutOf(real)
 	if inner.root != repo.root || gitAbove(filepath.Dir(real), repo.root) != "" {
 		return location{}, refused("%s is in another repository", a.env.Display(real))
+	}
+	if err := a.protected(real); err != nil {
+		return location{}, err
 	}
 	return location{base: repo.root, rel: rel, repo: repo.path}, nil
 }
@@ -194,8 +196,8 @@ func (a *area) ofUser(real string, links []string) (location, error) {
 	repo, tracked := a.checkoutOf(real)
 	if dir, ok := a.toolDirOf(real); ok {
 		rel, _ := below(dir.root, real)
-		if !isInstructionPath(filepath.Join(dir.name, rel)) {
-			return location{}, refused("%s is not an instruction file", a.env.Display(real))
+		if err := a.protected(real); err != nil {
+			return location{}, err
 		}
 		return location{base: dir.root, rel: rel, repo: repo.path}, nil
 	}

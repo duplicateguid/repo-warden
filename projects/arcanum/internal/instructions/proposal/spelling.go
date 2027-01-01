@@ -23,10 +23,11 @@ var protectedNames = slices.Concat(
 	[]string{gitName}, agentDirs, otherDirs, otherNames, []string{"SKILL.md", "MEMORY.md"},
 )
 
-// lstat and readNames are replaced in tests, by those of a file system that takes
+// lstat, readlink and readNames are replaced in tests, by those of a file system that takes
 // several spellings for one name.
 var (
 	lstat     = os.Lstat
+	readlink  = os.Readlink
 	readNames = func(dir string) ([]string, error) {
 		// A FIFO that was put in the place of the directory is not waited for.
 		f, err := os.OpenFile(dir, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NONBLOCK, 0)

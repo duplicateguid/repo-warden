@@ -94,6 +94,14 @@ describe('SessionsTab with its details', () => {
     expect(pane()).toHaveClass(size, 'sticky');
   });
 
+  // jsdom lays nothing out: these are the classes that place the pane.
+  it('has its pane beside the table, and below it in a narrow window', async () => {
+    await show();
+    expect(pane()).toHaveClass('max-[900px]:w-full', 'max-[900px]:top-auto', 'max-[900px]:-bottom-3');
+    expect(pane().parentElement).toHaveClass('flex', 'max-[900px]:flex-col');
+    expect(pane().previousElementSibling).toContainElement(screen.getByRole('table'));
+  });
+
   it('goes from a row to the session that started it', async () => {
     const data = { ...FIXTURE_FAMILIARS, rows: LINEAGE_ROWS, unattached: [] };
     await show(`/familiars?group=lineage&row=${encodeURIComponent(coordinator.id)}`, state(data));

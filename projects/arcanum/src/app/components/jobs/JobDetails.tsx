@@ -1,17 +1,16 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
+import { Link } from 'react-router';
 import { cn } from '@loom/utils';
-import { toast } from 'sonner';
-import { api, type Job } from '../../api/client';
-import { accentAction } from '../../lib/controls';
-import { errorMessage } from '../../lib/errorMessage';
+import type { Job } from '../../api/client';
+import { sessionPurpose } from '../familiar/familiarRows';
+import { JobActions } from './JobActions';
 import { JobGlyph } from './JobGlyph';
-import { elapsed, isUnfinished, stateText, targetName } from './jobModel';
+import { canResumeJob, elapsed, isUnfinished, jobLook, kindText, pullRequestName, stateText, targetName, type WaitingSessions } from './jobModel';
 import { JobOutputPanel } from './JobOutputPanel';
 import { labelClass } from './JobTable';
-import { refreshJobs } from './jobStore';
 
-export const CANCEL_FAILED = 'Failed to cancel the job';
-export const DISMISS_FAILED = 'Failed to dismiss the job';
+const NOTE = 'text-xs text-[var(--arc-text-secondary)]';
+const LINK = 'text-[var(--arc-accent-cyan)] underline underline-offset-2';
 
 function Section({ title, children }: Readonly<{ title: string; children: ReactNode }>) {
   return (
@@ -22,33 +21,56 @@ function Section({ title, children }: Readonly<{ title: string; children: ReactN
   );
 }
 
-/** Cancel while the job is unfinished, Dismiss once it has ended. */
-function JobAction({ job }: Readonly<{ job: Job }>) {
-  const [busy, setBusy] = useState(false);
-  const unfinished = isUnfinished(job);
-  const act = async () => {
-    setBusy(true);
-    try {
-      await (unfinished ? api.cancelJob(job.id) : api.deleteJob(job.id));
-    } catch (err) {
-      toast.error(errorMessage(err, unfinished ? CANCEL_FAILED : DISMISS_FAILED));
-    }
-    await refreshJobs();
-    setBusy(false);
-  };
-  return (
-    <button type="button" disabled={busy} onClick={() => void act()} className={accentAction(unfinished ? 'red' : 'cyan', 'sm')}>
-      {unfinished ? 'Cancel' : 'Dismiss'}
-    </button>
-  );
-}
-
 const startedAt = (job: Job) =>
   job.startedAt ? `started ${new Date(job.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'not started';
 
+/** What to do with an agent session, whose output is in its terminal. */
+function sessionNote(job: Job, jobs: ReadonlyArray<Job>): string {
+  if (isUnfinished(job)) return 'The agent runs in a terminal. Open it to answer, or leave it: it goes on without this page.';
+  if (canResumeJob(job, jobs)) return 'Resume goes on with this conversation, in the same checkout.';
+  return job.session?.tool === 'copilot' ? 'Copilot sessions cannot be resumed here.' : 'This session cannot be resumed from here.';
+}
+
+function SessionSection({ job, jobs }: Readonly<{ job: Job; jobs: ReadonlyArray<Job> }>) {
+  const purpose = sessionPurpose(job);
+  return (
+    <Section title="Session">
+      {purpose && <p className="mb-1">{`Started for “${purpose}”`}</p>}
+      <p className={NOTE}>{sessionNote(job, jobs)}</p>
+    </Section>
+  );
+}
+
+/** What a fix came to, and where the rest of it is. */
+function FixSection({ job }: Readonly<{ job: Job }>) {
+  const prUrl = job.fix?.prUrl;
+  return (
+    <Section title="Fix">
+      <div className="flex flex-col items-start gap-1">
+        {prUrl && (
+          <a href={prUrl} target="_blank" rel="noopener noreferrer" className={LINK}>
+            {`Review draft ${pullRequestName(prUrl)}`}
+          </a>
+        )}
+        {job.repoId && (
+          <Link to={`/repo/${encodeURIComponent(job.repoId)}?tab=security`} className={LINK}>
+            Open the Security tab
+          </Link>
+        )}
+      </div>
+    </Section>
+  );
+}
+
+/** A session prints to its terminal; only one that failed has something to say here, such as why it did not start. */
+const hasOutput = ({ kind, state }: Job) => kind !== 'session' || state === 'failed';
+
 /** The details pane of the selected job: its state, its output, and what can be done. */
-export function JobDetails({ job, repos, now, className }: Readonly<{
+export function JobDetails({ job, jobs, repos, waiting, now, className }: Readonly<{
   job: Job;
+  /** All the jobs there are. */
+  jobs: ReadonlyArray<Job>;
+  waiting?: WaitingSessions;
   repos: ReadonlyArray<{ id: string; name: string }>;
   now: number;
   className?: string;
@@ -56,19 +78,19 @@ export function JobDetails({ job, repos, now, className }: Readonly<{
   return (
     <aside aria-label="Job details" className={cn('flex flex-col gap-3.5 rounded-lg border border-[var(--arc-border)] bg-[var(--arc-bg-surface)] px-4 py-3 text-[13px] text-[var(--arc-text-primary)]', className)}>
       <div>
-        <h2 className={cn('break-words text-[15px] font-semibold', labelClass(job))}>{job.label}</h2>
-        <p className="text-xs text-[var(--arc-text-secondary)]">{`${job.kind} · ${targetName(job, repos)} · ${startedAt(job)}`}</p>
+        <h2 className={cn('break-words font-semibold', labelClass(job), job.kind !== 'command' && 'text-[15px]')}>{job.label}</h2>
+        <p className="text-xs text-[var(--arc-text-secondary)]">{`${kindText(job)} · ${targetName(job, repos)} · ${startedAt(job)}`}</p>
       </div>
       <Section title="State">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div role="status" className="flex items-center gap-2">
-            <JobGlyph state={job.state} />
-            <span className="font-medium">{stateText(job)}</span>
+            <JobGlyph state={jobLook(job, waiting)} />
+            <span className="font-medium">{stateText(job, waiting)}</span>
           </div>
           <span className="tabular-nums text-[var(--arc-text-secondary)]">{elapsed(job, now)}</span>
-          <span className="flex-1" />
-          {/* Keyed, so that one job's request does not grey another's button. */}
-          <JobAction key={job.id} job={job} />
+          <div className="ml-auto">
+            <JobActions key={job.id} job={job} jobs={jobs} />
+          </div>
         </div>
         {job.steps.length > 0 && (
           <ol aria-label="Steps" className="mt-2 text-xs text-[var(--arc-text-secondary)]">
@@ -81,10 +103,14 @@ export function JobDetails({ job, repos, now, className }: Readonly<{
           </ol>
         )}
       </Section>
-      <Section title="Output">
-        {/* Keyed, so that each job has a stream and a scroll position of its own. */}
-        <JobOutputPanel key={job.id} job={job} />
-      </Section>
+      {job.kind === 'session' && <SessionSection job={job} jobs={jobs} />}
+      {job.kind === 'fix' && <FixSection job={job} />}
+      {hasOutput(job) && (
+        <Section title="Output">
+          {/* Keyed, so that each job has a stream and a scroll position of its own. */}
+          <JobOutputPanel key={job.id} job={job} />
+        </Section>
+      )}
     </aside>
   );
 }

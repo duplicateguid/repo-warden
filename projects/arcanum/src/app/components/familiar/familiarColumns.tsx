@@ -6,6 +6,7 @@
 import { Monitor, SquareTerminal } from 'lucide-react';
 import type { Familiar } from '../../api/client';
 import type { DataColumn } from '../../skins/primitives/DataTable';
+import { accentBadge, ACCENT_BORDER } from '../../lib/controls';
 import { glyphColumn, inStateColumn, nameColumn, ownerColumn, prColumn, type ColumnsSpec } from './columns';
 import { removeBlocker } from './FamiliarDetails';
 import { familiarLocation, familiarName, familiarReason, isDesktopSession } from './familiarRows';
@@ -21,6 +22,16 @@ function SessionMark({ session }: Readonly<Pick<Familiar, 'session'>>) {
   return (
     <span role="img" aria-label={label} title={label} className="flex shrink-0 self-center text-[var(--arc-text-muted)]">
       <Icon aria-hidden="true" className="h-3 w-3" />
+    </span>
+  );
+}
+
+/** Marks a session that Arcanum runs in a job. */
+export function JobMark({ job }: Readonly<Pick<Familiar, 'job'>>) {
+  if (!job) return null;
+  return (
+    <span title="Started by Arcanum, in a job" className={`shrink-0 self-center rounded-full border px-1.5 text-[10.5px] font-normal leading-4 ${ACCENT_BORDER.purple} ${accentBadge('purple')}`}>
+      job
     </span>
   );
 }
@@ -67,7 +78,12 @@ function spec(wide: boolean, parts: NameParts): ColumnsSpec<Familiar> {
       secondary: familiarLocation,
       aheadBehind: (row) => row.worktree,
       marks: (row) => ({
-        before: <SessionMark session={row.session} />,
+        before: (
+          <>
+            <JobMark job={row.job} />
+            <SessionMark session={row.session} />
+          </>
+        ),
         after: <Uncommitted count={row.worktree?.uncommittedChanges ?? 0} />,
       }),
       minWidth: NAME_MIN[size],

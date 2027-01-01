@@ -1,6 +1,6 @@
 import type { FixProgress, FixStatus } from './types';
 
-const TOTAL_STEPS = 6;
+export const TOTAL_STEPS = 6;
 
 /**
  * Resolve a step's final status once a fix run finishes. The last step is marked

@@ -2,6 +2,8 @@ import { useMemo } from 'react';
 import { Tabs, TabsContent } from '@loom/ui/tabs';
 import type { FamiliarsResponse, Repository } from '../api/client';
 import { FAMILIARS_TABS, type FamiliarsTab } from '../components/familiar/familiarsLink';
+import { waitingSessions, withSessionJobs } from '../components/familiar/sessionJobs';
+import { useDockRequests } from '../components/jobs/sessionDock';
 import { useTopbar } from '../shell/ShellContext';
 import { useAgentSession } from '../components/instructions/agentSession';
 import { AgentTerminal } from '../components/instructions/AgentTerminal';
@@ -27,9 +29,11 @@ const PANEL_CLASS = 'min-h-0';
 const TOOL_TABS: ReadonlyArray<FamiliarsTab> = ['sessions', 'instructions'];
 const TABS_WITHOUT_JOBS = FAMILIARS_TABS.filter((tab) => tab !== 'jobs');
 
-/** How many rows have an agent session, in a tracked repository or not. */
+const NO_REPOS: ReadonlyArray<Pick<Repository, 'id' | 'name'>> = [];
+
+/** How many rows have an agent session that runs, in a tracked repository or not. */
 const countSessions = ({ rows, unattached }: FamiliarsResponse) =>
-  [...rows, ...unattached].filter((row) => row.session).length;
+  [...rows, ...unattached].filter((row) => row.session || (row.job && isUnfinished(row.job))).length;
 
 /**
  * Familiars destination: the page's heading and its tabs. The open tab is the
@@ -39,14 +43,16 @@ const countSessions = ({ rows, unattached }: FamiliarsResponse) =>
  * machine, the Sessions and Instructions tabs show that instead. The Jobs tab is
  * there only with the job runtime.
  */
-export function FamiliarsView({ familiars, repos }: Readonly<{
+export function FamiliarsView({ familiars: listed, repos = NO_REPOS }: Readonly<{
   familiars: FamiliarsState;
   repos?: ReadonlyArray<Pick<Repository, 'id' | 'name'>>;
 }>) {
-  const { data } = familiars;
   const { tab: urlTab, set } = useFamiliarsParams();
   const jobsState = useJobs();
   const { jobs, runtime } = jobsState;
+  const data = useMemo(() => listed.data && withSessionJobs(listed.data, jobs, repos), [listed.data, jobs, repos]);
+  const familiars = useMemo(() => ({ ...listed, data }), [listed, data]);
+  const waiting = useMemo(() => waitingSessions(listed.data), [listed.data]);
   const hasJobs = runtime?.present === true;
   // Until the runtime is known, a link to the Jobs tab waits for it.
   const tab = urlTab === 'jobs' && runtime && !hasJobs ? 'sessions' : urlTab;
@@ -55,6 +61,7 @@ export function FamiliarsView({ familiars, repos }: Readonly<{
   const report = instructions.data;
   const unavailable = noToolHome(report);
   const agent = useAgentSession(instructions.refresh, jobsState);
+  useDockRequests(agent);
 
   useTopbar(
     useMemo(
@@ -94,7 +101,7 @@ export function FamiliarsView({ familiars, repos }: Readonly<{
         {greyed || <SessionsTab familiars={familiars} repos={repos} />}
       </TabsContent>
       <TabsContent value="jobs" className={PANEL_CLASS}>
-        {hasJobs && <JobsTab repos={repos} />}
+        {hasJobs && <JobsTab repos={repos} waiting={waiting} />}
       </TabsContent>
       <TabsContent value="instructions" className={PANEL_CLASS}>
         {greyed || <InstructionsTab instructions={instructions} repos={repos} agent={agent} />}

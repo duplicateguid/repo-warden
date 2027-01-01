@@ -115,7 +115,7 @@ Below the tables, **Proposals** lists the stored proposals, newest first, each w
 
 ## Working with an agent
 
-For work that needs judgement, the pane of a repository can open your agent in a terminal docked under the tables. The agent is the one the page is shown for.
+For work that needs judgement, the pane of a repository can open your agent in a terminal docked at the foot of the page. The agent is the one the page is shown for.
 
 | Control | Shown when the repository has |
 |---|---|
@@ -125,7 +125,13 @@ For work that needs judgement, the pane of a repository can open your agent in a
 
 The server chooses the program and what it is told first, as [Agent Session](../../api-reference/websockets/#agent-session) describes. You steer the session: the agent asks for permissions as your own settings have it, and Arcanum makes no proposal and keeps no copy of what it changes.
 
-One agent terminal can be open at a time. **Hide** folds it to its header and the session runs on, as it does while you look at the Sessions tab. The session ends when you select **End session** or ✕, when you leave the Familiars page, or when you reload it. It also ends when the agent exits or after 30 minutes idle; the terminal then stays until you close it. A Claude conversation can be resumed from the Sessions tab. The files are read again when a session ends.
+The terminal shows one session at a time, under all three tabs of the Familiars page. **Hide** folds it to its header, and the session runs on.
+
+The session runs in a [background job](../jobs/), so it goes on when you leave the page, reload it, close the browser or restart Arcanum. When you come back, the page shows the newest session that is running. If the connection is lost, the header says "reconnecting" until the terminal is attached again. A session can be shown in one window at a time: a second window takes it over, and the first offers **Show it here**.
+
+The session ends when you select **End session** or when the agent exits. The terminal then stays until you select **Close**. **Resume** goes on with a Claude conversation that has ended; Copilot sessions cannot be resumed here. The files are read again when a session ends.
+
+Where [jobs cannot be run](../jobs/), the header says that leaving the page ends the session. Such a session ends with **End session**, when you leave or reload the page, when the agent exits, or after 30 minutes idle. A Claude conversation can then be resumed from the Sessions tab.
 
 ## The file dialog
 

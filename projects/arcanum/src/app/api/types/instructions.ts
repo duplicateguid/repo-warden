@@ -1,4 +1,5 @@
 export type {
+  AgentSessionResponse,
   InstructionAgentSessionKind,
   InstructionFile,
   InstructionFileContent,

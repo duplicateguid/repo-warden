@@ -5,6 +5,7 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import '@xterm/xterm/css/xterm.css';
 import { useAppearance } from '../context/AppearanceContext';
 import { getAuthToken } from '../lib/authToken';
+import { connectOnce, keepAttached } from './terminalSocket';
 
 /** What the socket is to: the shell of a repository, or a path the caller gives. */
 type XTerminalTarget =
@@ -25,33 +26,28 @@ type XTerminalProps = XTerminalTarget & {
    * nothing reconnects.
    */
   onEnd?: () => void;
+  /**
+   * The session goes on without the socket: only its exit calls `onEnd`, and a
+   * socket that is lost is opened again. Read when the terminal connects.
+   */
+  hosted?: HostedTerminal;
 };
+
+/** What the owner of a terminal on a hosted session is told. */
+export interface HostedTerminal {
+  /** Whether the socket was lost and is tried again. */
+  onReconnecting: (reconnecting: boolean) => void;
+  /** Another page shows the session now, and this one has let go of it. */
+  onTakenOver: (text: string) => void;
+}
 
 const SHELL_ENDED = '[Session ended. Press Enter to reconnect]';
 const SESSION_ENDED = '[Session ended]';
-const CONNECT_FAILED = 'WebSocket connection failed';
 
 const ended = (text: string) => `\r\n\x1b[90m${text}\x1b[0m\r\n`;
 
 /** The path and query of the shell of a repository; empty for no repository. */
 const shellSocketPath = (repoPath: string) => (repoPath ? `/ws/terminal?repo=${encodeURIComponent(repoPath)}` : '');
-
-function socketUrl(path: string): string {
-  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const token = getAuthToken();
-  return `${proto}//${location.host}${path}${token ? `&token=${encodeURIComponent(token)}` : ''}`;
-}
-
-type ControlMessage = { type?: string; data?: unknown };
-
-/** A text message is a control message, or else output to show. */
-function parseControl(text: string): ControlMessage | null {
-  try {
-    return JSON.parse(text) as ControlMessage;
-  } catch {
-    return null;
-  }
-}
 
 export { getAuthToken };
 
@@ -121,10 +117,12 @@ function useTerminalCommand(
 }
 
 export default function XTerminal(props: Readonly<XTerminalProps>) {
-  const { visible, onEnd } = props;
+  const { visible, onEnd, hosted } = props;
   const path = props.socketPath ?? shellSocketPath(props.repoPath);
   const onEndRef = useRef(onEnd);
   onEndRef.current = onEnd;
+  const hostedRef = useRef(hosted);
+  hostedRef.current = hosted;
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -173,92 +171,107 @@ export default function XTerminal(props: Readonly<XTerminalProps>) {
     fitRef.current = fitAddon;
     termRef.current = term;
 
-    const ws = new WebSocket(socketUrl(path));
-    ws.binaryType = 'arraybuffer';
-    wsRef.current = ws;
     setError(null);
 
-    // Set once the session is over, or this socket is given up.
-    let over = false;
-    const finish = () => {
-      setConnected(false);
-      const done = onEndRef.current;
-      if (over || !done) return;
-      over = true;
-      term.write(ended(SESSION_ENDED));
-      ws.close();
-      done();
+    /** The socket of this terminal, while it is the one shown. */
+    const openSocket = () => {
+      const ws = termRef.current === term ? wsRef.current : null;
+      return ws?.readyState === WebSocket.OPEN ? ws : null;
     };
-
-    ws.onopen = () => {
-      setConnected(true);
-      // Send initial size
+    const sendSize = () => {
       const dims = fitAddon.proposeDimensions();
-      if (dims) {
-        ws.send(JSON.stringify({ type: 'resize', data: { cols: dims.cols, rows: dims.rows } }));
-      }
-      // Run the pending command after the shell prompt initialises
-      awaitPrompt(ws);
+      if (dims) openSocket()?.send(JSON.stringify({ type: 'resize', data: { cols: dims.cols, rows: dims.rows } }));
     };
 
-    ws.onmessage = (ev) => {
-      if (ev.data instanceof ArrayBuffer) {
-        term.write(new Uint8Array(ev.data));
-        return;
-      }
-      if (typeof ev.data !== 'string') return;
-      const msg = parseControl(ev.data);
-      if (!msg) {
-        term.write(ev.data);
-        return;
-      }
-      if (msg.type === 'error') {
-        setError(String(msg.data));
-        finish();
-        return;
-      }
-      if (msg.type !== 'exit') return;
-      if (!onEndRef.current) term.write(ended(SHELL_ENDED));
-      finish();
+    const connectSession = () => {
+      // Set once the session is over, or this socket is given up.
+      let over = false;
+      const ws = connectOnce(path, {
+        onOpen: () => {
+          setConnected(true);
+          sendSize();
+          // Run the pending command after the shell prompt initialises
+          awaitPrompt(ws);
+        },
+        onOutput: (data) => term.write(data),
+        onError: setError,
+        onExit: () => {
+          if (!onEndRef.current) term.write(ended(SHELL_ENDED));
+        },
+        onOver: () => {
+          setConnected(false);
+          const done = onEndRef.current;
+          if (over || !done) return;
+          over = true;
+          term.write(ended(SESSION_ENDED));
+          ws.close();
+          done();
+        },
+      });
+      wsRef.current = ws;
+      return () => {
+        over = true;
+      };
     };
 
-    ws.onclose = finish;
+    // The terminal stays from one socket to the next: what the session printed is sent again.
+    const connectHosted = () =>
+      keepAttached(path, {
+        onSocket: (ws) => {
+          wsRef.current = ws;
+        },
+        onOpen: sendSize,
+        onOutput: (data) => term.write(data),
+        onAttached: () => {
+          setConnected(true);
+          setError(null);
+          hostedRef.current?.onReconnecting(false);
+        },
+        onLost: (reason) => {
+          setConnected(false);
+          setError(reason);
+          hostedRef.current?.onReconnecting(true);
+        },
+        onExit: () => {
+          setConnected(false);
+          setError(null);
+          hostedRef.current?.onReconnecting(false);
+          term.write(ended(SESSION_ENDED));
+          onEndRef.current?.();
+        },
+        onTakenOver: (text) => {
+          setConnected(false);
+          hostedRef.current?.onTakenOver(text);
+        },
+      });
 
-    ws.onerror = () => {
-      setError(CONNECT_FAILED);
-      finish();
-    };
+    const giveUp = hostedRef.current ? connectHosted() : connectSession();
 
     // Terminal input → WebSocket
     term.onData((data) => {
-      if (ws.readyState === WebSocket.OPEN) {
+      const ws = openSocket();
+      if (ws) {
         // Send as binary for raw terminal data
         ws.send(new TextEncoder().encode(data));
-      } else if (!connected && !onEndRef.current) {
+      } else if (!onEndRef.current && data === '\r') {
         // Reconnect on Enter when disconnected
-        if (data === '\r') {
-          connect();
-        }
+        connect();
       }
     });
 
     // Handle resize
     const resizeObserver = new ResizeObserver(() => {
-      if (fitRef.current && containerRef.current) {
-        fitRef.current.fit();
-        const dims = fitRef.current.proposeDimensions();
-        if (dims && ws?.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ type: 'resize', data: { cols: dims.cols, rows: dims.rows } }));
-        }
-      }
+      if (!fitRef.current || !containerRef.current) return;
+      fitRef.current.fit();
+      sendSize();
     });
     resizeObserver.observe(containerRef.current);
 
     return () => {
-      over = true;
+      giveUp();
       resizeObserver.disconnect();
     };
-  }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [path, awaitPrompt]);
 
   useEffect(() => {
     if (visible && path) {

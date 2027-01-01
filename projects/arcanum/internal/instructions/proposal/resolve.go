@@ -25,8 +25,9 @@ type location struct {
 func (l location) path() string { return filepath.Join(l.base, l.rel) }
 
 // follow follows rel from base, a directory with no links in its path. The end
-// need not exist. links are the paths of the symlinks on the way, each with no
-// links before its last part.
+// need not exist. What is there has the names from diskName in real and links, and
+// what is not has those of rel. links are the paths of the symlinks on the way,
+// each with no links before its last part.
 func follow(base, rel string) (real string, links []string, err error) {
 	real = base
 	todo := strings.Split(rel, separator)
@@ -40,13 +41,12 @@ func follow(base, rel string) (real string, links []string, err error) {
 			real = filepath.Dir(real)
 			continue
 		}
-		next := filepath.Join(real, name)
-		info, err := os.Lstat(next)
+		next, info, err := lookUp(real, name)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 			return missing(next, todo, links)
 		case err != nil:
-			return "", nil, refused("%v", err)
+			return "", nil, err
 		case info.Mode()&fs.ModeSymlink != 0:
 			links = append(links, next)
 			if real, todo, err = followLink(real, todo, links); err != nil {
@@ -110,7 +110,11 @@ func (a *area) locate(repoID, path string) (file, entry location, err error) {
 	if err != nil {
 		return location{}, location{}, err
 	}
-	entry, err = check(filepath.Join(dir, filepath.Base(rel)), above)
+	named, _, err := lookUp(dir, filepath.Base(rel))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return location{}, location{}, err
+	}
+	entry, err = check(named, above)
 	return file, entry, err
 }
 
@@ -221,7 +225,7 @@ func (a *area) linkHolder(link string) string {
 // further than below stop. It is empty if there is none.
 func gitAbove(dir, stop string) string {
 	for ; dir != stop; dir = filepath.Dir(dir) {
-		if _, err := os.Lstat(filepath.Join(dir, gitName)); err == nil {
+		if _, err := lstat(filepath.Join(dir, gitName)); err == nil {
 			return dir
 		}
 		if dir == filepath.Dir(dir) {

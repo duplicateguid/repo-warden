@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"udit.ca/arcanum/internal/instructions"
 )
@@ -64,8 +65,9 @@ type area struct {
 
 func (e Env) area() *area {
 	a := &area{env: e}
+	parents := map[string]string{}
 	for _, repo := range e.Report.Repos {
-		if root, ok := resolvedRoot(repo.Path()); ok {
+		if root, ok := resolvedRoot(repo.Path(), parents); ok {
 			a.checkouts = append(a.checkouts, checkout{repo.RepoID, filepath.Clean(repo.Path()), root})
 		}
 	}
@@ -74,7 +76,7 @@ func (e Env) area() *area {
 		name string
 	}{{instructions.ToolClaude, claudeDirName}, {instructions.ToolCopilot, copilotDirName}} {
 		path := e.ToolDirs[tool.tool]
-		if root, ok := resolvedRoot(path); ok {
+		if root, ok := resolvedRoot(path, parents); ok {
 			a.tools = append(a.tools, toolDir{tool.name, filepath.Clean(path), root})
 		}
 	}
@@ -83,12 +85,28 @@ func (e Env) area() *area {
 
 // resolvedRoot follows the links on the way to a repository or tool's directory.
 // One that is not there, or that is in a .git, is not one that may be written in.
-func resolvedRoot(path string) (string, bool) {
-	if path == "" {
+// The root has the names that the disk has, as the paths below it do. parents keeps
+// where the directories above the roots are, which many have in common.
+func resolvedRoot(path string, parents map[string]string) (string, bool) {
+	if !filepath.IsAbs(path) {
 		return "", false
 	}
-	root, err := filepath.EvalSymlinks(path)
-	return root, err == nil && !inGit(root)
+	path = filepath.Clean(path)
+	dir := filepath.Dir(path)
+	parent, known := parents[dir]
+	if !known {
+		var err error
+		if parent, _, err = follow(separator, strings.TrimPrefix(dir, separator)); err != nil {
+			return "", false
+		}
+		parents[dir] = parent
+	}
+	root, _, err := follow(parent, strings.TrimPrefix(path[len(dir):], separator))
+	if err != nil || inGit(root) {
+		return "", false
+	}
+	_, err = lstat(root)
+	return root, err == nil
 }
 
 // checkoutOf is the innermost tracked repository that holds the path real, which

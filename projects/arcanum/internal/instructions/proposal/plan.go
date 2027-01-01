@@ -3,6 +3,7 @@ package proposal
 import (
 	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 	"unicode/utf8"
 )
@@ -248,7 +249,12 @@ func (a *area) undoOf(p *Proposal, c *Change, copies copies) (*step, error) {
 	if err != nil {
 		return nil, err
 	}
-	file, _, err := a.locate(p.RepoID, c.Path)
+	path := c.Path
+	if c.Remove {
+		// Nothing is there to tell how the disk spelled the name, which was no link.
+		path = filepath.Join(filepath.Dir(path), filepath.Base(c.Real))
+	}
+	file, _, err := a.locate(p.RepoID, path)
 	if err != nil {
 		return nil, err
 	}

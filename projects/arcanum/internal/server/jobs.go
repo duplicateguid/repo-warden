@@ -66,6 +66,10 @@ func jobEndEvent(kind jobs.Kind, state jobs.State, ran time.Duration) notificati
 		if state == jobs.StateDone && !long {
 			return ""
 		}
+	case jobs.KindSession:
+		// Said however it ended.
+	case jobs.KindFix:
+		// Said however it ended.
 	}
 	return notification.EventJobEnded
 }

@@ -14,6 +14,10 @@ const (
 	KindCommand Kind = "command"
 	// KindCantrip is one cantrip run in one repository.
 	KindCantrip Kind = "cantrip"
+	// KindSession is one agent session that the user drives in a terminal.
+	KindSession Kind = "session"
+	// KindFix is one fix of a repository's vulnerabilities.
+	KindFix Kind = "fix"
 )
 
 // State is where a job, or one of its steps, is in its life.
@@ -76,6 +80,10 @@ type Job struct {
 	TaskID *int `json:"taskId,omitempty"`
 	// ExitCode is that of the job's program, absent if it did not exit.
 	ExitCode *int `json:"exitCode,omitempty"`
+	// Session is there for a job of kind "session" only.
+	Session *Session `json:"session,omitempty"`
+	// Fix is there for a job of kind "fix" only.
+	Fix *Fix `json:"fix,omitempty"`
 }
 
 // Record is a job as its file holds it: what the API says, and what only the

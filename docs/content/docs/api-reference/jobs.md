@@ -27,13 +27,15 @@ A `Job`:
 
 | Field | Meaning |
 |-------|---------|
-| `id`, `kind`, `label` | `kind` is `command` or `cantrip`; the `label` of a cantrip job is the cantrip's name |
+| `id`, `kind`, `label` | `kind` is `command`, `cantrip`, `session` or `fix`, of which the last two cannot be started yet; the `label` of a cantrip job is the cantrip's name |
 | `repoId` | The repository, absent for a job without one |
 | `state` | `queued`, `running`, or one of those under [How a Job Ends](#how-a-job-ends) |
 | `steps` | `[{ "name", "state", "startedAt", "finishedAt" }]`, `[]` for a job with no parts |
 | `createdAt`, `startedAt`, `finishedAt` | RFC 3339; the last two are absent until they happen |
 | `taskId` | The task in pueue, absent until it is added |
 | `exitCode` | That of the job's program, absent if it did not exit by itself |
+| `session` | `{ "tool", "kind", "id" }`, for a `session` job only: the agent, what the session was started for, and the tool's own id of it, absent if it is not known |
+| `fix` | `{ "step", "prUrl" }`, for a `fix` job only: the number of the step it is at, and its pull request, absent until there is one |
 
 What to run, and where, stays in the job's file and is not sent.
 

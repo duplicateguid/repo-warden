@@ -112,6 +112,8 @@ var typeFiles = []outputFile{
 		{"jobs.Kind", "JobKind"},
 		{"jobs.State", "JobState"},
 		{"jobs.Step", "JobStep"},
+		{"jobs.Session", "JobSession"},
+		{"jobs.Fix", "JobFix"},
 		{"jobs.Job", "Job"},
 		{"jobs.ListResponse", "JobsResponse"},
 		{"jobs.OutputLine", "JobOutputLine"},

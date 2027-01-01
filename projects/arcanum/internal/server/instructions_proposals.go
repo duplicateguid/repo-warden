@@ -49,19 +49,26 @@ type proposalListResponse struct {
 // proposalEnv is what a proposal's files are checked with in the request r: the
 // current report, and the lock of the repository that is written in.
 func (s *Server) proposalEnv(r *http.Request) (proposal.Env, error) {
+	env, err := s.proposalFiles(r.Context())
+	env.Hold = func(repoPath string, change func() error) error {
+		return s.whileHeld(r, repoPath, func(context.Context) error { return change() })
+	}
+	return env, err
+}
+
+// proposalFiles is proposalEnv without the lock, for what writes nothing but the
+// proposal.
+func (s *Server) proposalFiles(ctx context.Context) (proposal.Env, error) {
 	opts, err := s.instructions.options()
 	if err != nil {
 		return proposal.Env{}, err
 	}
-	report, err := s.currentInstructions(r.Context())
+	report, err := s.currentInstructions(ctx)
 	if err != nil {
 		return proposal.Env{}, err
 	}
 	return proposal.Env{
 		Report: report, Home: opts.Home, ToolDirs: opts.ToolDirs(),
-		Hold: func(repoPath string, change func() error) error {
-			return s.whileHeld(r, repoPath, func(context.Context) error { return change() })
-		},
 		Rebuild: func() { s.requestInstructions(s.RepoPaths()) },
 	}, nil
 }
@@ -138,6 +145,9 @@ func (s *Server) handleUndoProposal(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDiscardProposal(w http.ResponseWriter, r *http.Request) {
 	s.changeProposal(w, r, func(id string, _ proposal.Env) error {
 		_, err := s.proposals.Discard(id)
+		if err == nil {
+			s.forgetPassOf(id)
+		}
 		return err
 	})
 }

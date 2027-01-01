@@ -53,3 +53,14 @@ With [`assisted_rebase`](../repositories-and-sync/#assisted_rebase) on, the same
 The active tool is `agent_cli`, or the other CLI where only that one has a user directory (`~/.claude`, `~/.copilot`), as the instruction files view shows it. The session does not go through a login shell, so what only your shell's profile sets is not seen.
 
 This is an interactive session in a repository, for work on its instruction files. No tool is pre-approved and no model is passed: the CLI uses your own settings and asks you as usual. It ends when its terminal is closed. The [API reference](../../api-reference/websockets/#agent-session) lists the kinds of session.
+
+## What a pass on an instruction file runs
+
+| CLI | Command |
+|-----|---------|
+| `claude` | `claude -p --model <model> --tools "" --disallowedTools "mcp__*" --strict-mcp-config --setting-sources "" --safe-mode --disable-slash-commands --no-session-persistence` |
+| `copilot` | `copilot --model <model> --silent --no-custom-instructions --available-tools=none_such --disable-builtin-mcps --deny-tool=shell --deny-tool=write --deny-tool=read --deny-tool=url --deny-tool=memory --sync-session=off --no-auto-update --disallow-temp-dir` |
+
+`--model` is left out for Claude Code's own default. The prompt, with the text of the file, goes to standard input. The command does not go through a shell. It runs in an empty temporary directory, for Copilot also with a temporary `COPILOT_HOME`, and with a [fixed list](../../adrs/034-background-passes-without-tools/) of environment variables. Your own settings, hooks, MCP servers and instructions do not apply, and neither does what only your shell's profile sets, such as an API key.
+
+The [API reference](../../api-reference/instructions/#passes) says what a pass does.

@@ -311,6 +311,57 @@ Applying writes every file or none, in place; one that is rolled back may leave 
 | `500` | The stored proposal or a copy of a text is damaged, or a file could not be written |
 | `503` | The server is stopping |
 
+## Passes
+
+A pass has an agent work on one of the files in the background, and makes a [proposal](#proposals) of its answer. The agent has no tools, and changes nothing itself: [ADR 034](../../adrs/034-background-passes-without-tools/) has the rules.
+
+```
+POST /api/instructions/passes
+GET  /api/instructions/passes/current
+POST /api/instructions/passes/current/cancel
+```
+
+**Start** takes a `kind` and one target, and refuses any other field:
+
+```json
+{ "kind": "tighten", "fileId": "5f2b0c9a1d3e4f60718293a4b5c6d7e8" }
+```
+
+`tighten`, the only kind, asks for a shorter text with the same rules, and needs a `fileId` of the last report. `repoId` is the target of a pass on a repository, of which there is no kind yet. The text of the file is sent to the model of the CLI that runs: Claude for a file that only Claude Code reads, Copilot for one that only Copilot reads, and the `activeTool` for any other, or the other CLI where that one is not installed. It answers `202` at once. All three routes return:
+
+```json
+{
+  "pass": {
+    "id": "c0ffee00c0ffee00c0ffee00c0ffee00",
+    "kind": "tighten",
+    "fileId": "5f2b0c9a1d3e4f60718293a4b5c6d7e8", "repoId": "home-user-Git-my-project",
+    "tool": "claude", "status": "running", "startedAt": "2026-01-10T09:04:00Z",
+    "output": [], "error": "", "proposalId": ""
+  }
+}
+```
+
+| `status` | Meaning |
+|----------|---------|
+| `running` | Under way, for up to 10 minutes |
+| `succeeded` | It made the proposal `proposalId`, which waits for you |
+| `failed` | `error` says why: the CLI failed or took too long, its answer was not the text that was asked for, was not shorter, would have added frontmatter or was wrapped in a code fence, or the file changed meanwhile |
+| `stopped` | Cancelled, or cut off when the server stopped |
+
+`output` is the end of what the CLI printed, at most 200 lines and 64 KB. It usually prints nothing until it is done.
+
+**Current** is the pass that runs, or else the last one since the server started. `pass` is absent when there is none, and once the proposal it made was discarded or has been deleted: the output goes with it.
+
+**Cancel** stops the pass, and answers with it before that has ended. One that is cancelled while its proposal is being stored can still succeed.
+
+| Status | Why |
+|--------|-----|
+| `400` | The body is not a known `kind` with the one target it needs |
+| `404` | The file is not in the report; for a cancel, nothing is running |
+| `409` | Another pass is running, neither CLI is on the service's `PATH`, or the file was replaced since it was listed |
+| `422` | No pass is made on this file: its content is not served, it is over 256 KB or not UTF-8, it holds no text, it starts with `---` without frontmatter that Arcanum reads, its frontmatter has `---` inside a line, or it is not a file that a proposal may change, such as a note that an instruction file imports |
+| `503` | The server is stopping |
+
 ## Check the Setup
 
 ```

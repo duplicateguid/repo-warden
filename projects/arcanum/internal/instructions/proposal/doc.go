@@ -57,6 +57,6 @@
 // removed itself, and not what it leads to. If the directory itself is moved in that instant,
 // the file in it is written where it went.
 //
-// Entry points: NewStore, Store.Create, Store.List, Store.Detail, Store.Apply,
+// Entry points: Writable, NewStore, Store.Create, Store.List, Store.Detail, Store.Apply,
 // Store.Undo, Store.Discard and Store.UndoLost.
 package proposal

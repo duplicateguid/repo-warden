@@ -96,9 +96,42 @@ func (a *area) planApply(p *Proposal) (*plan, error) {
 	})
 }
 
+// Writable reports whether a proposal could change the text of the file with the
+// ID, which is in the repository repoID, or is the user's own when that is empty.
+// It fails with ErrRefused for a file that W-1 or W-2 keeps from being written,
+// and with ErrStale for one that is being replaced. It writes nothing.
+func Writable(env Env, repoID, fileID string) error {
+	a := env.area()
+	c := Change{FileID: fileID}
+	path, err := a.pathOf(repoID, &c)
+	if err != nil {
+		return err
+	}
+	c.Path = path
+	s, err := a.target(repoID, &c)
+	if err != nil {
+		return err
+	}
+	s.op.spot.close()
+	return nil
+}
+
 // examine is one change of planApply. When the file may be changed and only holds
 // another text than it has to, it returns the step together with ErrStale.
 func (a *area) examine(repoID string, c *Change) (*step, error) {
+	s, err := a.target(repoID, c)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.checkPinned(); err != nil {
+		return s, err
+	}
+	return s, s.checkOld()
+}
+
+// target is the step of a change to a file that may be changed (W-1, W-2),
+// whatever it holds. The caller closes its spot.
+func (a *area) target(repoID string, c *Change) (*step, error) {
 	path, err := a.pathOf(repoID, c)
 	if err != nil {
 		return nil, err
@@ -135,10 +168,7 @@ func (a *area) examine(repoID string, c *Change) (*step, error) {
 		s.op.spot.close()
 		return nil, err
 	}
-	if err := s.checkPinned(); err != nil {
-		return s, err
-	}
-	return s, s.checkOld()
+	return s, nil
 }
 
 // checkRecordable refuses a change that the record could not keep as it is (W-4).

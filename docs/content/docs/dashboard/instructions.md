@@ -10,7 +10,7 @@ tags = ["dashboard", "familiars", "instructions", "claude", "copilot", "ai"]
 
 The **Instructions/rules** tab of [Familiars](../familiars/) lists the instruction files that Claude Code and GitHub Copilot read, for you and in each tracked repository, and says what is wrong with them. Its address is `/familiars?tab=instructions`.
 
-Arcanum only reads these files. You change them in your own editor, with [Open in editor](#open-in-editor).
+Looking at these files changes nothing. You change them in your own editor, with [Open in editor](#open-in-editor), or by approving a [proposal](#reviewing-a-proposal).
 
 The tab is part of Familiars, so it is gone when the `familiars` aspect is off. With the aspect on, the Familiars icon appears when `~/.claude` or `~/.copilot` exists, and is hidden when neither does. Without any Claude Code sessions, such as with only Copilot, the **Sessions** tab is empty.
 
@@ -50,11 +50,11 @@ With both agents set up, the files only the other one reads are under one row, *
 
 **Repositories** lists every tracked repository, with its files, its Claude Code sessions of the last 30 days and what a session there starts with. A repository with no instruction file shows no token figure. Two such repositories are listed and the rest are one row, **more with no instruction file**: select it to list them, or choose a filter. Without Claude Code there is no sessions column.
 
-Rows with more findings come first. A row names one kind of finding, and `+` counts those of other kinds. Select a row, or move with the arrow keys, to see its details in the pane beside the tables. To [open a file](#the-file-dialog), select its name in **Your instructions** or in the pane. The address keeps the filter, the selected row, the open file and whether the ignored files are listed (`ignored=1`).
+Rows with more findings come first. A row names one kind of finding, and `+` counts those of other kinds. Select a row, or move with the arrow keys, to see its details in the pane beside the tables. To [open a file](#the-file-dialog), select its name in **Your instructions** or in the pane. The address keeps the filter, the selected row, the open file whether the ignored files are listed (`ignored=1`) and the open proposal (`proposal=<id>`).
 
 ### When the list is read again
 
-The files are read when the tab is first opened, after a scan of your repositories, after an install, when the tracked repositories change, and when you select the refresh button. **Checked** beside it says when that was. Editing a file does not read them again, so refresh after fixing a finding.
+The files are read when the tab is first opened, after a scan of your repositories, after an install, when the tracked repositories change, and when you select the refresh button. **Checked** beside it says when that was. Approving or undoing a proposal reads them again. Editing a file yourself does not, so refresh after fixing a finding.
 
 ## Findings
 
@@ -102,6 +102,18 @@ The dialog shows one file, read only: its tools, how it loads, its size in token
 For a symbolic link, the foot of the dialog names the file an edit changes. A very long file is cut, and the dialog says so. Some files are listed but their content is not shown, such as a link into a `.git` directory, or a file outside the repository that is not Markdown or text.
 
 **Esc** or the close button closes the dialog.
+
+## Reviewing a proposal
+
+A proposal is a change to instruction files that waits for you. Its dialog opens at `/familiars?tab=instructions&proposal=<id>`. It shows why the change was proposed, what made it, and a diff of each file. Characters that cannot be seen, such as zero-width and text-direction characters, are written out as their code points, for example `U+202E`.
+
+Before you approve, the dialog also says:
+
+- the file that really changes, when a link leads to it, and the repository it is in;
+- each line of the new text that looks like it holds a key or token;
+- why a file cannot be changed.
+
+**Approve** writes every file or none, in place. Changes in a repository are left uncommitted in its checkout. **Discard** turns the proposal down. After approval the dialog says where the old text is kept, and **Undo** puts it back, if the files still hold what was written. A proposal whose files changed since it was made cannot be approved. The dialog is read again when you return to the window. **Esc** or the close button closes it.
 
 ## Open in editor
 

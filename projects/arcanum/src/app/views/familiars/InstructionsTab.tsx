@@ -6,6 +6,7 @@ import { InstructionsTables } from '../../components/instructions/InstructionsTa
 import { activeReport, hasBothTools, shownSelection, type RepoNames } from '../../components/instructions/instructionRows';
 import { Headline } from '../../components/instructions/Headline';
 import { KindFilter } from '../../components/instructions/KindFilter';
+import { ProposalDialog, type ProposalActionName } from '../../components/instructions/ProposalDialog';
 import { SetupStrip } from '../../components/instructions/SetupStrip';
 import { TOOLBAR_SECONDARY } from '../../lib/controls';
 import { useFamiliarsParams } from './useFamiliarsParams';
@@ -63,7 +64,7 @@ function NoReport({ loading, error, onRetry }: Readonly<{ loading: boolean; erro
 /**
  * The Familiars page's instruction files: the filter by finding over the tables
  * and the details pane, which `Tables` and `Pane` replace. The filter, the
- * selected row and the open file are the URL's (see `familiarsLink`); while the
+ * selected row, the open file and the open proposal are the URL's (see `familiarsLink`); while the
  * URL names no row the tables show, the one with the most findings is selected.
  */
 export function InstructionsTab({
@@ -77,12 +78,19 @@ export function InstructionsTab({
   Tables?: ComponentType<InstructionsTablesProps>;
   Pane?: ComponentType<InstructionsPaneProps>;
 }>) {
-  const { loading, error, reload } = instructions;
-  const { kind, sel, file, ignored, set } = useFamiliarsParams();
+  const { loading, error, reload, refresh } = instructions;
+  const { kind, sel, file, ignored, proposal, set } = useFamiliarsParams();
   const report = instructions.data;
   // Findings that concern only the other tool are shown nowhere on the tab.
   const data = useMemo(() => report && activeReport(report), [report]);
   const openFile = useCallback((id: string) => set({ file: id }), [set]);
+  // The server reads the files again by itself, but no event says when it has.
+  const refreshAfter = useCallback(
+    (action: ProposalActionName) => {
+      if (action !== 'discard') void refresh();
+    },
+    [refresh],
+  );
 
   if (!data) return <NoReport loading={loading} error={error} onRetry={reload} />;
   const selected = shownSelection(data, repos, kind, sel, ignored);
@@ -134,6 +142,13 @@ export function InstructionsTab({
       </div>
       <SetupStrip checkedAt={data.checkedAt} onInstalled={reload} />
       <FileDialog files={data.files} fileId={file} onClose={() => set({ file: null })} />
+      <ProposalDialog
+        proposalId={proposal}
+        findings={data.findings}
+        repos={repos}
+        onClose={() => set({ proposal: null })}
+        onChanged={refreshAfter}
+      />
     </div>
   );
 }

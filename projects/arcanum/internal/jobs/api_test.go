@@ -13,32 +13,76 @@ import (
 )
 
 func TestRuntime(t *testing.T) {
-	t.Skip("deferred: jobs-ux")
 	missing := fmt.Errorf("pueue: %w", pueue.ErrNotInstalled)
 	unsupported := fmt.Errorf("pueue: %w", pueue.ErrUnsupportedVersion)
 	for name, tt := range map[string]struct {
 		installed error
 		down      bool
+		off       bool
 		last      string
 		want      Runtime
 	}{
-		"ready":           {want: Runtime{Present: true, Version: "4.0.5", Running: true}},
-		"not installed":   {installed: missing, down: true, want: Runtime{Reason: missing.Error()}},
-		"wrong version":   {installed: unsupported, down: true, want: Runtime{Present: true, Version: "4.0.5", Reason: unsupported.Error()}},
-		"not started":     {down: true, want: Runtime{Present: true, Version: "4.0.5"}},
-		"did not start":   {down: true, last: "broken", want: Runtime{Present: true, Version: "4.0.5", Reason: "broken"}},
-		"started by hand": {last: "broken", want: Runtime{Present: true, Version: "4.0.5", Running: true}},
-		"started fine":    {down: true, last: "", want: Runtime{Present: true, Version: "4.0.5"}},
+		"ready":         {want: Runtime{Present: true, Version: "4.0.5", Supported: true, Running: true}},
+		"not installed": {installed: missing, down: true, want: Runtime{Reason: missing.Error()}},
+		"wrong version": {installed: unsupported, down: true, want: Runtime{Present: true, Version: "4.0.5", Reason: unsupported.Error()}},
+		"not started":   {down: true, want: Runtime{Present: true, Version: "4.0.5", Supported: true}},
+		"did not start": {down: true, last: "broken", want: Runtime{Present: true, Version: "4.0.5", Supported: true, Reason: "broken"}},
+		// What went wrong once says nothing about a pueued that answers.
+		"started by hand": {last: "broken", want: Runtime{Present: true, Version: "4.0.5", Supported: true, Running: true}},
+		"switched off":    {off: true, want: Runtime{Present: true, Version: "4.0.5", Supported: true, Running: true, Reason: ErrSwitchedOff.Error()}},
+		"switched off, did not start": {
+			off: true, down: true, last: "broken",
+			want: Runtime{Present: true, Version: "4.0.5", Supported: true, Reason: ErrSwitchedOff.Error()},
+		},
+		// Switching jobs on would not help.
+		"switched off, not installed": {off: true, installed: missing, down: true, want: Runtime{Reason: missing.Error()}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m, queue := newManager(t)
 			queue.installed, queue.down = tt.installed, tt.down
+			m.SwitchedBy(func() bool { return !tt.off })
 			m.failure.Store(&tt.last)
 			if got := m.Runtime(t.Context()); got != tt.want {
 				t.Errorf("Runtime() = %+v, want %+v", got, tt.want)
 			}
 			queue.wantCalls(t) // nothing is started to find out
 		})
+	}
+}
+
+// Nothing was tried yet, which is not the same as a start that went well.
+func TestRuntimeBeforeTheFirstStart(t *testing.T) {
+	m, queue := newManager(t)
+	queue.down = true
+	want := Runtime{Present: true, Version: "4.0.5", Supported: true}
+	if got := m.Runtime(t.Context()); got != want {
+		t.Errorf("Runtime() = %+v, want %+v", got, want)
+	}
+}
+
+// Switched off, no new job is made, and those that there are can be ended.
+func TestSwitchedOffRefusesOnlyNewJobs(t *testing.T) {
+	m, queue := newManager(t)
+	id := started(t, m, queue, StateQueued)
+	on := false
+	m.SwitchedBy(func() bool { return on })
+	_, err := m.Start(t.Context(), commandSpec(""))
+	if !errors.Is(err, ErrUnavailable) || !errors.Is(err, ErrSwitchedOff) {
+		t.Errorf("Start() = %v, want ErrUnavailable and ErrSwitchedOff", err)
+	}
+	if err := m.Ready(t.Context(), KindCommand); !errors.Is(err, ErrSwitchedOff) {
+		t.Errorf("Ready() = %v, want ErrSwitchedOff", err)
+	}
+	queue.wantCalls(t)
+	if err := m.Cancel(t.Context(), id); err != nil {
+		t.Errorf("Cancel() = %v", err)
+	}
+	if err := m.Delete(t.Context(), id); err != nil {
+		t.Errorf("Delete() = %v", err)
+	}
+	on = true
+	if _, err := m.Start(t.Context(), commandSpec("")); err != nil {
+		t.Errorf("Start() = %v once they are on again", err)
 	}
 }
 

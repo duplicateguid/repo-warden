@@ -12,9 +12,12 @@ const (
 	gitName        = ".git"
 	claudeDirName  = ".claude"
 	copilotDirName = ".copilot"
+	githubDirName  = ".github"
+	agentsDirName  = ".agents"
 
 	agentsFileName  = "AGENTS.md"
 	claudeFileName  = "CLAUDE.md"
+	localFileName   = "CLAUDE.local.md"
 	copilotFileName = "copilot-instructions.md"
 	rulesDirName    = "rules"
 	ruleSuffix      = ".md"
@@ -29,7 +32,7 @@ var (
 	// configuration. In one, only a text file directly in it or anything below
 	// loadedDirs is an instruction file.
 	agentDirs = []string{
-		claudeDirName, copilotDirName, ".github", ".agents", ".codex", ".cursor", ".gemini",
+		claudeDirName, copilotDirName, githubDirName, agentsDirName, ".codex", ".cursor", ".gemini",
 	}
 	loadedDirs = []string{rulesDirName, "instructions"}
 	// otherDirs hold what agents load as something else than instructions, as in

@@ -14,11 +14,16 @@
 // The package holds these rules, each covered by tests of the same name:
 //
 //   - W-1, only known places: a file the current report lists, or a new file at a
-//     Place. Settings, hooks, skills, agents, commands, memory and .git never, by
-//     whatever spelling the file system takes for their names. This holds for a
-//     file that a tool's directory has as one of those, also where its repository
-//     is inside that directory, or a directory of it links into the repository.
-//     See names.go, spelling.go, protected.go and Env.
+//     Place. A file whose own path is that of a tool's settings, hook, skill,
+//     agent, command or memory, or is in .git, is refused, by whatever spelling the
+//     file system takes for the names. So is one that is elsewhere, if its
+//     repository is inside a user's tool directory that has it as one of those, or
+//     if a link leads to it from there or from .claude, .github or .agents at the
+//     root of its own repository. Of a repository's own, links at any depth are
+//     followed, with no exceptions: see project.go and walk.go. Of a user's tool
+//     directory only those that protected.go names are. A file reached by a deeper
+//     one of these, from another directory or from another repository can be
+//     written. ADR 032 lists these limits. See names.go, spelling.go and Env.
 //   - W-2, the file that really changes is checked: links are followed again at
 //     each step, and the end of them has to be inside the repository, or for the
 //     user's files inside a tool's directory or, by a link, a tracked repository.

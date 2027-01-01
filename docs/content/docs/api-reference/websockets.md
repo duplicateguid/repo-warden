@@ -50,10 +50,10 @@ No session starts with the command of a plugin, such as the `claude-md-managemen
 |--------------|-----|
 | `400` | Unknown `kind` |
 | `404` | No tracked repository has that `repoId` |
-| `409` | A file of the repository is being shortened by a [pass](../instructions/#passes), or the proposals that wait there could not be deleted |
+| `409` | A file of the repository is being shortened by a [pass](../instructions/#passes), or the instruction files could not be read |
 | `503` | The server has no terminals |
 
-Starting a session deletes the [proposals](../instructions/#proposals) that wait for files of the repository. Until the session ends, none is made, applied or undone there, and `agentRepoIds` of the proposals names the repository.
+The [proposals](../instructions/#proposals) that wait for files of the repository stay. Until the session ends, none is made, applied or undone there, and `agentRepoIds` of the proposals names the repository.
 
 When the CLI is not found or does not start, the socket opens, sends `{ "type": "error", "data": "<reason>" }` and closes.
 

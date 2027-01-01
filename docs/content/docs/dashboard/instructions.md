@@ -117,7 +117,9 @@ Only one pass runs at a time. While it runs, the pane shows the agent, the time 
 
 Above the tables, **Waiting for you** lists the agents' drafts, a change that stopped half-way (`unfinished`) and the pass that runs. **Review** selects the repository and opens [the dialog](#reviewing-a-proposal). The section is left out while there is nothing in it.
 
-At most one draft waits for a file: a new one takes the place of the old, which stays if the pass fails. A draft is deleted when you discard it, when you approve or undo another change to its file, and when an [agent session](#working-with-an-agent) starts in its repository, and when the file changes in any other way, such as in your editor or by a pull. In the last case a line says so until you select **Dismiss**.
+At most one draft waits for a file: a new one takes the place of the old, which stays if the pass fails. A draft is deleted when you discard it, when you approve or undo another change to its file, and when the file changes in any other way, such as in your editor, by a pull or by an agent. In the last case a line says so until you select **Dismiss**.
+
+A draft stays while an [agent session](#working-with-an-agent) is open in its repository. Its line and its dialog say that an agent is working there, and **Approve** is off until the session ends. **Discard** stays on.
 
 ### History
 
@@ -137,7 +139,7 @@ The server chooses the program and what it is told first, as [Agent Session](../
 
 The session changes the files itself, so nothing else does while it is open:
 
-- Starting it deletes the drafts that wait for the repository. The button says so first, such as **Discards 1 draft**.
+- A draft that waits for the repository stays, unless the agent changes its file: it is then [deleted](#waiting-for-you), and a line says so.
 - **Shorten with an agent**, **Move into AGENTS.md**, **Remove**, **Approve** and **Undo** are off for the repository, and say that an agent is working there. They return once it ends, and **Undo** only where the files are unchanged.
 - It cannot start while a file of the repository is being shortened. Wait until that ends, or cancel it.
 

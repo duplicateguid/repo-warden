@@ -66,6 +66,6 @@
 // another takes its place, and only what was written stays after that.
 //
 // Entry points: Writable, NewStore, Store.Create, Store.Fix, Store.List, Store.Detail,
-// Store.Apply, Store.Undo, Store.Discard, Store.Tidy, Store.DropWaiting, Store.Dropped,
-// Store.DismissDropped and Store.UndoLost.
+// Store.Apply, Store.Undo, Store.Discard, Store.Tidy, Store.Dropped, Store.DismissDropped
+// and Store.UndoLost.
 package proposal

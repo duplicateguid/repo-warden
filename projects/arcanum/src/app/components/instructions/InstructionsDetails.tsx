@@ -10,7 +10,7 @@ import { cn } from '@loom/utils';
 import type { InstructionFile, InstructionFinding, InstructionRepo, InstructionsReport } from '../../api/client';
 import { formatRelativeTime } from '../../lib/relativeTime';
 import type { InstructionsPaneProps } from '../../views/familiars/InstructionsTab';
-import { atWorkReason, draftsIn, isShorteningIn, SHORTENING_REASON } from './agentAtWork';
+import { atWorkReason, isShorteningIn, SHORTENING_REASON } from './agentAtWork';
 import { AgentSection } from './AgentSection';
 import { FileName, KindName } from './cells';
 import { IgnoredToggle, readerLoads } from './IgnoredSection';
@@ -166,7 +166,6 @@ function RepoDetails({
         repo={repo}
         findings={findings}
         agent={actions.agent}
-        drafts={draftsIn(actions.proposals, repo.repoId)}
         blocked={atWorkReason(actions.agentRepoIds, repo) || shortening}
       />
       <Findings findings={findings} report={report} actions={actions} />

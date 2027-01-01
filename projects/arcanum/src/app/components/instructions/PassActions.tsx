@@ -4,7 +4,7 @@
  * written here.
  */
 import { useState } from 'react';
-import type { InstructionFile, InstructionFinding, InstructionFixKind, InstructionProposal, InstructionsReport } from '../../api/client';
+import type { InstructionFile, InstructionFinding, InstructionFixKind, InstructionsReport } from '../../api/client';
 import { accentAction } from '../../lib/controls';
 import { errorMessage } from '../../lib/errorMessage';
 import { atWorkReason } from './agentAtWork';
@@ -26,8 +26,6 @@ export interface PaneActions {
   agent: AgentSessionControl;
   /** The repositories that an agent session works in, where nothing else is done. */
   agentRepoIds: ReadonlyArray<string>;
-  /** The listed proposals, the drafts that wait among them. */
-  proposals: ReadonlyArray<InstructionProposal>;
 }
 
 /** The server has the same number in internal/server/instructions_passes.go. */

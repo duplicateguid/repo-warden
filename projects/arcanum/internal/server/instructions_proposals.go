@@ -127,7 +127,7 @@ func (s *Server) handleListProposals(w http.ResponseWriter, r *http.Request) {
 			s.logf("%s%v\n", errProposals, err)
 		}
 		writeJSON(w, http.StatusOK, proposalListResponse{
-			Proposals: list, UndoLost: lost, Dropped: dropped, AgentRepoIDs: s.agents.repoIDs(),
+			Proposals: list, UndoLost: lost, Dropped: dropped, AgentRepoIDs: s.agentRepoIDs(),
 		})
 	})
 }

@@ -268,7 +268,7 @@ The newest come first. The list has an agent's drafts (`open`), what was `applie
 
 `dropped` names the last 20 drafts that were deleted because their files changed or went, the last one first, each with its `id`, `repoId`, `droppedAt` and `files`. `DELETE /api/instructions/proposals/dropped/:id` takes one off the list and answers `204`.
 
-`agentRepoIds` are the repositories with an open [agent session](../websockets/#agent-session). Until it ends, a fix, a pass, `apply` and `undo` there are refused with `409`. The `open` proposals stay and can be discarded; one whose files the agent changes is deleted like any other, with an entry in `dropped`.
+`agentRepoIds` are the repositories with an open [agent session](../websockets/#agent-session), also one that no page shows or that was started before Arcanum was restarted. Until it ends, a fix, a pass, `apply` and `undo` there are refused with `409`. The `open` proposals stay and can be discarded; one whose files the agent changes is deleted like any other, with an entry in `dropped`.
 
 | `status` | Meaning |
 |----------|---------|
@@ -401,9 +401,9 @@ Starts a new job that goes on with the conversation of a session that has ended,
 |--------|-----|
 | `400` | The body, or an unknown `kind` |
 | `404` | No tracked repository has that `repoId`, or no session that `jobId` |
-| `409` | The repository has a session already, 4 run in all, the AI CLI was not found, or the session to resume has not ended or has no id. With `"code": "session_live"` its conversation is open elsewhere |
+| `409` | The repository has a session already, a file of it is being shortened by a [pass](#passes), 4 run in all, the AI CLI was not found, or the session to resume has not ended or has no id. With `"code": "session_live"` its conversation is open elsewhere |
 | `503` | With `"code": "jobs_unavailable"`: [jobs cannot be run](../jobs/#runtime) here. A [session without one](../websockets/#without-background-jobs) still can |
-| `500` | The agent did not start within 5 seconds, or ended before it did. `error` says why |
+| `500` | The instruction files could not be read, or the agent did not start within 5 seconds or ended before it did. `error` says why |
 
 ## Check the Setup
 

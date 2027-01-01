@@ -4,6 +4,10 @@ package server
 // while one is open nothing else proposes or writes there. What waits stays, and can
 // be approved once it ends if its files are unchanged. The two functions below say
 // when a session starts and whether it is still open.
+//
+// A session that ends with its page is marked here for as long as it is open. One
+// that runs in a job outlives this process, so it is marked only while it starts:
+// from then on the record of its job says whether it has ended.
 
 import (
 	"context"
@@ -27,8 +31,8 @@ var (
 // agentSessionText is shown to the user as it is.
 const agentSessionText = "An agent is working in this repository"
 
-// agentSessions are the repositories that an agent session works in. The zero
-// value has none.
+// agentSessions are the repositories marked as having an agent session. The zero
+// value has none. Server.agentRepoIDs also knows the sessions that run in jobs.
 type agentSessions struct {
 	// starting is held while a session or a pass starts, so that neither misses
 	// the other. It may be held for as long as a report takes.
@@ -56,23 +60,37 @@ func (a *agentSessions) mark(repoID string) (ended func()) {
 	})
 }
 
-func (a *agentSessions) has(repoID string) bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.open[repoID] > 0
-}
-
-// repoIDs are the repositories with a session, in order. It is never nil.
 func (a *agentSessions) repoIDs() []string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return append([]string{}, slices.Sorted(maps.Keys(a.open))...)
+	return slices.Collect(maps.Keys(a.open))
+}
+
+// agentRepoIDs are the repositories that an agent session works in, in order. It is
+// never nil.
+func (s *Server) agentRepoIDs() []string {
+	// The marks first: one is taken off only once the job of its session is on file,
+	// so a session that is starting is in one of the two.
+	ids := s.agents.repoIDs()
+	inJobs, err := s.jobs.SessionRepos()
+	if err != nil {
+		s.logf("instructions: looking for agent sessions: %v\n", err)
+	}
+	ids = append(ids, inJobs...)
+	slices.Sort(ids)
+	return append([]string{}, slices.Compact(ids)...)
+}
+
+// agentAtWorkIn reports whether an agent session is open in the repository with the
+// ID.
+func (s *Server) agentAtWorkIn(repoID string) bool {
+	return slices.Contains(s.agentRepoIDs(), repoID)
 }
 
 // agentSessionStarted is called before an agent session starts in the repository
 // tracked at repoPath. It fails while a file of the repository is being shortened.
 // Otherwise agentAtWork reports true until ended is called, which may be more than
-// once.
+// once, and for a session in a job until the job has ended.
 func (s *Server) agentSessionStarted(repoPath string) (ended func(), err error) {
 	report, err := s.currentInstructions(s.changeContext())
 	if err != nil {
@@ -89,7 +107,7 @@ func (s *Server) agentSessionStarted(repoPath string) (ended func(), err error) 
 
 // agentAtWork reports whether an agent session is open in the repository tracked at
 // repoPath.
-func (s *Server) agentAtWork(repoPath string) bool { return s.agents.has(git.PathToID(repoPath)) }
+func (s *Server) agentAtWork(repoPath string) bool { return s.agentAtWorkIn(git.PathToID(repoPath)) }
 
 // isShorteningIn reports whether the pass that runs works on a file of the
 // repository, or on one of the user's own that is linked into it.
@@ -106,7 +124,7 @@ func (s *Server) isShorteningIn(report instructions.Report, repoID string) bool 
 // of the finding.
 func (s *Server) agentAtWorkOnFinding(report instructions.Report, id string) bool {
 	return slices.ContainsFunc(report.Findings, func(f instructions.Finding) bool {
-		return f.ID == id && s.agents.has(f.RepoID)
+		return f.ID == id && s.agentAtWorkIn(f.RepoID)
 	})
 }
 
@@ -115,7 +133,7 @@ func (s *Server) agentAtWorkOnFinding(report instructions.Report, id string) boo
 func (s *Server) startPass(ctx context.Context, kind pass.Kind, file instructions.File, active instructions.Tool) (pass.Pass, error) {
 	s.agents.starting.Lock()
 	defer s.agents.starting.Unlock()
-	if s.agents.has(file.RepoID) || s.agents.has(file.RealRepoID) {
+	if s.agentAtWorkIn(file.RepoID) || s.agentAtWorkIn(file.RealRepoID) {
 		return pass.Pass{}, errAgentSession
 	}
 	return s.passes.Start(ctx, kind, file, active)

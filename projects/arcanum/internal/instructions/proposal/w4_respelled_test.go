@@ -1,9 +1,13 @@
 package proposal
 
 import (
+	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"udit.ca/arcanum/internal/instructions"
 )
 
 // respelling is a write whose file, or a directory above it, is spelled in another
@@ -23,6 +27,8 @@ type respelling struct {
 const (
 	styleListed = "code/app/docs/Style.md"
 	githubWas   = "code/app/.GitHub/copilot-instructions.md"
+	// One name in the two Unicode forms.
+	cafeNFC, cafeNFD = "code/app/Caf\u00e9", "code/app/Cafe\u0301"
 )
 
 // renamed renames by way of a third name: a disk that ignores case leaves the
@@ -63,6 +69,25 @@ var respellings = []respelling{
 	{name: "the directory of a user's rule is renamed",
 		listed: ruleA, was: ruleA,
 		since: renamed(".claude/rules", ".claude/Rules"), after: ".claude/Rules/a.md"},
+	{name: "the directory is renamed to another Unicode form", repoID: appID,
+		listed: cafeNFC + "/a.md", was: cafeNFD + "/a.md",
+		since: renamed(cafeNFD, cafeNFC), after: cafeNFC + "/a.md"},
+	{name: "the directory of a removed file is renamed to another Unicode form", repoID: appID,
+		listed: cafeNFC + "/a.md", was: cafeNFD + "/a.md", removed: true,
+		since: renamed(cafeNFD, cafeNFC), after: cafeNFC + "/a.md"},
+	{name: "a gone directory is made again in the report's Unicode form", repoID: appID,
+		listed: cafeNFC + "/a.md", was: cafeNFD + "/a.md", removed: true,
+		since: remade(cafeNFD, cafeNFC), after: cafeNFC + "/a.md"},
+	{name: "a gone directory is made again in the disk's Unicode form", repoID: appID,
+		listed: cafeNFC + "/a.md", was: cafeNFD + "/a.md", removed: true,
+		since: remade(cafeNFD, cafeNFD), after: cafeNFD + "/a.md"},
+}
+
+func remade(was, as string) func(f *fixture) {
+	return func(f *fixture) {
+		f.remove(was)
+		f.mkdir(as)
+	}
 }
 
 // applied writes the change of tt on a lenient disk, and returns what undoing it
@@ -185,4 +210,107 @@ func TestW4_UndoOfWhatIsRenamedOnAStrictDisk(t *testing.T) {
 	_, err := f.store.Undo(p.ID, f.env())
 	wantErr(t, err, ErrStale)
 	f.holds("code/app/docs/style.md", newText)
+}
+
+// Only the names of what is gone can be compared, and they may differ in case
+// alone. Making the directory again lets Undo through.
+func TestW4_UndoOfWhatIsGoneAndSpelledInAnotherUnicodeForm(t *testing.T) {
+	change := respelling{repoID: appID, listed: cafeNFC + "/a.md", was: cafeNFD + "/a.md", removed: true}
+	f, env, id := change.applied(t)
+	f.remove(cafeNFD)
+	_, err := f.store.Undo(id, env)
+	wantErr(t, err, ErrStale)
+	f.holds(cafeNFC, "")
+	f.holds(cafeNFD, "")
+}
+
+// strictDisk skips a test on a disk that takes two cases of a name for one.
+func strictDisk(t *testing.T, f *fixture) {
+	t.Helper()
+	if _, err := os.Lstat(f.path("DOTS")); err == nil {
+		t.Skip("this disk ignores case")
+	}
+}
+
+// A link that leads to another directory, whose name only differs in case, does
+// not lead to another spelling of the first one.
+func TestW4_UndoOfALinkThatWasPointedAtAnotherCase(t *testing.T) {
+	for _, emptied := range []bool{false, true} {
+		t.Run(fmt.Sprintf("old directory gone: %v", emptied), func(t *testing.T) {
+			f := newFixture(t)
+			strictDisk(t, f)
+			f.write("dots/rules/a.md", oldText)
+			f.link("../dots/rules", ".claude/rules")
+			p := f.create("", f.removal(ruleA))
+			f.apply(p.ID)
+			if emptied {
+				f.remove("dots/rules")
+			}
+			f.mkdir("dots/Rules")
+			f.remove(".claude/rules")
+			f.link("../dots/Rules", ".claude/rules")
+			_, err := f.store.Undo(p.ID, f.env())
+			wantErr(t, err, ErrStale)
+			f.holds("dots/rules/a.md", "")
+			f.holds("dots/Rules/a.md", "")
+		})
+	}
+}
+
+// A hard link is another name of the file, and not another spelling of one.
+func TestW4_UndoOfALinkThatWasPointedAtAHardLink(t *testing.T) {
+	f := newFixture(t)
+	f.write("dots/docs/x.md", oldText)
+	f.link("../../dots/docs/x.md", ruleA)
+	p := f.create("", f.change(ruleA, newText))
+	f.apply(p.ID)
+	f.must(os.Link(f.path("dots/docs/x.md"), f.path("dots/docs/y.md")))
+	f.remove(ruleA)
+	f.link("../../dots/docs/y.md", ruleA)
+	_, err := f.store.Undo(p.ID, f.env())
+	wantErr(t, err, ErrStale)
+	f.holds("dots/docs/x.md", newText)
+	f.holds(ruleA, newText)
+}
+
+// The repository that the file is in is another one, though the file is not.
+func TestW4_UndoOfAFileWhoseRepositoryIsAnotherNow(t *testing.T) {
+	f := newFixture(t)
+	f.write("dots/inner/x.md", oldText)
+	f.link("../../dots/inner/x.md", ruleA)
+	p := f.create("", f.change(ruleA, newText))
+	f.apply(p.ID)
+	f.mkdir("dots/inner/.git")
+	env := f.env()
+	opts := instructions.Options{Home: f.home, Repos: []instructions.RepoInput{
+		{ID: dotsID, Path: f.path("dots")}, {ID: "inner", Path: f.path("dots/inner")},
+	}}
+	env.Report = instructions.Build(context.Background(), opts)
+	_, err := f.store.Undo(p.ID, env)
+	wantErr(t, err, ErrStale)
+	f.holds("dots/inner/x.md", newText)
+}
+
+// The recorded names are checked like any other before they are written, also
+// where they only differ in case from names that may be written.
+func TestW4_UndoChecksTheRecordedNames(t *testing.T) {
+	const rel = "code/app/.claude/rules/a.md"
+	f := newFixture(t)
+	f.write(claudePath, "@.claude/rules/a.md\n")
+	f.write(rel, oldText)
+	env := f.env()
+	p, err := f.store.Create(draft(appID, f.removal(rel)), env)
+	f.must(err)
+	_, err = f.store.Apply(p.ID, env)
+	f.must(err)
+	f.remove("code/app/.claude")
+	// A long s is an s to EqualFold, and not to the name of the rules directory
+	// in lower case.
+	record, err := f.store.Get(p.ID)
+	f.must(err)
+	record.Changes[0].Real = f.path("code/app/.claude/rule" + longS + "/a.md")
+	f.must(f.store.save(&record))
+	_, err = f.store.Undo(p.ID, env)
+	wantErr(t, err, ErrRefused)
+	f.holds("code/app/.claude", "")
 }

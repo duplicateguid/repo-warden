@@ -30,6 +30,8 @@ func sameName(a, b string) bool {
 			}
 			return r
 		}, name)
+		// The one letter that the tests have in two Unicode forms.
+		name = strings.ReplaceAll(name, "e\u0301", "\u00e9")
 		return strings.Replace(foldName(name), "git~1", gitName, 1)
 	}
 	return plain(a) == plain(b)
@@ -347,6 +349,7 @@ func TestW1_NamesOfFilesThatAreNotThere(t *testing.T) {
 		"commands/CLAUDE" + nonJoint + ".md": false, ".cla" + nonJoint + "ude/x.md": false,
 		"．windsurf/workflows/w.md": false, "\u2024windsurf/w.md": false, "\ufe52windsurf/x/w.md": false,
 		nonJoint + "．git/AGENTS.md": false, "docs/a．b/c.md": true, "．github/instructions/a.instructions.md": true,
+		"docs/SKILL\ufe0f.md": false, ".g\u034fit/AGENTS.md": false,
 		"docs/résumé.md": true, "docs/می" + nonJoint + "خواهم.md": true, "straße/a.md": true,
 	}
 	for path, want := range tests {
@@ -397,6 +400,31 @@ func TestW1_ADotInAnotherForm(t *testing.T) {
 			wantErr(t, err, ErrRefused)
 			f.holds(rel, oldText)
 		})
+	}
+}
+
+// The directory of another repository is known by its .git, however the file
+// system lets that be spelled.
+func TestW2_ARepositoryInsideByAnotherSpellingOfGit(t *testing.T) {
+	const inner = "code/app/sub/AGENTS.md"
+	f := newFixture(t)
+	f.write(claudePath, "@sub/AGENTS.md\n")
+	f.write(inner, oldText)
+	f.mkdir("code/app/sub/.GIT")
+	env := f.env()
+	lenient(t)
+	_, err := f.store.Create(draft(appID, f.change(inner, newText)), env)
+	wantErr(t, err, ErrRefused)
+	f.holds(inner, oldText)
+}
+
+// A root is a path from /. The empty one of a tool with no directory, and a
+// relative one, would otherwise be taken from there.
+func TestResolvedRoot_NotAbsolute(t *testing.T) {
+	for _, path := range []string{"", ".", strings.TrimPrefix(t.TempDir(), separator)} {
+		if root, ok := resolvedRoot(path, map[string]string{}); ok {
+			t.Errorf("resolvedRoot(%q) = %q", path, root)
+		}
 	}
 }
 

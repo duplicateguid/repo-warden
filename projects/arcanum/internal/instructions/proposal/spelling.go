@@ -148,17 +148,25 @@ func leadingDot(name string) string {
 	return name
 }
 
-// respelled reports whether path, by no link, is only another spelling of the file
-// real.
-func respelled(path, real string) bool {
-	_, links, err := follow(separator, strings.TrimPrefix(filepath.Dir(path), separator))
+// respelled reports whether path, followed by no link, is only another spelling
+// of real, and returns it with the names that the disk has, and for what is not
+// there with its own. Of what is not there only the names can be compared: they
+// may differ in case alone, and below the same directory.
+func respelled(path, real string) (string, bool) {
+	got, links, err := follow(separator, strings.TrimPrefix(path, separator))
 	if err != nil || len(links) > 0 {
-		return false
+		return "", false
 	}
-	named, err := lstat(path)
-	at, realErr := lstat(real)
-	if err != nil || realErr != nil {
-		return errors.Is(err, fs.ErrNotExist) && errors.Is(realErr, fs.ErrNotExist) && strings.EqualFold(path, real)
+	return got, got == real || there(got) == there(real) && strings.EqualFold(got, real)
+}
+
+// there is path, or the nearest directory above it that is there.
+func there(path string) string {
+	for path != filepath.Dir(path) {
+		if _, err := lstat(path); err == nil {
+			break
+		}
+		path = filepath.Dir(path)
 	}
-	return os.SameFile(named, at)
+	return path
 }

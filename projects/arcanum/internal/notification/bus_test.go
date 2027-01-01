@@ -355,3 +355,38 @@ func TestCategoryIn(t *testing.T) {
 		})
 	}
 }
+
+// Who unsubscribes may then remove what the handler writes to. A server that is
+// closed relies on it: a handler that went on made its directory come back.
+func TestEventBusUnsubscribeWaitsForTheHandler(t *testing.T) {
+	bus := NewEventBus()
+	started, goOn := make(chan struct{}), make(chan struct{})
+	var handled atomic.Int32
+	unsubscribe := bus.Subscribe(SubscribeFilter{}, func(Event) {
+		if handled.Load() == 0 {
+			close(started)
+		}
+		<-goOn
+		handled.Add(1)
+	})
+	for range 2 {
+		bus.Publish(Event{Notification: New(EventRefreshComplete, SeverityInfo, "test")})
+	}
+	<-started
+	returned := make(chan struct{})
+	go func() {
+		defer close(returned)
+		unsubscribe()
+	}()
+	select {
+	case <-returned:
+		t.Fatal("it did not wait for the handler that runs")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(goOn)
+	<-returned
+	// What was published before is handled too.
+	if got := handled.Load(); got != 2 {
+		t.Errorf("%d events were handled by then, want 2", got)
+	}
+}

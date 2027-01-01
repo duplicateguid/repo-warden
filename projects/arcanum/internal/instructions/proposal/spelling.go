@@ -7,7 +7,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"unicode"
+	"unicode/utf8"
 )
 
 // A file system can take several spellings of a name for one: in another case, in
@@ -26,7 +28,8 @@ var protectedNames = slices.Concat(
 var (
 	lstat     = os.Lstat
 	readNames = func(dir string) ([]string, error) {
-		f, err := os.Open(dir)
+		// A FIFO that was put in the place of the directory is not waited for.
+		f, err := os.OpenFile(dir, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NONBLOCK, 0)
 		if err != nil {
 			return nil, err
 		}
@@ -129,7 +132,20 @@ func foldName(name string) string {
 		// By way of upper case, for the letters that have an ASCII one only there.
 		return unicode.ToLower(unicode.ToUpper(r))
 	}, name)
-	return strings.TrimRight(folded, ". ")
+	return strings.TrimRight(leadingDot(folded), ". ")
+}
+
+// dotForms are characters that form KC takes for a dot.
+const dotForms = "\uff0e\u2024\ufe52"
+
+// leadingDot is name with a dot in place of one of dotForms at its start, so that
+// it counts as a hidden directory where the file system takes the two for one.
+func leadingDot(name string) string {
+	first, size := utf8.DecodeRuneInString(name)
+	if strings.ContainsRune(dotForms, first) {
+		return "." + name[size:]
+	}
+	return name
 }
 
 // respelled reports whether path, by no link, is only another spelling of the file

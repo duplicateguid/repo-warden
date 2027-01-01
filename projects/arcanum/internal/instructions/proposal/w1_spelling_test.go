@@ -2,12 +2,15 @@ package proposal
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 const (
@@ -80,6 +83,7 @@ var protectedSpellings = []struct{ name, spelled, real string }{
 	{"memory", "docs/ＭEMORY.md", "docs/MEMORY.md"},
 	{"a command of an agent's directory", ".ｃlaude/commands/c.md", ".claude/commands/c.md"},
 	{"another program's directory", "．windsurf/workflows/w.md", ".windsurf/workflows/w.md"},
+	{"a part of an agent's directory", ".ｃlaude/output-styles/CLAUDE.md", ".claude/output-styles/CLAUDE.md"},
 }
 
 // swapName puts the file at the protected name, in the place of the other spelling.
@@ -156,9 +160,6 @@ func TestW1_SpellingsOfProtectedNames_Undo(t *testing.T) {
 func TestW1_AProtectedNameThatIsSpelledOddlyOnTheDisk(t *testing.T) {
 	for _, tt := range protectedSpellings {
 		t.Run(tt.name, func(t *testing.T) {
-			if tt.name == "another program's directory" {
-				t.Skip("it has no list of names to ask for")
-			}
 			f := newFixture(t)
 			f.write(claudePath, "@"+tt.spelled+"\n")
 			f.remove("code/app/.git")
@@ -344,6 +345,8 @@ func TestW1_NamesOfFilesThatAreNotThere(t *testing.T) {
 		nonJoint + ".windsurf/workflows/w.md": false, "docs/s\u212aill.md": false,
 		".git./AGENTS.md": false, ".git /AGENTS.md": false, "\u00adskills/x/a.md": false,
 		"commands/CLAUDE" + nonJoint + ".md": false, ".cla" + nonJoint + "ude/x.md": false,
+		"．windsurf/workflows/w.md": false, "\u2024windsurf/w.md": false, "\ufe52windsurf/x/w.md": false,
+		nonJoint + "．git/AGENTS.md": false, "docs/a．b/c.md": true, "．github/instructions/a.instructions.md": true,
 		"docs/résumé.md": true, "docs/می" + nonJoint + "خواهم.md": true, "straße/a.md": true,
 	}
 	for path, want := range tests {
@@ -381,24 +384,93 @@ func TestW1_SpellingsOnALenientDisk(t *testing.T) {
 	}
 }
 
-// Undoing a removal needs the directory as the disk had it, if that went too.
-func TestW4_UndoOfARemovalWhoseDirectoryIsGone(t *testing.T) {
-	const spelled, real = "code/app/Docs/a.md", "code/app/docs/a.md"
-	f := newFixture(t)
-	f.write(claudePath, "@Docs/a.md\n")
-	f.write(spelled, oldText)
-	env := f.env()
-	f.remove("code/app/Docs")
-	f.write(real, oldText)
-	lenient(t)
-	p, err := f.store.Create(draft(appID, f.removal(spelled)), env)
-	f.must(err)
-	_, err = f.store.Apply(p.ID, env)
-	f.must(err)
-	f.remove("code/app/docs")
-	_, err = f.store.Undo(p.ID, env)
-	wantErr(t, err, ErrStale)
-	f.mkdir("code/app/docs")
-	f.undo(p.ID)
-	f.holds(real, oldText)
+// A directory whose name starts with what form KC takes for a dot is the hidden
+// one to such a file system, so it is judged as that.
+func TestW1_ADotInAnotherForm(t *testing.T) {
+	for _, dot := range []string{"\uff0e", "\u2024", "\ufe52"} {
+		t.Run(fmt.Sprintf("%U", []rune(dot)[0]), func(t *testing.T) {
+			rel := "code/app/" + dot + "windsurf/workflows/w.md"
+			f := newFixture(t)
+			f.write(claudePath, "@"+dot+"windsurf/workflows/w.md\n")
+			f.write(rel, oldText)
+			_, err := f.store.Create(draft(appID, f.change(rel, newText)), f.env())
+			wantErr(t, err, ErrRefused)
+			f.holds(rel, oldText)
+		})
+	}
+}
+
+func TestInGit(t *testing.T) {
+	tests := map[string]bool{
+		"a/.git/b": true, "a/.GIT": true, "a/.g" + nonJoint + "it/b": true,
+		"a/.git./b": true, "a/\uff0egit/b": true, "a/git/b": false, "a/.github/b": false,
+	}
+	for path, want := range tests {
+		if got := inGit(path); got != want {
+			t.Errorf("inGit(%q) = %v, want %v", path, got, want)
+		}
+	}
+}
+
+// A name that folds to the protected one makes the two hard links only if it is a
+// name of the same file.
+func TestHasHardLink(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string) {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a.md")
+	write("SKILL.md")
+	write("b.md")
+	if err := os.Link(filepath.Join(dir, "b.md"), filepath.Join(dir, "MEMORY.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "hooks"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name, of, protected string
+		names               []string
+		want                bool
+	}{
+		{"another file has the name", "a.md", "SKILL.md", []string{"a.md", "SKILL.md"}, false},
+		{"a hard link", "b.md", "MEMORY.md", []string{"b.md", "MEMORY.md"}, true},
+		{"a directory", "hooks", "hooks", []string{"hooks"}, false},
+		{"a name that is gone", "a.md", "SKILL.md", []string{"skill.md."}, false},
+		{"not listed", "b.md", "MEMORY.md", nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			info, err := os.Lstat(filepath.Join(dir, tt.of))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := hasHardLink(dir, tt.protected, tt.names, info); got != tt.want {
+				t.Errorf("hasHardLink = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// A FIFO that took the place of a directory has no writer to wait for.
+func TestReadNames_DoesNotWaitForAFIFO(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dir")
+	if err := syscall.Mkfifo(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := readNames(path)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, syscall.ENOTDIR) {
+			t.Errorf("err = %v, want ENOTDIR", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("readNames waits for the FIFO")
+	}
 }

@@ -22,8 +22,9 @@
 //     user's files inside a tool's directory or, by a link, a tracked repository.
 //     The write then goes through handles of the directories that were checked,
 //     none of which is reached by a link. Create stores the file and the root it
-//     is in, and Apply and Undo refuse if either is another one by then. See
-//     resolve.go and spot.go.
+//     is in, and Apply and Undo refuse if either is another one by then. Undo
+//     alone takes another spelling of the same one, as after a rename that only
+//     changes the case. See resolve.go, spot.go and plan.go.
 //   - W-3, nothing stale is written: every file has to hold the text the proposal
 //     was made for. If one does not, none is written; if a write fails, those
 //     made before it are taken back, though a directory made for a new one stays.

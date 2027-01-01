@@ -1,6 +1,7 @@
 package proposal
 
 import (
+	"cmp"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -259,7 +260,9 @@ func (a *area) undoOf(p *Proposal, c *Change, copies copies) (*step, error) {
 		return nil, err
 	}
 	if file.path() != c.Real || file.base != c.Root {
-		return nil, moved(a.env.Display(c.Path))
+		if file, err = a.asRecorded(p.RepoID, c, path, file); err != nil {
+			return nil, err
+		}
 	}
 	at, err := openSpot(file)
 	if err != nil {
@@ -288,6 +291,33 @@ func (a *area) undoOf(p *Proposal, c *Change, copies copies) (*step, error) {
 	}
 	at.close()
 	return nil, stale(a.env.Display(c.Path))
+}
+
+// asRecorded is where Undo writes when path leads to found, which is not spelled
+// as the change has it. That has to be another spelling of the same, as after a
+// rename that only changes the case on a file system that ignores it. The place
+// returned has the names that the disk has now, and for what is gone those of the
+// record, so that it comes back as it was. It is checked like any other (W-1, W-2).
+func (a *area) asRecorded(repoID string, c *Change, path string, found location) (location, error) {
+	changed := moved(a.env.Display(c.Path))
+	rel, ok := below(c.Root, c.Real)
+	if !ok || !respelled(c.Root, found.base) || !respelled(c.Real, found.path()) {
+		return location{}, changed
+	}
+	// The links are those on the way that path names, as for any write to it.
+	check, base, named, err := a.start(repoID, path)
+	var links, more []string
+	var real string
+	if err == nil {
+		_, links, err = follow(base, named)
+	}
+	if err == nil {
+		real, more, err = follow(found.base, rel)
+	}
+	if err != nil || len(more) > 0 {
+		return location{}, cmp.Or(err, changed)
+	}
+	return check(real, links)
 }
 
 // before is what the change's name held before it was applied.

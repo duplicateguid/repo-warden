@@ -12,6 +12,7 @@ import { formatRelativeTime } from '../../lib/relativeTime';
 import type { InstructionsPaneProps } from '../../views/familiars/InstructionsTab';
 import { atWorkReason, isShorteningIn, SHORTENING_REASON } from './agentAtWork';
 import { AgentSection } from './AgentSection';
+import { AgentWorked } from './AgentWorked';
 import { FileName, KindName } from './cells';
 import { IgnoredToggle, readerLoads } from './IgnoredSection';
 import {
@@ -67,6 +68,7 @@ function Findings({
           <li key={finding.id}>
             <KindName kind={finding.kind} />
             <p className="break-words">{finding.text}</p>
+            <AgentWorked repoId={finding.repoId} actions={actions} />
             <FindingAction finding={finding} report={report} actions={actions} />
           </li>
         ))}

@@ -20,6 +20,7 @@ const actions = (fields: Partial<PaneActions> = {}): PaneActions => ({
   fix: vi.fn().mockResolvedValue(undefined),
   agent: agentControl(),
   agentRepoIds: [],
+  endedSessions: new Map(),
   ...fields,
 });
 

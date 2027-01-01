@@ -9,6 +9,7 @@ import { accentAction } from '../../lib/controls';
 import { errorMessage } from '../../lib/errorMessage';
 import { atWorkReason } from './agentAtWork';
 import type { AgentSessionControl } from './agentSession';
+import type { EndedSessions } from './endedSessions';
 import { Visible } from './hiddenText';
 import { FIX_LABELS } from './proposalText';
 import type { PassState } from './usePass';
@@ -26,6 +27,8 @@ export interface PaneActions {
   agent: AgentSessionControl;
   /** The repositories that an agent session works in, where nothing else is done. */
   agentRepoIds: ReadonlyArray<string>;
+  /** The agent session that ended last in each repository, by the repository's id. */
+  endedSessions: EndedSessions;
 }
 
 /** The server has the same number in internal/server/instructions_passes.go. */

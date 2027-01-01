@@ -137,13 +137,15 @@ For work that needs judgement, the pane of a repository can open your agent in a
 
 The server chooses the program and what it is told first, as [Agent Session](../../api-reference/websockets/#agent-session) describes. You steer the session: the agent asks for permissions as your own settings have it, and Arcanum makes no proposal and keeps no copy of what it changes. It is asked to work on a new branch, to stop only before it removes a file, and to ask you at the end whether to commit and open a draft pull request.
 
-The session changes the files itself, so nothing else does while it is open:
+The session changes the files itself, so nothing else does while it is open, whether or not a page shows it:
 
 - A draft that waits for the repository stays, unless the agent changes its file: it is then [deleted](#waiting-for-you), and a line says so.
 - **Shorten with an agent**, **Move into AGENTS.md**, **Remove**, **Approve** and **Undo** are off for the repository, and say that an agent is working there. They return once it ends, and **Undo** only where the files are unchanged.
 - It cannot start while a file of the repository is being shortened. Wait until that ends, or cancel it.
 
 A file of your own that is linked into a repository follows that repository's sessions.
+
+Once a session has ended, each finding that the repository still has says "An agent worked on this 2h ago". That can be because the agent's work is on a branch and the checkout is back on `main`. Select the line to open the session in the [Jobs tab](../jobs/), where you can resume it. The line goes when you dismiss that job, or when Arcanum [removes it](../jobs/).
 
 The terminal shows one session at a time, under all three tabs of the Familiars page. **Hide** folds it to its header, and the session runs on.
 

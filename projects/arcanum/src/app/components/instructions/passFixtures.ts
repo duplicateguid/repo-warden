@@ -48,7 +48,13 @@ export const agentControl = (session: AgentSession | null = null): AgentSessionC
 });
 
 /** A pane with no pass and no fix to make, and no agent terminal. */
-export const idleActions = (): PaneActions => ({ pass: passState(), fix: vi.fn(), agent: agentControl(), agentRepoIds: [] });
+export const idleActions = (): PaneActions => ({
+  pass: passState(),
+  fix: vi.fn(),
+  agent: agentControl(),
+  agentRepoIds: [],
+  endedSessions: new Map(),
+});
 
 export const proposalFixture = (fields: Partial<InstructionProposal> = {}): InstructionProposal => ({
   id: 'prop-1',

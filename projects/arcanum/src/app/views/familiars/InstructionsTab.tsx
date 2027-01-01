@@ -1,6 +1,7 @@
 import { useCallback, useMemo, type ComponentType } from 'react';
-import type { InstructionFindingKind, InstructionsReport } from '../../api/client';
+import type { InstructionFindingKind, InstructionsReport, Job } from '../../api/client';
 import { NO_AGENT, type AgentSessionControl } from '../../components/instructions/agentSession';
+import { lastEndedSessions } from '../../components/instructions/endedSessions';
 import { FileDialog } from '../../components/instructions/FileDialog';
 import { InstructionsDetails } from '../../components/instructions/InstructionsDetails';
 import { InstructionsTables } from '../../components/instructions/InstructionsTables';
@@ -55,6 +56,7 @@ export interface InstructionsPaneProps {
 const PANE_CLASS = 'sticky top-0 max-h-[100cqh] w-[340px] shrink-0 overflow-y-auto';
 
 const NO_REPOS: RepoNames = [];
+const NO_JOBS: ReadonlyArray<Job> = [];
 
 /** Before there is a report: still reading, or why it failed. */
 function NoReport({ loading, error, onRetry }: Readonly<{ loading: boolean; error: string; onRetry: () => void }>) {
@@ -81,6 +83,7 @@ export function InstructionsTab({
   Tables = InstructionsTables,
   Pane = InstructionsDetails,
   agent = NO_AGENT,
+  jobs = NO_JOBS,
 }: Readonly<{
   instructions: InstructionsState;
   repos?: RepoNames;
@@ -88,6 +91,8 @@ export function InstructionsTab({
   Pane?: ComponentType<InstructionsPaneProps>;
   /** The agent terminal, which the page holds so that it outlives the tab. */
   agent?: AgentSessionControl;
+  /** The jobs, among them the agent sessions that have ended. */
+  jobs?: ReadonlyArray<Job>;
 }>) {
   const { loading, error, reload, refresh } = instructions;
   const params = useFamiliarsParams();
@@ -95,6 +100,7 @@ export function InstructionsTab({
   const report = instructions.data;
   // Findings that concern only the other tool are shown nowhere on the tab.
   const data = useMemo(() => report && activeReport(report), [report]);
+  const endedSessions = useMemo(() => lastEndedSessions(jobs), [jobs]);
   const openFile = useCallback((id: string) => set({ file: id }), [set]);
   const flow = useProposalFlow(data, repos, params, refresh, agent.session);
   const { proposals, passes, agentRepoIds } = flow;
@@ -160,7 +166,7 @@ export function InstructionsTab({
             onOpenFile={openFile}
             ignoredOpen={ignored}
             onToggleIgnored={toggleIgnored}
-            actions={{ pass: passes, fix: flow.fix, agent, agentRepoIds }}
+            actions={{ pass: passes, fix: flow.fix, agent, agentRepoIds, endedSessions }}
             className={PANE_CLASS}
           />
         </div>

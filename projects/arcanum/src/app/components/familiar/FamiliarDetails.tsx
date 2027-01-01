@@ -1,5 +1,5 @@
 /**
- * The details of the selected familiar, always shown beside the table: what it
+ * The details of the selected familiar, always shown beside or below the table: what it
  * is, what can be done with it, and what is known of its session, worktree,
  * pull request and clean-up. A section with nothing to show is left out.
  *

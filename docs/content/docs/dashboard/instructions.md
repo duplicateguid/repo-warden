@@ -50,7 +50,7 @@ With both agents set up, the files only the other one reads are under one row, *
 
 **Repositories** lists every tracked repository, with its files, its Claude Code sessions of the last 30 days and what a session there starts with. A repository with no instruction file shows no token figure. Two such repositories are listed and the rest are one row, **more with no instruction file**: select it to list them, or choose a filter. Without Claude Code there is no sessions column.
 
-Rows with more findings come first. A row names one kind of finding, and `+` counts those of other kinds. Select a row, or move with the arrow keys, to see its details in the pane beside the tables. To [open a file](#the-file-dialog), select its name in **Your instructions** or in the pane. The address keeps the filter, the selected row, the open file whether the ignored files are listed (`ignored=1`) and the open proposal (`proposal=<id>`).
+Rows with more findings come first. A row names one kind of finding, and `+` counts those of other kinds. Select a row, or move with the arrow keys, to see its details in the pane beside the tables. In a window under 900 pixels wide the pane is below the tables. To [open a file](#the-file-dialog), select its name in **Your instructions** or in the pane. The address keeps the filter, the selected row, the open file, whether the ignored files are listed (`ignored=1`) and the open proposal (`proposal=<id>`). The browser's Back button closes an open file or proposal.
 
 ### When the list is read again
 
@@ -101,7 +101,7 @@ The pane beside the tables offers what can be done about the selected file or fi
 
 | Control | Where | What it does |
 |---------|-------|--------------|
-| **Shorten with an agent** | A file of over 500 tokens, and a Weight finding that names a file | Runs an agent pass that drafts a shorter text with the same rules. The draft [waits for you](#waiting-for-you) |
+| **Shorten with an agent** | A file of over 500 tokens, one of your own or of a repository: beside it in the pane, and at the top of [its dialog](#the-file-dialog). Also a Weight finding that names a file | Runs an agent pass that drafts a shorter text with the same rules. The draft [waits for you](#waiting-for-you) |
 | **Move into AGENTS.md** | A Wrong tool or Drift finding | Opens the diff of moving the other files' text into `AGENTS.md` and removing them |
 | **Remove** | A Wrong tool or Drift finding | Opens the diff of removing the other files |
 
@@ -111,7 +111,7 @@ A fix is only a preview while its diff is open: closing it without approving lea
 
 All three are off for a repository while an [agent session](#working-with-an-agent) is open there, which hovering over them says.
 
-Only one pass runs at a time. While it runs, the pane shows the agent, the time since it started and its output, with **Cancel**. When it is done, a **Draft ready** message has **Review**. A pass that fails or is stopped stays there until you select **Dismiss**.
+Only one pass runs at a time. While it runs, the pane and the dialog of the file show the agent, the time since it started and its output, with **Cancel**. When it is done, a **Draft ready** message has **Review**. A pass that fails or is stopped stays there until you select **Dismiss**.
 
 ### Waiting for you
 
@@ -123,7 +123,7 @@ A draft stays while an [agent session](#working-with-an-agent) is open in its re
 
 ### History
 
-Below the tables, **History** lists what was applied, the last one first. It is closed to begin with. **View** opens the diff, and **Undo** puts the old texts back, which takes the entry out of the list. An entry has no **Undo** once its files have changed, or a later change was applied to one of them, and it is off while an agent session is open in the repository. A change that stopped half-way and that you discarded is listed as `given up`, and the dialog says where the copies of its old texts are. The section also names any entry that was deleted to make room while it could still be undone.
+Below the tables, **History** lists what was applied, the last one first. It is closed to begin with. **View** opens the diff, and **Undo** puts the old texts back, which takes the entry out of the list. An entry has no **Undo** once its files have changed, or a later change was applied to one of them: it then says `files changed since, no undo`. **Undo** is off while an agent session is open in the repository. A change that stopped half-way and that you discarded is listed as `given up`, and the dialog says where the copies of its old texts are. The section also names any entry that was deleted to make room while it could still be undone.
 
 ## Working with an agent
 
@@ -133,7 +133,8 @@ For work that needs judgement, the pane of a repository can open your agent in a
 |---|---|
 | **Draft instructions** | A Missing finding |
 | **Give one shared source** | Otherwise, a Drift finding |
-| **Work on these with an agent** | Otherwise, instruction files or any finding |
+| **Work on these with an agent** | Otherwise, any finding |
+| **Edit instructions with an agent** | Instruction files and no finding |
 
 The server chooses the program and what it is told first, as [Agent Session](../../api-reference/websockets/#agent-session) describes. You steer the session: the agent asks for permissions as your own settings have it, and Arcanum makes no proposal and keeps no copy of what it changes. It is asked to work on a new branch, to stop only before it removes a file, and to ask you at the end whether to commit and open a draft pull request.
 
@@ -159,9 +160,11 @@ Where [jobs cannot be run](../jobs/), the header says that leaving the page ends
 
 The dialog shows one file, read only: its tools, how it loads, its size in tokens and when it changed. **Rendered** shows the Markdown without its frontmatter, and **Source** shows the text as it is. Because the text can come from a repository, the rendered view runs no HTML, shows an image as its description instead of loading it, and links only to web addresses.
 
+A file of over 500 tokens has **Shorten with an agent** beside [Open in editor](#open-in-editor), which starts a [pass](#passes-and-fixes).
+
 For a symbolic link, the foot of the dialog names the file an edit changes. A very long file is cut, and the dialog says so. Some files are listed but their content is not shown, such as a link into a `.git` directory, or a file outside the repository that is not Markdown or text.
 
-**Esc** or the close button closes the dialog.
+**Esc**, the close button or the browser's Back button closes the dialog.
 
 ## Reviewing a proposal
 
@@ -173,7 +176,7 @@ Before you approve, the dialog also says:
 - each line of the new text that looks like it holds a key or token;
 - why a file cannot be changed.
 
-**Approve** writes every file or none, in place, and closes the dialog. Changes in a repository are left uncommitted in its checkout. The message that confirms it has **Undo**, as has the entry in the [history](#history), where **View** also says where the old text is kept. **Discard** deletes the proposal. If the files change while the dialog is open, it says so, and **Make it again** makes a new one from the files as they are. The dialog is read again when you return to the window. **Esc** or the close button closes it.
+**Approve** writes every file or none, in place, and closes the dialog. Changes in a repository are left uncommitted in its checkout. The message that confirms it has **Undo**, as has the entry in the [history](#history), where **View** also says where the old text is kept. **Discard** deletes the proposal. If the files change while the dialog is open, it says so, and **Make it again** makes a new one from the files as they are. The dialog is read again when you return to the window. **Esc**, the close button or the browser's Back button closes it.
 
 ## Open in editor
 
@@ -193,7 +196,9 @@ The strip at the foot of the tab shows which of the tools that work on instructi
 
 A missing one has **Install** or **Copy**.
 
-pueue runs Arcanum's [background jobs](../jobs/). Its row also says which version you have, if Arcanum cannot use that one, and whether Arcanum's own instance is ready, not running or switched off in Settings. **Start** starts one that is not running. You need not: the first job does.
+The strip is one line, such as `Setup: 1 optional part missing · show`, when everything that the page's agent needs is in place. A part is optional when only the other agent goes without it, such as the rung skill for Copilot while the page is about Claude. Select the line to see every part, and **hide** to fold it again.
+
+pueue runs Arcanum's [background jobs](../jobs/). Its row also says which version you have, if Arcanum cannot use that one, and whether Arcanum's own instance is ready, starts with the first job or is switched off in Settings, or why it could not be started the last time. There is nothing to start yourself.
 
 **Copy** copies the command that installs it, and hovering over the button shows the command. Read it, run it in a terminal yourself, then refresh the tab. This is the way for Claude Code, Copilot CLI, rung and pueue, and for the playbook when it would have to be cloned first.
 

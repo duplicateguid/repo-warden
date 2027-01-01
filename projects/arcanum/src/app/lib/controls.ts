@@ -175,6 +175,11 @@ export function accentAction(accent: AccentName, size: ActionSize = 'md'): strin
   return `${ACTION_BASE} ${ACTION_SIZE[size]} ${ACTION_SKIN[accent]}`;
 }
 
+/** The same geometry with no accent, for an action that nothing calls for. */
+export function neutralAction(size: ActionSize = 'md'): string {
+  return `${ACTION_BASE} ${ACTION_SIZE[size]} ${ACTION_INK} border-[var(--arc-border)] hover:bg-[var(--arc-border)]`;
+}
+
 /** A static accent-tinted badge. Geometry stays with the call site. */
 export function accentBadge(accent: AccentName): string {
   return BADGE_SKIN[accent];

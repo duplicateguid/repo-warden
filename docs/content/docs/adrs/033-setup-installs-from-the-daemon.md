@@ -31,7 +31,7 @@ The setup strip lists the tools that work on instruction files, and for each mis
 Chosen option: **the server builds the arguments, for three parts only**.
 
 - **Installable are** the rung skill, the `claude-md-management` plugin, and the playbook when a checkout of it is a tracked repository. Claude Code, Copilot CLI, rung and pueue are not, and neither is a playbook that would have to be cloned: those install programs from the network, and stay commands for the user to run.
-- **An installed pueue is started** in the same way. That runs no installer: the server starts [its own instance](../035-background-jobs-on-pueue/), as the first job would.
+- **An installed pueue needs nothing.** The server starts [its own instance](../035-background-jobs-on-pueue/) with the first job, so the strip has no button for it.
 - **A request names a row, and nothing else.** The id is compared with a fixed list. It never becomes part of a path, an argument or the environment, and a body is not read.
 - **The shown command is never run or parsed.** The arguments are built next to it from fixed words, the absolute paths of programs on the service's `PATH`, and the user's own directories. No shell is involved. The commands run in the home directory, where no repository's settings apply.
 - **The playbook's script runs only from the playbook's own repository.** The checkout has to be tracked and its `origin` has to be one of the playbook's URLs, compared as a whole. The script cannot be a link or be reached by one inside the checkout. Python runs it isolated (`-I`), so that no module beside it or in the environment is loaded.

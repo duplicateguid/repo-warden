@@ -19,7 +19,7 @@ vi.mock('./SetupInstallDialog', () => ({
 vi.mock('sonner', () => ({ toast: { success: mocks.success, error: mocks.error } }));
 
 const rows: InstructionSetupRow[] = [
-  { id: 'rung', name: 'rung', state: 'present', detail: '0.5.11', command: '', installable: false },
+  { id: 'rung', name: 'rung', state: 'present', detail: '0.5.11', command: '', installable: false, tool: '' },
   {
     id: 'pueue',
     name: 'pueue',
@@ -27,6 +27,7 @@ const rows: InstructionSetupRow[] = [
     detail: 'not found',
     command: 'cargo install --locked pueue',
     installable: false,
+    tool: '',
   },
 ];
 
@@ -84,6 +85,7 @@ describe('SetupStrip', () => {
     detail: 'not installed for Claude',
     command: 'rung skill install --target claude',
     installable: true,
+    tool: '',
   };
 
   it('offers Install in place of Copy, and keeps a running dialog mounted', async () => {

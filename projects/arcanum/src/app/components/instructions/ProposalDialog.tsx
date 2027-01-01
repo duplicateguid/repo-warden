@@ -14,7 +14,7 @@ import { FileDiff } from './FileDiff';
 import { Visible } from './hiddenText';
 import { repoName, TOOL_LABELS, type RepoNames } from './instructionRows';
 import { KIND_META } from './kindMeta';
-import { passLabel, UNDO_LABEL } from './proposalText';
+import { passLabel, reasonText, UNDO_LABEL, YOUR_FILES } from './proposalText';
 import { previewShown, useClosedPreview, useProposal, type ProposalActionName, type ProposalState } from './useProposal';
 
 export { UNDO_LABEL } from './proposalText';
@@ -56,8 +56,10 @@ function byline(proposal: InstructionProposalDetail, findings: ReadonlyArray<Ins
     .join(' · ');
 }
 
-const title = ({ repoId }: InstructionProposal, repos: RepoNames) =>
-  repoId ? `Proposed change in ${repoName(repos, repoId)}` : 'Proposed change to your files';
+function title({ repoId, status }: InstructionProposal, repos: RepoNames): string {
+  const change = status === 'applied' ? 'Applied change' : UNREAD_TITLE;
+  return repoId ? `${change} in ${repoName(repos, repoId)}` : `${change} to ${YOUR_FILES}`;
+}
 
 /** Where an approval writes, said before it is given. */
 const writeNote = ({ repoId }: InstructionProposal) =>
@@ -103,7 +105,7 @@ function Body({ state, findings, repos, atWork }: Readonly<{
     <>
       <p className={`text-[12px] ${MUTED}`}>{byline(data, findings)}</p>
       <p className="break-words text-[var(--arc-text-secondary)]">
-        <Visible text={data.reason} />
+        <Visible text={reasonText(data)} />
       </p>
       {!outdated && <Problem text={actionError} />}
       <Problem text={atWork} />

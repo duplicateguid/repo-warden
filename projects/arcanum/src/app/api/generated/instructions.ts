@@ -143,19 +143,20 @@ export interface InstructionSetupRow {
   command: string;
   /**
    * `installable` reports that Arcanum can install the missing part itself, once
-   * the user has confirmed a preview of it. For a part that is present, which
-   * is pueue only, it reports that Arcanum can start it, in the same way.
+   * the user has confirmed a preview of it.
    */
   installable: boolean;
+  /**
+   * `tool` is the only tool that goes without the missing part, and empty for a
+   * part that is present or that is missing for either.
+   */
+  tool: InstructionTool | '';
 }
 
 /** `InstructionSetupPreview` is what an install of a part would do, for the user to confirm. */
 export interface InstructionSetupPreview {
   id: string;
-  /**
-   * `commands` are what would be run, in order. They are for reading only. There
-   * are none for a part that is only to be started.
-   */
+  /** `commands` are what would be run, in order. They are for reading only. */
   commands: string[];
   /**
    * `script` is the file of a tracked repository that the commands run, to be

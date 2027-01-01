@@ -63,10 +63,10 @@ export function useProposalFlow(
     seen.current = checkedAt;
   }, [checkedAt, reload]);
 
-  const close = useCallback(() => latest.current.params.set({ proposal: null }), []);
+  const close = useCallback(() => latest.current.params.closeDialog(), []);
   const open = useCallback((target: Target) => {
     const now = latest.current;
-    now.params.set({ proposal: target.id, ...rowFields(now.report, now.repos, now.params, target) });
+    now.params.openDialog({ proposal: target.id }, rowFields(now.report, now.repos, now.params, target));
   }, []);
 
   const passEnded = useCallback(

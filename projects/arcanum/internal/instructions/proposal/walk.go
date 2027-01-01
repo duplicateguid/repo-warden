@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 )
 
 const (
@@ -26,24 +25,12 @@ var maxLooks = 200_000
 // errNowhere reports a path that leads to no place at which a file is or can be.
 var errNowhere = errors.New("it leads nowhere")
 
-// placeKey stands for a file or a directory, however a path to it is spelled: by
-// what the file system knows it as. What is not there has the key of the nearest
-// directory above it with the names below that as foldName has them.
-type placeKey string
-
-func keyOf(info fs.FileInfo) placeKey {
-	stat := info.Sys().(*syscall.Stat_t) // what the os package has on every Unix
-	return placeKey(fmt.Sprintf("%d:%d", stat.Dev, stat.Ino))
-}
-
-func (k placeKey) below(name string) placeKey { return k + placeKey(separator+foldName(name)) }
-
 // walk goes through directories, and through what the links in them lead to. Names
 // are not compared for it: the file system is asked for each path, so another
 // spelling that it takes for the same leads to the same key.
 type walk struct {
-	// reached has every place that a link, or one of the trees, led to, with the
-	// path of that. What is below such a place is not in it by itself.
+	// reached has the keys of every place that a link, or one of the trees, led to,
+	// with the path of that. What is below such a place is not in it by itself.
 	reached map[placeKey]string
 	// todo are the directories still to be read, and seen all that were put there,
 	// by their paths without links.
@@ -130,15 +117,17 @@ func (w *walk) look() error {
 // follow adds what rel, below the directory base, leads to, and has it read if it
 // is a directory.
 func (w *walk) follow(base, rel string) error {
-	key, dir, err := w.resolve(base, rel)
+	keys, dir, err := w.resolve(base, rel)
 	if errors.Is(err, errNowhere) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	if _, known := w.reached[key]; !known {
-		w.reached[key] = filepath.Join(base, rel)
+	for _, key := range keys {
+		if _, known := w.reached[key]; !known {
+			w.reached[key] = filepath.Join(base, rel)
+		}
 	}
 	if dir != "" {
 		w.add(dir)
@@ -147,12 +136,13 @@ func (w *walk) follow(base, rel string) error {
 }
 
 // resolve follows rel from base, a directory with no links in its path, through any
-// number of links. dir is the path of what it leads to if that is a directory. A
-// place where nothing is has a key too: a file can still be made there.
-func (w *walk) resolve(base, rel string) (key placeKey, dir string, err error) {
+// number of links. It returns the keys of what that leads to, and the path of it if
+// it is a directory. A place where nothing is has keys too: a file can still be made
+// there, with the directories on the way to it.
+func (w *walk) resolve(base, rel string) (keys []placeKey, dir string, err error) {
 	at, err := os.Lstat(base)
 	if err != nil {
-		return "", "", err
+		return nil, "", err
 	}
 	way := wayTo{real: base, at: at, rest: rel}
 	for way.rest != "" {
@@ -162,21 +152,13 @@ func (w *walk) resolve(base, rel string) (key placeKey, dir string, err error) {
 			continue
 		}
 		if err := w.look(); err != nil {
-			return "", "", err
+			return nil, "", err
 		}
-		err := way.step(name)
-		if errors.Is(err, fs.ErrNotExist) {
-			key, err = missingKey(keyOf(way.at).below(name), way.rest)
-			return key, "", err
-		}
-		if err != nil {
-			return "", "", err
+		if err := way.step(name); err != nil {
+			return nil, "", err
 		}
 	}
-	if way.at.IsDir() {
-		dir = way.real
-	}
-	return keyOf(way.at), dir, nil
+	return way.end()
 }
 
 // wayTo is how far a path was followed.
@@ -184,16 +166,33 @@ type wayTo struct {
 	// real is where it has led to, with no links in it, and at what is there.
 	real string
 	at   fs.FileInfo
+	// gone are the names below that which led on, and at which nothing is.
+	gone []string
 	// rest is what is still to be followed from there.
 	rest string
-	loop loopCheck
+	// linked reports that a link was followed.
+	linked bool
+	loop   loopCheck
 }
 
 // step goes on to name, which is in the directory real, or is ".." for the one above.
+// A directory that is not there can still be made, with no link in it, and then ".."
+// leads back out of it.
 func (t *wayTo) step(name string) error {
+	if last := len(t.gone) - 1; last >= 0 {
+		if name == ".." {
+			t.gone = t.gone[:last]
+		} else {
+			t.gone = append(t.gone, name)
+		}
+		return nil
+	}
 	next := filepath.Join(t.real, name)
 	info, err := os.Lstat(next)
 	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		t.gone = append(t.gone, name)
+		return nil
 	case err != nil:
 		return err
 	case info.Mode()&fs.ModeSymlink != 0:
@@ -218,7 +217,7 @@ func (t *wayTo) throughLink(link string) error {
 	if len(target) > maxRest {
 		return fmt.Errorf("%s leads through too many links", link)
 	}
-	t.rest = target
+	t.rest, t.linked = target, true
 	if filepath.IsAbs(target) {
 		t.real = separator
 		if t.at, err = os.Lstat(separator); err != nil {
@@ -231,18 +230,25 @@ func (t *wayTo) throughLink(link string) error {
 	return nil
 }
 
-// missingKey is the key of rest below the place of key, at which nothing is.
-func missingKey(key placeKey, rest string) (placeKey, error) {
-	for _, name := range strings.Split(rest, separator) {
-		switch name {
-		case "", ".":
-		case "..":
-			return "", errNowhere
-		default:
-			key = key.below(name)
-		}
+// end is what resolve returns for where the path has led to.
+func (t *wayTo) end() (keys []placeKey, dir string, err error) {
+	switch {
+	case len(t.gone) > 0 && t.linked:
+		return keysOfLinkToMissing(keyOf(t.at), t.gone), "", nil
+	case len(t.gone) > 0:
+		// One of the trees, whose names foldName is enough for.
+		keys = keysFrom(t.at, t.gone)
+		return keys[len(keys)-1:], "", nil
 	}
-	return key, nil
+	// By its name as well: an editor that saves the file puts another one there.
+	above, err := os.Lstat(filepath.Dir(t.real))
+	if err != nil {
+		return nil, "", err
+	}
+	if t.at.IsDir() {
+		dir = t.real
+	}
+	return []placeKey{keyOf(t.at), keyOf(above).below(filepath.Base(t.real))}, dir, nil
 }
 
 // loopCheck tells when links lead back to where they have led before. It compares

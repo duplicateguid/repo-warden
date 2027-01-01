@@ -1,6 +1,7 @@
 package proposal
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -187,6 +188,14 @@ func (a *area) pathOf(repoID string, c *Change) (string, error) {
 		return "", refused("%s cannot be read", a.env.Display(file.Path()))
 	}
 	return file.Path(), nil
+}
+
+// errUntold reports, with ErrRefused, a file that is refused only because the disk
+// could not be looked at for it. That can pass by itself.
+var errUntold = errors.New("it cannot be told")
+
+func untold(format string, args ...any) error {
+	return fmt.Errorf("%w: %w %s", ErrRefused, errUntold, fmt.Sprintf(format, args...))
 }
 
 func refused(format string, args ...any) error {

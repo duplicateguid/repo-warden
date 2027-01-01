@@ -105,6 +105,8 @@ func (s *Store) isSpent(a *area, id string) bool {
 	switch {
 	case errors.Is(err, ErrStale):
 		return true
+	case errors.Is(err, errUntold):
+		return false
 	case errors.Is(err, ErrRefused):
 		return !a.env.cutShort(p.RepoID) || slices.ContainsFunc(p.Changes, isGone)
 	}

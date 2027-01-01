@@ -3,6 +3,7 @@ package proposal
 import (
 	"errors"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -37,7 +38,7 @@ func TestWalkResolve(t *testing.T) {
 	errLong := errors.New("leads through too many links")
 	tests := []struct {
 		rel, dir string
-		key      placeKey
+		key      placeKey // one of those returned
 		err      error
 	}{
 		{rel: "file", key: file},
@@ -53,7 +54,9 @@ func TestWalkResolve(t *testing.T) {
 		{rel: "gone", key: sub + "/gone/x.md"},
 		{rel: "hop", key: sub + "/gone/x.md"},
 		{rel: "nothing", key: f.keyAt("d") + "/nothing"},
-		{rel: "goneup", err: errNowhere},
+		{rel: "goneup", key: file},
+		{rel: "nothing/../dir/../gone", key: sub + "/gone/x.md"},
+		{rel: "nothing/a/../b", key: f.keyAt("d") + "/nothing/b"},
 		{rel: "notdir", err: errNowhere},
 		{rel: "self", err: errNowhere},
 		{rel: "a", err: errNowhere},
@@ -62,13 +65,13 @@ func TestWalkResolve(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.rel, func(t *testing.T) {
-			key, dir, err := newWalk().resolve(f.path("d"), tt.rel)
+			keys, dir, err := newWalk().resolve(f.path("d"), tt.rel)
 			want := tt.dir
 			if want != "" && want != "/" {
 				want = f.path(tt.dir)
 			}
-			if key != tt.key || dir != want {
-				t.Errorf("resolve = %q, %q, want %q, %q", key, dir, tt.key, want)
+			if tt.key != "" && !slices.Contains(keys, tt.key) || tt.key == "" && keys != nil || dir != want {
+				t.Errorf("resolve = %q, %q, want %q, %q", keys, dir, tt.key, want)
 			}
 			if tt.err == nil && err != nil || tt.err != nil && (err == nil || !strings.Contains(err.Error(), tt.err.Error())) {
 				t.Errorf("err = %v, want %v", err, tt.err)
@@ -84,7 +87,7 @@ func TestWalkStopsAtItsLimit(t *testing.T) {
 	all := newWalk()
 	f.must(all.run(f.path("d"), []string{"t"}))
 	used := maxLooks - all.left
-	if len(all.reached) != 2 {
+	if len(all.reached) != 4 { // each by what it is and by its name
 		t.Errorf("reached = %v", all.reached)
 	}
 	for left := range used {

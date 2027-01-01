@@ -1,7 +1,9 @@
 import { request } from './request';
+import type { ApplyInstructionProposalRequest } from './generated/instructions';
 import type { EditorResponse } from './types/editor';
 import type {
   InstructionFileContent,
+  InstructionProposalDetail,
   InstructionSetupInstall,
   InstructionSetupPreview,
   InstructionSetupRow,
@@ -11,6 +13,9 @@ import type {
 const INSTRUCTIONS_PATH = '/instructions';
 const filePath = (id: string) => `${INSTRUCTIONS_PATH}/files/${encodeURIComponent(id)}`;
 const setupPath = (id: string, action: string) => `${INSTRUCTIONS_PATH}/setup/${encodeURIComponent(id)}/${action}`;
+const proposalPath = (id: string) => `${INSTRUCTIONS_PATH}/proposals/${encodeURIComponent(id)}`;
+// The one way a proposal is applied. The server compares the body as written.
+const APPLY_BODY: ApplyInstructionProposalRequest = { mode: 'write' };
 
 export const instructionsApi = {
   /** The last report of the instruction files the server has built. */
@@ -46,6 +51,26 @@ export const instructionsApi = {
   /** Read the files again and return what is there. */
   refreshInstructions(): Promise<InstructionsReport> {
     return request<InstructionsReport>(`${INSTRUCTIONS_PATH}/refresh`, { method: 'POST' });
+  },
+
+  /** A proposal with its diffs and risks, as the files are now. */
+  getInstructionProposal(id: string): Promise<InstructionProposalDetail> {
+    return request<InstructionProposalDetail>(proposalPath(id));
+  },
+
+  /** Write the files of an open proposal the user approved. */
+  applyInstructionProposal(id: string): Promise<InstructionProposalDetail> {
+    return request<InstructionProposalDetail>(`${proposalPath(id)}/apply`, { method: 'POST', body: JSON.stringify(APPLY_BODY) });
+  },
+
+  /** Turn a proposal down. */
+  discardInstructionProposal(id: string): Promise<InstructionProposalDetail> {
+    return request<InstructionProposalDetail>(`${proposalPath(id)}/discard`, { method: 'POST' });
+  },
+
+  /** Put back what the files of an applied proposal held. */
+  undoInstructionProposal(id: string): Promise<InstructionProposalDetail> {
+    return request<InstructionProposalDetail>(`${proposalPath(id)}/undo`, { method: 'POST' });
   },
 
   /** The content of a file of the last report, read now. */

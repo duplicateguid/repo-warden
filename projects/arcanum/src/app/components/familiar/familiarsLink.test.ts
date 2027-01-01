@@ -8,7 +8,7 @@ import {
   type FamiliarsLinkFields,
 } from './familiarsLink';
 
-const NONE: FamiliarsFilters = { tab: 'sessions', state: null, repo: null, group: 'lineage', q: '', row: null, kind: null, sel: null, file: null, ignored: false };
+const NONE: FamiliarsFilters = { tab: 'sessions', state: null, repo: null, group: 'lineage', q: '', row: null, kind: null, sel: null, file: null, ignored: false, proposal: null };
 const parse = (url: string) => parseFamiliarsParams(new URL(url, 'http://localhost').searchParams);
 
 describe('familiarsLink', () => {
@@ -38,7 +38,7 @@ describe('familiarsLink', () => {
     { row: 'repo-kite:/srv/demo/paper kite#session' },
     { state: 'landed', repo: 'r', group: 'origin', q: 'x', row: 'y' },
     { tab: 'instructions', kind: 'drift', sel: 's', file: 'f' },
-    { tab: 'instructions', ignored: true },
+    { tab: 'instructions', ignored: true, proposal: 'p1' },
   ])('round-trips $tab $state $repo $group $q $row', (fields) => {
     expect(parse(familiarsLink(fields))).toEqual({ ...NONE, ...fields });
   });
@@ -48,7 +48,7 @@ describe('familiarsLink', () => {
   });
 
   it('ignores unknown values and parameters, in any order', () => {
-    expect(parse('/familiars?tab=runes&group=colour&extra=1&state=bogus&repo=&row=&kind=size&sel=&file=&ignored=yes')).toEqual(NONE);
+    expect(parse('/familiars?tab=runes&group=colour&extra=1&state=bogus&repo=&row=&kind=size&sel=&file=&ignored=yes&proposal=')).toEqual(NONE);
   });
 
   it('keeps the fields and parameters it is not given', () => {

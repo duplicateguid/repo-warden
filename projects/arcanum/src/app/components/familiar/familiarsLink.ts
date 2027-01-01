@@ -14,7 +14,7 @@ export const FAMILIARS_TABS = ['sessions', 'instructions'] as const;
 export type FamiliarsTab = (typeof FAMILIARS_TABS)[number];
 
 export interface FamiliarsLinkFields {
-  /** The open tab. `state` to `row` are the Sessions tab's, `kind` to `ignored` the Instructions tab's. */
+  /** The open tab. `state` to `row` are the Sessions tab's, `kind` to `proposal` the Instructions tab's. */
   tab?: FamiliarsTab | null;
   /** Only worktrees in this state. */
   state?: WorktreeState | null;
@@ -33,6 +33,8 @@ export interface FamiliarsLinkFields {
   file?: string | null;
   /** Whether the files the active agent ignores are listed. */
   ignored?: boolean | null;
+  /** The proposal open in the review dialog, by id. */
+  proposal?: string | null;
 }
 
 export interface FamiliarsFilters {
@@ -46,6 +48,7 @@ export interface FamiliarsFilters {
   sel: string | null;
   file: string | null;
   ignored: boolean;
+  proposal: string | null;
 }
 
 const DEFAULT_TAB: FamiliarsTab = 'sessions';
@@ -55,7 +58,7 @@ const DEFAULT_GROUP: FamiliarGroupBy = 'lineage';
  * among the faded rows that started them; this lists them together.
  */
 export const COUNTED_GROUP: FamiliarGroupBy = 'state';
-const FIELDS = ['tab', 'state', 'repo', 'group', 'q', 'row', 'kind', 'sel', 'file', 'ignored'] as const;
+const FIELDS = ['tab', 'state', 'repo', 'group', 'q', 'row', 'kind', 'sel', 'file', 'ignored', 'proposal'] as const;
 /** How a switch that is on is written. */
 const ON = '1';
 /** The values that a link leaves out. */
@@ -76,6 +79,7 @@ export function parseFamiliarsParams(params: URLSearchParams): FamiliarsFilters 
     sel: params.get('sel') || null,
     file: params.get('file') || null,
     ignored: params.get('ignored') === ON,
+    proposal: params.get('proposal') || null,
   };
 }
 

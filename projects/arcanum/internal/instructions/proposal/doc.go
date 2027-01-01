@@ -14,8 +14,9 @@
 // The package holds these rules, each covered by tests of the same name:
 //
 //   - W-1, only known places: a file the current report lists, or a new file at a
-//     Place. Settings, hooks, skills, agents, commands, memory and .git never. See
-//     names.go and Env.
+//     Place. Settings, hooks, skills, agents, commands, memory and .git never, by
+//     whatever spelling the file system takes for their names. See names.go,
+//     spelling.go and Env.
 //   - W-2, the file that really changes is checked: links are followed again at
 //     each step, and the end of them has to be inside the repository, or for the
 //     user's files inside a tool's directory or, by a link, a tracked repository.

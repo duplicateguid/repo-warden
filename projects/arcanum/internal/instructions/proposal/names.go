@@ -46,8 +46,23 @@ var (
 // isInstructionPath reports whether the path rel, below the root of a repository
 // or starting with the name of a tool's directory, can be an instruction file
 // (W-1). That a file is in the report is not enough: an import can name any file.
+// It has to be one both by its name as it is and by what that can be taken for. For
+// what is on the disk, rel has the names from diskName.
 func isInstructionPath(rel string) bool {
-	parts := strings.Split(strings.ToLower(filepath.ToSlash(rel)), "/")
+	parts := strings.Split(filepath.ToSlash(rel), "/")
+	return isInstruction(mapped(parts, strings.ToLower)) && isInstruction(mapped(parts, foldName))
+}
+
+func mapped(parts []string, change func(string) string) []string {
+	changed := make([]string, len(parts))
+	for i, part := range parts {
+		changed[i] = change(part)
+	}
+	return changed
+}
+
+// isInstruction is isInstructionPath for the parts of a path in lower case.
+func isInstruction(parts []string) bool {
 	dirs, base := parts[:len(parts)-1], parts[len(parts)-1]
 	if slices.Contains(parts, gitName) || slices.Contains(otherNames, base) || !instructions.IsTextName(base) {
 		return false
@@ -92,9 +107,9 @@ func below(root, path string) (string, bool) {
 	return rel, true
 }
 
-// inGit reports whether a part of path is ".git", in any case.
+// inGit reports whether a part of path is ".git", or can be taken for it.
 func inGit(path string) bool {
 	return slices.ContainsFunc(strings.Split(filepath.ToSlash(path), "/"), func(part string) bool {
-		return strings.EqualFold(part, gitName)
+		return foldName(part) == gitName
 	})
 }

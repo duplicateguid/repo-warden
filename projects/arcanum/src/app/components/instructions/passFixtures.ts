@@ -48,7 +48,7 @@ export const agentControl = (session: AgentSession | null = null): AgentSessionC
 });
 
 /** A pane with no pass and no fix to make, and no agent terminal. */
-export const idleActions = (): PaneActions => ({ pass: passState(), fix: vi.fn(), agent: agentControl() });
+export const idleActions = (): PaneActions => ({ pass: passState(), fix: vi.fn(), agent: agentControl(), agentRepoIds: [] });
 
 export const proposalFixture = (fields: Partial<InstructionProposal> = {}): InstructionProposal => ({
   id: 'prop-1',
@@ -58,9 +58,11 @@ export const proposalFixture = (fields: Partial<InstructionProposal> = {}): Inst
   findingId: 'f1',
   fileId: 'main',
   repoId: '',
+  realRepoId: '',
   reason: 'Shorter.',
   pass: 'tighten',
   tool: 'claude',
   files: [{ path: '~/.claude/CLAUDE.md', action: 'change' }],
+  undoable: false,
   ...fields,
 });

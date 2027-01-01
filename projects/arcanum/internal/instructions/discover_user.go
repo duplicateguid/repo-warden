@@ -64,12 +64,13 @@ func (c *collector) ruleEntry(s *scope, path, dir string) entry {
 
 // applyToEntry is how a Copilot *.instructions.md file loads.
 func (c *collector) applyToEntry(s *scope, path, dir string) entry {
-	patterns := c.readFrontmatter(s, path).ApplyTo
-	if slices.Contains(patterns, matchAll) && dir == "" {
-		return always(ToolCopilot)
-	}
-	e := onDemand(patterns, ToolCopilot)
+	fm := c.readFrontmatter(s, path)
+	e := onDemand(fm.ApplyTo, ToolCopilot)
 	e.baseDir = dir
+	if slices.Contains(fm.ApplyTo, matchAll) && dir == "" {
+		e = always(ToolCopilot)
+	}
+	e.reviewOnly = fm.reviewOnly
 	return e
 }
 

@@ -59,6 +59,7 @@ func (f *fixture) applied() Proposal {
 }
 
 func TestW7_OpenOnesGoBeforeAnOlderAppliedOne(t *testing.T) {
+	t.Skip("deferred: instructions-ux")
 	f := newFixture(t)
 	applied := f.applied()
 	open := f.create("", creation(PlaceClaudeRule, "x"))

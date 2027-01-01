@@ -11,7 +11,7 @@ export const CANCEL_LABEL = 'Cancel';
 export const DISMISS_LABEL = 'Dismiss';
 export const OUTPUT_LABEL = 'Agent output';
 export const PASS_NOTE =
-  'The agent cannot write or reach the network. When it ends, its change appears under Proposals. Nothing is written until you approve it.';
+  'The agent cannot write or reach the network. When it ends, its draft appears under “Waiting for you”. Nothing is written until you approve it.';
 const UNNAMED_FILE = 'a file';
 
 const MS_PER_SECOND = 1000;
@@ -26,13 +26,13 @@ export function elapsed(startedAt: string, now = Date.now()): string {
 function title(pass: InstructionPass, name: string): string {
   switch (pass.status) {
     case 'running':
-      return `Tightening ${name} with ${TOOL_LABELS[pass.tool]}`;
+      return `Shortening ${name} with ${TOOL_LABELS[pass.tool]}`;
     case 'failed':
-      return `Could not tighten ${name}`;
+      return `Could not shorten ${name}`;
     case 'stopped':
-      return `Stopped tightening ${name}`;
+      return `Stopped shortening ${name}`;
     case 'succeeded':
-      return `Tightened ${name}`;
+      return `Shortened ${name}`;
   }
 }
 

@@ -112,6 +112,7 @@ func (s *Server) registerAPIRoutes(r chi.Router) {
 			r.Post(routeInstructionProposal+"/apply", s.handleApplyProposal)
 			r.Post(routeInstructionProposal+"/discard", s.handleDiscardProposal)
 			r.Post(routeInstructionProposal+"/undo", s.handleUndoProposal)
+			r.Delete(routeInstructionDropped, s.handleDismissDropped)
 			r.Delete("/repos/{id}", s.handleDeleteRepo)
 			r.Post("/repos/{id}/docs", s.handleStartDocs)
 			r.Get("/docs", s.handleDocsStatus)

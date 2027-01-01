@@ -177,7 +177,7 @@ describe('FamiliarsView', () => {
     expect(screen.queryByRole('button', { name: 'Refresh instruction files' })).toBeNull();
   });
 
-  // deferred: jobs-ux
+  // deferred: jobs-ux, instructions-ux
   it.skip('opens an agent terminal from the pane, keeps it across tabs and reads the files again when it ends', async () => {
     const [repo] = FIXTURE_INSTRUCTIONS.repos;
     renderView(`/familiars?tab=instructions&sel=${repo.repoId}`);

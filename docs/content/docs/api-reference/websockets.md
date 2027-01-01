@@ -66,7 +66,7 @@ The server chooses the program and what it is told first. The program is the [AI
 | `shared_source` | Bringing more than one main instruction file into one `AGENTS.md` |
 | `work` | Any other work on the instruction files |
 
-Each prompt says that a new file is an `AGENTS.md` at the root, and never a `CLAUDE.md` or a Copilot file.
+Each prompt says that a new file is an `AGENTS.md` at the root, and never a `CLAUDE.md` or a Copilot file. It also asks the agent to work on a new branch, to ask before it removes a file, and to ask once at the end whether to commit and open a draft pull request. Those of `shared_source` and `work` have it leave files that only Copilot code review reads as they are.
 
 No session starts with the command of a plugin, such as the `claude-md-management` audit, also where that plugin is installed: a repository can define a command or skill of the same name, which the CLI would run instead. The same holds for a command you type in the session.
 
@@ -76,7 +76,10 @@ Without jobs, a request is refused with:
 |--------------|-----|
 | `400` | Unknown `kind` |
 | `404` | No tracked repository has that `repoId` |
+| `409` | A file of the repository is being shortened by a [pass](../instructions/#passes), or the instruction files could not be read |
 | `503` | The server has no terminals |
+
+The [proposals](../instructions/#proposals) that wait for files of the repository stay. Until the session ends, none is made, applied or undone there, and `agentRepoIds` of the proposals names the repository.
 
 When the CLI is not found or does not start, the socket opens, sends `{ "type": "error", "data": "<reason>" }` and closes.
 

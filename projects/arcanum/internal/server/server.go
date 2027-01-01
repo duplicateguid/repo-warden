@@ -124,6 +124,8 @@ type Server struct {
 	proposals *proposal.Store
 	// passes has an agent make them, one at a time.
 	passes *pass.Runner
+	// agents are the repositories that an agent session works in.
+	agents agentSessions
 
 	// PR cache
 	prCache     []prItem

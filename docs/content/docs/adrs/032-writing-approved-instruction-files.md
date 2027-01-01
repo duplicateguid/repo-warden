@@ -46,6 +46,8 @@ The rules do not cover what another program that Arcanum starts writes. An agent
 
 **A proposal never removes a symbolic link.** A removal whose name is a link is refused when the proposal is made and again when it is applied. Changing a file through a link (W-2) stays, and so does removing an ordinary file. Removing links was considered and dropped, because undoing it could not be made reliable. A change of the same proposal could reach its file through the removed link, which undo then no longer found, and whether two paths go through one link depends on the file system, which can take two spellings of a name for one.
 
+**What waits is not kept for long.** A fix that Arcanum works out itself is stored as a preview, of which there is one at most, and is deleted when its diff is closed. An agent's draft waits until it is approved or discarded, another one for the same file takes its place, or its files change: it is then deleted, and the list says so until the user dismisses it. Only what was written stays after that, with its copies.
+
 **Storage** is one JSON file for each proposal under `instruction-proposals/` in Arcanum's own directory, readable by the user only, with the copies in `copies/` below it. A copy beside the file could be loaded as a rule, or show in `git status`. A proposal is marked `unfinished` on disk, with where its copies are, before its first file is written. So one that a crash interrupts can still be undone. Diffs, risks and whether a file is stale are not stored but worked out when they are shown, so that what the user approves is what is written. What is read back is checked like a new draft, and its paths against the rules above.
 
 ### Positive Consequences

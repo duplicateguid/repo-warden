@@ -190,6 +190,84 @@ POST /api/instructions/files/:id/open
 
 Opens the file in the configured [editor](../../configuration/repositories-and-sync/#editor), or for a symbolic link the file it leads to. No body. The response, and the errors about the editor, are those of [Open in Editor](../repositories/#open-in-editor); a file that cannot be read is refused as above.
 
+## Proposals
+
+A proposal is a change to up to 8 instruction files, all of one repository or all your own. It is written only when you approve it. [ADR 032](../../adrs/032-writing-approved-instruction-files/) has the rules it is held to.
+
+```
+GET /api/instructions/proposals
+```
+
+```json
+{
+  "proposals": [{
+    "id": "0f8e7d6c5b4a39281706f5e4d3c2b1a0",
+    "status": "open",
+    "createdAt": "2026-01-10T09:05:00Z", "changedAt": "2026-01-10T09:05:00Z",
+    "findingId": "...", "fileId": "5f2b0c9a1d3e4f60718293a4b5c6d7e8", "repoId": "home-user-Git-my-project",
+    "reason": "Says the same in fewer words.", "pass": "tighten", "tool": "claude",
+    "files": [{ "path": "~/Git/my-project/CLAUDE.md", "action": "change" }]
+  }],
+  "undoLost": []
+}
+```
+
+The newest come first. `repoId` is empty for your own files, and `tool` when no agent made it. `action` is `create`, `change` or `remove`. A proposal that cannot be read is left out, and named in the server's log. At most 200 are kept. To make room, the oldest `discarded` ones go first, then the `undone`, then the `open`; an `applied` one only when none of those is left, and last those that are `unfinished` or were discarded while they were. One whose file cannot be read is not dropped.
+
+`undoLost` is empty until a proposal is dropped whose writes could still be undone: an `applied` or `unfinished` one, one discarded while `unfinished`, or a damaged one that had copies. It names the last 20 such, the last one first, and they stay across restarts until 20 newer ones have come. Each has the `id`, `createdAt`, `droppedAt` and the `files` as above (empty for a damaged one). Such a proposal can no longer be undone, and its copies of the replaced texts are deleted.
+
+| `status` | Meaning |
+|----------|---------|
+| `open` | Waits for you |
+| `applied` | Written. It can be undone |
+| `undone` | Written and put back |
+| `discarded` | Turned down, or given up while `unfinished`. The copies of replaced texts are kept |
+| `unfinished` | Being written, or interrupted, or a write failed and another could not be put back. Undo puts back the files that hold the new text, and the proposal stays `unfinished` while one holds neither the old nor the new one. It can also be discarded |
+
+### Get a Proposal
+
+```
+GET /api/instructions/proposals/:id
+```
+
+The fields above, and:
+
+| Field | Meaning |
+|-------|---------|
+| `problem` | Why it could not be applied now, or for an applied one undone. Empty if it could |
+| `stale` | That is because a file no longer holds the text it has to |
+| `changes[].path`, `changes[].action` | As in `files` |
+| `changes[].realPath` | The file that really changes, when a link on the way (the file, a directory or the repository) makes it another one than `path` |
+| `changes[].realRepoId` | The tracked repository whose checkout is written in. One of your own files has it when a link leads into a repository |
+| `changes[].diff` | A unified diff from the text that is there now, or once something was written from the text that was replaced. Empty when that text may not be shown or is gone |
+| `changes[].risks` | Lines of the new text that look like they hold a credential, each with its `line` and `what` it looks like. At most 50 |
+| `changes[].risksCut` | There are more such lines than `risks` lists |
+| `changes[].copyPath` | Where the replaced text is kept, once it was replaced |
+| `changes[].problem` | Why this file cannot be changed, or the text it held not be read. Of an `unfinished` proposal, why Undo leaves this file as it is |
+
+### Apply, Discard or Undo a Proposal
+
+```
+POST /api/instructions/proposals/:id/apply
+POST /api/instructions/proposals/:id/discard
+POST /api/instructions/proposals/:id/undo
+```
+
+`apply` takes the body `{"mode": "write"}`, the only mode, and refuses any other field and anything after the object. The other two take no body. Each returns the proposal as [Get a Proposal](#get-a-proposal) does.
+
+Applying writes every file or none, in place; one that is rolled back may leave a directory it made for a new file. Changes to a repository are left uncommitted in its checkout. Both write the files that were named when the proposal was made: where a link, a repository or a tool's directory leads elsewhere by then, the request is refused. Undoing an `applied` proposal puts every file back or none, and only if each still holds what was written: a removed file returns, and a created one goes. A file keeps its permission bits, but not a POSIX ACL, which can leave its group able to do more than before ([ADR 032](../../adrs/032-writing-approved-instruction-files/#negative-consequences)). Undoing an `unfinished` one puts back each file that it can, answers `200` with the proposal still `unfinished`, and says in `changes[].problem` what it left; when it can put back none, the request fails as in the table below. A proposal never removes a symbolic link: making or applying one whose removal names a link is refused. Changing a file through a link is allowed. Applying and undoing list the instruction files again in the background.
+
+`discard` takes an `open` proposal, or an `unfinished` one, which `undo` can then no longer be tried on: it changes none of the proposal's files, removes a temporary file that a crash left, and keeps the copies, whose places `changes[].copyPath` gives.
+
+| Status | Why |
+|--------|-----|
+| `400` | The body of `apply` is not the one above |
+| `403` | A file may not be changed: it is not in the report any more, is not an instruction file, is over 256 KB or not writable, or its links lead out of where it may be; it would remove a symbolic link, or two of its changes are to one file |
+| `404` | No such proposal |
+| `409` | A file no longer holds the text it has to or is another file than the proposal was made for, the proposal's `status` does not allow the step, or the repository is being changed by something else |
+| `500` | The stored proposal or a copy of a text is damaged, or a file could not be written |
+| `503` | The server is stopping |
+
 ## Check the Setup
 
 ```

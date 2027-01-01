@@ -176,3 +176,135 @@ export interface InstructionSetupInstall {
 
 /** `InstructionAgentSessionKind` is what an agent session is started for. */
 export type InstructionAgentSessionKind = 'draft' | 'shared_source' | 'work';
+
+/**
+ * `InstructionRisk` is one line of a text that seems to hold a credential, as the Risk rule
+ * sees it. The value itself is not repeated.
+ */
+export interface InstructionRisk {
+  /** `line` is counted from 1. */
+  line: number;
+  /** `what` says what sort of credential it looks like, such as "a GitHub token". */
+  what: string;
+}
+
+/** `InstructionProposalStatus` is how far a proposal has come. */
+export type InstructionProposalStatus = 'open' | 'applied' | 'undone' | 'discarded' | 'unfinished';
+
+/** `InstructionProposalAction` is what a change does to its file. */
+export type InstructionProposalAction = 'create' | 'change' | 'remove';
+
+/** `InstructionProposalFile` is one file of a proposal. */
+export interface InstructionProposalFile {
+  /** `path` is shown to the user, with "~" for the home. */
+  path: string;
+  action: InstructionProposalAction;
+}
+
+/** `InstructionProposal` is a proposal without its texts. */
+export interface InstructionProposal {
+  id: string;
+  status: InstructionProposalStatus;
+  createdAt: string;
+  /** `changedAt` is when the status was last set. */
+  changedAt: string;
+  /**
+   * `findingId` and `fileId` are what it answers and was made for; either can be
+   * empty.
+   */
+  findingId: string;
+  fileId: string;
+  /** `repoId` is the repository of its files, and empty for the user's own. */
+  repoId: string;
+  reason: string;
+  /** `pass` names what made it. */
+  pass: string;
+  /** `tool` is the agent that made it, "claude" or "copilot", or empty for none. */
+  tool: string;
+  files: InstructionProposalFile[];
+}
+
+/**
+ * `InstructionProposalLostUndo` is a proposal that was deleted to make room while its writes could be
+ * undone. It can no longer be undone, and the copies of the texts it replaced are
+ * gone with it.
+ */
+export interface InstructionProposalLostUndo {
+  id: string;
+  /** `createdAt` is when it was made, and `droppedAt` when it was deleted. */
+  createdAt: string;
+  droppedAt: string;
+  /** `files` are those of it, and are empty when its record was damaged. */
+  files: InstructionProposalFile[];
+}
+
+/** `InstructionProposalChange` is one file of a proposal, with its diff. */
+export interface InstructionProposalChange {
+  path: string;
+  action: InstructionProposalAction;
+  /**
+   * `realPath` is the file that really changes, where a link on the way, be it the
+   * file, a directory or the repository, makes that another one than `path`, and is
+   * empty otherwise.
+   */
+  realPath: string;
+  /**
+   * `realRepoId` is the repository whose checkout is written to. A file of the
+   * user's has one when it is linked into a repository.
+   */
+  realRepoId: string;
+  /**
+   * `diff` is a unified diff: of the text there now and the proposed one while the
+   * proposal is open, or was discarded before anything was written, and else of
+   * the replaced one and the written one. It is empty where the text may not be
+   * shown or is gone.
+   */
+  diff: string;
+  /** `risks` are lines of the proposed text that seem to hold a credential. */
+  risks: InstructionRisk[];
+  /** `risksCut` reports that there are more such lines than `risks` lists. */
+  risksCut: boolean;
+  /** `copyPath` is where the replaced text is kept, once it was replaced. */
+  copyPath: string;
+  /** `problem` says why this file cannot be changed or put back, or is empty. */
+  problem: string;
+}
+
+/**
+ * `InstructionProposalDetail` is a proposal with what the user has to see before approving it, as the
+ * files are now.
+ */
+export interface InstructionProposalDetail extends InstructionProposal {
+  /**
+   * `stale` reports that a file no longer holds the text it has to for the next
+   * step: applying an open proposal, or undoing an applied one.
+   */
+  stale: boolean;
+  /**
+   * `problem` says why the next step would be refused, and is empty if it would
+   * not.
+   */
+  problem: string;
+  changes: InstructionProposalChange[];
+}
+
+/** `InstructionProposalList` lists the proposals, newest first. */
+export interface InstructionProposalList {
+  proposals: InstructionProposal[];
+  /**
+   * `undoLost` are the last proposals that were deleted to make room while their
+   * writes could be undone, the last one first. It is empty when none was.
+   */
+  undoLost: InstructionProposalLostUndo[];
+}
+
+/** `InstructionProposalWriteMode` is how an approved proposal is applied. */
+export type InstructionProposalWriteMode = 'write';
+
+/**
+ * `ApplyInstructionProposalRequest` is the body of the request that approves a proposal. It
+ * names no file and carries no text: those are the stored proposal's.
+ */
+export interface ApplyInstructionProposalRequest {
+  mode: InstructionProposalWriteMode;
+}

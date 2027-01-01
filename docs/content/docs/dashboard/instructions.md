@@ -83,7 +83,7 @@ A very large or unusual repository can reach one of the report's [limits](../../
 
 Whether the texts differ does not matter, and neither does an import between a Claude file and the Copilot file. A symbolic link and the file it leads to count as one file.
 
-A Claude or Copilot file that only points to `AGENTS.md` is left out, since it has nothing to move and cannot go out of date. That is a file with one line besides headings, blank lines and HTML comments, of at most 400 bytes, that imports or has a Markdown link to the `AGENTS.md` at the root: `@AGENTS.md` or `[AGENTS.md](AGENTS.md)` in `CLAUDE.md`, and `@../AGENTS.md` or `[AGENTS.md](../AGENTS.md)` in `.claude/CLAUDE.md` or the Copilot file. The line may say more around it, such as "Read [AGENTS.md](AGENTS.md) before you change anything". The name alone, as in "See AGENTS.md", is neither, and nor is an import or link in a code span.
+A Claude or Copilot file that only points to `AGENTS.md` is left out, since it has nothing to move and cannot go out of date. That is a file with one line besides headings, blank lines and HTML comments, of at most 400 bytes, that imports or has a Markdown link to the `AGENTS.md` at the root: `@AGENTS.md` or `[AGENTS.md](AGENTS.md)` in `CLAUDE.md`, and `@../AGENTS.md` or `[AGENTS.md](../AGENTS.md)` in `.claude/CLAUDE.md` or the Copilot file. The line may say more around it, such as `Read [AGENTS.md](AGENTS.md) before you change anything`. The name alone, as in "See AGENTS.md", is neither, and nor is an import or link in a code span.
 
 `CLAUDE.local.md`, files in subdirectories, rules and `*.instructions.md` files are not looked at, and neither is a file whose content is not shown.
 

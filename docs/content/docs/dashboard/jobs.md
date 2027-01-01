@@ -18,6 +18,8 @@ If the daemon restarts, the output pauses and then goes on where it was. The com
 
 A silent [cantrip](../cantrip-palette/) run from the dashboard on a repository is a job. A detached cantrip is not. One run on **All repositories** is a command of the Fleet Operations pane, so it is one job for them all.
 
+An [agent session](../instructions/#working-with-an-agent) is a job too. It ends when you end it or the agent exits, and has no time limit. A repository can have one, and four can run in all. One more is refused.
+
 ## What You Need
 
 Jobs run in [pueue](https://github.com/Nukesor/pueue) 4.0, so `pueue` and `pueued` have to be on your `PATH`. Arcanum starts a `pueued` of its own when a job first needs it, apart from any queue that you use yourself. Without pueue there are no jobs, and the dashboard works as it did before them. macOS is untested.

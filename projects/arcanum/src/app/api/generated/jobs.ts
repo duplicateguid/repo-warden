@@ -23,7 +23,10 @@ export interface JobSession {
   tool: InstructionTool;
   /** `kind` is what the session was started for, as the request named it. */
   kind: string;
-  /** `id` is the tool's own id of the session, absent if it is not known. */
+  /**
+   * `id` is the tool's own id of the session, absent if it is not known. A session
+   * without one cannot be resumed.
+   */
   id?: string;
 }
 

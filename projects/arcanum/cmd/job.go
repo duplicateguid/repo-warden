@@ -11,6 +11,7 @@ import (
 	"udit.ca/arcanum/internal/cantrip"
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/jobs"
+	"udit.ca/arcanum/internal/server"
 )
 
 // jobCmd is what the tasks of background jobs run. It is not for the user, who
@@ -48,5 +49,6 @@ func runJob(cmd *cobra.Command, args []string) error {
 		c, ok := cantrip.MergeWithCore(cfg.Cantrips)[name]
 		return c, ok
 	})
+	runner.UseSessions(server.AgentSessionCommand)
 	return runner.Run(ctx, args[0])
 }

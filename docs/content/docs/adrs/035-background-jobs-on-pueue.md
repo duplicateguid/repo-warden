@@ -60,7 +60,7 @@ Chosen option: **Arcanum's own pueue instance**, as the only backend. It runs on
 | J-8 Agent jobs are careful | Always a new worktree, never the default branch, a draft pull request, started by hand. The permission flags of the CVE fixer are not widened |
 | J-9 No lock across a stop | A job holds no repository lock while the daemon is away. The [assisted rebase](../028-assisted-rebase/), which works in the user's checkout, stays outside the runtime |
 
-J-8 binds the agent jobs, of which there are none yet.
+J-8 binds jobs in which an agent works by itself. A `session` job is not an agent job in this sense: the user drives it, in the checkout, under the rules of [ADR 007](../007-pty-terminal-and-command-allowlist/#decision-outcome). [ADR 036](../036-agent-sessions-hosted-in-jobs/) says how it runs.
 
 ### Why a cancel has two steps
 
@@ -78,6 +78,7 @@ The task of a finished job stays, since its log goes with it; so does that of an
 |-------|-------|
 | Commands and cantrips at once | 10 |
 | Commands, and cantrips, for one repository | 3 of each, waiting or running |
+| Agent sessions | 1 for each repository and 4 in all. One more is refused |
 | Time a command or a cantrip may run | 1 hour |
 | Finished jobs kept | 14 days, and no more than 200 |
 | Size of a job's log | none |

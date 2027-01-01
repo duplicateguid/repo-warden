@@ -2,6 +2,7 @@ package terminal
 
 import (
 	"io"
+	"os"
 	"sync"
 	"time"
 )
@@ -29,14 +30,38 @@ type Session struct {
 	Rows     uint16
 
 	pty    io.ReadWriteCloser
+	pid    int
 	ended  <-chan struct{} // closed once the shell or command has ended
-	mu     sync.Mutex      // Guards Cols, Rows and closed.
+	exit   *exit
+	mu     sync.Mutex // Guards Cols, Rows and closed.
 	closed bool
 
 	// lastUsed has a lock of its own, never held across PTY I/O, so output can
 	// be recorded while a write is pending.
 	usedMu   sync.Mutex
 	lastUsed time.Time
+}
+
+// exit is how the process of a session ended. It is written before Session.ended
+// is closed.
+type exit struct {
+	state *os.ProcessState
+	err   error
+}
+
+// PID is the number of the session's process, which leads a process group of its
+// own. It is 0 for a session without a process.
+func (s *Session) PID() int { return s.pid }
+
+// Exit is how the session's process ended, and the error that exec.Cmd.Wait
+// returned. Call it only once Ended is closed.
+func (s *Session) Exit() (*os.ProcessState, error) { return s.exit.state, s.exit.err }
+
+// Size is that of the terminal.
+func (s *Session) Size() (cols, rows uint16) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.Cols, s.Rows
 }
 
 // Write sends data to the PTY stdin. It holds no lock while writing: the write

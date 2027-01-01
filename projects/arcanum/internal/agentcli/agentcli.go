@@ -8,7 +8,7 @@
 // themselves.
 //
 // Entry points: Parse, Normalize, CLI.Command, CLI.PromptCommand,
-// CLI.SessionArgv, and CLI.ToollessArgv with CLI.ToollessEnv.
+// CLI.SessionArgv, CLI.ResumeArgv, and CLI.ToollessArgv with CLI.ToollessEnv.
 package agentcli
 
 import (
@@ -153,11 +153,27 @@ func (c CLI) PromptCommand(model string) string {
 // over, with prompt as its first message. It is no shell command: the prompt is
 // an argument of its own. No flag is passed besides, so the model, the settings
 // and the permission prompts are the user's own, unlike with Command.
-func (c CLI) SessionArgv(prompt string) []string {
+//
+// The session gets sessionID, a UUID, for ResumeArgv, if that is not empty and
+// HasSessionID holds.
+func (c CLI) SessionArgv(prompt, sessionID string) []string {
 	if c == Copilot {
 		return []string{string(Copilot), "-i", prompt}
 	}
-	return []string{string(Claude), prompt}
+	if sessionID == "" {
+		return []string{string(Claude), prompt}
+	}
+	return []string{string(Claude), "--session-id", sessionID, prompt}
+}
+
+// HasSessionID reports whether a session of the CLI can be given an id, and so be
+// resumed by it.
+func (c CLI) HasSessionID() bool { return c == Claude }
+
+// ResumeArgv is the command line that goes on with the session that has the id. It
+// is for a CLI with HasSessionID only.
+func (c CLI) ResumeArgv(sessionID string) []string {
+	return []string{string(c), "--resume", sessionID}
 }
 
 // ClaudeModels returns the model choices offered for the Claude CLI.

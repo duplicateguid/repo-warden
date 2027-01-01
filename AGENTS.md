@@ -49,6 +49,7 @@ In `projects/arcanum`, Go:
 | `internal/jobs/pueue/` | Arcanum's own pueue instance, which jobs run in: starting it, groups, tasks, status, logs. The only code that knows pueue |
 | `internal/rebaseassist/` | The agent run on a rebase that a sync left stopped |
 | `internal/syncstate/` | Why a repository cannot be synced, kept on disk until a sync succeeds |
+| `internal/terminal/host/` | A terminal that outlives the pages that show it: the last output, and one page at a time on a socket. Jobs of kind `session` hold one |
 | `internal/terminal/`, `internal/session/`, `internal/shellenv/` | Browser terminal; saved command output; the shell and environment commands run in |
 | `internal/daemon/`, `internal/health/`, `internal/hostsetup/`, `internal/updater/` | systemd service; health probe; host setup report; self-update |
 | `internal/platform/` | What `arc` can do on each operating system, taken from `GOOS` |

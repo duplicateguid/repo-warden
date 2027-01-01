@@ -44,6 +44,13 @@ func JobsDir() string {
 	return filepath.Join(ConfigDir(), "jobs")
 }
 
+// RunDir returns the path to the directory of the sockets of running processes.
+// It is in the configuration directory, so that the daemon and its jobs, whose
+// environments differ, find the same one.
+func RunDir() string {
+	return filepath.Join(ConfigDir(), "run")
+}
+
 // ExpandPath resolves a user-supplied filesystem path the way a shell would:
 // a leading "~" becomes the home directory and the result is made absolute.
 // Paths typed into the web UI never pass through a shell, so without this

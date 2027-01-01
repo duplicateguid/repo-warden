@@ -12,7 +12,10 @@ package server
 //     over a plugin's of the same name, so no plugin command is used.
 //   - T-3: the user drives. No permission is added and no prompt skipped, and
 //     Arcanum makes no proposal and keeps no copy of what the agent changes.
-//   - T-4: it ends with the page, as the shell of the browser terminal does.
+//   - T-4: it ends when its program does or the user ends it, never because a
+//     page goes. It runs in a job (ADR 036), for which see agent_sessions.go.
+//     Where jobs cannot be run it is started below, and ends with the page, as the
+//     shell of the browser terminal does.
 
 import (
 	"context"
@@ -46,6 +49,7 @@ const (
 const (
 	paramAgentRepoID = "repoId"
 	paramAgentKind   = "kind"
+	paramAgentJob    = "job"
 
 	errAgentSessionKind = "unknown kind of agent session"
 	errAgentCLIFmt      = "%s was not found: install its CLI, or choose another AI CLI in Settings"
@@ -87,14 +91,20 @@ var agentPrompts = map[agentSessionKind]string{
 	agentSessionWork:         workPrompt,
 }
 
-// handleAgentTerminalWS starts an agent session in a terminal. Once it is over,
-// the instruction files are read again: the agent may have changed them.
+// handleAgentTerminalWS attaches a page to the session of the job that it names.
+// Without one it starts a session that ends with the page, for a server that
+// cannot run jobs. Once that is over, the instruction files are read again: the
+// agent may have changed them.
 func (s *Server) handleAgentTerminalWS(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	if query.Has(paramAgentJob) {
+		s.attachAgentSession(w, r, query.Get(paramAgentJob))
+		return
+	}
 	if s.terminals == nil {
 		http.Error(w, errNoTerminals, http.StatusServiceUnavailable)
 		return
 	}
-	query := r.URL.Query()
 	kind := agentSessionKind(query.Get(paramAgentKind))
 	if _, known := agentPrompts[kind]; !known {
 		http.Error(w, errAgentSessionKind, http.StatusBadRequest)
@@ -156,7 +166,11 @@ func (s *Server) agentCommand(kind agentSessionKind) (terminal.Command, error) {
 	if err != nil {
 		return terminal.Command{}, err
 	}
-	argv := cli.SessionArgv(agentPrompts[kind])
+	return agentProgram(cli, cli.SessionArgv(agentPrompts[kind], ""))
+}
+
+// agentProgram is the command that runs argv, a command line of cli.
+func agentProgram(cli agentcli.CLI, argv []string) (terminal.Command, error) {
 	// The program, and what it starts, run in the repository.
 	searchPath := absoluteDirs(shellenv.ExpandedPath())
 	program, err := lookPathFn(argv[0], searchPath)

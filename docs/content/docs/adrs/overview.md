@@ -52,7 +52,7 @@ All paths are under `projects/arcanum/`.
 
 ## A dashboard request
 
-The browser loads the embedded page from the server, which puts a token, generated at each start, into it. Every request must pass a `Host` check, and calls to `/api` (except `/api/health` and `/api/version`) and `/ws/*` must carry the token. The router hands the call to a handler in `internal/server`, which reads the configuration and calls the package that does the work, usually `internal/git`, and returns JSON. Changes made in the background, such as a scheduled sync, are published on the notification bus and pushed over `/ws/notifications`, so open views refetch. Events sent while that socket is down are lost, so when it reconnects every open view that updates live, and the notification list, refetches once. The terminal is a separate WebSocket, `/ws/terminal`, bridged to a login shell in the repository.
+The browser loads the embedded page from the server, which puts a token, generated at each start, into it. Every request must pass a `Host` check, and calls to `/api` (except `/api/health` and `/api/version`) and `/ws/*` must carry the token. The router hands the call to a handler in `internal/server`, which reads the configuration and calls the package that does the work, usually `internal/git`, and returns JSON. Changes made in the background, such as a scheduled sync, are published on the notification bus and pushed over `/ws/notifications`, so open views refetch. Events sent while that socket is down are lost, so when it reconnects every open view that updates live, and the notification list, refetches once. The terminal is a separate WebSocket, `/ws/terminal`, bridged to a login shell in the repository. That of an agent session is bridged to the background job that holds it.
 
 The CLI takes the shorter path: `arc status` loads the configuration, calls `internal/git` for each repository and prints a table.
 
@@ -88,5 +88,6 @@ The dashboard is React and TypeScript, styled with Tailwind CSS and built with V
 | [033](../../adrs/033-setup-installs-from-the-daemon/) | Arcanum installs three parts of the setup itself: a request names only the row, and what runs is what was previewed |
 | [034](../../adrs/034-background-passes-without-tools/) | An agent that works on an instruction file in the background has no tools and can only answer with a proposal |
 | [035](../../adrs/035-background-jobs-on-pueue/) | Background jobs run outside the daemon, on Arcanum's own pueue |
+| [036](../../adrs/036-agent-sessions-hosted-in-jobs/) | An agent session runs in a job, which holds its terminal, and outlives the page and the daemon |
 
 The [full list](../../adrs/) has the rest.

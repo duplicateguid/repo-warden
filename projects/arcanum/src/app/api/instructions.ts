@@ -1,9 +1,17 @@
 import { request } from './request';
-import type { ApplyInstructionProposalRequest } from './generated/instructions';
+import type {
+  ApplyInstructionProposalRequest,
+  FixInstructionFindingRequest,
+  InstructionPassRequest,
+} from './generated/instructions';
 import type { EditorResponse } from './types/editor';
 import type {
   InstructionFileContent,
+  InstructionFixKind,
+  InstructionFixProposal,
+  InstructionPassResponse,
   InstructionProposalDetail,
+  InstructionProposalList,
   InstructionSetupInstall,
   InstructionSetupPreview,
   InstructionSetupRow,
@@ -13,6 +21,9 @@ import type {
 const INSTRUCTIONS_PATH = '/instructions';
 const filePath = (id: string) => `${INSTRUCTIONS_PATH}/files/${encodeURIComponent(id)}`;
 const setupPath = (id: string, action: string) => `${INSTRUCTIONS_PATH}/setup/${encodeURIComponent(id)}/${action}`;
+const PASSES_PATH = `${INSTRUCTIONS_PATH}/passes`;
+const CURRENT_PASS_PATH = `${PASSES_PATH}/current`;
+const fixPath = (id: string) => `${INSTRUCTIONS_PATH}/findings/${encodeURIComponent(id)}/fix`;
 const proposalPath = (id: string) => `${INSTRUCTIONS_PATH}/proposals/${encodeURIComponent(id)}`;
 // The one way a proposal is applied. The server compares the body as written.
 const APPLY_BODY: ApplyInstructionProposalRequest = { mode: 'write' };
@@ -51,6 +62,33 @@ export const instructionsApi = {
   /** Read the files again and return what is there. */
   refreshInstructions(): Promise<InstructionsReport> {
     return request<InstructionsReport>(`${INSTRUCTIONS_PATH}/refresh`, { method: 'POST' });
+  },
+
+  /** Start the pass that shortens one file. It does not wait for it. */
+  startInstructionPass(fileId: string): Promise<InstructionPassResponse> {
+    const body: InstructionPassRequest = { kind: 'tighten', fileId };
+    return request<InstructionPassResponse>(PASSES_PATH, { method: 'POST', body: JSON.stringify(body) });
+  },
+
+  /** The pass that runs, or else the last one; none when there is neither. */
+  getInstructionPass(): Promise<InstructionPassResponse> {
+    return request<InstructionPassResponse>(CURRENT_PASS_PATH);
+  },
+
+  /** Stop the running pass. */
+  cancelInstructionPass(): Promise<InstructionPassResponse> {
+    return request<InstructionPassResponse>(`${CURRENT_PASS_PATH}/cancel`, { method: 'POST' });
+  },
+
+  /** Make the proposal that fixes a finding with no agent. Nothing is written. */
+  fixInstructionFinding(findingId: string, fix: InstructionFixKind): Promise<InstructionFixProposal> {
+    const body: FixInstructionFindingRequest = { fix };
+    return request<InstructionFixProposal>(fixPath(findingId), { method: 'POST', body: JSON.stringify(body) });
+  },
+
+  /** The stored proposals, newest first, and those whose undo was lost. */
+  listInstructionProposals(): Promise<InstructionProposalList> {
+    return request<InstructionProposalList>(`${INSTRUCTIONS_PATH}/proposals`);
   },
 
   /** A proposal with its diffs and risks, as the files are now. */

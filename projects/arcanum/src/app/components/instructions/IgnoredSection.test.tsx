@@ -1,3 +1,4 @@
+import { idleActions } from './passFixtures';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -146,6 +147,7 @@ describe('the ignored section of the pane', () => {
         onOpenFile={vi.fn()}
         ignoredOpen={ignoredOpen}
         onToggleIgnored={onToggleIgnored}
+        actions={idleActions()}
         className=""
       />,
     );

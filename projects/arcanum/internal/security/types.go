@@ -22,6 +22,12 @@ type FixJobState struct {
 	// AgentCLI is the AI CLI that ran the fix step, kept so a resumed job
 	// credits the tool that actually produced the changes.
 	AgentCLI string `json:"agentCli,omitempty"`
+	// JobID is the background job that runs the fix, or ran it. It is empty for a
+	// fix that ran in the daemon.
+	JobID string `json:"jobId,omitempty"`
+	// OutputBefore is how many lines of Output are of the runs before that of the
+	// job, which the job's own output does not have.
+	OutputBefore int `json:"outputBefore,omitempty"`
 }
 
 // Severity represents a vulnerability severity level.

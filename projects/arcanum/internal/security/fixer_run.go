@@ -250,6 +250,7 @@ func (f *Fixer) fix(
 	job.repoPath = repoPath
 	job.worktree = worktreePath
 	job.branchName = branchName
+	job.baseBranch = branch
 	job.cves = cves
 	job.mu.Unlock()
 
@@ -291,17 +292,23 @@ func (f *Fixer) executeStepsFrom(job *FixJob, repoID string, steps []fixStep, fr
 		job.AppendOutput(fmt.Sprintf("▶ Step %d: %s", stepNum, step.message))
 		f.persistFixState(job, repoID)
 
-		if step.fn == nil {
-			continue
+		err := job.runStep(stepNum, step)
+		if errors.Is(err, errNothingChanged) {
+			f.completeJob(job, repoID, len(steps)+1, fmt.Sprintf("✅ Fix ended: %v", err))
+			return
 		}
-		if err := step.fn(); err != nil {
+		if err != nil {
 			f.failJob(job, repoID, stepNum, err)
 			return
 		}
 	}
+	f.completeJob(job, repoID, len(steps)+1, "✅ Fix complete")
+}
 
-	f.setFixJobStatus(job, FixDone, len(steps)+1)
-	job.AppendOutput("✅ Fix complete")
+// completeJob ends a job that did not fail, with a last line of output.
+func (f *Fixer) completeJob(job *FixJob, repoID string, step int, line string) {
+	f.setFixJobStatus(job, FixDone, step)
+	job.AppendOutput(line)
 	f.persistFixState(job, repoID)
 	f.emitFixCompleteEvent(job, repoID)
 }
@@ -329,6 +336,8 @@ func (f *Fixer) persistFixState(job *FixJob, repoID string) {
 		BranchName:   job.branchName,
 		CVEs:         job.cves,
 		AgentCLI:     string(job.agentCLI),
+		JobID:        job.jobID,
+		OutputBefore: job.outputBefore,
 	}
 	copy(state.Output, job.output)
 	job.mu.Unlock()
@@ -351,6 +360,9 @@ func (f *Fixer) failJob(job *FixJob, repoID string, step int, err error) {
 	if f.work.Context().Err() != nil {
 		err = fmt.Errorf("%w: %w", errRestarting, err)
 	}
+	if job.host != nil {
+		err = job.host.Explain(err)
+	}
 	job.mu.Lock()
 	job.status = FixFailed
 	job.err = err.Error()
@@ -363,7 +375,9 @@ func (f *Fixer) failJob(job *FixJob, repoID string, step int, err error) {
 		job.AppendOutput("You can inspect or manually fix issues there, then use 'Resume' to continue.")
 	}
 	f.persistFixState(job, repoID)
-	f.log("fix failed for %s at step %d: %v", repoID, step, err)
+	if job.host == nil { // a background job has it in its output already
+		f.log("fix failed for %s at step %d: %v", repoID, step, err)
+	}
 	f.emitFixFailedEvent(repoID, err.Error())
 }
 

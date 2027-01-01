@@ -6,9 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"time"
-
-	"udit.ca/arcanum/internal/agentcli"
 )
 
 // ResumeFixAsync resumes a previously failed fix from the step that failed.
@@ -23,39 +20,15 @@ func (f *Fixer) ResumeFixAsync(
 		f.FixAsync(repoID, repoPath, branch, cves)
 		return
 	}
-	// Use saved CVEs if the caller didn't provide new ones.
-	if len(cves) == 0 {
-		cves = state.CVEs
-	}
-	params := fixResumeParams{
-		repoID:       repoID,
-		repoPath:     repoPath,
-		branch:       branch,
-		worktreePath: state.WorktreePath,
-		branchName:   state.BranchName,
-		cves:         cves,
-		// The step that failed.
-		resumeStep: max(state.Step, 1),
-	}
+	params := resumeParams(state, repoID, repoPath, branch, cves)
 
 	job, ok := f.claimFixSlot(repoID, "skipping resume")
 	if !ok {
 		return
 	}
 
-	job.mu.Lock()
-	job.repoPath = repoPath
-	job.worktree = params.worktreePath
-	job.branchName = params.branchName
-	job.cves = cves
-	job.agentCLI = agentcli.CLI(state.AgentCLI)
-	// Whatever reads or saves the job before its run gets to that step, such as
-	// a cancellation during the ownership check, must say where to resume.
-	// Saved at step 1, the next resume would replace the worktree.
-	job.step = params.resumeStep
-	// Restore previous output so the user sees the full history.
-	job.output = append(state.Output, fmt.Sprintf("[%s] ▶ Resuming from step %d", time.Now().Format("15:04:05"), params.resumeStep))
-	job.mu.Unlock()
+	job.goOnFrom(state, params)
+	job.AppendOutput(resumingLine(params.resumeStep))
 
 	f.startRun(job, repoID, "security fix resume", func(ctx context.Context) {
 		f.resumeOrStartFresh(ctx, job, params)
@@ -140,6 +113,7 @@ func (f *Fixer) fixResume(ctx context.Context, job *FixJob, params fixResumePara
 	branch := params.branch
 	worktreePath := params.worktreePath
 	branchName := params.branchName
+	job.setBaseBranch(branch)
 	cves := params.cves
 	defer f.scheduleActiveJobCleanup(repoID, job)
 

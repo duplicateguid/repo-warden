@@ -36,7 +36,7 @@ Chosen option: **wait, then stop**, for signals and for updates alike. `server.S
 | Stop everything that still runs, [background jobs](../035-background-jobs-on-pueue/) apart. Wait for syncs, scans and fixes to clean up | 30 s |
 | Wait for requests, with the commands they run, and other background work. Close terminals and files | 15 s |
 
-- Only what holds a repository gets time to finish: being cut off is what harms it, and it is short. A scan or a fix can take an hour, and can be started again.
+- Only what holds a repository gets time to finish: being cut off is what harms it, and it is short. A scan, or a fix that is not a background job, can take an hour, and can be started again.
 - A second signal skips the wait for what holds a repository. A third ends the process.
 - After an update the daemon drains first and then asks systemd for the restart, without waiting for the answer to take effect: systemd waits for the daemon to end, so the daemon must not wait for systemd. If the restart does not come, the daemon exits with an error, on which systemd starts it again.
 - The unit has `KillMode=mixed`, so only the daemon is asked to stop, and a `TimeoutStopSec` made from the limits above plus a margin.

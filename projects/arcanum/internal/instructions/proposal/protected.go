@@ -26,7 +26,8 @@ var protectedTrees = slices.Concat(otherDirs, []string{
 
 // protected refuses the file real, which has no links in it, if a tool's
 // directory has it as something else than an instruction file: by being in that
-// directory, or by a link from one of protectedTrees.
+// directory, or by a link from one of protectedTrees. It also refuses what the
+// repository that holds the file has so, by protectedInProject.
 func (a *area) protected(real string) error {
 	for _, dir := range a.tools {
 		if rel, ok := below(dir.root, real); ok && !isInstructionPath(filepath.Join(dir.name, rel)) {
@@ -38,9 +39,12 @@ func (a *area) protected(real string) error {
 		return err
 	}
 	for _, target := range targets {
-		if _, in := below(target, real); in || target == real {
+		if within(target, real) {
 			return refused("%s is linked from a protected directory of a tool", a.env.Display(real))
 		}
+	}
+	if repo, tracked := a.checkoutOf(real); tracked {
+		return a.protectedInProject(repo.root, real)
 	}
 	return nil
 }

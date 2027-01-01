@@ -64,6 +64,8 @@ type area struct {
 	// targets are those of linkedTargets, once targetsRead.
 	targets     []string
 	targetsRead bool
+	// projects are those of projectLinks, by the root of the repository.
+	projects map[string]projectLinks
 }
 
 func (e Env) area() *area {

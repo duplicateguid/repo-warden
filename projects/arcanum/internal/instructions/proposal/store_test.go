@@ -34,7 +34,6 @@ func TestGetOfABadID(t *testing.T) {
 }
 
 func TestDiscard(t *testing.T) {
-	t.Skip("deferred: instructions-ux")
 	f := newFixture(t)
 	p := f.create("", creation(PlaceClaudeMemory, ""))
 	d, err := f.store.Discard(p.ID)
@@ -42,11 +41,12 @@ func TestDiscard(t *testing.T) {
 		t.Fatalf("discard: %+v, %v", d, err)
 	}
 	for _, step := range []func() error{
+		func() error { _, err := f.store.Get(p.ID); return err },
 		func() error { _, err := f.store.Discard(p.ID); return err },
 		func() error { _, err := f.store.Apply(p.ID, f.env()); return err },
 		func() error { _, err := f.store.Undo(p.ID, f.env()); return err },
 	} {
-		wantErr(t, step(), ErrStatus)
+		wantErr(t, step(), ErrNotFound)
 	}
 	f.holds(".claude/CLAUDE.md", "")
 }

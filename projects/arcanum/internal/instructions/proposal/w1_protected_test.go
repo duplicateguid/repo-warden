@@ -43,12 +43,15 @@ func (f *fixture) listedAs(env Env, repoID, rel string) {
 // allowed sets the files up so that it is, and forbid then makes it protected.
 func refusedEverywhere(t *testing.T, f *fixture, repoID, rel string, env func() Env, forbid func()) {
 	t.Helper()
-	open, err := f.store.Create(draft(repoID, f.change(rel, newText)), env())
-	f.must(err)
 	applied, err := f.store.Create(draft(repoID, f.change(rel, newText)), env())
 	f.must(err)
+	// One proposal waits for a file, and none once it is written, so the store is
+	// given the second one as it would keep it.
+	open := applied
+	open.ID = newID()
 	_, err = f.store.Apply(applied.ID, env())
 	f.must(err)
+	f.must(f.store.save(&open))
 
 	forbid()
 	_, err = f.store.Undo(applied.ID, env())
@@ -70,7 +73,6 @@ func refusedEverywhere(t *testing.T, f *fixture, repoID, rel string, env func() 
 // A repository whose root is inside a tool's directory: the file is an ordinary
 // one of the repository until the directory is the tool's.
 func TestW1_ARepositoryInsideAToolsDirectory(t *testing.T) {
-	t.Skip("deferred: instructions-ux")
 	tests := []struct{ name, tool, repo, file string }{
 		{"agents", ".claude", "agents", "reviewer.md"},
 		{"commands", ".claude", "commands", "deploy.md"},
@@ -171,7 +173,6 @@ func TestW1_ProtectedDirectories_Spellings(t *testing.T) {
 // A protected directory of a tool's directory, or a part of one, that is a link
 // into a repository.
 func TestW1_ProtectedDirectoriesLinkedIntoARepository(t *testing.T) {
-	t.Skip("deferred: instructions-ux")
 	tests := []struct {
 		name, link, target, file string
 	}{

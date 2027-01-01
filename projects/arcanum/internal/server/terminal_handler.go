@@ -26,20 +26,8 @@ const (
 	errInputOverflow = "the session was ended: too much input waited for a program that does not read it"
 )
 
-type wsMessage struct {
-	Type string          `json:"type"`
-	Data json.RawMessage `json:"data,omitempty"`
-}
-
-type resizeData struct {
-	Cols uint16 `json:"cols"`
-	Rows uint16 `json:"rows"`
-}
-
-// resizer is satisfied by terminal.Session (avoids tight coupling in control handler).
-type resizer interface {
-	Resize(cols, rows uint16) error
-}
+// wsMessage is a control message of a terminal's socket.
+type wsMessage = terminal.Message
 
 func (s *Server) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 	if s.terminals == nil {
@@ -78,17 +66,17 @@ func (s *Server) serveTerminal(w http.ResponseWriter, r *http.Request, start fun
 		return nil
 	}
 	defer func() { _ = conn.Close() }()
-	conn.SetReadLimit(maxInputMessage)
+	conn.SetReadLimit(terminal.MaxInputMessage)
 
 	sess, err := start()
 	if err != nil {
-		_ = conn.WriteJSON(errorMessage(err.Error()))
+		_ = conn.WriteJSON(terminal.ErrorMessage(err.Error()))
 		return nil
 	}
 	defer s.terminals.Remove(sess.ID)
 
 	// Send session ID to client
-	_ = conn.WriteJSON(wsMessage{Type: "session", Data: json.RawMessage(fmt.Sprintf(`"%s"`, sess.ID))})
+	_ = conn.WriteJSON(terminal.TextMessage(terminal.MessageSession, sess.ID))
 
 	// PTY stdout → WebSocket
 	var overflowed atomic.Bool
@@ -99,25 +87,20 @@ func (s *Server) serveTerminal(w http.ResponseWriter, r *http.Request, start fun
 	}()
 
 	// WebSocket → PTY stdin (or control messages)
-	input := startInput(sess)
-	grace := inputDrainGrace
+	input := terminal.StartInput(sess)
+	grace := terminal.InputDrainGrace
 	if !s.wsTopty(sess, conn, input) {
 		overflowed.Store(true)
 		grace = 0
 	}
-	input.finish(grace)
+	input.Finish(grace)
 	// Closing the session ends a write that the program does not take.
 	s.terminals.Remove(sess.ID)
-	input.wait()
+	input.Wait()
 	if overflowed.Load() {
 		closeOverflowed(conn, sent)
 	}
 	return sess
-}
-
-func errorMessage(text string) wsMessage {
-	data, _ := json.Marshal(text)
-	return wsMessage{Type: jsonKeyError, Data: data}
 }
 
 // ptyToWS sends the terminal's output, and once it ends the last message: that
@@ -132,9 +115,9 @@ func (s *Server) ptyToWS(sess interface{ Read([]byte) (int, error) }, conn *webs
 			}
 		}
 		if readErr != nil {
-			last := wsMessage{Type: "exit"}
+			last := wsMessage{Type: terminal.MessageExit}
 			if overflowed.Load() {
-				last = errorMessage(errInputOverflow)
+				last = terminal.ErrorMessage(errInputOverflow)
 			}
 			_ = conn.WriteJSON(last)
 			return
@@ -165,7 +148,7 @@ func closeOverflowed(conn *websocket.Conn, sent <-chan struct{}) {
 
 // wsTopty passes what the socket sends to the terminal, until the socket closes.
 // It returns false if it stopped because too much input waits.
-func (s *Server) wsTopty(sess resizer, conn *websocket.Conn, input *inputQueue) bool {
+func (s *Server) wsTopty(sess terminal.Resizer, conn *websocket.Conn, input *terminal.Input) bool {
 	for {
 		msgType, msg, readErr := conn.ReadMessage()
 		if readErr != nil {
@@ -176,26 +159,14 @@ func (s *Server) wsTopty(sess resizer, conn *websocket.Conn, input *inputQueue) 
 		case websocket.TextMessage:
 			var m wsMessage
 			if json.Unmarshal(msg, &m) == nil {
-				handleWSControl(sess, &m)
+				terminal.HandleControl(sess, &m)
 			}
 		case websocket.BinaryMessage:
-			if !input.add(msg) {
+			if !input.Add(msg) {
 				return false
 			}
 		default:
 			// Ignore other message types
 		}
-	}
-}
-
-func handleWSControl(sess resizer, m *wsMessage) {
-	switch m.Type {
-	case "resize":
-		var rd resizeData
-		if json.Unmarshal(m.Data, &rd) == nil && rd.Cols > 0 && rd.Rows > 0 {
-			_ = sess.Resize(rd.Cols, rd.Rows)
-		}
-	default:
-		// Unknown message type — ignore
 	}
 }

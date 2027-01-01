@@ -7,7 +7,6 @@ import (
 )
 
 func TestListIsNewestFirstAndSeesChanges(t *testing.T) {
-	t.Skip("deferred: instructions-ux")
 	f := newFixture(t)
 	if list, err := f.store.List(f.env()); err != nil || list == nil || len(list) != 0 {
 		t.Errorf("list = %#v, %v, want an empty one", list, err)
@@ -30,8 +29,8 @@ func TestListIsNewestFirstAndSeesChanges(t *testing.T) {
 	f.must(err)
 	list, err := f.store.List(f.env())
 	f.must(err)
-	if list[1].Status != StatusDiscarded {
-		t.Errorf("status = %s", list[1].Status)
+	if len(list) != 1 || list[0].ID != second.ID {
+		t.Errorf("list = %+v, want only the one that waits", list)
 	}
 }
 

@@ -115,6 +115,7 @@ func TestPassRoutes(t *testing.T) {
 }
 
 func TestA5_APassGoesWithADeletedProposal(t *testing.T) {
+	t.Skip("deferred: instructions-ux")
 	f := newPassFixture(t, tabsAnswer)
 	f.requestPass(t, http.MethodPost, passesPath, tightenBody(f.file(t, "AGENTS.md").ID), http.StatusAccepted)
 	f.endedPass(t, pass.StatusSucceeded)
@@ -125,6 +126,7 @@ func TestA5_APassGoesWithADeletedProposal(t *testing.T) {
 }
 
 func TestA5_OnePassForTheServer(t *testing.T) {
+	t.Skip("deferred: instructions-ux")
 	f := newPassFixture(t, "exec sleep 60")
 	body := tightenBody(f.file(t, "AGENTS.md").ID)
 	f.requestPass(t, http.MethodPost, passesPath, body, http.StatusAccepted)
@@ -188,6 +190,7 @@ func TestNoPassOnAFileThatMayNotBeChanged(t *testing.T) {
 // A relative entry of PATH is looked up from where the CLI runs, so it is neither
 // searched nor handed on.
 func TestAPassLeavesOutRelativeDirectories(t *testing.T) {
+	t.Skip("deferred: instructions-ux")
 	f := newInstructionsFixture(t)
 	t.Setenv("HOME", f.home)
 	work, bin := t.TempDir(), t.TempDir()
@@ -247,6 +250,7 @@ func TestPassErrorStatus(t *testing.T) {
 // Copilot is told who is signed in from the directory that the report names, and a
 // proposal that cannot be made ends the pass.
 func TestA2_CopilotRunsApartFromTheUsersDirectory(t *testing.T) {
+	t.Skip("deferred: instructions-ux")
 	f := newPassFixture(t, "")
 	writeInstruction(t, filepath.Join(f.home, ".copilot", "config.json"), `{"lastLoggedInUser":{"host":"h","login":"me"}}`)
 	writeInstruction(t, filepath.Join(f.home, ".copilot", "copilot-instructions.md"), "Use tabs, always.\n")

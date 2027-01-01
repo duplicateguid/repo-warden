@@ -172,16 +172,42 @@ func (c *collector) listFiles() []File {
 		}
 	}
 	files := make([]File, 0, len(c.files))
+	checkouts := map[string]string{}
 	for id, file := range c.files {
 		if file.Loads == "" {
 			file.Loads, file.unowned, file.readable = LoadsImport, true, served[id]
 		}
+		file.RealRepoID = c.realRepoID(file, checkouts)
 		files = append(files, *file)
 	}
 	slices.SortFunc(files, func(a, b File) int {
 		return cmp.Or(strings.Compare(a.RepoID, b.RepoID), strings.Compare(a.path, b.path))
 	})
 	return files
+}
+
+// realRepoID is File.RealRepoID. checkouts keeps the repository that each
+// directory is in.
+func (c *collector) realRepoID(file *File, checkouts map[string]string) string {
+	if file.resolved == "" {
+		return ""
+	}
+	dir := filepath.Dir(file.resolved)
+	id, known := checkouts[dir]
+	if !known {
+		held := ""
+		for _, root := range c.roots {
+			if _, ok := within(root, dir); ok && len(root) > len(held) {
+				held = root
+			}
+		}
+		id = c.rootIDs[held]
+		checkouts[dir] = id
+	}
+	if id == file.RepoID {
+		return ""
+	}
+	return id
 }
 
 // tell writes the view of the file's owner to the report's record of it.

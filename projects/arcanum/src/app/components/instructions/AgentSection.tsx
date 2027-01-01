@@ -12,26 +12,33 @@ export const AGENT_NOTE =
 
 const BUTTON = accentAction('purple', 'sm');
 
-/** What an agent can be started for, by what the repository has. */
-function kindsFor(repo: InstructionRepo, findings: ReadonlyArray<InstructionFinding>): InstructionAgentSessionKind[] {
+/** What an agent is started for, by what the repository has; nothing where it has nothing. */
+function kindFor(repo: InstructionRepo, findings: ReadonlyArray<InstructionFinding>): InstructionAgentSessionKind | null {
   const has = (kind: InstructionFinding['kind']) => findings.some((finding) => finding.kind === kind);
-  const kinds: InstructionAgentSessionKind[] = [];
-  if (has('missing')) kinds.push('draft');
-  if (has('drift')) kinds.push('shared_source');
-  if (repo.fileIds.length > 0 || findings.length > 0) kinds.push('work');
-  return kinds;
+  if (has('missing')) return 'draft';
+  if (has('drift')) return 'shared_source';
+  return repo.fileIds.length > 0 || findings.length > 0 ? 'work' : null;
 }
+
+/** Said on the button: starting a session deletes the drafts that wait there. */
+export const discardsText = (drafts: number) => `Discards ${drafts} ${drafts === 1 ? 'draft' : 'drafts'}`;
 
 export function AgentSection({
   report,
   repo,
   findings,
   agent,
+  drafts = 0,
+  blocked = '',
 }: Readonly<{
   report: InstructionsReport;
   repo: InstructionRepo;
   findings: ReadonlyArray<InstructionFinding>;
   agent: AgentSessionControl;
+  /** How many drafts wait in the repository. */
+  drafts?: number;
+  /** Why no session can start here now, or nothing. */
+  blocked?: string;
 }>) {
   const { session } = agent;
   const open = isOpen(session);
@@ -49,24 +56,22 @@ export function AgentSection({
       </PaneSection>
     );
   }
-  const kinds = kindsFor(repo, findings);
-  if (kinds.length === 0) return null;
+  const kind = kindFor(repo, findings);
+  if (!kind) return null;
+  const reason = blocked || (open ? AGENT_OPEN_REASON : '');
   return (
     <PaneSection title="Agent">
-      <div className="flex flex-wrap gap-1.5">
-        {kinds.map((kind) => (
-          <button
-            key={kind}
-            type="button"
-            className={BUTTON}
-            disabled={open}
-            title={open ? AGENT_OPEN_REASON : undefined}
-            onClick={() => agent.start(repo.repoId, kind, report.activeTool)}
-          >
-            {AGENT_SESSION_LABELS[kind]}
-          </button>
-        ))}
-      </div>
+      <button
+        type="button"
+        className={BUTTON}
+        disabled={reason !== ''}
+        title={reason || undefined}
+        onClick={() => agent.start(repo.repoId, kind, report.activeTool)}
+      >
+        {AGENT_SESSION_LABELS[kind]}
+        {drafts > 0 && ` · ${discardsText(drafts)}`}
+      </button>
+      {blocked && <p className="mt-1 text-[var(--arc-text-muted)]">{blocked}</p>}
     </PaneSection>
   );
 }

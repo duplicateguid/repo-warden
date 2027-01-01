@@ -49,7 +49,7 @@ const url = () => screen.getByTestId('search').textContent;
 describe('InstructionsTab', () => {
   beforeEach(() => {
     vi.spyOn(api, 'getInstructionPass').mockResolvedValue({});
-    vi.spyOn(api, 'listInstructionProposals').mockResolvedValue({ proposals: [], undoLost: [], dropped: [] });
+    vi.spyOn(api, 'listInstructionProposals').mockResolvedValue({ proposals: [], undoLost: [], dropped: [], agentRepoIds: [] });
   });
 
   const headline = () => screen.getByText(/of your instructions start every/).closest('p');

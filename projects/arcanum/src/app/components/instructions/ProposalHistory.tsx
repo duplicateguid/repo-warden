@@ -6,6 +6,7 @@ import { useState } from 'react';
 import type { InstructionProposal, InstructionProposalLostUndo } from '../../api/client';
 import { accentAction } from '../../lib/controls';
 import { formatRelativeTime } from '../../lib/relativeTime';
+import { atWorkReason } from './agentAtWork';
 import { Visible } from './hiddenText';
 import type { RepoNames } from './instructionRows';
 import { LIST_HEADING, MUTED, ProposalRow } from './ProposalRow';
@@ -44,12 +45,14 @@ export interface ProposalHistoryProps {
   repos: RepoNames;
   proposals: InstructionProposal[];
   undoLost: InstructionProposalLostUndo[];
+  /** The repositories that an agent session works in, where nothing is undone. */
+  agentRepoIds?: ReadonlyArray<string>;
   onOpen: (proposal: InstructionProposal) => void;
   onUndo: (proposal: InstructionProposal) => void;
 }
 
 /** Left out while nothing was applied. */
-export function ProposalHistory({ repos, proposals, undoLost, onOpen, onUndo }: Readonly<ProposalHistoryProps>) {
+export function ProposalHistory({ repos, proposals, undoLost, agentRepoIds = [], onOpen, onUndo }: Readonly<ProposalHistoryProps>) {
   const [open, setOpen] = useState(false);
   const past = proposals.filter(isPast).sort(latestFirst);
   if (past.length === 0 && undoLost.length === 0) return null;
@@ -73,7 +76,13 @@ export function ProposalHistory({ repos, proposals, undoLost, onOpen, onUndo }: 
                 action={
                   <span className="flex gap-1.5">
                     {proposal.undoable && (
-                      <button type="button" className={accentAction('purple', 'sm')} onClick={() => onUndo(proposal)}>
+                      <button
+                        type="button"
+                        className={accentAction('purple', 'sm')}
+                        disabled={atWorkReason(agentRepoIds, proposal) !== ''}
+                        title={atWorkReason(agentRepoIds, proposal) || undefined}
+                        onClick={() => onUndo(proposal)}
+                      >
                         {UNDO_LABEL}
                       </button>
                     )}

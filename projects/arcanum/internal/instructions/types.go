@@ -97,6 +97,10 @@ type File struct {
 	// LinkTarget is set when the file is a symlink, or is reached through one:
 	// it is the file an edit really changes, with "~" for the home, to be shown.
 	LinkTarget string `json:"linkTarget"`
+	// RealRepoID is the tracked repository whose checkout an edit changes, when it
+	// is another one than RepoID: a file of the user's own has one where it, or the
+	// directory it is in, is a link into a repository. It is empty otherwise.
+	RealRepoID string `json:"realRepoId,omitempty"`
 
 	path     string
 	resolved string

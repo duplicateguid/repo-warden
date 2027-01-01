@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type InstructionProposalList } from '../../api/client';
+import { useVisibleInterval } from '../../hooks/useVisibleInterval';
 import { errorMessage } from '../../lib/errorMessage';
 
 export interface ProposalsState extends InstructionProposalList {
@@ -10,10 +11,17 @@ export interface ProposalsState extends InstructionProposalList {
   dismissDropped: (id: string) => void;
 }
 
-const NOTHING: InstructionProposalList = { proposals: [], undoLost: [], dropped: [] };
+const NOTHING: InstructionProposalList = { proposals: [], undoLost: [], dropped: [], agentRepoIds: [] };
 
-/** The listed proposals, read when first shown and on each return to the window. */
-export function useProposals(): ProposalsState {
+/** No event says that an agent session started or ended, in this window or another. */
+export const AGENT_POLL_MS = 2000;
+
+/**
+ * The listed proposals, read when first shown and on each return to the window,
+ * and again and again while an agent session is open: `watched`, here, or as the
+ * list says.
+ */
+export function useProposals(watched = false): ProposalsState {
   const [list, setList] = useState(NOTHING);
   const [error, setError] = useState('');
   // Only the answer to the latest read counts.
@@ -38,6 +46,8 @@ export function useProposals(): ProposalsState {
     window.addEventListener('focus', reload);
     return () => window.removeEventListener('focus', reload);
   }, [reload]);
+
+  useVisibleInterval(reload, AGENT_POLL_MS, watched || list.agentRepoIds.length > 0);
 
   const dismissDropped = useCallback(
     (id: string) => {

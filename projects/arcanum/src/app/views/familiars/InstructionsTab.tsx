@@ -96,8 +96,8 @@ export function InstructionsTab({
   // Findings that concern only the other tool are shown nowhere on the tab.
   const data = useMemo(() => report && activeReport(report), [report]);
   const openFile = useCallback((id: string) => set({ file: id }), [set]);
-  const flow = useProposalFlow(data, repos, params, refresh);
-  const { proposals, passes } = flow;
+  const flow = useProposalFlow(data, repos, params, refresh, agent.session);
+  const { proposals, passes, agentRepoIds } = flow;
   const watchEditor = useRefreshOnReturn(refresh);
 
   if (!data) return <NoReport loading={loading} error={error} onRetry={reload} />;
@@ -141,6 +141,7 @@ export function InstructionsTab({
               repos={repos}
               proposals={proposals.proposals}
               undoLost={proposals.undoLost}
+              agentRepoIds={agentRepoIds}
               onOpen={flow.open}
               onUndo={flow.undo}
             />
@@ -152,7 +153,7 @@ export function InstructionsTab({
             onOpenFile={openFile}
             ignoredOpen={ignored}
             onToggleIgnored={toggleIgnored}
-            actions={{ pass: passes, fix: flow.fix, agent }}
+            actions={{ pass: passes, fix: flow.fix, agent, agentRepoIds, proposals: proposals.proposals }}
             className={PANE_CLASS}
           />
         </div>
@@ -163,6 +164,7 @@ export function InstructionsTab({
         proposalId={proposal}
         findings={data.findings}
         repos={repos}
+        agentRepoIds={agentRepoIds}
         onClose={flow.close}
         onChanged={flow.changed}
         onDone={flow.done}

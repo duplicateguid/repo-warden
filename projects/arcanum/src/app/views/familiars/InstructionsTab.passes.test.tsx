@@ -55,7 +55,7 @@ describe('InstructionsTab proposals and passes', () => {
   const start = vi.spyOn(api, 'startInstructionPass');
   beforeEach(() => {
     vi.spyOn(api, 'getInstructionPass').mockResolvedValue({});
-    list.mockReset().mockResolvedValue({ proposals: [proposalFixture()], undoLost: [], dropped: [] });
+    list.mockReset().mockResolvedValue({ proposals: [proposalFixture()], undoLost: [], dropped: [], agentRepoIds: [] });
     fix.mockReset().mockResolvedValue({ proposalId: 'new' });
     start.mockReset().mockResolvedValue({ pass: passFixture() });
   });

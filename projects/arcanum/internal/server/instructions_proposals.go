@@ -102,9 +102,15 @@ func (s *Server) handleGetProposal(w http.ResponseWriter, r *http.Request) {
 // nothing else. It is compared as it is written, since decoding it would take a
 // key in another case, or one that comes twice, for the one it knows.
 func approves(body []byte) bool {
-	want, err := json.Marshal(applyProposalRequest{Mode: proposalWrite})
+	return isRequest(body, applyProposalRequest{Mode: proposalWrite})
+}
+
+// isRequest reports whether body is exactly the request want, white space
+// aside.
+func isRequest(body []byte, want any) bool {
+	wanted, err := json.Marshal(want)
 	var got bytes.Buffer
-	return err == nil && json.Compact(&got, body) == nil && bytes.Equal(got.Bytes(), want)
+	return err == nil && json.Compact(&got, body) == nil && bytes.Equal(got.Bytes(), wanted)
 }
 
 // handleApplyProposal writes the files of a proposal the user approved.
@@ -160,7 +166,7 @@ func writeProposalError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, proposal.ErrDamaged):
 		// Whatever is wrong with it, the request is not to blame.
-	case errors.Is(err, proposal.ErrNotFound):
+	case errors.Is(err, proposal.ErrNotFound), errors.Is(err, proposal.ErrNoFinding):
 		status = http.StatusNotFound
 	case errors.Is(err, repolock.ErrClosed):
 		status = http.StatusServiceUnavailable

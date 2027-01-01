@@ -101,6 +101,7 @@ func (s *Server) registerAPIRoutes(r chi.Router) {
 			r.Get(routeSetupStatus, s.handleSetupStatus)
 			r.Get(routeInstructionFile, s.handleGetInstructionFile)
 			r.Post(routeInstructionFile+"/open", s.handleOpenInstructionFile)
+			r.Post(routeInstructionFix, s.handleFixInstructionFinding)
 			r.Get(routeInstructionProposals, s.handleListProposals)
 			r.Get(routeInstructionProposal, s.handleGetProposal)
 			r.Post(routeInstructionProposal+"/apply", s.handleApplyProposal)

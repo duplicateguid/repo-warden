@@ -50,7 +50,8 @@ func (s *Server) handleJobChanged(w http.ResponseWriter, r *http.Request) {
 // jobEndEvent is the event that the end of a job raises, or empty for none. A
 // job that was cancelled raises none: the user asked for that. A command and a
 // cantrip that ran long are worth saying, and a cantrip also when it did not
-// succeed; a job of any other kind always is.
+// succeed. A fix has events of its own, and a job of any other kind is always
+// worth saying.
 func jobEndEvent(kind jobs.Kind, state jobs.State, ran time.Duration) notification.EventType {
 	if state == jobs.StateCancelled {
 		return ""
@@ -69,7 +70,10 @@ func jobEndEvent(kind jobs.Kind, state jobs.State, ran time.Duration) notificati
 	case jobs.KindSession:
 		// Said however it ended.
 	case jobs.KindFix:
-		// Said however it ended.
+		if state == jobs.StateDone {
+			return notification.EventSecurityFixComplete
+		}
+		return notification.EventSecurityFixFailed
 	}
 	return notification.EventJobEnded
 }
@@ -97,6 +101,8 @@ func (s *Server) publishJobEnded(job jobs.Job) {
 	case notification.EventCommandComplete:
 		// The label of a command job is the command.
 		s.emitCommandCompleteEvent(job.Label, job.RepoID, jobExitCode(&job), ran)
+	case notification.EventSecurityFixComplete, notification.EventSecurityFixFailed:
+		s.publishFixEnded(job)
 	case notification.EventJobEnded:
 		s.publishJobEndedEvent(job)
 	}

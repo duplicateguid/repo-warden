@@ -159,6 +159,13 @@ export function FixWorkflowPanel({ status, steps, output, prURL, stalled, failed
             </div>
           )}
 
+          {/* A fix that succeeds makes a pull request, unless there was nothing to put in it */}
+          {isDone && !prURL && (
+            <p className="text-[11px] text-[var(--arc-text-secondary)]">
+              Nothing was changed, so there is no pull request.
+            </p>
+          )}
+
           {/* Worktree path (shown on failure for manual intervention) */}
           {isFailed && worktreePath && (
             <div className="flex items-start gap-2 bg-[var(--arc-bg-deep)] border border-[var(--arc-border)] rounded-sm px-3 py-2">

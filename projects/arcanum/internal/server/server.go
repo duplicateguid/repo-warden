@@ -87,6 +87,9 @@ type Server struct {
 	syncStates      *syncstate.Store
 	securityScanner *security.Scanner
 	securityFixer   *security.Fixer
+	// fixMu is held while a fix is started as a job or otherwise, and while the
+	// saved fix of a job that has ended is settled. See fix_jobs.go.
+	fixMu sync.Mutex
 	// assist hands rebases that syncs leave stopped to an agent. See
 	// rebase_assist.go.
 	assist rebaseAssist
@@ -212,17 +215,18 @@ func newServer(d serverDeps) *Server {
 	s.passes = s.newPassRunner()
 	s.securityScanner = security.NewScanner(d.securityStore, d.securityScanLog)
 	s.securityFixer = security.NewFixer(s.securityScanner, d.securityStore, d.securityFixLog)
-	s.securityFixer.RecoverStaleFixes()
 	s.notifStore.SetLogger(prefixedLog(d.logWriter, "notifications: "))
 	s.syncStates.SetLogger(prefixedLog(d.logWriter, "sync state: "))
 	s.jobs = jobs.NewManager(d.jobStore, d.jobQueue, s.tracksRepo, prefixedLog(d.logWriter, "jobs: "))
 
 	s.jobs.UseCantrips(s.findCantrip)
+	s.securityFixer.SetStopJob(s.stopFixJob)
+	s.securityFixer.RecoverStaleFixes(s.isJob)
 
 	// Notification system: event bus → store (persistence) + hub (push)
 	bus := s.startNotifications()
 
-	s.jobs.SaveEnded(s.saveCommandJob)
+	s.jobs.SaveEnded(s.saveEndedJob)
 	s.jobs.OnEnd(s.publishJobEnded)
 	// Wire event bus to security subsystems so they emit notifications.
 	s.securityScanner.SetEventBus(bus)

@@ -50,5 +50,6 @@ func runJob(cmd *cobra.Command, args []string) error {
 		return c, ok
 	})
 	runner.UseSessions(server.AgentSessionCommand)
+	runner.UseFixer(jobFixer(ctx, cfg, out))
 	return runner.Run(ctx, args[0])
 }

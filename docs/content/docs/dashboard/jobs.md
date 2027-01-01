@@ -20,6 +20,8 @@ A silent [cantrip](../cantrip-palette/) run from the dashboard on a repository i
 
 An [agent session](../instructions/#working-with-an-agent) is a job too. It ends when you end it or the agent exits, and has no time limit. A repository can have one, and four can run in all. One more is refused.
 
+A [fix of CVEs](../repository-detail/#security) is a job, with the steps that the Security tab shows. A repository has one at a time, and four can run in all. One more is refused. Cancel it on either page. Dismissing it here leaves the saved fix and its worktree alone: remove those with **Clear & Reset** on the Security tab.
+
 ## What You Need
 
 Jobs run in [pueue](https://github.com/Nukesor/pueue) 4.0, so `pueue` and `pueued` have to be on your `PATH`. Arcanum starts a `pueued` of its own when a job first needs it, apart from any queue that you use yourself. Without pueue there are no jobs, and the dashboard works as it did before them. macOS is untested.
@@ -51,6 +53,8 @@ A job that you cancelled is not reported.
 A command that ran as a job is reported like any other command: in the **Commands** category, and only if it ran for 30 seconds or more.
 
 A cantrip is reported in the **Jobs** category if it failed, was interrupted, or ran for 30 seconds or more. A quick one that succeeds says nothing more.
+
+A fix of CVEs is reported in the **Security** category, as complete or failed, however it ran.
 
 Every other kind of job is reported in the **Jobs** category however it ended:
 

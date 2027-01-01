@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"udit.ca/arcanum/internal/git"
+	"udit.ca/arcanum/internal/jobs"
 	"udit.ca/arcanum/internal/security"
 )
 
@@ -143,33 +144,27 @@ func (s *Server) handleTriggerSecurityFix(w http.ResponseWriter, r *http.Request
 		vulns = filterVulnsByCVE(cached.Vulnerabilities, req.CVEs)
 	}
 
-	// An explicit restart discards the worktree and the state of the last
-	// attempt, once its run has ended.
-	if req.Restart {
-		s.securityFixer.RestartFixAsync(id, repoPath, info.Branch, vulns)
-		writeJSON(w, http.StatusOK, map[string]string{jsonKeyStatus: statusStarted})
+	fix := fixStart{repoID: id, repoPath: repoPath, FixRequest: security.FixRequest{Branch: info.Branch, CVEs: vulns}}
+	switch {
+	case req.Restart:
+		fix.Mode = security.FixRestart
+	case req.Resume:
+		fix.Mode = security.FixResume
+	}
+	mode, err := s.startFix(fix)
+	switch {
+	case errors.Is(err, jobs.ErrTooManyInAll):
+		writeJSON(w, http.StatusTooManyRequests, errorBody(fmt.Sprintf(errTooManyFixesFmt, jobs.MaxFixes)))
+		return
+	case err != nil:
+		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-
-	// Check for resumable state (failed fix with worktree still intact).
-	if req.Resume {
-		s.securityFixer.ResumeFixAsync(id, repoPath, info.Branch, vulns)
-		writeJSON(w, http.StatusOK, map[string]string{jsonKeyStatus: "resumed"})
-		return
+	status := statusStarted
+	if mode == security.FixResume {
+		status = "resumed"
 	}
-
-	// Default: attempt resume if failed state exists, otherwise start fresh.
-	existingState, _ := s.securityStore.GetFixState(id)
-	if existingState != nil && existingState.Status == security.FixFailed && existingState.WorktreePath != "" {
-		s.securityFixer.ResumeFixAsync(id, repoPath, info.Branch, vulns)
-		writeJSON(w, http.StatusOK, map[string]string{jsonKeyStatus: "resumed"})
-		return
-	}
-
-	// Clear stale persisted fix state and start fresh.
-	_ = s.securityStore.DeleteFixState(id)
-	s.securityFixer.FixAsync(id, repoPath, info.Branch, vulns)
-	writeJSON(w, http.StatusOK, map[string]string{jsonKeyStatus: statusStarted})
+	writeJSON(w, http.StatusOK, map[string]string{jsonKeyStatus: status})
 }
 
 func (s *Server) handleSecurityFixStatus(w http.ResponseWriter, r *http.Request) {
@@ -185,6 +180,11 @@ func (s *Server) handleSecurityFixStatus(w http.ResponseWriter, r *http.Request)
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		http.Error(w, "streaming not supported", http.StatusInternalServerError)
+		return
+	}
+
+	if job := s.currentFixJob(id); job != nil {
+		s.streamFixJob(w, r, flusher, job)
 		return
 	}
 
@@ -270,7 +270,7 @@ func (s *Server) sendFixStepSSE(w http.ResponseWriter, flusher http.Flusher, job
 	if step == state.lastStep {
 		return
 	}
-	sendSSEEvent(w, flusher, "step", job.ToUpdate())
+	sendSSEEvent(w, flusher, sseStep, job.ToUpdate())
 	state.lastStep = step
 }
 
@@ -279,16 +279,7 @@ func (s *Server) sendFixStepSSE(w http.ResponseWriter, flusher http.Flusher, job
 func (s *Server) sendFixDoneSSE(w http.ResponseWriter, flusher http.Flusher, job *security.FixJob, state *fixStatusStreamState) {
 	s.sendFixOutputSSE(w, flusher, job, state)
 
-	result := map[string]string{
-		jsonKeyStatus: string(job.GetStatus()),
-	}
-	if prURL := job.GetPRURL(); prURL != "" {
-		result["prURL"] = prURL
-	}
-	if errMsg := job.GetError(); errMsg != "" {
-		result[jsonKeyError] = errMsg
-	}
-	sendSSEEvent(w, flusher, sseDone, result)
+	sendSSEEvent(w, flusher, sseDone, fixDoneEvent(job.GetStatus(), job.GetPRURL(), job.GetError()))
 }
 
 func (s *Server) handleGetSecurityFixState(w http.ResponseWriter, r *http.Request) {
@@ -305,6 +296,12 @@ func (s *Server) handleGetSecurityFixState(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	// A job that has saved nothing yet: what is saved is of the fix before it.
+	if job := s.currentFixJob(id); job != nil && s.fixOfJob(id, job.ID) == nil {
+		writeJSON(w, http.StatusOK, waitingFix(job))
+		return
+	}
+
 	// Check in-memory state first (live job).
 	if job := s.securityFixer.FixStatus(id); job != nil {
 		writeJSON(w, http.StatusOK, security.FixJobState{
@@ -318,6 +315,7 @@ func (s *Server) handleGetSecurityFixState(w http.ResponseWriter, r *http.Reques
 			UpdatedAt:    time.Now(),
 			WorktreePath: job.GetWorktreePath(),
 			BranchName:   job.GetBranchName(),
+			JobID:        job.GetJobID(),
 		})
 		return
 	}
@@ -389,11 +387,19 @@ func (s *Server) handleCancelSecurityFix(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusNotFound, errorBody(errRepoNotFound))
 		return
 	}
-	if s.securityFixer.Cancel(id) {
-		writeJSON(w, http.StatusOK, map[string]string{jsonKeyStatus: "cancelled"})
-	} else {
-		writeJSON(w, http.StatusOK, map[string]string{jsonKeyStatus: "no_active_fix"})
+	cancelled := s.securityFixer.Cancel(id)
+	if !cancelled {
+		var err error
+		if cancelled, err = s.cancelFixJob(id); err != nil {
+			writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+			return
+		}
 	}
+	status := "no_active_fix"
+	if cancelled {
+		status = "cancelled"
+	}
+	writeJSON(w, http.StatusOK, map[string]string{jsonKeyStatus: status})
 }
 
 // filterVulnsByCVE returns only vulnerabilities whose CVE matches one of the requested IDs.

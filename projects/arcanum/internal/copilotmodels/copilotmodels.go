@@ -215,6 +215,23 @@ func Resolve(configured string, available []Model) (resolved string, changed boo
 	return preferred(ids), true
 }
 
+// Effective returns the model to run for a configured value, and whether that is
+// a correction worth saving. A catalogue that is not authoritative corrects
+// nothing: a configured value that is safe is then used as it is.
+func Effective(configured string, available []Model, src Source) (model string, corrected bool) {
+	resolved, changed := Resolve(configured, available)
+	if !changed {
+		return resolved, false
+	}
+	if !src.Authoritative() {
+		if IsValid(configured) {
+			return configured, false
+		}
+		return Default, false
+	}
+	return resolved, true
+}
+
 // preferred picks the safety-net model for a catalogue that does not contain
 // the configured one. Default is used only when the catalogue actually offers
 // it: an account limited to, say, auto and Sonnet must not have Opus written

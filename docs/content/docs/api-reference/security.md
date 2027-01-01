@@ -38,7 +38,7 @@ A `failed` result carries `lastCompletedTotal`, the number of vulnerabilities th
 { "cves": ["CVE-2026-0001"], "resume": false, "restart": false }
 ```
 
-An empty `cves` fixes every finding of the last scan. `restart` discards the previous attempt; a failed attempt is otherwise resumed. Returns `{ "status": "started" }` or `"resumed"`.
+An empty `cves` fixes every finding of the last scan. `restart` discards the previous attempt; a failed attempt is otherwise resumed. Returns `{ "status": "started" }` or `"resumed"`, or `429` when 4 fixes run as [jobs](#a-fix-that-runs-as-a-job) already, whatever their repositories.
 
 A restart that follows a cancellation waits for the cancelled run to end before it removes the worktree and starts.
 
@@ -48,6 +48,19 @@ A resume goes on in the saved worktree at the step that failed. If git cannot sa
 
 A fix works in the worktree `<repo>-security-fix` next to the repository, and leaves anything else already at that path untouched.
 
+A fix for which the AI CLI changed nothing ends as `done` with no pull request. Whether it did is told by the commits that the branch of the worktree has and the base branch does not.
+
+### A fix that runs as a job
+
+With the [job runtime](../jobs/#runtime) a fix is a background job of kind `fix`, and a restart of the daemon leaves it running. The requests here are the same. Without the runtime it runs in the daemon and ends with it, as failed.
+
+- The state has the job's id as `jobId`, and its `output` is that of the last step that began; the event stream has all of it.
+- While the job waits for its turn the state is that of a fix at step 1 with no output.
+- A cancel answers once the job has ended, which takes up to 10 seconds and then some if it has to be killed. Cancelling the [job](../jobs/) itself does the same.
+- A fix whose process was killed is saved as failed by the daemon, and can be resumed.
+- The pull request is a draft.
+- A cancelled fix raises no notification.
+
 ### Clearing a fix
 
 `DELETE …/security/fix-state` waits for a cancelled run to end before it removes anything.
@@ -56,7 +69,7 @@ A fix works in the worktree `<repo>-security-fix` next to the repository, and le
 |----------|---------|
 | `200` `{ "status": "cleared" }` | The saved state and the worktree are removed |
 | `202` `{ "status": "clearing", "detail" }` | The run has not ended after 20 seconds. The state and the worktree are removed as soon as it does, and no fix can be started before that |
-| `409` `{ "error" }` | Refused, and nothing is removed: a fix was started meanwhile. `error` says so |
+| `409` `{ "error" }` | Refused, and nothing is removed: a fix was started meanwhile, or the job of the fix could not be stopped. `error` says which |
 
 While a clear is under way `GET …/security/fix/state` reports `clearing`. The daemon keeps that in memory only: after a restart it reports whatever is still saved.
 

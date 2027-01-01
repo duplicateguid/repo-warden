@@ -31,13 +31,13 @@ Chosen option: **rules find, a model only proposes, the user writes**.
 
 - **Findings come from rules** in `internal/instructions`, so the same files give the same findings, at no cost and with no text of a repository given to a model.
 - **A model only proposes.** An agent never changes a file itself. What it suggests is data until the user approves it. There is no model in the first version. The exception is an agent session that the user starts in a terminal and steers: it is the user's own, and changes files as the user and the agent's permission prompts allow ([ADR 007](../007-pty-terminal-and-command-allowlist/)).
-- **Nothing is written without approval.** Arcanum writes no instruction file. The user edits in their own editor. Most of the setup is a command shown as text for the user to run; three parts can be installed by Arcanum once the user confirms a preview ([ADR 033](../033-setup-installs-from-the-daemon/)).
+- **Nothing is written without approval.** Arcanum's own code changes an instruction file only by applying a proposal that the user approved, or by undoing one at the user's request, and [ADR 032](../032-writing-approved-instruction-files/) says which files and how. For all else the user edits in their own editor. Most of the setup is a command shown as text for the user to run; three parts can be installed by Arcanum once the user confirms a preview ([ADR 033](../033-setup-installs-from-the-daemon/)). One of them, the playbook, runs its own script, which links rules into Claude's directory: those are instruction files that no proposal covers, with no copy and no undo.
 - **File contents are served by id only.** A request names an id of the current report, never a path. The file is checked again when it is read, and what may be served depends on where it was found and how it was reached ([API](../../api-reference/instructions/)).
 
 ### Positive Consequences
 
 - The tab works without an AI CLI, and its findings can be tested on fixed files.
-- No request to the instructions API can read an arbitrary path, or change an instruction file.
+- No request to the instructions API can read an arbitrary path, or name a path or a text to write.
 
 ### Negative Consequences
 
@@ -47,3 +47,4 @@ Chosen option: **rules find, a model only proposes, the user writes**.
 ## Links
 
 - Builds on [ADR 007](../007-pty-terminal-and-command-allowlist/) and [ADR 019](../019-bounded-subprocesses/)
+- Refined by [ADR 032](../032-writing-approved-instruction-files/)

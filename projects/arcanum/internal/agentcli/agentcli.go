@@ -7,8 +7,8 @@
 // commit co-author trailer) lives here so callers never branch on the CLI
 // themselves.
 //
-// Entry points: Parse, Normalize, CLI.Command, CLI.PromptCommand and
-// CLI.SessionArgv.
+// Entry points: Parse, Normalize, CLI.Command, CLI.PromptCommand,
+// CLI.SessionArgv, and CLI.ToollessArgv with CLI.ToollessEnv.
 package agentcli
 
 import (

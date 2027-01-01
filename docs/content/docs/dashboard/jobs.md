@@ -26,6 +26,8 @@ A [fix of CVEs](../repository-detail/#security) is a job, with the steps that th
 
 Jobs run in [pueue](https://github.com/Nukesor/pueue) 4.0, so `pueue` and `pueued` have to be on your `PATH`. Arcanum starts a `pueued` of its own when a job first needs it, apart from any queue that you use yourself. Without pueue there are no jobs, and the dashboard works as it did before them. macOS is untested.
 
+The [setup strip](../instructions/#setup) of the Instructions tab says whether pueue is there, has a version that Arcanum can use, and runs. To do without jobs although pueue is installed, or while it gives trouble, turn off **Background jobs** under [Settings, General](../settings/#general). Jobs that there are go on.
+
 ## The Jobs Button
 
 While a job is unfinished, or ended in the last 5 minutes, the bar at the top has a **Jobs** button with a count: the unfinished jobs, or those that have just ended when none is left. It opens a short list of them, with the last job to finish. Select a row to open that job in the Jobs tab. With the `familiars` aspect off, the list is all there is: its rows lead nowhere.

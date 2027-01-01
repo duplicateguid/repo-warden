@@ -24,6 +24,7 @@ The **Search settings** box in the top bar lists matches from every section toge
 | Remove stale worktrees automatically | The scheduled sync removes landed and orphaned worktrees, including ignored files. Off by default | `worktree_auto_prune` |
 | Daily security scan | [Scans](../repository-detail/#daily-scan) in the background each repository that has no scan from the last 24 hours. On by default | `daily_scan` |
 | Assisted rebase | An agent resolves the [rebase conflicts](../../cli-reference/sync/#assisted-rebase) of a sync in your working tree, and Arcanum pushes a result that passes its checks. Off by default | `assisted_rebase` |
+| Background jobs | Runs work in [jobs](../jobs/) that go on when the page is closed or the daemon restarts, where pueue is installed. On by default | [`jobs.enabled`](../../configuration/repositories-and-sync/#jobsenabled) |
 | Cluster Poll Interval | How often cluster data is read. Shown with the `clusters` aspect | `cluster_poll_interval` |
 | Session History Size | How much command output is kept for each repository, up to 10 MB. 0 turns it off. Default 2 MB | `max_session_size_mb` |
 | Instruction weight budget | About how many tokens of your own instructions a session may start with before the Instructions tab reports [Weight](../instructions/#weight-budget). Default 8,000, at least 1,000 | `instructions.weight_budget_tokens` |

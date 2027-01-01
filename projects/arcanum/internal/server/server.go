@@ -222,6 +222,7 @@ func newServer(d serverDeps) *Server {
 	s.jobs.UseCantrips(s.findCantrip)
 	s.securityFixer.SetStopJob(s.stopFixJob)
 	s.securityFixer.RecoverStaleFixes(s.isJob)
+	s.jobs.SwitchedBy(s.jobsEnabled)
 
 	// Notification system: event bus → store (persistence) + hub (push)
 	bus := s.startNotifications()

@@ -35,7 +35,7 @@ var (
 	// ErrNoSetupPart says that no part of the setup has the id.
 	ErrNoSetupPart = errors.New("no such part of the setup")
 	// ErrNotInstallable says that Arcanum does not install the part, or that it
-	// is there already.
+	// is there already, and runs if it is one that has to.
 	ErrNotInstallable = errors.New("Arcanum cannot install this: it is installed already, or its command is for you to run")
 
 	errScriptTooLarge = errors.New("the install script is too large")
@@ -62,6 +62,8 @@ func IsPlaybookRemote(url string) bool {
 
 // setupPlan is what installs a part.
 type setupPlan struct {
+	// start, if it is set, starts a part that is installed, in place of steps.
+	start func(ctx context.Context) error
 	// steps are run in order, each a program and its arguments.
 	steps [][]string
 	// dryRun prints what the steps would change, and changes nothing. Nil when
@@ -156,7 +158,7 @@ func HasPlaybookScript(path string) bool {
 }
 
 // installablePart looks for the part with the id, and fails unless it is one
-// that is missing and that Arcanum can install.
+// that Arcanum can install, or start, and that needs it.
 func (o SetupOptions) installablePart(ctx context.Context, id string) (setupPart, error) {
 	i := slices.IndexFunc(setupChecks, func(check setupCheck) bool { return check.id == id })
 	if i < 0 {

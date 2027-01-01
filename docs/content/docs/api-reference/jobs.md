@@ -80,7 +80,7 @@ GET /api/jobs/runtime
 | `present` | `pueue` and `pueued` are installed |
 | `version` | That of `pueue`, absent if unknown. Supported: `>=4.0.0, <4.1.0` |
 | `running` | Arcanum's own `pueued` answers. It is started when a job first needs it, so `false` alone does not mean that jobs cannot run |
-| `reason` | Why jobs cannot run, or why `pueued` did not start the last time it was tried. Absent if nothing is known to be wrong |
+| `reason` | Why jobs cannot run, as when they are [switched off](../../configuration/repositories-and-sync/#jobsenabled), or why `pueued` did not start the last time it was tried. Absent if nothing is known to be wrong |
 
 This request starts nothing.
 

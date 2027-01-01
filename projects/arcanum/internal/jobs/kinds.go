@@ -23,6 +23,8 @@ var (
 	ErrTooManyInAll = errors.New("too many jobs of the kind")
 	// ErrUnavailable says that there is no pueue that could run a job.
 	ErrUnavailable = errors.New("jobs cannot be run")
+	// ErrSwitchedOff says that the user does not want work to run in jobs.
+	ErrSwitchedOff = errors.New("switched off in Settings")
 )
 
 // commandTimeout is how long a command or a cantrip may run. It is there for one

@@ -103,7 +103,7 @@ export interface JobRuntime {
    */
   running: boolean;
   /**
-   * `reason` is why jobs cannot be run, or why pueued does not run although it
+   * `reason` is why jobs cannot be run, that they are switched off included, or why pueued does not run although it
    * was to be started. It is absent if nothing is known to be wrong.
    */
   reason?: string;

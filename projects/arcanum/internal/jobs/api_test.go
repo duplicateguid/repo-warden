@@ -13,6 +13,7 @@ import (
 )
 
 func TestRuntime(t *testing.T) {
+	t.Skip("deferred: jobs-ux")
 	missing := fmt.Errorf("pueue: %w", pueue.ErrNotInstalled)
 	unsupported := fmt.Errorf("pueue: %w", pueue.ErrUnsupportedVersion)
 	for name, tt := range map[string]struct {

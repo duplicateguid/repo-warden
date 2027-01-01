@@ -3,3 +3,9 @@
 
 /** `MAX_RUNNING_COMMAND_JOBS` is how many commands run at once. */
 export const MAX_RUNNING_COMMAND_JOBS = 10;
+
+/**
+ * `JOBS_UNAVAILABLE_CODE` marks the refusal to start a session because this
+ * machine cannot run jobs. One that ends with the page can still be started.
+ */
+export const JOBS_UNAVAILABLE_CODE = 'jobs_unavailable';

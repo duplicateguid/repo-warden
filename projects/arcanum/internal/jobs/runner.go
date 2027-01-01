@@ -14,11 +14,15 @@ import (
 	"udit.ca/arcanum/internal/boundedexec"
 )
 
+// reportPrefix is before each error that the runner prints.
+const reportPrefix = "arc: "
+
 // Runner does the work of jobs in this process, which a task of pueue is.
 type Runner struct {
 	store     *Store
 	tracked   Tracked
 	cantrips  FindCantrip
+	sessions  SessionCommand
 	notify    func(ctx context.Context, id string)
 	out       io.Writer
 	processes processTable
@@ -95,7 +99,7 @@ func (r *Runner) report(err error) {
 	if err == nil || errors.As(err, &exit) && exit.Exited() {
 		return
 	}
-	_, _ = fmt.Fprintf(r.out, "arc: %v\n", err)
+	_, _ = fmt.Fprintf(r.out, reportPrefix+"%v\n", err)
 }
 
 // outcome is the state that the work of rec, or a step of it, ends in with err.

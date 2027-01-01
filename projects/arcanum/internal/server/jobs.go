@@ -88,6 +88,10 @@ func (s *Server) publishJobEnded(job jobs.Job) {
 	if job.Kind == jobs.KindCantrip {
 		s.recordCantripJob(job)
 	}
+	if job.Kind == jobs.KindSession {
+		// The agent may have changed them.
+		s.requestInstructions(s.RepoPaths())
+	}
 	ran := jobRanFor(job)
 	switch event := jobEndEvent(job.Kind, job.State, ran); event {
 	case notification.EventCommandComplete:

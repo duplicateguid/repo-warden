@@ -103,10 +103,12 @@ type Spec struct {
 	Label    string
 	// Input is what the kind reads, such as a CommandInput.
 	Input any
+	// Session is for a KindSession job only.
+	Session *Session
 }
 
-// Start makes a job and queues it. It fails with ErrNotAllowed or ErrTooMany for
-// a job that may not run, with ErrUnavailable, before any job is made, if there
+// Start makes a job and queues it. It fails with ErrNotAllowed, ErrTooMany or
+// ErrTooManyInAll for a job that may not run, with ErrUnavailable, before any job is made, if there
 // is no pueue to run it, and otherwise when pueue does not take it. The job is
 // then not run later either.
 func (m *Manager) Start(ctx context.Context, spec Spec) (*Job, error) {
@@ -114,7 +116,7 @@ func (m *Manager) Start(ctx context.Context, spec Spec) (*Job, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the input of the job: %w", err)
 	}
-	rec := Record{Job: Job{Kind: spec.Kind, Label: spec.Label}, RepoPath: spec.RepoPath, Input: input}
+	rec := Record{Job: Job{Kind: spec.Kind, Label: spec.Label, Session: spec.Session}, RepoPath: spec.RepoPath, Input: input}
 	if spec.RepoPath != "" {
 		rec.RepoID = git.PathToID(spec.RepoPath)
 	}
@@ -282,6 +284,9 @@ func (m *Manager) finishCancel(ctx context.Context, id string) error {
 func (m *Manager) bury(ctx context.Context, id string) error {
 	if err := m.stopSurvivors(ctx, id); err != nil {
 		return err
+	}
+	if err := removeSocket(id); err != nil {
+		m.logf("job %s: %v", id, err)
 	}
 	_, err := m.store.Update(id, func(rec *Record) error {
 		if rec.State.Finished() {

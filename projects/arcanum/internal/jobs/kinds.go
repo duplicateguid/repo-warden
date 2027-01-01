@@ -18,6 +18,9 @@ var (
 	ErrNotAllowed = errors.New("not allowed")
 	// ErrTooMany says that a repository has as many jobs as it may have.
 	ErrTooMany = errors.New("too many jobs in the repository")
+	// ErrTooManyInAll says that there are as many jobs of the kind as there may be,
+	// whatever their repository.
+	ErrTooManyInAll = errors.New("too many jobs of the kind")
 	// ErrUnavailable says that there is no pueue that could run a job.
 	ErrUnavailable = errors.New("jobs cannot be run")
 )
@@ -27,9 +30,19 @@ var (
 // build takes.
 const commandTimeout = time.Hour
 
-// MaxAgents is how many jobs of pueue.GroupAgents run at once. The kinds in that
-// group share it, since the limit is the group's.
-const MaxAgents = 4
+const (
+	// MaxSessions and MaxFixes are how many jobs of these kinds there may be that
+	// have not ended.
+	MaxSessions = 4
+	MaxFixes    = 4
+	// MaxAgents is how many jobs of pueue.GroupAgents run at once. The kinds in
+	// that group share it, so it has room for all that they may have: a session
+	// never waits, least of all for a fix.
+	MaxAgents = MaxSessions + MaxFixes
+)
+
+// maxInAll has the kinds that have a limit for all repositories together.
+var maxInAll = map[Kind]int{KindSession: MaxSessions, KindFix: MaxFixes}
 
 // kind is what there is to know about the jobs of one Kind.
 type kind struct {
@@ -104,18 +117,25 @@ func (k kind) checkRepo(rec *Record, tracked Tracked) error {
 	return nil
 }
 
-// checkLimit fails if the repository of rec has as many other jobs of its kind,
-// among those that counts picks, as it may have. The jobs without a repository
-// count as those of one.
+// checkLimit fails if the repository of rec, or all of them together, have as many
+// other jobs of its kind, among those that counts picks, as they may have. The
+// jobs without a repository count as those of one.
 func (k kind) checkLimit(rec *Record, all []*Record, counts func(State) bool) error {
-	others := 0
+	inRepo, inAll := 0, 0
 	for _, other := range all {
-		if other.ID != rec.ID && other.Kind == rec.Kind && other.RepoID == rec.RepoID && counts(other.State) {
-			others++
+		if other.ID == rec.ID || other.Kind != rec.Kind || !counts(other.State) {
+			continue
+		}
+		inAll++
+		if other.RepoID == rec.RepoID {
+			inRepo++
 		}
 	}
-	if others >= k.perRepo {
-		return fmt.Errorf("%w: %d", ErrTooMany, others)
+	if inRepo >= k.perRepo {
+		return fmt.Errorf("%w: %d", ErrTooMany, inRepo)
+	}
+	if limit, limited := maxInAll[rec.Kind]; limited && inAll >= limit {
+		return fmt.Errorf("%w: %d", ErrTooManyInAll, inAll)
 	}
 	return nil
 }

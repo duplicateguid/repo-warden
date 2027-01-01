@@ -88,6 +88,8 @@ var typeFiles = []outputFile{
 		{"instructions.SetupInstallState", "InstructionSetupInstallState"},
 		{"instructions.SetupInstall", "InstructionSetupInstall"},
 		{"server.agentSessionKind", "InstructionAgentSessionKind"},
+		{"server.agentSessionRequest", "StartAgentSessionRequest"},
+		{"server.agentSessionResponse", "AgentSessionResponse"},
 		{"instructions.Risk", "InstructionRisk"},
 		{"instructions/proposal.Status", "InstructionProposalStatus"},
 		{"instructions/proposal.Action", "InstructionProposalAction"},

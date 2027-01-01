@@ -362,6 +362,38 @@ POST /api/instructions/passes/current/cancel
 | `422` | No pass is made on this file: its content is not served, it is over 256 KB or not UTF-8, it holds no text, it starts with `---` without frontmatter that Arcanum reads, its frontmatter has `---` inside a line, or it is not a file that a proposal may change, such as a note that an instruction file imports |
 | `503` | The server is stopping |
 
+## Start an Agent Session
+
+```
+POST /api/instructions/agent-sessions
+```
+
+```json
+{ "repoId": "L2hvbWUvdXNlci9HaXQvbXktcHJvamVjdA", "kind": "draft" }
+```
+
+Starts an [agent session](../websockets/#agent-session) in a [background job](../jobs/) and answers once it runs:
+
+```json
+{ "jobId": "4kq7…" }
+```
+
+Attach to it with `/ws/terminal/agent?job=<jobId>`. `kind` is `draft`, `shared_source` or `work`. A body with anything else gets `400`.
+
+```
+POST /api/instructions/agent-sessions/:jobId/resume
+```
+
+Starts a new job that goes on with the conversation of a session that has ended, and answers with the id of the new job. No body. Only sessions of Claude Code can be resumed: those whose job has a `session.id`.
+
+| Status | Why |
+|--------|-----|
+| `400` | The body, or an unknown `kind` |
+| `404` | No tracked repository has that `repoId`, or no session that `jobId` |
+| `409` | The repository has a session already, 4 run in all, the AI CLI was not found, or the session to resume has not ended or has no id. With `"code": "session_live"` its conversation is open elsewhere |
+| `503` | With `"code": "jobs_unavailable"`: [jobs cannot be run](../jobs/#runtime) here. A [session without one](../websockets/#without-background-jobs) still can |
+| `500` | The agent did not start within 5 seconds, or ended before it did. `error` says why |
+
 ## Check the Setup
 
 ```

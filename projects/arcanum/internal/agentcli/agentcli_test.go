@@ -150,7 +150,7 @@ func TestSessionArgv(t *testing.T) {
 		{Copilot, []string{"copilot", "-i", prompt}},
 	}
 	for _, tt := range tests {
-		if got := tt.cli.SessionArgv(prompt); !slices.Equal(got, tt.want) {
+		if got := tt.cli.SessionArgv(prompt, ""); !slices.Equal(got, tt.want) {
 			t.Errorf("%s.SessionArgv() = %q, want %q", tt.cli, got, tt.want)
 		}
 	}

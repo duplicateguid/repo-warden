@@ -47,12 +47,12 @@ With [`assisted_rebase`](../repositories-and-sync/#assisted_rebase) on, the same
 
 | Active tool | Command |
 |-------------|---------|
-| `claude` | `claude "<prompt>"` |
+| `claude` | `claude --session-id <id> "<prompt>"`, and `claude --resume <id>` to go on with one that has ended |
 | `copilot` | `copilot -i "<prompt>"` |
 
-The active tool is `agent_cli`, or the other CLI where only that one has a user directory (`~/.claude`, `~/.copilot`), as the instruction files view shows it. The session does not go through a login shell, so what only your shell's profile sets is not seen.
+The active tool is `agent_cli`, or the other CLI where only that one has a user directory (`~/.claude`, `~/.copilot`), as the instruction files view shows it. The session does not go through a login shell, so what only your shell's profile sets is not seen, but for [four variables](../../api-reference/websockets/#what-runs). Where background jobs cannot be run, Claude Code gets no `--session-id`.
 
-This is an interactive session in a repository, for work on its instruction files. No tool is pre-approved and no model is passed: the CLI uses your own settings and asks you as usual. It ends when its terminal is closed. The [API reference](../../api-reference/websockets/#agent-session) lists the kinds of session.
+This is an interactive session in a repository, for work on its instruction files. No tool is pre-approved and no model is passed: the CLI uses your own settings and asks you as usual. It runs in a [background job](../../dashboard/jobs/) and ends when you end it or the agent exits. Where jobs cannot be run it ends when its terminal is closed. The [API reference](../../api-reference/websockets/#agent-session) lists the kinds of session.
 
 ## What a pass on an instruction file runs
 

@@ -177,6 +177,20 @@ export interface InstructionSetupInstall {
 /** `InstructionAgentSessionKind` is what an agent session is started for. */
 export type InstructionAgentSessionKind = 'draft' | 'shared_source' | 'work';
 
+/** `StartAgentSessionRequest` asks for an agent session. It names no command. */
+export interface StartAgentSessionRequest {
+  repoId: string;
+  kind: InstructionAgentSessionKind;
+}
+
+/**
+ * `AgentSessionResponse` is the answer to a request that started or resumed a
+ * session. A page can attach to the job at once.
+ */
+export interface AgentSessionResponse {
+  jobId: string;
+}
+
 /**
  * `InstructionRisk` is one line of a text that seems to hold a credential, as the Risk rule
  * sees it. The value itself is not repeated.

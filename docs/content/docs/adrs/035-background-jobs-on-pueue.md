@@ -62,6 +62,8 @@ Chosen option: **Arcanum's own pueue instance**, as the only backend. It runs on
 | J-8 Agent jobs are careful | Always a new worktree, never the default branch, a draft pull request, started by hand. The permission flags of the CVE fixer are not widened |
 | J-9 No lock across a stop | A job holds no repository lock while the daemon is away. The [assisted rebase](../028-assisted-rebase/), which works in the user's checkout, stays outside the runtime |
 
+Each rule has tests that are named for it, `TestJ1_` to `TestJ9_`, in `internal/jobs`, `internal/jobs/pueue` and `internal/server`.
+
 J-8 binds jobs in which an agent works by itself, of which the fix of CVEs is the first. A `session` job is not an agent job in this sense: the user drives it, in the checkout, under the rules of [ADR 007](../007-pty-terminal-and-command-allowlist/#decision-outcome). [ADR 036](../036-agent-sessions-hosted-in-jobs/) says how it runs.
 
 ### Why a cancel has two steps

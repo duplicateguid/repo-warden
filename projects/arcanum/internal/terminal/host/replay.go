@@ -11,7 +11,9 @@ const (
 	// maxKept is how much output is kept for a page that attaches later.
 	maxKept = 256 << 10
 
-	escape = 0x1b
+	// sequenceEnds are the characters that cannot be inside of a sequence: the
+	// start of the next one, and the end of a line.
+	sequenceEnds = "\x1b\n"
 	// resetTerminal empties a terminal and has it forget its modes.
 	resetTerminal = "\x1bc"
 )
@@ -60,7 +62,9 @@ func (k *kept) trim() {
 		return
 	}
 	cut := len(k.data) - maxKept
-	if next := bytes.IndexByte(k.data[cut:], escape); next >= 0 {
+	// The next sequence can be far away, in output that has few. A line is near,
+	// and no sequence goes on over its end.
+	if next := bytes.IndexAny(k.data[cut:], sequenceEnds); next >= 0 {
 		cut += next
 	}
 	for cut < len(k.data) && !utf8.RuneStart(k.data[cut]) {

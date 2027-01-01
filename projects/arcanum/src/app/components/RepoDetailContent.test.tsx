@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState, type ComponentProps } from 'react';
 import { MemoryRouter } from 'react-router';
@@ -234,6 +234,30 @@ describe('RepoDetailContent overview', () => {
 
     await user.click(screen.getAllByTitle('Copy')[0]);
     expect(writeText).toHaveBeenCalledWith('/repos/arcanum');
+  });
+
+  it('says for 1.5 s that the path was copied, and no longer than it is shown', () => {
+    vi.useFakeTimers();
+    try {
+      const { unmount } = render(<Overview repo={makeRepo()} />);
+      const button = screen.getAllByTitle('Copy')[0];
+      const copied = () => button.querySelector('.lucide-check') !== null;
+      const timers = vi.getTimerCount();
+
+      fireEvent.click(button);
+      expect(copied()).toBe(true);
+      act(() => vi.advanceTimersByTime(1499));
+      expect(copied()).toBe(true);
+      act(() => vi.advanceTimersByTime(1));
+      expect(copied()).toBe(false);
+
+      fireEvent.click(button);
+      expect(vi.getTimerCount()).toBe(timers + 1);
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each([

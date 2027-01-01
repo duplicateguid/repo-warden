@@ -60,24 +60,46 @@ const (
 // tools read.
 const newFileRule = `
 
-If a new instruction file is needed, it is an AGENTS.md at the root of the repository. Never create a CLAUDE.md or a Copilot instruction file; an existing one may be changed. Ask me before you remove a file, and leave the changes uncommitted.`
+If a new instruction file is needed, it is an AGENTS.md at the root of the repository. Never create a CLAUDE.md or a Copilot instruction file; an existing one may be changed. Ask me before you remove a file.
+
+Work on a new branch, never on the default one. When you are done, show me a summary and ask me once whether to commit it and open a draft pull request.`
+
+// What more than one of the first prompts asks for.
+const (
+	// onePass has the agent say what it will do rather than wait for a choice.
+	onePass = ` Tell me in a few lines what you will change, then do it in one pass. Until it is done, stop only before you remove a file.`
+
+	// pointerRule describes a file that raises no Drift finding.
+	pointerRule = `A file that only points to AGENTS.md is one short paragraph with a Markdown link to it, and holds no rules of its own.`
+
+	// oldRuleRule keeps other documents in step.
+	oldRuleRule = `After you change a rule, search the repository for other documents that state the old one, and update them or list them for me.`
+)
 
 // The first prompts. Claude Code expands an at sign and a path into the file's
 // content, so they hold none.
 const (
 	draftPrompt = `Arcanum, which checks the instruction files of coding agents, found none in this repository. Help me write them.
 
-Check first that there are none. Then look at how the project is built, tested and laid out, and draft what an agent would not quickly find out by itself: the commands to use, the structure, and the conventions and pitfalls that matter. Keep it short, since every session starts with it, and leave out what you have not verified. Show me the outline before you write the file.` + newFileRule
+Check first that there are none. Then look at how the project is built, tested and laid out, and draft what an agent would not quickly find out by itself: the commands to use, the structure, and the conventions and pitfalls that matter. Keep it short, since every session starts with it, and leave out what you have not verified.` + onePass + newFileRule
 
 	sharedSourcePrompt = `Arcanum, which checks the instruction files of coding agents, found that this repository has more than one main instruction file. Help me give them one shared source: an AGENTS.md at the root of the repository.
 
-The main files are CLAUDE.md and AGENTS.md, each at the root or in .claude, and .github/copilot-instructions.md. Read those that are there, and tell me what they share, where they differ and where they contradict each other. Then propose how to bring their text into the one AGENTS.md, and what becomes of the others.
+The main files are CLAUDE.md and AGENTS.md, each at the root or in .claude, and .github/copilot-instructions.md. Read those that are there, and work out what they share, where they differ and where they contradict each other. Then bring their text into the one AGENTS.md, and settle what becomes of the others.` + onePass + `
+
+` + pointerRule + ` ` + oldRuleRule + `
 
 Do not settle on an AGENTS.md plus a CLAUDE.md that imports it: GitHub Copilot CLI reads CLAUDE.md too and expands its imports, so it would load the text twice. Claude Code reads AGENTS.md by itself only where no CLAUDE.md or CLAUDE.local.md is in the same directory or above it, so tell me if one would remain.` + newFileRule
 
 	workPrompt = `Help me improve the instruction files that coding agents read in this repository, such as AGENTS.md, CLAUDE.md, .claude/rules and .github/copilot-instructions.md. Arcanum, which checks such files, sent me here.
 
-Read those that are there. Look for references to files or commands that do not exist, text that is out of date or contradicts other text, text that only some of the agents read, and text that every session loads without needing it. Tell me what you found, and wait for me to choose what to change.` + newFileRule
+Read those that are there. Look for references to files or commands that do not exist, text that is out of date or contradicts other text, text that only some of the agents read, and text that every session loads without needing it.` + onePass + `
+
+Check that each command the files require works here. If one already fails before your changes, have the file say what to do about it.
+
+Before you propose to remove a file, quote anything in the repository or its history that says why it was kept, and list the rules that would be lost with it.
+
+` + pointerRule + ` ` + oldRuleRule + newFileRule
 )
 
 // agentPrompts has the first prompt of every kind, and is what makes a kind known.

@@ -7,8 +7,8 @@ import (
 	"strings"
 )
 
-// maxPointerBytes is the longest line by which a file can only point to
-// AGENTS.md, prose around the link included.
+// maxPointerBytes is the size of the largest file that can be a pointer to
+// AGENTS.md, headings, comments and the prose around the link included.
 const maxPointerBytes = 400
 
 var (
@@ -92,22 +92,52 @@ func (e *evaluation) holdsOwnText(s *evalScope, f File) bool {
 	return readable && (cut || !onlyPointsToAgents(path.Dir(f.Name), text))
 }
 
-// onlyPointsToAgents reports whether text, of a file in dir of a repository,
-// holds nothing but headings, comments, blank lines and one line, of at most
-// maxPointerBytes, that imports or links to the AGENTS.md at the root.
+// onlyPointsToAgents reports whether text, of a file in dir of a repository, is
+// at most maxPointerBytes long and holds, besides headings and comments, only
+// paragraphs that each import or link to the AGENTS.md at the root.
 func onlyPointsToAgents(dir, text string) bool {
-	text = htmlComment.ReplaceAllString(strings.TrimPrefix(text, "\ufeff"), "")
-	only := ""
+	if len(text) > maxPointerBytes {
+		return false
+	}
+	text = htmlComment.ReplaceAllString(strings.TrimPrefix(text, byteOrderMark), "")
+	found, ok := paragraphs(text)
+	return ok && len(found) > 0 && !slices.ContainsFunc(found, func(paragraph string) bool {
+		return !leadsToAgents(dir, paragraph)
+	})
+}
+
+// paragraphs lists the paragraphs of text, each on one line, without its
+// headings. A list item or a table row is one of its own, and so is a line that
+// starts with an import. ok is false for a text with a fence or an indented
+// line, which may be code.
+func paragraphs(text string) (found []string, ok bool) {
+	// open reports that the next line continues the last paragraph.
+	open := false
 	for line := range strings.SplitSeq(text, "\n") {
 		if strings.TrimSpace(line) == "" || heading.MatchString(line) {
+			open = false
 			continue
 		}
-		if only != "" || indentColumn(line) >= codeIndent {
-			return false
+		if indentColumn(line) >= codeIndent || fenceOpener.MatchString(line) {
+			return nil, false
 		}
-		only = strings.TrimSpace(line)
+		line = strings.TrimSpace(line)
+		imports := startsWithImport(line)
+		if open && !imports && !blockStart.MatchString(line) {
+			found[len(found)-1] += " " + line
+			continue
+		}
+		found = append(found, line)
+		open = !imports
 	}
-	return len(only) <= maxPointerBytes && leadsToAgents(dir, only)
+	return found, true
+}
+
+// startsWithImport reports whether line, without blanks around it, has an
+// import for its first word.
+func startsWithImport(line string) bool {
+	at := importPattern.FindStringIndex(line)
+	return at != nil && at[0] == 0
 }
 
 // leadsToAgents reports whether line, as written in a file in dir, has an

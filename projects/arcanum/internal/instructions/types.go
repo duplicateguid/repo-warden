@@ -103,8 +103,10 @@ type File struct {
 	regular  bool
 	readable bool
 	baseDir  string
-	start    []Tool
-	imports  []Import
+	// reviewOnly reports that only Copilot code review reads the file.
+	reviewOnly bool
+	start      []Tool
+	imports    []Import
 	// userStart are the tools whose sessions start with the file in every
 	// directory, by way of the user's own files, whoever owns it.
 	userStart []Tool

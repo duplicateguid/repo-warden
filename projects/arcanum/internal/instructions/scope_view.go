@@ -33,6 +33,7 @@ func (v *view) describe(e entry) {
 	if v.loads == "" || v.loads == LoadsImport && e.loads != LoadsImport {
 		v.loads, v.patterns, v.baseDir = e.loads, e.patterns, e.baseDir
 	}
+	v.reviewOnly = v.reviewOnly || e.reviewOnly
 	v.tools = union(v.tools, e.tools)
 	v.start = union(v.start, e.start)
 }
@@ -189,6 +190,7 @@ func (f *File) tell(v *view) {
 	f.Loads = v.loads
 	f.Patterns = append(f.Patterns, v.patterns...)
 	f.baseDir = v.baseDir
+	f.reviewOnly = v.reviewOnly
 	f.start = v.start
 	f.imports = v.imports
 	f.readable = v.readable

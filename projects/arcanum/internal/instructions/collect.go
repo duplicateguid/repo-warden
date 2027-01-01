@@ -57,6 +57,8 @@ type entry struct {
 	loads    Loads
 	patterns []string
 	baseDir  string
+	// reviewOnly is that of the file's frontmatter.
+	reviewOnly bool
 }
 
 // always is a file a session starts with; onDemand one that loads for paths.

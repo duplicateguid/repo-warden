@@ -67,7 +67,7 @@ With HTTPS off, the auth token and everything you type in the terminal travel un
 
 The startup output and the log show only the first 8 characters of the auth token; the full token is in the served dashboard page.
 
-The dashboard's buttons run only `arc`, `git`, `gol`, `kubectl` and `helm` commands, at most 3 at a time for one repository and 10 in total. This is not a security boundary: the terminal is a full shell.
+The dashboard's buttons run only `arc`, `git`, `gol`, `kubectl` and `helm` commands, at most 3 at a time for one repository and 10 in total. Those that run as [background jobs](../../dashboard/jobs/) are counted apart, and more than 10 of them wait their turn. This is not a security boundary: the terminal is a full shell.
 
 ## Updates
 

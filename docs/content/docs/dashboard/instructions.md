@@ -171,6 +171,8 @@ The strip at the foot of the tab shows which of the tools that work on instructi
 
 A missing one has **Install** or **Copy**.
 
+pueue runs Arcanum's [background jobs](../jobs/). Its row also says which version you have, if Arcanum cannot use that one, and whether Arcanum's own instance is ready, not running or switched off in Settings. **Start** starts one that is not running. You need not: the first job does.
+
 **Copy** copies the command that installs it, and hovering over the button shows the command. Read it, run it in a terminal yourself, then refresh the tab. This is the way for Claude Code, Copilot CLI, rung and pueue, and for the playbook when it would have to be cloned first.
 
 **Install** is offered for the rung skill, the `claude-md-management` plugin and the playbook, when a checkout of it is among your tracked repositories. It runs on this machine, as the Arcanum service:

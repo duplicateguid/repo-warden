@@ -33,6 +33,7 @@ func (s *Server) setupOptions(ctx context.Context) (instructions.SetupOptions, e
 		return opts, err
 	}
 	s.reloadConfigIfChanged()
+	opts.Jobs = s.setupJobRuntime()
 	opts.Playbooks = playbookCheckouts(ctx, s.RepoPaths())
 	return opts, nil
 }

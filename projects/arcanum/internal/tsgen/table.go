@@ -196,6 +196,7 @@ var typeFiles = []outputFile{
 		{"config.ClaudeConfig", "ClaudeConfig"},
 		{"config.CopilotConfig", "CopilotConfig"},
 		{"config.InstructionsConfig", "InstructionsConfig"},
+		{"config.JobsConfig", "JobsConfig"},
 		{"copilotmodels.Model", "CopilotModel"},
 		{"server.copilotModelsResponse", "CopilotModels"},
 		{"config.AppearanceConfig", "AppearanceConfig"},

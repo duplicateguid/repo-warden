@@ -32,7 +32,7 @@ Surviving a reboot is not part of the question.
 
 ## Decision Outcome
 
-Chosen option: **Arcanum's own pueue instance**, as the only backend. It runs on Linux, macOS and Windows, and has queues with parallel limits, output logs and process supervision. A supervisor of Arcanum's own would have to grow each of these. The other queue options are bound to one platform, need a server, or keep no record of how a task ended. Several backends were not wanted. Without pueue, or with an unsupported version, everything that runs without it goes on as before.
+Chosen option: **Arcanum's own pueue instance**, as the only backend. It runs on Linux, macOS and Windows, and has queues with parallel limits, output logs and process supervision. A supervisor of Arcanum's own would have to grow each of these. The other queue options are bound to one platform, need a server, or keep no record of how a task ended. Several backends were not wanted. Without pueue, or with an unsupported version, everything that runs without it goes on as before. So it does when the user switches jobs off, with `jobs.enabled`: no job is made then, and those that there are go on.
 
 ### How it works
 

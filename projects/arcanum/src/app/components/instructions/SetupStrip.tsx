@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Copy, Download, X } from 'lucide-react';
+import { Check, Copy, Download, Play, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, type InstructionSetupRow } from '../../api/client';
 import { errorMessage } from '../../lib/errorMessage';
 import { SetupInstallDialog } from './SetupInstallDialog';
+import { startSetupPart } from './startSetupPart';
 
 const LOAD_FAILED = 'The setup could not be checked';
 const COPIED = 'Command copied';
@@ -71,6 +72,33 @@ function InstallAction({ row, onEnded }: Readonly<{ row: InstructionSetupRow; on
   );
 }
 
+/** The Start button of a part that is installed and does not run, which is pueue only. */
+function StartAction({ row, onEnded }: Readonly<{ row: InstructionSetupRow; onEnded: () => void }>) {
+  const [starting, setStarting] = useState(false);
+  const start = async () => {
+    setStarting(true);
+    try {
+      await startSetupPart(row.id);
+    } catch (err) {
+      toast.error(`${row.name} was not started: ${errorMessage(err, String(err))}`);
+    }
+    setStarting(false);
+    onEnded();
+  };
+  return (
+    <button
+      type="button"
+      disabled={starting}
+      onClick={() => void start()}
+      aria-label={`Start ${row.name}`}
+      className={CHIP_ACTION}
+    >
+      <Play aria-hidden="true" className={ICON} />
+      {starting ? 'Starting…' : 'Start'}
+    </button>
+  );
+}
+
 function SetupChip({ row, onEnded }: Readonly<{ row: InstructionSetupRow; onEnded: () => void }>) {
   const present = row.state === 'present';
   const Glyph = present ? Check : X;
@@ -86,6 +114,7 @@ function SetupChip({ row, onEnded }: Readonly<{ row: InstructionSetupRow; onEnde
         {row.detail}
       </span>
       {!present && !row.installable && <CopyButton row={row} />}
+      {present && row.installable && <StartAction row={row} onEnded={onEnded} />}
       <InstallAction row={row} onEnded={onEnded} />
     </li>
   );

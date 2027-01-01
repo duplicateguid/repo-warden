@@ -66,7 +66,8 @@ const (
 // SetupPreview is what an install of a part would do, for the user to confirm.
 type SetupPreview struct {
 	ID string `json:"id"`
-	// Commands are what would be run, in order. They are for reading only.
+	// Commands are what would be run, in order. They are for reading only. There
+	// are none for a part that is only to be started.
 	Commands []string `json:"commands"`
 	// Script is the file of a tracked repository that the commands run, to be
 	// shown to the user. Empty when they run none.
@@ -253,6 +254,9 @@ func (i *SetupInstaller) install(ctx context.Context, host SetupHost, job *setup
 	}
 	if err := i.confirm(bounded, shown); err != nil {
 		return err
+	}
+	if plan.start != nil {
+		return plan.start(bounded)
 	}
 	for _, step := range plan.steps {
 		output := boundedexec.NewLineWriter(maxInstallLine, func(line string) {

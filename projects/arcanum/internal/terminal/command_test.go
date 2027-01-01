@@ -68,3 +68,25 @@ func TestCreateCommandChangesOnlyTERMAndPWD(t *testing.T) {
 }
 
 const testShellPath = "/bin/sh"
+
+func TestExitAndSizeOfACommand(t *testing.T) {
+	sess, err := NewCommandSession(Command{Path: testShellPath, Args: []string{"-c", "exit 3"}}, t.TempDir(), 90, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cols, rows := sess.Size(); cols != 90 || rows != 20 {
+		t.Errorf("size = %d x %d, want 90 x 20", cols, rows)
+	}
+	select {
+	case <-sess.Ended():
+	case <-time.After(5 * time.Second):
+		t.Fatal("the program did not end")
+	}
+	state, err := sess.Exit()
+	if err == nil || state.ExitCode() != 3 || state.Pid() != sess.PID() {
+		t.Errorf("Exit() = %v, %v of process %d", state, err, sess.PID())
+	}
+	if err := sess.Close(); err != nil {
+		t.Error(err)
+	}
+}

@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { InstructionFinding, InstructionFindingKind } from '../../api/client';
 import { FindingAction, PARTIAL_REASON, TightenButton, type PaneActions } from './PassActions';
-import { passState } from './passFixtures';
+import { agentControl, passState } from './passFixtures';
 import { TABLE_REPORT } from './tableFixture';
 
 const finding = (kind: InstructionFindingKind, fields: Partial<InstructionFinding> = {}): InstructionFinding => ({
@@ -18,6 +18,7 @@ const finding = (kind: InstructionFindingKind, fields: Partial<InstructionFindin
 const actions = (fields: Partial<PaneActions> = {}): PaneActions => ({
   pass: passState(),
   fix: vi.fn().mockResolvedValue(undefined),
+  agent: agentControl(),
   ...fields,
 });
 

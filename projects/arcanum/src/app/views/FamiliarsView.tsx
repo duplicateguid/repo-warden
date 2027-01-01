@@ -3,6 +3,8 @@ import { Tabs, TabsContent } from '@loom/ui/tabs';
 import type { FamiliarsResponse, Repository } from '../api/client';
 import type { FamiliarsTab } from '../components/familiar/familiarsLink';
 import { useTopbar } from '../shell/ShellContext';
+import { useAgentSession } from '../components/instructions/agentSession';
+import { AgentTerminal } from '../components/instructions/AgentTerminal';
 import { activeReport } from '../components/instructions/instructionRows';
 import { NO_COUNT } from '../components/instructions/kindFilterOptions';
 import { FamiliarsTabList } from './familiars/FamiliarsTabList';
@@ -26,6 +28,7 @@ const countSessions = ({ rows, unattached }: FamiliarsResponse) =>
 /**
  * Familiars destination: the page's heading and its tabs. The open tab is the
  * URL's, and only that one is mounted: the other keeps its filters in the URL.
+ * The agent terminal is held here, so that changing tabs does not end it.
  * `repos` names the repositories of both tabs. With neither tool set up on
  * this machine, both tabs show that instead.
  */
@@ -39,6 +42,7 @@ export function FamiliarsView({ familiars, repos }: Readonly<{
   const instructions = useInstructions();
   const report = instructions.data;
   const unavailable = noToolHome(report);
+  const agent = useAgentSession(instructions.refresh);
 
   useTopbar(
     useMemo(
@@ -74,8 +78,9 @@ export function FamiliarsView({ familiars, repos }: Readonly<{
         {greyed || <SessionsTab familiars={familiars} repos={repos} />}
       </TabsContent>
       <TabsContent value="instructions" className={PANEL_CLASS}>
-        {greyed || <InstructionsTab instructions={instructions} repos={repos} />}
+        {greyed || <InstructionsTab instructions={instructions} repos={repos} agent={agent} />}
       </TabsContent>
+      <AgentTerminal agent={agent} repos={repos} away={tab !== 'instructions'} />
     </Tabs>
   );
 }

@@ -9,6 +9,7 @@ import { Surface } from '../../skins/primitives/Surface';
 import { formatClusterPollInterval, formatRefreshInterval, DEFAULT_COPILOT_MODEL, DEFAULT_CLAUDE_MODEL } from './settingsValues';
 import { SettingsPanel } from './SettingsSections';
 import { AgentCliFields, CopilotModelField } from './AgentCliFields';
+import { WeightBudgetField } from './WeightBudgetField';
 import type { SaveConfig, Setter } from './useSettingsConfig';
 
 const AUTO_PRUNE_LABEL = 'Remove stale worktrees automatically';
@@ -300,6 +301,11 @@ export function GeneralSettings({
         </div>
         <p className="text-xs text-[var(--arc-text-muted)]">Max persisted terminal/golem output per repo. Set to 0 to disable session persistence.</p>
       </Surface>
+
+      <WeightBudgetField
+        saved={config?.instructions?.weight_budget_tokens}
+        saveConfig={saveConfig}
+      />
 
       {/* Server Port */}
       <Surface as="div" {...searchable()} className={`${BLOCK_PANEL_CLASS} space-y-2`}>

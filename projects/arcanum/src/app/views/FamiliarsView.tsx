@@ -3,6 +3,9 @@ import { Tabs, TabsContent } from '@loom/ui/tabs';
 import type { FamiliarsResponse, Repository } from '../api/client';
 import { FAMILIARS_TABS, type FamiliarsTab } from '../components/familiar/familiarsLink';
 import { useTopbar } from '../shell/ShellContext';
+import { useAgentSession } from '../components/instructions/agentSession';
+import { AgentTerminal } from '../components/instructions/AgentTerminal';
+import { activeReport } from '../components/instructions/instructionRows';
 import { NO_COUNT } from '../components/instructions/kindFilterOptions';
 import { FamiliarsTabList } from './familiars/FamiliarsTabList';
 import { InstructionsRefresh } from './familiars/InstructionsRefresh';
@@ -31,6 +34,7 @@ const countSessions = ({ rows, unattached }: FamiliarsResponse) =>
 /**
  * Familiars destination: the page's heading and its tabs. The open tab is the
  * URL's, and only that one is mounted: the others keep their filters in the URL.
+ * The agent terminal is held here, so that changing tabs does not end it.
  * `repos` names the repositories of the tabs. With neither tool set up on this
  * machine, the Sessions and Instructions tabs show that instead. The Jobs tab is
  * there only with the job runtime.
@@ -49,6 +53,7 @@ export function FamiliarsView({ familiars, repos }: Readonly<{
   const instructions = useInstructions();
   const report = instructions.data;
   const unavailable = noToolHome(report);
+  const agent = useAgentSession(instructions.refresh);
 
   useTopbar(
     useMemo(
@@ -62,7 +67,7 @@ export function FamiliarsView({ familiars, repos }: Readonly<{
     ),
   );
 
-  const greyed = report && unavailable && <NoToolHome report={report} />;
+  const greyed = report && unavailable && <NoToolHome report={report} onInstalled={instructions.reload} />;
   const refreshShown = report && (tab === 'instructions' || (unavailable && tab !== 'jobs'));
 
   return (
@@ -70,7 +75,7 @@ export function FamiliarsView({ familiars, repos }: Readonly<{
       <FamiliarsTabList
         tabs={hasJobs ? FAMILIARS_TABS : TABS_WITHOUT_JOBS}
         counts={{
-          ...(unavailable ? { sessions: NO_COUNT, instructions: NO_COUNT } : { sessions, instructions: report?.findings.length }),
+          ...(unavailable ? { sessions: NO_COUNT, instructions: NO_COUNT } : { sessions, instructions: report ? activeReport(report).findings.length : undefined }),
           jobs: jobs.filter(isUnfinished).length,
         }}
         disabled={unavailable ? TOOL_TABS : undefined}
@@ -91,8 +96,9 @@ export function FamiliarsView({ familiars, repos }: Readonly<{
         {hasJobs && <JobsTab repos={repos} />}
       </TabsContent>
       <TabsContent value="instructions" className={PANEL_CLASS}>
-        {greyed || <InstructionsTab instructions={instructions} repos={repos} />}
+        {greyed || <InstructionsTab instructions={instructions} repos={repos} agent={agent} />}
       </TabsContent>
+      <AgentTerminal agent={agent} repos={repos} away={tab !== 'instructions'} />
     </Tabs>
   );
 }

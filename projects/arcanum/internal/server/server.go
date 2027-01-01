@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -19,6 +20,8 @@ import (
 	"udit.ca/arcanum/internal/copilotmodels"
 	"udit.ca/arcanum/internal/docserver"
 	"udit.ca/arcanum/internal/familiar"
+	"udit.ca/arcanum/internal/instructions/pass"
+	"udit.ca/arcanum/internal/instructions/proposal"
 	"udit.ca/arcanum/internal/jobs"
 	"udit.ca/arcanum/internal/notification"
 	"udit.ca/arcanum/internal/platform"
@@ -114,6 +117,10 @@ type Server struct {
 	familiars *familiarService
 	// instructions holds the last report of the agents' instruction files.
 	instructions *instructionsCache
+	// proposals holds the proposed changes to them.
+	proposals *proposal.Store
+	// passes has an agent make them, one at a time.
+	passes *pass.Runner
 
 	// PR cache
 	prCache     []prItem
@@ -165,6 +172,7 @@ type serverDeps struct {
 	terminals     *terminal.Manager
 	securityStore *security.Store
 	syncStates    *syncstate.Store
+	proposals     *proposal.Store
 	// securityScanLog and securityFixLog may be nil to log nothing.
 	securityScanLog func(format string, args ...any)
 	securityFixLog  func(format string, args ...any)
@@ -199,7 +207,9 @@ func newServer(d serverDeps) *Server {
 		syncStates:    d.syncStates,
 		notifStore:    notification.NewStore(d.notificationsDir),
 		instructions:  newInstructionsCache(),
+		proposals:     d.proposals,
 	}
+	s.passes = s.newPassRunner()
 	s.securityScanner = security.NewScanner(d.securityStore, d.securityScanLog)
 	s.securityFixer = security.NewFixer(s.securityScanner, d.securityStore, d.securityFixLog)
 	s.securityFixer.RecoverStaleFixes()
@@ -262,6 +272,7 @@ func New(cfg *config.Config, logWriter io.Writer, version string, opts ...Server
 		terminals:        terminal.NewManager(30 * time.Minute),
 		securityStore:    security.NewStore(),
 		syncStates:       syncstate.NewStore(),
+		proposals:        proposal.NewStore(),
 		securityScanLog:  prefixedLog(logWriter, "security: "),
 		securityFixLog:   prefixedLog(logWriter, "security-fix: "),
 		jobStore:         jobs.NewStore(),
@@ -330,6 +341,7 @@ func NewWithDeps(cfg *config.Config, gitSvc GitService, scanSvc Scanner, saver C
 		syncStates:       syncStates,
 		jobStore:         jobStore,
 		jobQueue:         to.jobQueue,
+		proposals:        proposal.NewStoreWithDir(filepath.Join(to.runeDir, "instruction-proposals")), // reuse temp dir in tests
 	})
 	s.authToken = to.authToken
 	if to.sessionSource == nil {

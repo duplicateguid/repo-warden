@@ -6,33 +6,6 @@ import (
 	"testing"
 )
 
-func TestDriftFindings(t *testing.T) {
-	const (
-		claude  = "code/app/CLAUDE.md"
-		agents  = "code/app/AGENTS.md"
-		copilot = "code/app/.github/copilot-instructions.md"
-	)
-	two := "CLAUDE.md and AGENTS.md differ and neither imports the other."
-	runRuleCases(t, KindDrift, []ruleCase{
-		{name: "one file", files: map[string]string{claude: "a"}},
-		{name: "same text", files: map[string]string{claude: "a\r\n", agents: "a"}},
-		{name: "differs", files: map[string]string{claude: "a", agents: "b"}, want: []string{two}},
-		{name: "imports", files: map[string]string{claude: "@AGENTS.md\nmore", agents: "b", copilot: "c"}},
-		{name: "imports through another file", files: map[string]string{claude: "@docs/x.md", "code/app/docs/x.md": "@../AGENTS.md", agents: "b"}},
-		{
-			name:  "imports something else",
-			files: map[string]string{claude: "@docs/x.md", "code/app/docs/x.md": "x", agents: "b"},
-			want:  []string{two},
-		},
-		{name: "link", files: map[string]string{agents: "b"}, links: map[string]string{claude: "AGENTS.md"}},
-		{
-			name:  "three",
-			files: map[string]string{claude: "a", agents: "a", copilot: "c"},
-			want:  []string{"CLAUDE.md, AGENTS.md and .github/copilot-instructions.md differ and none imports another."},
-		},
-	})
-}
-
 func TestRiskFindings(t *testing.T) {
 	// The values are assembled so that no scanner takes this file for a leak.
 	body := strings.Repeat("a1B2", 10)

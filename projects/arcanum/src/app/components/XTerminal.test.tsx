@@ -405,6 +405,55 @@ describe('XTerminal component wiring', () => {
     expect(sockets).toHaveLength(2);
     expect(firstTerminal.dispose).toHaveBeenCalled();
   });
+
+  it('shows an error that the server sends', () => {
+    render(<XTerminal repoPath="/repo" visible />);
+    act(() => sockets[0].open());
+    act(() => sockets[0].message(JSON.stringify({ type: 'error', data: 'claude was not found' })));
+    expect(screen.getByRole('alert')).toHaveTextContent('claude was not found');
+  });
+});
+
+describe('XTerminal with a session of its own', () => {
+  const PATH = '/ws/terminal/agent?repoId=kite&kind=work';
+
+  const open = () => {
+    const onEnd = vi.fn();
+    const view = render(<XTerminal socketPath={PATH} visible onEnd={onEnd} />);
+    return { onEnd, view, ws: sockets[0], terminal: mockState.terminalInstances[0] };
+  };
+
+  it('connects to the path it is given, with the token, and sends no command', () => {
+    addAuthMeta('secret');
+    const { ws } = open();
+    expect(ws.url).toContain(`${PATH}&token=secret`);
+    act(() => ws.open());
+    act(() => vi.advanceTimersByTime(250));
+    expect(sentPayloads).toEqual([JSON.stringify({ type: 'resize', data: { cols: 120, rows: 40 } })]);
+  });
+
+  it.each([
+    { over: 'the program ends', end: (ws: FakeWebSocket) => ws.message(JSON.stringify({ type: 'exit' })) },
+    { over: 'the server sends an error', end: (ws: FakeWebSocket) => ws.message(JSON.stringify({ type: 'error', data: 'no' })) },
+    { over: 'the socket closes', end: (ws: FakeWebSocket) => ws.closeFromServer() },
+    { over: 'the connection fails', end: (ws: FakeWebSocket) => ws.error() },
+  ])('closes the socket and says so once when $over, and does not reconnect', ({ end }) => {
+    const { onEnd, ws, terminal } = open();
+    act(() => end(ws));
+    act(() => ws.closeFromServer());
+    expect(ws.readyState).toBe(FakeWebSocket.CLOSED);
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    expect(terminal.write).toHaveBeenCalledWith('\r\n\x1b[90m[Session ended]\x1b[0m\r\n');
+    act(() => terminal.emitData('\r'));
+    expect(sockets).toHaveLength(1);
+  });
+
+  it('says nothing when it is taken away', () => {
+    const { onEnd, view, ws } = open();
+    view.unmount();
+    act(() => ws.closeFromServer());
+    expect(onEnd).not.toHaveBeenCalled();
+  });
 });
 
 type Run = { command: string; key: number };

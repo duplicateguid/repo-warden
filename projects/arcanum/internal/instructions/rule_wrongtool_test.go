@@ -64,7 +64,7 @@ func TestWrongToolRule(t *testing.T) {
 			if len(findings) != 1 {
 				t.Fatalf("findings = %+v", findings)
 			}
-			want := Finding{ID: findingID(KindWrongTool, wrongToolRepo), Kind: KindWrongTool, RepoID: wrongToolRepo, Text: tt.want}
+			want := Finding{ID: findingID(KindWrongTool, wrongToolRepo), Kind: KindWrongTool, RepoID: wrongToolRepo, Text: tt.want, Tool: ToolClaude}
 			if findings[0] != want {
 				t.Errorf("finding = %+v, want %+v", findings[0], want)
 			}

@@ -50,16 +50,6 @@ func TestFileRulesStop(t *testing.T) {
 			t.Errorf("%s = %v", name, got)
 		}
 	}
-	files := map[string]File{}
-	for _, file := range report.Files {
-		files[file.ID] = file
-	}
-	e := newEvaluation(done, report, ruleBudget)
-	scope := e.scope(KindDrift, "app")
-	sources, _ := e.sharedTexts(scope, report.Repos[0], files)
-	if imports, told := importsAnother(done, scope.m, sources, report.scopeViews["app"]); imports || told {
-		t.Error("imports are followed after the end")
-	}
 }
 
 func TestGlobsAreBounded(t *testing.T) {

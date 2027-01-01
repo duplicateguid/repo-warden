@@ -8,9 +8,16 @@ import (
 	"errors"
 )
 
+var errUnsupported = errors.New("interactive terminal not supported on Windows; use WSL")
+
 // NewSession on Windows returns an error — PTY is only supported on Unix/WSL.
 func NewSession(_ string, _, _ uint16) (*Session, error) {
-	return nil, errors.New("interactive terminal not supported on Windows; use WSL")
+	return nil, errUnsupported
+}
+
+// NewCommandSession on Windows returns an error, as NewSession does.
+func NewCommandSession(_ Command, _ string, _, _ uint16) (*Session, error) {
+	return nil, errUnsupported
 }
 
 func (s *Session) resize(_, _ uint16) error {

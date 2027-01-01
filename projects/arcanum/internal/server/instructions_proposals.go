@@ -62,10 +62,7 @@ func (s *Server) proposalEnv(r *http.Request) (proposal.Env, error) {
 	env, err := s.proposalFiles(r.Context())
 	env.Hold = func(repoPath string, change func() error) error {
 		return s.whileHeld(r, repoPath, func(context.Context) error {
-			if s.agentAtWork(repoPath) {
-				return errAgentSession
-			}
-			return change()
+			return s.whileNoAgent(repoPath, change)
 		})
 	}
 	return env, err

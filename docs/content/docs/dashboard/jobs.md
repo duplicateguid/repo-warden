@@ -30,7 +30,7 @@ The [setup strip](../instructions/#setup) of the Instructions tab says whether p
 
 ## The Jobs Button
 
-While a job is unfinished, or ended in the last 5 minutes, the bar at the top has a **Jobs** button with a count: the unfinished jobs, or those that have just ended when none is left. It opens a short list of them, with the last job to finish. Select a row to open that job in the Jobs tab. With the `familiars` aspect off, the list is all there is: its rows lead nowhere.
+While a job is unfinished, or ended in the last 5 minutes, the bar at the top has a **Jobs** button with a count: the unfinished jobs, or those that have just ended when none is left. It opens a short list of them, with the last job to finish. Select a row to open that job in the Jobs tab. An agent session also has **Open terminal** while it runs, or **Resume** once it has ended, which go to the Familiars page and show it in the terminal there. With the `familiars` aspect off, the list is all there is: its rows lead nowhere.
 
 ## The Jobs Tab
 
@@ -38,13 +38,29 @@ The [Familiars](../familiars/) page has a **Jobs** tab between its Sessions and 
 
 | Part | What it shows |
 |------|---------------|
-| Filter | All jobs, the running and waiting ones, or those that failed or were interrupted |
-| Slots | How many of the commands and cantrips that may run at once are running |
+| Filter | All jobs, the running and waiting ones, the agent sessions that wait for you, agent sessions and CVE fixes, or those that failed or were interrupted |
+| Slots | How many agent sessions and fixes there are, and how many commands and cantrips run, of those that may at once |
 | Runtime | The version of pueue and whether its daemon runs, or why jobs cannot run |
 | Running and Recent | Each job's kind, name, repository, state and time |
-| Details | The selected job's state and steps, and its output as it comes |
+| Details | The selected job's state and steps, what can be done with it, and its output as it comes |
 
-In the details, **Cancel** stops a job that has not finished, and **Dismiss** removes a finished one with its output. The output is followed live and read again from the start after a reload. The page holds its last 5000 lines. **Open full output** shows them in a larger window, and **Copy** copies them.
+While there are no jobs, the tab says what shows up there.
+
+In the details, **Cancel** stops a job that has not finished, and **Dismiss** removes a finished one with its output. It never touches a worktree.
+
+An agent session has buttons of its own:
+
+| Button | What it does |
+|--------|--------------|
+| **Open terminal** | Shows the running session in the terminal at the foot of the page, in place of the one shown there |
+| **End** | Ends the session |
+| **Resume** | Goes on with the conversation of an ended Claude session, as a new job. Copilot sessions cannot be resumed |
+
+What a session prints is in its terminal, not in the details. Agent sessions are also listed on the [Sessions tab](../familiars/#sessions-started-by-arcanum).
+
+A fix of CVEs shows the step it is at. Once done, it links to its draft pull request, or says that nothing changed. **Open the Security tab** leads to the rest of it.
+
+The output is followed live and read again from the start after a reload. The page holds its last 5000 lines. **Open full output** shows them in a larger window, and **Copy** copies them.
 
 The address keeps the filter and the selected job, so you can bookmark them. The list is read again every 3 seconds while a job is unfinished and the page is visible.
 

@@ -5,6 +5,7 @@ import { api, ApiError, SESSION_LIVE_CODE, type Familiar, type ResumeResponse, t
 import { bulkRemoveConfirmation, removeWorktreesInBulk, reportBulkRemoval, worktreeNeedsForce, type BulkRemovalFailure } from '../../components/familiar/bulkRemoval';
 import { familiarName, familiarPath } from '../../components/familiar/familiarRows';
 import { appSessionLink } from '../../components/familiar/RowActionButton';
+import { askDock } from '../../components/jobs/sessionDock';
 import { PRUNE_IGNORED_FILES } from '../../lib/familiar-constants';
 import { openedWindow } from '../../lib/openedWindow';
 import { UNKNOWN_ERROR_MID_SENTENCE, errorMessage } from '../../lib/errorMessage';
@@ -94,9 +95,13 @@ function followLink(href: string): void {
   link.click();
 }
 
-/** Opens the row's session: in the desktop app when it runs it, else as `openSession` does. */
+/** Opens the row's session: in the page's terminal when a job runs it, in the desktop app when that does, else as `openSession` does. */
 export function openFamiliar(row: Familiar): void {
-  const { session } = row;
+  const { session, job } = row;
+  if (job) {
+    askDock('open', job);
+    return;
+  }
   if (!session) return;
   if (session.hostSessionId) followLink(appSessionLink(session.hostSessionId));
   else void openSession(row);

@@ -1,11 +1,15 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
-import type { InstructionsReport } from '../../api/client';
+import type { InstructionsReport, Job } from '../../api/client';
+import type { InstructionsPaneProps } from '../../views/familiars/InstructionsTab';
+import { SHORTENING_REASON } from './agentAtWork';
 import { InstructionsDetails } from './InstructionsDetails';
-import { idleActions } from './passFixtures';
+import { TIGHTEN_LABEL } from './PassActions';
+import { idleActions, passFixture, passState } from './passFixtures';
 import { TABLE_REPORT, TABLE_REPOS } from './tableFixture';
 
-const show = (selected: string | null, report: InstructionsReport = TABLE_REPORT) => {
+const show = (selected: string | null, report: InstructionsReport = TABLE_REPORT, fields: Partial<InstructionsPaneProps> = {}) => {
   const onOpenFile = vi.fn();
   render(
     <InstructionsDetails
@@ -17,7 +21,9 @@ const show = (selected: string | null, report: InstructionsReport = TABLE_REPORT
       onToggleIgnored={vi.fn()}
       actions={idleActions()}
       className="pane"
+      {...fields}
     />,
+    { wrapper: MemoryRouter },
   );
   return onOpenFile;
 };
@@ -75,13 +81,49 @@ describe('InstructionsDetails', () => {
     expect(onOpenFile).toHaveBeenCalledWith('style');
   });
 
-  // deferred: instructions-ux
-  it.skip('offers to tighten a file, and a fix for a wrong tool finding, but no pass for a repository', () => {
-    show('kite');
-    expect(screen.queryByRole('button', { name: 'Tighten with agent' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Fix…' })).toBeEnabled();
-    show('style');
-    expect(screen.getByRole('button', { name: 'Tighten with agent' })).toBeEnabled();
+  it('offers to shorten each long file of a repository, beside its name, and the two fixes of a finding', () => {
+    const files = TABLE_REPORT.files.map((file) => (file.id === 'kite-go' ? { ...file, tokens: 500 } : file));
+    const actions = idleActions();
+    show('kite', { ...TABLE_REPORT, files }, { actions });
+    const [main, go] = within(section('Files')).getAllByRole('listitem');
+    expect(go).toHaveTextContent('go.md');
+    expect(within(go).queryByRole('button', { name: TIGHTEN_LABEL })).toBeNull();
+    fireEvent.click(within(main).getByRole('button', { name: TIGHTEN_LABEL }));
+    expect(actions.pass.start).toHaveBeenCalledWith('kite-main');
+    expect(within(section('Findings')).getAllByRole('button').map((each) => each.textContent)).toEqual(['Move into AGENTS.md', 'Remove']);
+  });
+
+  it('offers to shorten a file the active agent ignores, once those are listed', () => {
+    const files = TABLE_REPORT.files.map((file) => (file.id === 'kite-go' ? { ...file, tools: ['copilot' as const] } : file));
+    const homes = { claude: { found: true, dir: 'a' }, copilot: { found: true, dir: 'b' } };
+    show('kite', { ...TABLE_REPORT, files, homes }, { ignoredOpen: true });
+    const ignored = within(section('Files')).getAllByRole('listitem')[1];
+    expect(ignored).toHaveTextContent('go.mdCopilot: 1 path pattern');
+    expect(within(ignored).getByRole('button', { name: TIGHTEN_LABEL })).toBeEnabled();
+  });
+
+  it('offers to shorten the selected file', () => {
+    const actions = idleActions();
+    show('style', TABLE_REPORT, { actions });
+    fireEvent.click(screen.getByRole('button', { name: TIGHTEN_LABEL }));
+    expect(actions.pass.start).toHaveBeenCalledWith('style');
+  });
+
+  it('starts no agent session while a file of the repository is shortened', () => {
+    const actions = { ...idleActions(), pass: passState({ pass: passFixture({ fileId: 'kite-main', repoId: 'kite' }), running: true }) };
+    show('kite', TABLE_REPORT, { actions });
+    expect(screen.getByRole('button', { name: 'Work on these with an agent' })).toBeDisabled();
+    expect(screen.getByText(SHORTENING_REASON)).toBeInTheDocument();
+  });
+
+  it('links a finding to the session that worked on it last, until another works there', () => {
+    const ended: Job = { id: 'j1', kind: 'session', repoId: 'kite', label: '', state: 'done', steps: [], createdAt: new Date().toISOString() };
+    const actions = { ...idleActions(), endedSessions: new Map([['kite', ended]]) };
+    show('kite', TABLE_REPORT, { actions });
+    expect(screen.getByRole('link', { name: 'An agent worked on this just now' })).toHaveAttribute('href', '/familiars?tab=jobs&job=j1');
+    cleanup();
+    show('kite', TABLE_REPORT, { actions: { ...actions, agentRepoIds: ['kite'] } });
+    expect(screen.queryByRole('link')).toBeNull();
   });
 
   it('names a repository file, its patterns and when it changed', () => {

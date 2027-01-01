@@ -24,8 +24,10 @@ func (s *Store) Apply(id string, env Env) (Proposal, error) {
 
 // Undo puts back what the files of an applied proposal held, all or none, and asks
 // for a new report. It fails with ErrStale when one of them no longer holds the
-// text that was written, or is another file than it was. A file that was removed
-// comes back, and one that was created goes; a directory made for it stays.
+// text that was written, or is another file than it was; a rename that only
+// changes the case, on a file system that ignores it, leaves it the same file. A
+// file that was removed comes back, and one that was created goes; a directory
+// made for it stays.
 //
 // Of an unfinished proposal it puts back the files that can be, and leaves the
 // others, which Detail names: the proposal then stays unfinished. It fails only

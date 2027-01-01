@@ -15,10 +15,18 @@ import { filesText, proposalTitle, UNDO_LABEL } from './proposalText';
 export const HISTORY_LABEL = 'History';
 export const VIEW_LABEL = 'View';
 export const GIVEN_UP_STATUS = 'given up';
+export const NO_UNDO_STATUS = 'files changed since, no undo';
 export const DAMAGED_RECORD = 'a damaged record';
 
 const isPast = ({ status }: InstructionProposal) => status === 'applied' || status === 'discarded';
 const latestFirst = (a: InstructionProposal, b: InstructionProposal) => Date.parse(b.changedAt) - Date.parse(a.changedAt);
+
+/** `1 file · applied 4h ago · files changed since, no undo`. */
+function outcome({ status, files, changedAt, undoable }: InstructionProposal): string {
+  const what = status === 'discarded' ? GIVEN_UP_STATUS : status;
+  const noUndo = status === 'applied' && !undoable && NO_UNDO_STATUS;
+  return [filesText(files.length), `${what} ${formatRelativeTime(changedAt)}`, noUndo].filter(Boolean).join(' · ');
+}
 
 /** What was deleted to make room while it could still be undone. */
 function LostUndo({ lost }: Readonly<{ lost: InstructionProposalLostUndo[] }>) {
@@ -71,8 +79,7 @@ export function ProposalHistory({ repos, proposals, undoLost, agentRepoIds = [],
               <ProposalRow
                 key={proposal.id}
                 name={proposalTitle(proposal, repos)}
-                sub={`${filesText(proposal.files.length)} · ${formatRelativeTime(proposal.changedAt)}`}
-                status={proposal.status === 'discarded' ? GIVEN_UP_STATUS : proposal.status}
+                sub={outcome(proposal)}
                 action={
                   <span className="flex gap-1.5">
                     {proposal.undoable && (

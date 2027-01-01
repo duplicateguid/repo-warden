@@ -413,17 +413,17 @@ GET /api/instructions/setup
 
 ```json
 [
-  { "id": "rung", "name": "rung", "state": "present", "detail": "0.5.11", "command": "", "installable": false },
-  { "id": "pueue", "name": "pueue", "state": "missing", "detail": "not found", "command": "cargo install --locked pueue --version '~4.0'", "installable": false }
+  { "id": "rung", "name": "rung", "state": "present", "detail": "0.5.11", "command": "", "installable": false, "tool": "" },
+  { "id": "pueue", "name": "pueue", "state": "missing", "detail": "not found", "command": "cargo install --locked pueue --version '~4.0'", "installable": false, "tool": "" }
 ]
 ```
 
-Which of the tools that work on instruction files are installed. It is checked on each request, and this request installs nothing. `command` is for you to run. `installable` is true for a missing part that Arcanum can [install itself](#install-a-part-of-the-setup), and for a `pueue` that is present and that Arcanum can start.
+Which of the tools that work on instruction files are installed. It is checked on each request, and this request installs nothing. `command` is for you to run. `installable` is true for a missing part that Arcanum can [install itself](#install-a-part-of-the-setup). `tool` is `claude` or `copilot` when only that one goes without the missing part, and is empty otherwise.
 
 | `id` | Present when |
 |------|--------------|
 | `claude`, `copilot`, `rung` | The program is on the service's `PATH`. `detail` is its `--version`, given 5 seconds |
-| `pueue` | `pueue` and `pueued` are on the service's `PATH`, in a [version that jobs can use](../jobs/#runtime). `detail` is the version and `ready`, `not running` or `switched off in Settings`, or what is wrong |
+| `pueue` | `pueue` and `pueued` are on the service's `PATH`, in a [version that jobs can use](../jobs/#runtime). `detail` is the version and `ready`, `starts with the first job` or `switched off in Settings`, or what is wrong |
 | `rung-skill` | `skills/rung/SKILL.md` is in the user directory of each tool that has one, Claude's when neither does |
 | `playbook` | The five rules of the [agentic-dev playbook](https://github.com/duplicateguid/agentic-dev/tree/main/playbook) are in `~/.claude/rules` |
 | `claude-md-management` | The plugin is in `~/.claude/plugins/installed_plugins.json` |
@@ -439,16 +439,15 @@ GET    /api/instructions/setup/:id/status
 DELETE /api/instructions/setup/:id/install
 ```
 
-`:id` is that of a row of the setup, and all that is taken from the request: a body is not read. A row is `installable` when it is missing, or for `pueue` not running, and:
+`:id` is that of a row of the setup, and all that is taken from the request: a body is not read. A row is `installable` when it is missing, and:
 
 | `id` | Needs |
 |------|-------|
 | `rung-skill` | `rung` on the service's `PATH` |
 | `claude-md-management` | `claude` on the service's `PATH`, and an installed plugins file that can be read, if there is one. The `claude-plugins-official` marketplace is added first when Claude Code does not have it |
 | `playbook` | `python3` on the service's `PATH`, and a tracked repository whose `origin` is `duplicateguid/agentic-dev` on GitHub. Where some of the rules are already links into a checkout, it has to be that one |
-| `pueue` | A version that jobs can use, and jobs not switched off. It is started, not installed: `commands` and `output` are empty |
 
-The others, and a missing `pueue`, are for you to install with their `command`. [ADR 033](../../adrs/033-setup-installs-from-the-daemon/) has the reasons.
+The others are for you to install with their `command`. [ADR 033](../../adrs/033-setup-installs-from-the-daemon/) has the reasons.
 
 **Preview** says what an install would do. For the playbook it runs the checkout's `install.py` with `--dry-run`, for up to a minute: that it changes nothing holds only if the script honours the option. The script runs before the response names it, so a client should show its path, which the row's `command` contains, before calling preview.
 

@@ -30,7 +30,7 @@ The address keeps the filters, grouping and selected row, so you can bookmark a 
 
 ## Act on one row
 
-The most urgent row is selected to start with. Click a row, or move with the arrow keys; `Enter` or a double-click opens it. The pane beside the table describes the selection: the session, the worktree, its pull request and whether clean-up would remove it.
+The most urgent row is selected to start with. Click a row, or move with the arrow keys; `Enter` or a double-click opens it. The pane beside the table, or below it in a window under 900 pixels wide, describes the selection: the session, the worktree, its pull request and whether clean-up would remove it.
 
 | Button | What it does |
 |--------|--------------|

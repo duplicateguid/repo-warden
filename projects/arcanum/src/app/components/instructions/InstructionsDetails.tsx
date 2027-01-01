@@ -1,6 +1,6 @@
 /**
- * The details of the selected repository or file, always shown beside the
- * tables: for a repository what a session there starts with, its files and its
+ * The details of the selected repository or file, always shown beside or below
+ * the tables: for a repository what a session there starts with, its files and its
  * findings; for a file its facts, the file it links to and its findings.
  *
  * The pane's ground, border and shadow are the skin stylesheets'.
@@ -27,7 +27,7 @@ import {
   type RepoNames,
 } from './instructionRows';
 import { PaneSection } from './PaneSection';
-import { FindingAction, offersShorten, TightenButton, type PaneActions } from './PassActions';
+import { FindingAction, ShortenFile, type PaneActions } from './PassActions';
 import { PassRun } from './PassRun';
 import { NO_INSTRUCTIONS } from './ReposTable';
 
@@ -90,12 +90,18 @@ interface OpenProps {
 /** Said of a repository that a limit or the report's time cut short. */
 const NOT_IN_FULL = 'Not looked through in full: it may have files and findings that are not listed.';
 
+interface ActionProps {
+  actions: PaneActions;
+}
+
 interface IgnoredProps {
   ignoredOpen: boolean;
   onToggleIgnored: () => void;
 }
 
 interface FileListProps {
+  report: InstructionsReport;
+  actions: PaneActions;
   files: ReadonlyArray<InstructionFile>;
   /** What is said of a file under its name, before its tokens. */
   loads: (file: InstructionFile) => string;
@@ -103,17 +109,20 @@ interface FileListProps {
   muted?: boolean;
 }
 
-function FileList({ files, loads, onOpenFile, muted }: Readonly<FileListProps>) {
+function FileList({ report, actions, files, loads, onOpenFile, muted }: Readonly<FileListProps>) {
   return (
     <ul className="flex flex-col gap-1">
       {files.map((file) => (
-        <li key={file.id}>
-          <div className="flex min-w-0">
-            <FileName name={file.name} id={file.id} onOpenFile={onOpenFile} muted={muted} />
+        <li key={file.id} className="flex flex-wrap items-center gap-x-2">
+          <div className="min-w-0 flex-1 basis-36">
+            <div className="flex min-w-0">
+              <FileName name={file.name} id={file.id} onOpenFile={onOpenFile} muted={muted} />
+            </div>
+            <p className={MUTED}>
+              {loads(file)}, {aboutTokens(file.tokens)} tokens
+            </p>
           </div>
-          <p className={MUTED}>
-            {loads(file)}, {aboutTokens(file.tokens)} tokens
-          </p>
+          <ShortenFile report={report} file={file} actions={actions} inline />
         </li>
       ))}
     </ul>
@@ -121,26 +130,23 @@ function FileList({ files, loads, onOpenFile, muted }: Readonly<FileListProps>) 
 }
 
 /** A repository's files, those the active tool ignores apart and collapsed. */
-function RepoFiles({ report, repo, onOpenFile, ignoredOpen, onToggleIgnored }: Readonly<OpenProps & IgnoredProps & { repo: InstructionRepo }>) {
+function RepoFiles({ report, repo, actions, onOpenFile, ignoredOpen, onToggleIgnored }: Readonly<OpenProps & IgnoredProps & ActionProps & { repo: InstructionRepo }>) {
   const files = filesOf(report, repo);
   const ignored = files.filter((file) => isIgnored(report, file));
   const read = files.filter((file) => !ignored.includes(file));
+  const list = { report, actions, onOpenFile };
   return (
     <PaneSection title="Files">
       {files.length === 0 && <p className={MUTED}>{NO_INSTRUCTIONS}</p>}
-      <FileList files={read} loads={(file) => LOADS_LABELS[file.loads]} onOpenFile={onOpenFile} />
+      <FileList {...list} files={read} loads={(file) => LOADS_LABELS[file.loads]} />
       {ignored.length > 0 && (
         <>
           <IgnoredToggle tool={report.activeTool} files={ignored} open={ignoredOpen} onToggle={onToggleIgnored} />
-          {ignoredOpen && <FileList files={ignored} loads={(file) => readerLoads(file, report.activeTool)} onOpenFile={onOpenFile} muted />}
+          {ignoredOpen && <FileList {...list} files={ignored} loads={(file) => readerLoads(file, report.activeTool)} muted />}
         </>
       )}
     </PaneSection>
   );
-}
-
-interface ActionProps {
-  actions: PaneActions;
 }
 
 function RepoDetails({
@@ -162,7 +168,7 @@ function RepoDetails({
       <PaneSection title="A session here starts with">
         <Entries entries={starts(report, repo)} />
       </PaneSection>
-      <RepoFiles {...props} />
+      <RepoFiles {...props} actions={actions} />
       <AgentSection
         report={report}
         repo={repo}
@@ -208,9 +214,7 @@ function FileDetails({
           <FileName name={file.name} id={file.id} onOpenFile={onOpenFile} />
         </h2>
         <p className={`break-words ${MUTED}`}>{file.dir}</p>
-        {offersShorten(report, file) && (
-          <TightenButton key={file.id} fileId={file.id} pass={actions.pass} blocked={atWorkReason(actions.agentRepoIds, file)} />
-        )}
+        <ShortenFile report={report} file={file} actions={actions} />
       </header>
       <PaneSection title="File">
         <Entries entries={fileFacts(file, repos)} />

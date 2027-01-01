@@ -85,16 +85,6 @@ func (m *Manager) SwitchedBy(enabled func() bool) { m.enabled = enabled }
 
 func (m *Manager) switchedOff() bool { return m.enabled != nil && !m.enabled() }
 
-// StartRuntime has the queue running, as the first job would.
-func (m *Manager) StartRuntime(ctx context.Context) error {
-	if m.switchedOff() {
-		return ErrSwitchedOff
-	}
-	m.setup.Lock()
-	defer m.setup.Unlock()
-	return m.ensure(ctx)
-}
-
 // Ready has the queue ready for jobs of a kind, starting it if need be. It fails
 // if such jobs cannot be run now, as without pueue or switched off, so that the caller can do
 // the work another way without leaving a failed job behind.

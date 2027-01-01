@@ -1,6 +1,6 @@
 /** The part of a repository's pane that opens an agent in the terminal below, or says that one is open. */
 import type { InstructionAgentSessionKind, InstructionFinding, InstructionRepo, InstructionsReport } from '../../api/client';
-import { accentAction } from '../../lib/controls';
+import { accentAction, neutralAction } from '../../lib/controls';
 import { AGENT_SESSION_LABELS, isOpen, type AgentSessionControl } from './agentSession';
 import { TOOL_LABELS } from './instructionRows';
 import { PaneSection } from './PaneSection';
@@ -9,6 +9,9 @@ export const END_SESSION_LABEL = 'End session';
 export const AGENT_OPEN_REASON = 'An agent terminal is already open.';
 export const AGENT_NOTE =
   'You steer it there. It asks as your own settings have it; Arcanum makes no proposal and keeps no copy. The report is checked again when the session ends.';
+
+/** In place of the label for the findings, when there are none to work on. */
+export const EDIT_LABEL = 'Edit instructions with an agent';
 
 const BUTTON = accentAction('purple', 'sm');
 
@@ -57,12 +60,12 @@ export function AgentSection({
     <PaneSection title="Agent">
       <button
         type="button"
-        className={BUTTON}
+        className={findings.length > 0 ? BUTTON : neutralAction('sm')}
         disabled={reason !== ''}
         title={reason || undefined}
         onClick={() => agent.start(repo.repoId, kind, report.activeTool)}
       >
-        {AGENT_SESSION_LABELS[kind]}
+        {findings.length > 0 ? AGENT_SESSION_LABELS[kind] : EDIT_LABEL}
       </button>
       {blocked && <p className="mt-1 text-[var(--arc-text-muted)]">{blocked}</p>}
     </PaneSection>

@@ -59,7 +59,8 @@ const (
 	StatusApplied Status = "applied"
 	// StatusUndone was written and taken back.
 	StatusUndone Status = "undone"
-	// StatusDiscarded was turned down, or given up while unfinished.
+	// StatusDiscarded was given up while unfinished. An open one that is turned down
+	// is deleted.
 	StatusDiscarded Status = "discarded"
 	// StatusUnfinished is being written or undone, or was when Arcanum stopped or
 	// a write could not be taken back. Undo puts back whichever of its files hold

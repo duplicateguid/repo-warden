@@ -14,6 +14,7 @@ export type {
   InstructionProposalAction,
   InstructionProposalChange,
   InstructionProposalDetail,
+  InstructionProposalDropped,
   InstructionProposalList,
   InstructionProposalLostUndo,
   InstructionProposalStatus,

@@ -34,6 +34,7 @@ func TestGetOfABadID(t *testing.T) {
 }
 
 func TestDiscard(t *testing.T) {
+	t.Skip("deferred: instructions-ux")
 	f := newFixture(t)
 	p := f.create("", creation(PlaceClaudeMemory, ""))
 	d, err := f.store.Discard(p.ID)

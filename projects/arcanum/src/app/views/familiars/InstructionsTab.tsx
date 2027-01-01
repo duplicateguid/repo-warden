@@ -1,6 +1,5 @@
-import { useCallback, useMemo, useRef, type ComponentType } from 'react';
-import { toast } from 'sonner';
-import { api, type InstructionFindingKind, type InstructionFixKind, type InstructionProposal, type InstructionsReport } from '../../api/client';
+import { useCallback, useMemo, type ComponentType } from 'react';
+import type { InstructionFindingKind, InstructionsReport } from '../../api/client';
 import { NO_AGENT, type AgentSessionControl } from '../../components/instructions/agentSession';
 import { FileDialog } from '../../components/instructions/FileDialog';
 import { InstructionsDetails } from '../../components/instructions/InstructionsDetails';
@@ -9,16 +8,15 @@ import { activeReport, hasBothTools, shownSelection, type RepoNames } from '../.
 import { Headline } from '../../components/instructions/Headline';
 import { KindFilter } from '../../components/instructions/KindFilter';
 import type { PaneActions } from '../../components/instructions/PassActions';
-import { ProposalDialog, type ProposalActionName } from '../../components/instructions/ProposalDialog';
+import { ProposalDialog } from '../../components/instructions/ProposalDialog';
+import { ProposalHistory } from '../../components/instructions/ProposalHistory';
 import { Proposals } from '../../components/instructions/Proposals';
 import { SetupStrip } from '../../components/instructions/SetupStrip';
-import { usePass } from '../../components/instructions/usePass';
-import { useProposals } from '../../components/instructions/useProposals';
 import { useRefreshOnReturn } from '../../components/instructions/useRefreshOnReturn';
 import { TOOLBAR_SECONDARY } from '../../lib/controls';
-import { errorMessage } from '../../lib/errorMessage';
 import { useFamiliarsParams } from './useFamiliarsParams';
 import type { InstructionsState } from './useInstructions';
+import { useProposalFlow } from './useProposalFlow';
 
 const LOADING_TEXT = 'Reading instruction files…';
 const MUTED_TEXT = 'px-4 py-3 text-sm text-[var(--arc-text-secondary)]';
@@ -92,48 +90,15 @@ export function InstructionsTab({
   agent?: AgentSessionControl;
 }>) {
   const { loading, error, reload, refresh } = instructions;
-  const { kind, sel, file, ignored, proposal, set } = useFamiliarsParams();
+  const params = useFamiliarsParams();
+  const { kind, sel, file, ignored, proposal, set } = params;
   const report = instructions.data;
   // Findings that concern only the other tool are shown nowhere on the tab.
   const data = useMemo(() => report && activeReport(report), [report]);
   const openFile = useCallback((id: string) => set({ file: id }), [set]);
-  const proposals = useProposals();
-  const { reload: reloadProposals } = proposals;
-  const openProposal = useCallback((id: string | null) => set({ proposal: id }), [set]);
-  // The address may have changed while a request was under way.
-  const latestOpen = useRef(openProposal);
-  latestOpen.current = openProposal;
-  // The server reads the files again by itself, but no event says when it has.
-  const refreshAfter = useCallback(
-    (action: ProposalActionName) => {
-      if (action !== 'discard') void refresh();
-      reloadProposals();
-    },
-    [refresh, reloadProposals],
-  );
-  const passEnded = useCallback(() => {
-    void refresh();
-    reloadProposals();
-  }, [refresh, reloadProposals]);
-  const passes = usePass(passEnded);
+  const flow = useProposalFlow(data, repos, params, refresh);
+  const { proposals, passes } = flow;
   const watchEditor = useRefreshOnReturn(refresh);
-  const fix = useCallback(
-    async (findingId: string, fixKind: InstructionFixKind) => {
-      const { proposalId } = await api.fixInstructionFinding(findingId, fixKind);
-      reloadProposals();
-      latestOpen.current(proposalId);
-    },
-    [reloadProposals],
-  );
-  const { start } = passes;
-  const runAgain = useCallback(
-    ({ pass, fileId, findingId }: InstructionProposal) => {
-      openProposal(null);
-      const again = pass === 'remove' || pass === 'migrate' ? fix(findingId, pass) : start(fileId);
-      again.catch((err: unknown) => toast.error(errorMessage(err)));
-    },
-    [openProposal, fix, start],
-  );
 
   if (!data) return <NoReport loading={loading} error={error} onRetry={reload} />;
   const selected = shownSelection(data, repos, kind, sel, ignored);
@@ -161,6 +126,7 @@ export function InstructionsTab({
       <div className="flex-1 overflow-y-auto px-4 py-3 [container-type:size]">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
+            <Proposals report={data} repos={repos} proposals={proposals} passes={passes} onOpen={flow.open} />
             <Tables
               report={data}
               repos={repos}
@@ -171,7 +137,13 @@ export function InstructionsTab({
               ignoredOpen={ignored}
               onToggleIgnored={toggleIgnored}
             />
-            <Proposals report={data} repos={repos} proposals={proposals} passes={passes} onOpen={openProposal} />
+            <ProposalHistory
+              repos={repos}
+              proposals={proposals.proposals}
+              undoLost={proposals.undoLost}
+              onOpen={flow.open}
+              onUndo={flow.undo}
+            />
           </div>
           <Pane
             report={data}
@@ -180,7 +152,7 @@ export function InstructionsTab({
             onOpenFile={openFile}
             ignoredOpen={ignored}
             onToggleIgnored={toggleIgnored}
-            actions={{ pass: passes, fix, agent }}
+            actions={{ pass: passes, fix: flow.fix, agent }}
             className={PANE_CLASS}
           />
         </div>
@@ -191,9 +163,10 @@ export function InstructionsTab({
         proposalId={proposal}
         findings={data.findings}
         repos={repos}
-        onClose={() => openProposal(null)}
-        onChanged={refreshAfter}
-        onRunAgain={runAgain}
+        onClose={flow.close}
+        onChanged={flow.changed}
+        onDone={flow.done}
+        onRunAgain={flow.runAgain}
       />
     </div>
   );

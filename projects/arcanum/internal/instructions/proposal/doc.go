@@ -61,6 +61,11 @@
 // removed itself, and not what it leads to. If the directory itself is moved in that instant,
 // the file in it is written where it went.
 //
-// Entry points: Writable, NewStore, Store.Create, Store.List, Store.Detail, Store.Apply,
-// Store.Undo, Store.Discard and Store.UndoLost.
+// How long a proposal waits is said in lifecycle.go: a fix with no agent is a preview,
+// of which there is one at most, an agent's draft waits until its files change or
+// another takes its place, and only what was written stays after that.
+//
+// Entry points: Writable, NewStore, Store.Create, Store.Fix, Store.List, Store.Detail,
+// Store.Apply, Store.Undo, Store.Discard, Store.Tidy, Store.DropWaiting, Store.Dropped,
+// Store.DismissDropped and Store.UndoLost.
 package proposal

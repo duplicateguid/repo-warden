@@ -94,6 +94,7 @@ var typeFiles = []outputFile{
 		{"instructions/proposal.SummaryFile", "InstructionProposalFile"},
 		{"instructions/proposal.Summary", "InstructionProposal"},
 		{"instructions/proposal.LostUndo", "InstructionProposalLostUndo"},
+		{"instructions/proposal.Dropped", "InstructionProposalDropped"},
 		{"instructions/proposal.ChangeDetail", "InstructionProposalChange"},
 		{"instructions/proposal.Detail", "InstructionProposalDetail"},
 		{"server.proposalListResponse", "InstructionProposalList"},

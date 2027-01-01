@@ -6,14 +6,14 @@ import { useProposals } from './useProposals';
 
 describe('useProposals', () => {
   it('reads the list, again on focus, and keeps it when a read fails', async () => {
-    const list = vi.spyOn(api, 'listInstructionProposals').mockResolvedValue({ proposals: [proposalFixture()], undoLost: [] });
+    const list = vi.spyOn(api, 'listInstructionProposals').mockResolvedValue({ proposals: [proposalFixture()], undoLost: [], dropped: [] });
     const { result } = renderHook(() => useProposals());
     await waitFor(() => expect(result.current.proposals).toHaveLength(1));
     list.mockRejectedValue(new Error('down'));
     await act(async () => void window.dispatchEvent(new Event('focus')));
     expect(result.current.error).toBe('down');
     expect(result.current.proposals).toHaveLength(1);
-    list.mockResolvedValue({ proposals: [], undoLost: [] });
+    list.mockResolvedValue({ proposals: [], undoLost: [], dropped: [] });
     await act(async () => result.current.reload());
     expect(result.current.proposals).toHaveLength(0);
     expect(result.current.error).toBe('');

@@ -4,9 +4,26 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sync/atomic"
+	"time"
 
 	"github.com/gorilla/websocket"
 	"udit.ca/arcanum/internal/git"
+	"udit.ca/arcanum/internal/terminal"
+)
+
+const (
+	errNoTerminals = "terminal not available"
+
+	// The size of a terminal until the page sends its own.
+	terminalCols = 80
+	terminalRows = 24
+
+	// overflowGrace is how long each step of ending a session whose input
+	// overflowed may take.
+	overflowGrace = 2 * time.Second
+
+	errInputOverflow = "the session was ended: too much input waited for a program that does not read it"
 )
 
 type wsMessage struct {
@@ -26,7 +43,7 @@ type resizer interface {
 
 func (s *Server) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 	if s.terminals == nil {
-		http.Error(w, "terminal not available", http.StatusServiceUnavailable)
+		http.Error(w, errNoTerminals, http.StatusServiceUnavailable)
 		return
 	}
 
@@ -40,23 +57,33 @@ func (s *Server) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 	repoID := git.PathToID(repoPath)
 	resolved := s.findRepoByID(repoID)
 	if resolved == "" {
-		http.Error(w, "repository not found", http.StatusNotFound)
+		http.Error(w, errRepoNotFound, http.StatusNotFound)
 		return
 	}
 
+	s.serveTerminal(w, r, func() (*terminal.Session, error) {
+		return s.terminals.Create(resolved, terminalCols, terminalRows)
+	})
+}
+
+// serveTerminal upgrades the request to a WebSocket and connects it to the
+// session that start returns, until the socket closes or too much input waits:
+// the session is then closed, and returned. It is nil if there was none. The
+// reason that start fails is sent on the socket, since a page cannot read why an
+// upgrade was refused.
+func (s *Server) serveTerminal(w http.ResponseWriter, r *http.Request, start func() (*terminal.Session, error)) *terminal.Session {
 	conn, err := s.wsUpgrader.Upgrade(w, r, nil)
 	if err != nil {
 		_, _ = fmt.Fprintf(s.logWriter, "ws upgrade: %v\n", err)
-		return
+		return nil
 	}
 	defer func() { _ = conn.Close() }()
+	conn.SetReadLimit(maxInputMessage)
 
-	sess, err := s.terminals.Create(resolved, 80, 24)
+	sess, err := start()
 	if err != nil {
-		data, _ := json.Marshal(err.Error())
-		msg := wsMessage{Type: jsonKeyError, Data: json.RawMessage(data)}
-		_ = conn.WriteJSON(msg)
-		return
+		_ = conn.WriteJSON(errorMessage(err.Error()))
+		return nil
 	}
 	defer s.terminals.Remove(sess.ID)
 
@@ -64,13 +91,38 @@ func (s *Server) handleTerminalWS(w http.ResponseWriter, r *http.Request) {
 	_ = conn.WriteJSON(wsMessage{Type: "session", Data: json.RawMessage(fmt.Sprintf(`"%s"`, sess.ID))})
 
 	// PTY stdout → WebSocket
-	go s.ptyToWS(sess, conn)
+	var overflowed atomic.Bool
+	sent := make(chan struct{})
+	go func() {
+		defer close(sent)
+		s.ptyToWS(sess, conn, &overflowed)
+	}()
 
 	// WebSocket → PTY stdin (or control messages)
-	s.wsTopty(sess, conn)
+	input := startInput(sess)
+	grace := inputDrainGrace
+	if !s.wsTopty(sess, conn, input) {
+		overflowed.Store(true)
+		grace = 0
+	}
+	input.finish(grace)
+	// Closing the session ends a write that the program does not take.
+	s.terminals.Remove(sess.ID)
+	input.wait()
+	if overflowed.Load() {
+		closeOverflowed(conn, sent)
+	}
+	return sess
 }
 
-func (s *Server) ptyToWS(sess interface{ Read([]byte) (int, error) }, conn *websocket.Conn) {
+func errorMessage(text string) wsMessage {
+	data, _ := json.Marshal(text)
+	return wsMessage{Type: jsonKeyError, Data: data}
+}
+
+// ptyToWS sends the terminal's output, and once it ends the last message: that
+// the program ended, or why the session was ended. It alone writes messages.
+func (s *Server) ptyToWS(sess interface{ Read([]byte) (int, error) }, conn *websocket.Conn, overflowed *atomic.Bool) {
 	buf := make([]byte, 4096)
 	for {
 		n, readErr := sess.Read(buf)
@@ -80,20 +132,44 @@ func (s *Server) ptyToWS(sess interface{ Read([]byte) (int, error) }, conn *webs
 			}
 		}
 		if readErr != nil {
-			_ = conn.WriteJSON(wsMessage{Type: "exit"})
+			last := wsMessage{Type: "exit"}
+			if overflowed.Load() {
+				last = errorMessage(errInputOverflow)
+			}
+			_ = conn.WriteJSON(last)
 			return
 		}
 	}
 }
 
-func (s *Server) wsTopty(sess interface {
-	Write([]byte) (int, error)
-	resizer
-}, conn *websocket.Conn) {
+// closeOverflowed closes the socket of a session that was ended while the page
+// was still sending, once the reason is sent. What still arrives is read and
+// thrown away: a socket that is closed with input unread is reset, and the page
+// could then lose the reason.
+func closeOverflowed(conn *websocket.Conn, sent <-chan struct{}) {
+	select {
+	case <-sent:
+	case <-time.After(overflowGrace):
+		return
+	}
+	deadline := time.Now().Add(overflowGrace)
+	_ = conn.WriteControl(websocket.CloseMessage,
+		websocket.FormatCloseMessage(websocket.CloseMessageTooBig, ""), deadline)
+	_ = conn.SetReadDeadline(deadline)
+	for {
+		if _, _, err := conn.NextReader(); err != nil {
+			return
+		}
+	}
+}
+
+// wsTopty passes what the socket sends to the terminal, until the socket closes.
+// It returns false if it stopped because too much input waits.
+func (s *Server) wsTopty(sess resizer, conn *websocket.Conn, input *inputQueue) bool {
 	for {
 		msgType, msg, readErr := conn.ReadMessage()
 		if readErr != nil {
-			return
+			return true
 		}
 
 		switch msgType {
@@ -103,7 +179,9 @@ func (s *Server) wsTopty(sess interface {
 				handleWSControl(sess, &m)
 			}
 		case websocket.BinaryMessage:
-			_, _ = sess.Write(msg)
+			if !input.add(msg) {
+				return false
+			}
 		default:
 			// Ignore other message types
 		}

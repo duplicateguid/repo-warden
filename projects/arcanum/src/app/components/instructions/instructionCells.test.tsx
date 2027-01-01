@@ -6,7 +6,7 @@ import { loadsLabel } from './instructionRows';
 import { TABLE_REPORT } from './tableFixture';
 import { Tokens } from './tableCells';
 
-const found = (kind: InstructionFindingKind, id: string): InstructionFinding => ({ id, kind, fileId: '', repoId: '', text: '' });
+const found = (kind: InstructionFindingKind, id: string): InstructionFinding => ({ id, kind, fileId: '', repoId: '', tool: '' as const, text: '' });
 
 describe('FindingSummary', () => {
   it('says nothing with no finding', () => {

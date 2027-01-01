@@ -164,3 +164,7 @@ export function deriveSettingsState(cfg: AppConfig): DerivedSettingsState {
     },
   };
 }
+
+/** The weight budget used when none is configured, and the lowest one accepted, mirroring the Go config package. */
+export const DEFAULT_WEIGHT_BUDGET_TOKENS = 8000;
+export const MIN_WEIGHT_BUDGET_TOKENS = 1000;

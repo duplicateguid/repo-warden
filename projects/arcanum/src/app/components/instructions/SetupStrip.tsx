@@ -1,13 +1,16 @@
-import { useEffect, useState } from 'react';
-import { Check, Copy, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Check, Copy, Download, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, type InstructionSetupRow } from '../../api/client';
 import { errorMessage } from '../../lib/errorMessage';
+import { SetupInstallDialog } from './SetupInstallDialog';
 
 const LOAD_FAILED = 'The setup could not be checked';
 const COPIED = 'Command copied';
 const COPY_FAILED = 'Copy failed';
 const ICON = 'h-3.5 w-3.5 shrink-0';
+const CHIP_ACTION =
+  'inline-flex items-center gap-1 rounded [font-size:inherit] [line-height:inherit] text-[var(--arc-text-primary)] underline underline-offset-2';
 
 async function copyCommand(command: string): Promise<void> {
   try {
@@ -18,7 +21,57 @@ async function copyCommand(command: string): Promise<void> {
   }
 }
 
-function SetupChip({ row }: Readonly<{ row: InstructionSetupRow }>) {
+function CopyButton({ row }: Readonly<{ row: InstructionSetupRow }>) {
+  return (
+    <button
+      type="button"
+      onClick={() => void copyCommand(row.command)}
+      aria-label={`Copy the command that installs ${row.name}`}
+      title={row.command}
+      className={CHIP_ACTION}
+    >
+      <Copy aria-hidden="true" className={ICON} />
+      Copy
+    </button>
+  );
+}
+
+/**
+ * The Install button of a part, and its dialog. The dialog stays mounted while an
+ * install runs, also when closed or when the row has become present.
+ */
+function InstallAction({ row, onEnded }: Readonly<{ row: InstructionSetupRow; onEnded: () => void }>) {
+  const [dialog, setDialog] = useState<'none' | 'open' | 'hidden'>('none');
+  const button = useRef<HTMLButtonElement>(null);
+  const offered = row.state === 'missing' && row.installable;
+  return (
+    <>
+      {offered && (
+        <button
+          ref={button}
+          type="button"
+          onClick={() => setDialog('open')}
+          aria-label={`Install ${row.name}`}
+          className={CHIP_ACTION}
+        >
+          <Download aria-hidden="true" className={ICON} />
+          Install
+        </button>
+      )}
+      {dialog !== 'none' && (
+        <SetupInstallDialog
+          row={row}
+          open={dialog === 'open'}
+          onClose={(running) => setDialog(running ? 'hidden' : 'none')}
+          onEnded={onEnded}
+          returnFocus={() => button.current?.focus()}
+        />
+      )}
+    </>
+  );
+}
+
+function SetupChip({ row, onEnded }: Readonly<{ row: InstructionSetupRow; onEnded: () => void }>) {
   const present = row.state === 'present';
   const Glyph = present ? Check : X;
   return (
@@ -32,30 +85,26 @@ function SetupChip({ row }: Readonly<{ row: InstructionSetupRow }>) {
       <span className="truncate tabular-nums text-[var(--arc-text-secondary)]" title={row.detail}>
         {row.detail}
       </span>
-      {!present && (
-        <button
-          type="button"
-          onClick={() => void copyCommand(row.command)}
-          aria-label={`Copy the command that installs ${row.name}`}
-          title={row.command}
-          className="inline-flex items-center gap-1 rounded [font-size:inherit] [line-height:inherit] text-[var(--arc-text-primary)] underline underline-offset-2"
-        >
-          <Copy aria-hidden="true" className={ICON} />
-          Copy
-        </button>
-      )}
+      {!present && !row.installable && <CopyButton row={row} />}
+      <InstallAction row={row} onEnded={onEnded} />
     </li>
   );
 }
 
 /**
  * The foot of the Instructions tab: which of the tools that work on instruction
- * files are installed, with the command for each that is not. Nothing is
- * installed from here. It is checked again when `checkedAt` changes.
+ * files are installed. A missing one is installed from here after a preview, or
+ * else its command is copied. It is checked again when `checkedAt` changes and
+ * when an install ends, which also calls `onInstalled` to reload the report.
  */
-export function SetupStrip({ checkedAt }: Readonly<{ checkedAt: string }>) {
+export function SetupStrip({ checkedAt, onInstalled }: Readonly<{ checkedAt: string; onInstalled?: () => void }>) {
   const [rows, setRows] = useState<InstructionSetupRow[] | null>(null);
   const [error, setError] = useState('');
+  const [installs, setInstalls] = useState(0);
+  const onEnded = useCallback(() => {
+    setInstalls((count) => count + 1);
+    onInstalled?.();
+  }, [onInstalled]);
 
   useEffect(() => {
     let current = true;
@@ -72,7 +121,7 @@ export function SetupStrip({ checkedAt }: Readonly<{ checkedAt: string }>) {
     return () => {
       current = false;
     };
-  }, [checkedAt]);
+  }, [checkedAt, installs]);
 
   if (!rows && !error) return null;
 
@@ -90,7 +139,7 @@ export function SetupStrip({ checkedAt }: Readonly<{ checkedAt: string }>) {
       {rows && (
         <ul className="flex flex-wrap gap-2">
           {rows.map((row) => (
-            <SetupChip key={row.id} row={row} />
+            <SetupChip key={row.id} row={row} onEnded={onEnded} />
           ))}
         </ul>
       )}

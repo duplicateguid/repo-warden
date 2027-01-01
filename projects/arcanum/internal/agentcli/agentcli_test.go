@@ -1,6 +1,7 @@
 package agentcli
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -136,5 +137,21 @@ func TestPromptCommand(t *testing.T) {
 				t.Errorf("PromptCommand() = %q must not pre-approve tools", got)
 			}
 		})
+	}
+}
+
+func TestSessionArgv(t *testing.T) {
+	const prompt = `look at "$1"; then ask`
+	tests := []struct {
+		cli  CLI
+		want []string
+	}{
+		{Claude, []string{"claude", prompt}},
+		{Copilot, []string{"copilot", "-i", prompt}},
+	}
+	for _, tt := range tests {
+		if got := tt.cli.SessionArgv(prompt); !slices.Equal(got, tt.want) {
+			t.Errorf("%s.SessionArgv() = %q, want %q", tt.cli, got, tt.want)
+		}
 	}
 }

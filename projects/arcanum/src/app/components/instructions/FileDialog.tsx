@@ -104,7 +104,12 @@ function useReloadOnReturn(reload: () => void): () => void {
   }, []);
 }
 
-function FileModal({ id, file, onClose }: Readonly<{ id: string; file?: InstructionFile; onClose: () => void }>) {
+function FileModal({
+  id,
+  file,
+  onClose,
+  onEdit,
+}: Readonly<{ id: string; file?: InstructionFile; onClose: () => void; onEdit?: () => void }>) {
   const [view, setView] = useState<View>('Rendered');
   const { data, error, reload } = useFileContent(id);
   const watchForReturn = useReloadOnReturn(reload);
@@ -112,6 +117,7 @@ function FileModal({ id, file, onClose }: Readonly<{ id: string; file?: Instruct
 
   const openInEditor = () => {
     watchForReturn();
+    onEdit?.();
     return api.openInstructionFile(id);
   };
 
@@ -170,11 +176,13 @@ function FileModal({ id, file, onClose }: Readonly<{ id: string; file?: Instruct
 }
 
 /** The dialog for the file the address names, if it names one. */
-export function FileDialog({ files, fileId, onClose }: Readonly<{
+export function FileDialog({ files, fileId, onClose, onEdit }: Readonly<{
   files: ReadonlyArray<InstructionFile>;
   fileId: string | null;
   onClose: () => void;
+  /** Called when a file is opened in the editor. */
+  onEdit?: () => void;
 }>) {
   if (!fileId) return null;
-  return <FileModal key={fileId} id={fileId} file={files.find((each) => each.id === fileId)} onClose={onClose} />;
+  return <FileModal key={fileId} id={fileId} file={files.find((each) => each.id === fileId)} onClose={onClose} onEdit={onEdit} />;
 }

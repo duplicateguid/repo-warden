@@ -37,6 +37,21 @@ export interface RepoRow {
   findings: ReadonlyArray<InstructionFinding>;
 }
 
+/** Whether both tools are set up, so that one of them can ignore what the other reads. */
+export const hasBothTools = ({ homes }: InstructionsReport) => homes.claude.found && homes.copilot.found;
+
+export const otherTool = (tool: InstructionTool): InstructionTool => (tool === 'claude' ? 'copilot' : 'claude');
+
+/** Whether only the tool Arcanum is not set to use reads the file, where both are set up. */
+export const isIgnored = (report: InstructionsReport, { tools }: InstructionFile) =>
+  hasBothTools(report) && tools.length > 0 && !tools.includes(report.activeTool);
+
+/** The report without the findings that concern only the other tool. */
+export function activeReport(report: InstructionsReport): InstructionsReport {
+  const findings = report.findings.filter(({ tool }) => tool === '' || tool === report.activeTool);
+  return { ...report, findings };
+}
+
 /** How a file loads, saying how many patterns a path rule has. */
 export function loadsLabel({ loads, patterns }: InstructionFile): string {
   if (loads !== 'paths' || patterns.length === 0) return LOADS_LABELS[loads];
@@ -74,11 +89,17 @@ const passes = (row: { findings: ReadonlyArray<InstructionFinding> }, kind: Inst
 export function userFileRows(report: InstructionsReport, kind: InstructionFindingKind | null): FileRow[] {
   const findings = ofKind(report.findings, kind);
   return report.files
-    .filter((file) => file.repoId === '')
+    .filter((file) => file.repoId === '' && !isIgnored(report, file))
     .map((file) => ({ file, findings: fileFindings(findings, file.id) }))
     .filter((row) => passes(row, kind))
     .sort((a, b) => b.findings.length - a.findings.length || a.file.name.localeCompare(b.file.name));
 }
+
+/** The user's own files that the active tool ignores, by name. */
+export const ignoredUserFiles = (report: InstructionsReport): InstructionFile[] =>
+  report.files
+    .filter((file) => file.repoId === '' && isIgnored(report, file))
+    .sort((a, b) => a.name.localeCompare(b.name));
 
 /** A repository's files, in the order it lists them. */
 export function filesOf(report: InstructionsReport, repo: InstructionRepo): InstructionFile[] {
@@ -103,11 +124,14 @@ export function repoRows(report: InstructionsReport, repos: RepoNames, kind: Ins
     );
 }
 
-/** The tools that are set up here but have no user-level instruction file. */
-export function toolsWithoutUserFiles({ homes, files }: InstructionsReport): InstructionTool[] {
-  return (Object.keys(TOOL_LABELS) as InstructionTool[]).filter(
-    (tool) => homes[tool].found && !files.some((file) => file.repoId === '' && file.tools.includes(tool)),
-  );
+/**
+ * The tools that are set up here but have no user-level instruction file; where
+ * both are, only the active one counts.
+ */
+export function toolsWithoutUserFiles(report: InstructionsReport): InstructionTool[] {
+  const { homes, files, activeTool } = report;
+  const listed = hasBothTools(report) ? [activeTool] : (Object.keys(TOOL_LABELS) as InstructionTool[]);
+  return listed.filter((tool) => homes[tool].found && !files.some((file) => file.repoId === '' && file.tools.includes(tool)));
 }
 
 /** How many repositories with no instruction file are listed one by one. */
@@ -129,17 +153,20 @@ export function splitBareRepos(rows: ReadonlyArray<RepoRow>, selected: string | 
 
 /**
  * The row the page shows: the chosen one while the tables show it, else the one
- * with the most findings. With no row shown, the chosen one stays.
+ * with the most findings. With no row shown, the chosen one stays. The ignored
+ * files are rows only while their section is open and no kind is chosen.
  */
 export function shownSelection(
   report: InstructionsReport,
   repos: RepoNames,
   kind: InstructionFindingKind | null,
   chosen: string | null,
+  ignoredOpen = false,
 ): string | null {
   const rows = [
     ...userFileRows(report, kind).map(({ file, findings }) => ({ id: file.id, count: findings.length })),
     ...repoRows(report, repos, kind).map(({ repo, findings }) => ({ id: repo.repoId, count: findings.length })),
+    ...(ignoredOpen && kind === null ? ignoredUserFiles(report).map(({ id }) => ({ id, count: 0 })) : []),
   ];
   if (rows.some((row) => row.id === chosen)) return chosen;
   const [first] = [...rows].sort((a, b) => b.count - a.count);

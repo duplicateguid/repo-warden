@@ -30,3 +30,26 @@ func TestParseFrontmatter(t *testing.T) {
 		})
 	}
 }
+
+func TestFrontmatterLength(t *testing.T) {
+	for name, tt := range map[string]struct {
+		text string
+		want int
+	}{
+		"none":                    {"a\n---\n", 0},
+		"not closed":              {"---\na\n", 0},
+		"only the first fence":    {"---", 0},
+		"closed":                  {"---\na: 1\n---\nb\n", 13},
+		"empty, with no line end": {"---\n---", 7},
+		"a byte order mark":       {"\ufeff---\n---\nb", 11},
+		"Windows line ends":       {"---\r\n---\r\nb", 10},
+		"a longer closing fence":  {"---\n----\nb", 9},
+		"blanks after the first":  {"--- \n---\nb", 9},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := FrontmatterLength(tt.text); got != tt.want {
+				t.Errorf("length = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}

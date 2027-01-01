@@ -218,7 +218,12 @@ func TestWSToptyBinaryAndText(t *testing.T) {
 		}
 		defer func() { _ = conn.Close() }()
 		sess := &fakeTerminalSession{}
-		(&Server{}).wsTopty(sess, conn)
+		input := startInput(sess)
+		if !(&Server{}).wsTopty(sess, conn, input) {
+			t.Error("the input overflowed")
+		}
+		input.finish(famWait)
+		input.wait()
 		if len(sess.writes) != 1 || !bytes.Equal(sess.writes[0], []byte("input")) {
 			t.Errorf("writes = %q, want input", sess.writes)
 		}

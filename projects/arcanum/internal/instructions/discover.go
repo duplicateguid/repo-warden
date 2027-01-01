@@ -49,8 +49,14 @@ type Options struct {
 	ClaudeDir  string
 	CopilotDir string
 	Repos      []RepoInput
+	// AgentTool is the tool of the agent that Arcanum is set to use; empty
+	// means ToolClaude.
+	AgentTool Tool
 	// Now is the time of the check; nil means time.Now.
 	Now func() time.Time
+	// WeightBudgetTokens is the budget of the Weight rule; zero means
+	// DefaultWeightBudgetTokens.
+	WeightBudgetTokens int
 }
 
 // DefaultOptions returns the options for this user, honouring
@@ -89,14 +95,13 @@ func Discover(ctx context.Context, opts Options) Report {
 
 func (c *collector) discover() Report {
 	report := Report{
-		CheckedAt: c.opts.Now(),
-		Homes: map[Tool]ToolHome{
-			ToolClaude:  c.home(c.opts.ClaudeDir),
-			ToolCopilot: c.home(c.opts.CopilotDir),
-		},
-		Repos:    []Repo{},
-		Findings: []Finding{},
+		CheckedAt:          c.opts.Now(),
+		WeightBudgetTokens: cmp.Or(c.opts.WeightBudgetTokens, DefaultWeightBudgetTokens),
+		Homes:              c.homes(),
+		Repos:              []Repo{},
+		Findings:           []Finding{},
 	}
+	report.ActiveTool = activeTool(c.opts.AgentTool, report.Homes)
 	user := c.discoverUser()
 	report.UserPartial = c.userPartial
 	for _, input := range c.opts.Repos {
@@ -145,6 +150,20 @@ func Build(ctx context.Context, opts Options) Report {
 func AnyToolHome(opts Options) bool {
 	opts = opts.withDefaults()
 	return isDir(opts.ClaudeDir) || isDir(opts.CopilotDir)
+}
+
+// ActiveTool is the tool that Report.ActiveTool would name, without looking at
+// anything but the two user directories.
+func ActiveTool(opts Options) Tool {
+	c := &collector{opts: opts.withDefaults()}
+	return activeTool(c.opts.AgentTool, c.homes())
+}
+
+func (c *collector) homes() map[Tool]ToolHome {
+	return map[Tool]ToolHome{
+		ToolClaude:  c.home(c.opts.ClaudeDir),
+		ToolCopilot: c.home(c.opts.CopilotDir),
+	}
 }
 
 func (c *collector) home(dir string) ToolHome {

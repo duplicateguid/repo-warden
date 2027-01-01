@@ -28,6 +28,7 @@ const playbook: InstructionSetupRow = {
   detail: 'not installed',
   command: "python3 '/code/agentic-dev/playbook/install.py'",
   installable: true,
+  tool: '',
 };
 const preview: InstructionSetupPreview = {
   id: 'playbook',

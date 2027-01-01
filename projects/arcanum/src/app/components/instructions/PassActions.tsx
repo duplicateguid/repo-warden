@@ -54,25 +54,27 @@ function useRequest() {
   return { busy, error, run };
 }
 
-function Refusal({ text }: Readonly<{ text: string }>) {
+function Refusal({ text, className = '' }: Readonly<{ text: string; className?: string }>) {
   if (!text) return null;
   return (
-    <p role="alert" className="mt-1 break-words text-[var(--arc-text-primary)]">
+    <p role="alert" className={`mt-1 break-words text-[var(--arc-text-primary)] ${className}`}>
       <Visible text={text} />
     </p>
   );
 }
 
-export function TightenButton({ fileId, pass, blocked = '' }: Readonly<{
+export function TightenButton({ fileId, pass, blocked = '', inline = false }: Readonly<{
   fileId: string;
   pass: PassState;
   /** Why the file cannot be worked on now, or nothing. */
   blocked?: string;
+  /** Beside other things in a row that wraps, with a refusal on a line under them all. */
+  inline?: boolean;
 }>) {
   const { busy, error, run } = useRequest();
   const reason = blocked || (pass.running ? PASS_RUNNING_REASON : '');
   return (
-    <div className="mt-1">
+    <div className={inline ? 'contents' : 'mt-1'}>
       <button
         type="button"
         className={BUTTON}
@@ -82,9 +84,20 @@ export function TightenButton({ fileId, pass, blocked = '' }: Readonly<{
       >
         {TIGHTEN_LABEL}
       </button>
-      <Refusal text={error} />
+      <Refusal text={error} className={inline ? 'order-last basis-full' : ''} />
     </div>
   );
+}
+
+/** The same for a file, wherever it is shown, if it is long enough. */
+export function ShortenFile({ report, file, actions, inline }: Readonly<{
+  report: InstructionsReport;
+  file: InstructionFile;
+  actions: PaneActions;
+  inline?: boolean;
+}>) {
+  if (!offersShorten(report, file)) return null;
+  return <TightenButton key={file.id} fileId={file.id} pass={actions.pass} blocked={atWorkReason(actions.agentRepoIds, file)} inline={inline} />;
 }
 
 /** The two fixes. Each opens the diff of what it would do. */

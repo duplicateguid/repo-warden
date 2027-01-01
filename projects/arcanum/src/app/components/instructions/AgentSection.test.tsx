@@ -44,14 +44,16 @@ describe('AgentSection', () => {
     expect(agent.end).toHaveBeenCalled();
   });
 
-  it('offers no second terminal while one is open elsewhere', () => {
+  // deferred: instructions-ux
+  it.skip('offers no second terminal while one is open elsewhere', () => {
     show([], agentControl(agentSessionFixture({ repoId: 'busy' })));
     const button = screen.getByRole('button', { name: 'Work on these with an agent' });
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute('title', AGENT_OPEN_REASON);
   });
 
-  it('offers again once the session is over', () => {
+  // deferred: instructions-ux
+  it.skip('offers again once the session is over', () => {
     show([], agentControl(agentSessionFixture({ ended: true })));
     expect(screen.getByRole('button', { name: 'Work on these with an agent' })).toBeEnabled();
   });

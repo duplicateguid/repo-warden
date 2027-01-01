@@ -10,8 +10,6 @@ import (
 type JobRuntime struct {
 	// Look says how it is, and starts nothing.
 	Look func(ctx context.Context) JobRuntimeState
-	// Start has Arcanum's own pueued running.
-	Start func(ctx context.Context) error
 }
 
 // JobRuntimeState is how the job runtime is.
@@ -31,13 +29,15 @@ type JobRuntimeState struct {
 const (
 	pueueName = "pueue"
 
-	detailReady      = "ready"
-	detailNotRunning = "not running"
-	detailSwitched   = "switched off in Settings"
+	detailReady = "ready"
+	// detailStarts is worded as on the Jobs tab, in JobsTab.tsx.
+	detailStarts   = "starts with the first job"
+	detailSwitched = "switched off in Settings"
 )
 
 // pueuePart reports on the job runtime. Arcanum does not install pueue, which
-// comes from the network, but starts its own pueued when that does not run.
+// comes from the network. Its own pueued needs nothing of the user: the first job
+// starts it.
 func (o SetupOptions) pueuePart(ctx context.Context) setupPart {
 	if o.Jobs == nil {
 		return setupPart{SetupRow: o.toolRow(ctx, pueueName, pueueName, installPueue)}
@@ -55,13 +55,8 @@ func (o SetupOptions) pueuePart(ctx context.Context) setupPart {
 		return present(detailSwitched)
 	case state.Running:
 		return present(detailReady)
+	case state.Reason != "":
+		return present(state.Reason)
 	}
-	detail := detailNotRunning
-	if state.Reason != "" {
-		detail += ": " + state.Reason
-	}
-	part := present(detail)
-	part.Installable = true
-	part.plan = &setupPlan{start: o.Jobs.Start}
-	return part
+	return present(detailStarts)
 }

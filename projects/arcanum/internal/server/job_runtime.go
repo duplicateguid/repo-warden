@@ -26,6 +26,5 @@ func (s *Server) setupJobRuntime() *instructions.JobRuntime {
 				Reason:    runtime.Reason,
 			}
 		},
-		Start: s.jobs.StartRuntime,
 	}
 }

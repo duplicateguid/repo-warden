@@ -1,17 +1,19 @@
 /**
  * One instruction file, read only, over the page: rendered or as its source.
  * Editing happens in the user's editor; on the way back the content is read
- * again.
+ * again. A long file can be shortened from here, as from the details pane.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@loom/ui/dialog';
-import { api, type InstructionFile } from '../../api/client';
+import { api, type InstructionFile, type InstructionsReport } from '../../api/client';
 import { formatRelativeTime } from '../../lib/relativeTime';
 import { Markdown } from '../Markdown';
 import { OpenInEditorButton } from '../OpenInEditorButton';
 import { ToolBadges } from './cells';
 import { aboutTokens, LOADS_LABELS } from './instructionRows';
+import { ShortenFile, type PaneActions } from './PassActions';
+import { PassRun } from './PassRun';
 import { useFileContent } from './useFileContent';
 
 export const UNLISTED_TITLE = 'Instruction file';
@@ -104,12 +106,31 @@ function useReloadOnReturn(reload: () => void): () => void {
   }, []);
 }
 
-function FileModal({
-  id,
-  file,
-  onClose,
-  onEdit,
-}: Readonly<{ id: string; file?: InstructionFile; onClose: () => void; onEdit?: () => void }>) {
+/** What shortening a file needs. */
+interface Shortening {
+  report: InstructionsReport;
+  actions: PaneActions;
+}
+
+interface FileModalProps {
+  id: string;
+  file?: InstructionFile;
+  onClose: () => void;
+  onEdit?: () => void;
+  shorten?: Shortening;
+}
+
+/** The pass that works on this file, which the pane shows out of sight behind the dialog. */
+function OwnPass({ id, report, actions }: Readonly<Shortening & { id: string }>) {
+  if (actions.pass.pass?.fileId !== id) return null;
+  return (
+    <div className="max-h-[40%] shrink-0 overflow-y-auto border-b border-[var(--arc-border)] px-4 pb-2.5 text-xs">
+      <PassRun report={report} passes={actions.pass} />
+    </div>
+  );
+}
+
+function FileModal({ id, file, onClose, onEdit, shorten }: Readonly<FileModalProps>) {
   const [view, setView] = useState<View>('Rendered');
   const { data, error, reload } = useFileContent(id);
   const watchForReturn = useReloadOnReturn(reload);
@@ -145,17 +166,19 @@ function FileModal({
             )}
           </div>
           <ViewToggle view={view} onChange={setView} />
+          {shorten && file && <ShortenFile {...shorten} file={file} inline />}
           <OpenInEditorButton open={openInEditor} />
           <button
             type="button"
             onClick={onClose}
             aria-label={CLOSE_LABEL}
             title={CLOSE_LABEL}
-            className="flex h-[26px] w-[30px] items-center justify-center rounded-md border border-[var(--arc-border)] text-[var(--arc-text-secondary)] hover:bg-[var(--arc-bg-hover)]"
+            className="ml-auto flex h-[26px] w-[30px] items-center justify-center rounded-md border border-[var(--arc-border)] text-[var(--arc-text-secondary)] hover:bg-[var(--arc-bg-hover)]"
           >
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
+        {shorten && <OwnPass id={id} {...shorten} />}
         {/* Focusable, so that the keyboard can scroll it. */}
         <div tabIndex={0} role="region" aria-label={BODY_LABEL} className="min-h-0 flex-1 overflow-auto px-5 py-3.5">
           <Body data={data} error={error} view={view} />
@@ -176,13 +199,15 @@ function FileModal({
 }
 
 /** The dialog for the file the address names, if it names one. */
-export function FileDialog({ files, fileId, onClose, onEdit }: Readonly<{
+export function FileDialog({ files, fileId, ...props }: Readonly<{
   files: ReadonlyArray<InstructionFile>;
   fileId: string | null;
   onClose: () => void;
   /** Called when a file is opened in the editor. */
   onEdit?: () => void;
+  /** Without it, no file can be shortened from the dialog. */
+  shorten?: Shortening;
 }>) {
   if (!fileId) return null;
-  return <FileModal key={fileId} id={fileId} file={files.find((each) => each.id === fileId)} onClose={onClose} onEdit={onEdit} />;
+  return <FileModal key={fileId} id={fileId} file={files.find((each) => each.id === fileId)} {...props} />;
 }

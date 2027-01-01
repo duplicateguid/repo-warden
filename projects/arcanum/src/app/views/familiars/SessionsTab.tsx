@@ -9,6 +9,7 @@ import { FAMILIAR_GROUPINGS, familiarName, matchesFamiliar, type FamiliarGroupBy
 import { Pill } from '../../components/familiar/Pill';
 import { usePageEscape } from '../../hooks/useEscapeToHome';
 import { SkinSlot } from '../../skins/SkinSlot';
+import { PANE, TABLE_AND_PANE, TABLE_COLUMN } from './paneLayout';
 import { useFamiliarActions, type FamiliarActions } from './useFamiliarActions';
 import { useFamiliarSelection } from './useFamiliarSelection';
 import { useFamiliarsParams, useSearchInUrl } from './useFamiliarsParams';
@@ -79,11 +80,11 @@ interface PaneProps {
   wide: boolean;
 }
 
-/** The pane beside the table: the selected row's details, or what is selected together. */
+/** The pane beside or below the table: the selected row's details, or what is selected together. */
 function Pane({ selection, actions, wide }: Readonly<PaneProps>) {
   const [busy, setBusy] = useState(false);
   const { selected, several, mark } = selection;
-  const className = `sticky top-0 max-h-[100cqh] shrink-0 overflow-y-auto ${wide ? 'w-[380px]' : 'w-[340px]'}`;
+  const className = `${PANE} ${wide ? 'w-[380px]' : 'w-[340px]'}`;
 
   const removeMany = async (force: boolean) => {
     if (!several) return;
@@ -157,8 +158,8 @@ export function SessionsTab({ familiars, repos = NO_REPOS }: Readonly<{
       </div>
       {/* A size container, so that the pane is never taller than the room it sticks in. */}
       <div className="flex-1 overflow-y-auto px-4 py-3 [container-type:size]">
-        <div className="flex items-start gap-3">
-          <div className="min-w-0 flex-1">
+        <div className={TABLE_AND_PANE}>
+          <div className={TABLE_COLUMN}>
             <SkinSlot
               name="familiarList"
               rows={tracked.shown}

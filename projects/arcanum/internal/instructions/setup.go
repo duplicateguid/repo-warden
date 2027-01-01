@@ -51,9 +51,11 @@ type SetupRow struct {
 	// the user to read and run: Arcanum never runs or parses it.
 	Command string `json:"command"`
 	// Installable reports that Arcanum can install the missing part itself, once
-	// the user has confirmed a preview of it. For a part that is present, which
-	// is pueue only, it reports that Arcanum can start it, in the same way.
+	// the user has confirmed a preview of it.
 	Installable bool `json:"installable"`
+	// Tool is the only tool that goes without the missing part, and empty for a
+	// part that is present or that is missing for either.
+	Tool Tool `json:"tool" ts:"InstructionTool | ''"`
 }
 
 // SetupOptions is everything Setup reads from.
@@ -162,21 +164,31 @@ type setupCheck struct {
 
 // setupChecks are the parts of the setup, in the order they are shown.
 var setupChecks = []setupCheck{
-	toolCheck(claudeProgram, "Claude Code", installClaude),
-	toolCheck("copilot", "Copilot CLI", installCopilot),
+	toolCheck(ToolClaude, "Claude Code", installClaude),
+	toolCheck(ToolCopilot, "Copilot CLI", installCopilot),
 	{rungName, func(ctx context.Context, o SetupOptions) setupPart {
 		return setupPart{SetupRow: o.toolRow(ctx, rungName, rungName, o.rungCommand())}
 	}},
 	{skillID, func(_ context.Context, o SetupOptions) setupPart { return o.skillPart() }},
-	{playbookID, func(_ context.Context, o SetupOptions) setupPart { return o.playbookPart() }},
+	{playbookID, func(_ context.Context, o SetupOptions) setupPart { return o.playbookPart().missingFor(ToolClaude) }},
 	{pueueName, func(ctx context.Context, o SetupOptions) setupPart { return o.pueuePart(ctx) }},
-	{pluginName, func(_ context.Context, o SetupOptions) setupPart { return o.pluginPart() }},
+	{pluginName, func(_ context.Context, o SetupOptions) setupPart { return o.pluginPart().missingFor(ToolClaude) }},
 }
 
-func toolCheck(id, name, command string) setupCheck {
+// toolCheck looks for the program of a tool, which is named as the tool is.
+func toolCheck(tool Tool, name, command string) setupCheck {
+	id := string(tool)
 	return setupCheck{id, func(ctx context.Context, o SetupOptions) setupPart {
-		return setupPart{SetupRow: o.toolRow(ctx, id, name, command)}
+		return setupPart{SetupRow: o.toolRow(ctx, id, name, command)}.missingFor(tool)
 	}}
+}
+
+// missingFor says that the tool alone goes without the part, if that is missing.
+func (p setupPart) missingFor(tool Tool) setupPart {
+	if p.State == SetupMissing {
+		p.Tool = tool
+	}
+	return p
 }
 
 // Setup looks for each part of the setup, the tools at the same time.
@@ -278,8 +290,12 @@ func (o SetupOptions) skillPart() setupPart {
 	if len(without) == 0 {
 		return presentPart(skillID, name, detailInstalled)
 	}
-	return missingPart(skillID, name, detailNotInstalled+" for "+strings.Join(without, " and "),
+	part := missingPart(skillID, name, detailNotInstalled+" for "+strings.Join(without, " and "),
 		strings.Join(commands, " && "), o.skillPlan(tools))
+	if len(tools) == 1 {
+		return part.missingFor(tools[0])
+	}
+	return part
 }
 
 // playbookPart looks for the playbook's rules in Claude's user directory.

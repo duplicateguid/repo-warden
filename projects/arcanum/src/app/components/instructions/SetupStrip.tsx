@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Copy, Download, Play, X } from 'lucide-react';
+import { Check, Copy, Download, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { api, type InstructionSetupRow } from '../../api/client';
+import { api, type InstructionSetupRow, type InstructionTool } from '../../api/client';
 import { errorMessage } from '../../lib/errorMessage';
 import { SetupInstallDialog } from './SetupInstallDialog';
-import { startSetupPart } from './startSetupPart';
 
 const LOAD_FAILED = 'The setup could not be checked';
 const COPIED = 'Command copied';
@@ -72,33 +71,6 @@ function InstallAction({ row, onEnded }: Readonly<{ row: InstructionSetupRow; on
   );
 }
 
-/** The Start button of a part that is installed and does not run, which is pueue only. */
-function StartAction({ row, onEnded }: Readonly<{ row: InstructionSetupRow; onEnded: () => void }>) {
-  const [starting, setStarting] = useState(false);
-  const start = async () => {
-    setStarting(true);
-    try {
-      await startSetupPart(row.id);
-    } catch (err) {
-      toast.error(`${row.name} was not started: ${errorMessage(err, String(err))}`);
-    }
-    setStarting(false);
-    onEnded();
-  };
-  return (
-    <button
-      type="button"
-      disabled={starting}
-      onClick={() => void start()}
-      aria-label={`Start ${row.name}`}
-      className={CHIP_ACTION}
-    >
-      <Play aria-hidden="true" className={ICON} />
-      {starting ? 'Starting…' : 'Start'}
-    </button>
-  );
-}
-
 function SetupChip({ row, onEnded }: Readonly<{ row: InstructionSetupRow; onEnded: () => void }>) {
   const present = row.state === 'present';
   const Glyph = present ? Check : X;
@@ -114,19 +86,25 @@ function SetupChip({ row, onEnded }: Readonly<{ row: InstructionSetupRow; onEnde
         {row.detail}
       </span>
       {!present && !row.installable && <CopyButton row={row} />}
-      {present && row.installable && <StartAction row={row} onEnded={onEnded} />}
       <InstallAction row={row} onEnded={onEnded} />
     </li>
   );
 }
 
-/**
- * The foot of the Instructions tab: which of the tools that work on instruction
- * files are installed. A missing one is installed from here after a preview, or
- * else its command is copied. It is checked again when `checkedAt` changes and
- * when an install ends, which also calls `onInstalled` to reload the report.
- */
-export function SetupStrip({ checkedAt, onInstalled }: Readonly<{ checkedAt: string; onInstalled?: () => void }>) {
+const isMissing = ({ state }: InstructionSetupRow) => state === 'missing';
+
+/** Missing for the tool that the page is not about, and for that one only. */
+const isOptional = ({ tool }: InstructionSetupRow, activeTool: InstructionTool) => tool !== '' && tool !== activeTool;
+
+/** `Setup: 1 optional part missing`, for a strip where nothing else is. */
+function foldedText(rows: ReadonlyArray<InstructionSetupRow>): string {
+  const missing = rows.filter(isMissing).length;
+  if (missing === 0) return 'Setup: everything is in place';
+  return `Setup: ${missing} optional ${missing === 1 ? 'part' : 'parts'} missing`;
+}
+
+/** The rows of the setup, read when `checkedAt` changes and when `onEnded` says that an install has ended. */
+function useSetupRows(checkedAt: string, onInstalled?: () => void) {
   const [rows, setRows] = useState<InstructionSetupRow[] | null>(null);
   const [error, setError] = useState('');
   const [installs, setInstalls] = useState(0);
@@ -152,21 +130,66 @@ export function SetupStrip({ checkedAt, onInstalled }: Readonly<{ checkedAt: str
     };
   }, [checkedAt, installs]);
 
+  return { rows, error, onEnded };
+}
+
+const TITLE_CLASS = 'text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--arc-text-secondary)]';
+const TOGGLE_CLASS = 'text-xs text-[var(--arc-text-secondary)] hover:text-[var(--arc-text-primary)]';
+
+/**
+ * The foot of the Instructions tab: which of the tools that work on instruction
+ * files are installed. A missing one is installed from here after a preview, or
+ * else its command is copied. It is checked again when `checkedAt` changes and
+ * when an install ends, which also calls `onInstalled` to reload the report.
+ *
+ * With everything that `activeTool` needs in place it is one line, until the user
+ * opens it. Without an `activeTool` it is always open.
+ */
+export function SetupStrip({ checkedAt, activeTool, onInstalled }: Readonly<{
+  checkedAt: string;
+  activeTool?: InstructionTool;
+  onInstalled?: () => void;
+}>) {
+  const { rows, error, onEnded } = useSetupRows(checkedAt, onInstalled);
+  const [opened, setOpened] = useState(false);
+  const foldable = rows !== null && activeTool !== undefined && !error && rows.filter(isMissing).every((row) => isOptional(row, activeTool));
+  // What an install ends with is still to be read, so the strip does not fold over it.
+  const keepOpen = rows !== null && !foldable;
+  useEffect(() => {
+    if (keepOpen) setOpened(true);
+  }, [keepOpen]);
+
   if (!rows && !error) return null;
 
-  const inPlace = rows?.filter((row) => row.state === 'present').length;
+  const open = !foldable || opened;
+  const inPlace = rows?.filter((row) => !isMissing(row)).length;
   return (
     <section aria-label="Setup" className="flex shrink-0 flex-col gap-1.5 border-t border-[var(--arc-border)] px-4 py-2">
-      <h2 className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--arc-text-secondary)]">
-        Setup{rows && ` (${inPlace} of ${rows.length} in place)`}
-      </h2>
+      {open && (
+        <div className="flex items-center justify-between gap-3">
+          <h2 className={TITLE_CLASS}>
+            Setup{rows && ` (${inPlace} of ${rows.length} in place)`}
+          </h2>
+          {foldable && (
+            <button type="button" aria-expanded="true" aria-label="Hide the setup" onClick={() => setOpened(false)} className={TOGGLE_CLASS}>
+              <span className="underline underline-offset-2">hide</span>
+            </button>
+          )}
+        </div>
+      )}
+      {!open && rows && (
+        <button type="button" aria-expanded="false" onClick={() => setOpened(true)} className={`self-start text-left ${TOGGLE_CLASS}`}>
+          {foldedText(rows)} · <span className="underline underline-offset-2">show</span>
+        </button>
+      )}
       {error && (
         <p className="text-xs text-[var(--arc-text-primary)]">
           {LOAD_FAILED}: {error}
         </p>
       )}
       {rows && (
-        <ul className="flex flex-wrap gap-2">
+        // Kept while it is folded, since an install that runs is followed from its row.
+        <ul className={open ? 'flex flex-wrap gap-2' : 'hidden'}>
           {rows.map((row) => (
             <SetupChip key={row.id} row={row} onEnded={onEnded} />
           ))}

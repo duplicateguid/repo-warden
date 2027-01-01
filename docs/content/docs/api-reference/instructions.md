@@ -316,7 +316,7 @@ Applying writes every file or none, in place; one that is rolled back may leave 
 | Status | Why |
 |--------|-----|
 | `400` | The body of `apply` is not the one above |
-| `403` | A file may not be changed: it is not in the report any more, is not an instruction file, is over 256 KB or not writable, or its links lead out of where it may be; it would remove a symbolic link, or two of its changes are to one file |
+| `403` | A file may not be changed: it is not in the report any more, is not an instruction file, is also a skill, an agent or the like of its repository by [a link](../../adrs/032-writing-approved-instruction-files/#decision-outcome), is over 256 KB or not writable, or its links lead out of where it may be; it would remove a symbolic link, or two of its changes are to one file |
 | `404` | No such proposal |
 | `409` | A file no longer holds the text it has to or is another file than the proposal was made for, the proposal's `status` does not allow the step, or the repository is being changed by something else or has an open agent session |
 | `500` | The stored proposal or a copy of a text is damaged, or a file could not be written |
@@ -383,7 +383,7 @@ POST /api/instructions/agent-sessions
 { "repoId": "L2hvbWUvdXNlci9HaXQvbXktcHJvamVjdA", "kind": "draft" }
 ```
 
-Starts an [agent session](../websockets/#agent-session) in a [background job](../jobs/) and answers once it runs:
+Starts an [agent session](../websockets/#agent-session) in a [background job](../jobs/) and answers once it runs. If a proposal is being applied or undone in the repository at that moment, it waits for that to end first:
 
 ```json
 { "jobId": "4kq7…" }
@@ -402,7 +402,7 @@ Starts a new job that goes on with the conversation of a session that has ended,
 | `400` | The body, or an unknown `kind` |
 | `404` | No tracked repository has that `repoId`, or no session that `jobId` |
 | `409` | The repository has a session already, a file of it is being shortened by a [pass](#passes), 4 run in all, the AI CLI was not found, or the session to resume has not ended or has no id. With `"code": "session_live"` its conversation is open elsewhere |
-| `503` | With `"code": "jobs_unavailable"`: [jobs cannot be run](../jobs/#runtime) here. A [session without one](../websockets/#without-background-jobs) still can |
+| `503` | With `"code": "jobs_unavailable"`: [jobs cannot be run](../jobs/#runtime) here. A [session without one](../websockets/#without-background-jobs) still can. Without a `code`: the server is stopping |
 | `500` | The instruction files could not be read, or the agent did not start within 5 seconds or ended before it did. `error` says why |
 
 ## Check the Setup

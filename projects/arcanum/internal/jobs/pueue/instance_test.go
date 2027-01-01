@@ -38,7 +38,7 @@ func TestDefaultClientReachesNoRealPueue(t *testing.T) {
 
 // Every path that pueue would otherwise take from the user's own set-up has to
 // be named, and lie in the instance.
-func TestWriteInstance(t *testing.T) {
+func TestJ4_TheInstanceTakesNothingFromTheUsersPueue(t *testing.T) {
 	c, _ := newFake(t)
 	// A directory that is open to others is closed.
 	if err := os.MkdirAll(c.dir, 0o755); err != nil {
@@ -80,6 +80,42 @@ func TestWriteInstance(t *testing.T) {
 		}
 		if info.Mode().Perm() != mode {
 			t.Errorf("%q has mode %o, want %o", name, info.Mode().Perm(), mode)
+		}
+	}
+}
+
+// The queue that the user may have is the one of a call that names no configuration.
+func TestJ4_EveryCallNamesTheInstance(t *testing.T) {
+	c, f := newFake(t)
+	f.write(statusFile, statusJSON(taskJSON(3, `"ran"`, runningTask), taskJSON(4, `"waits"`, queuedTask)))
+	ctx := t.Context()
+	if err := c.Ensure(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// Whether they succeed is for other tests. What counts is what they call.
+	_ = c.EnsureGroup(ctx, "other", 2)
+	_ = c.StartGroup(ctx, GroupCommands)
+	_, _ = c.Add(ctx, GroupCommands, "abc")
+	_ = c.Terminate(ctx, "ran")
+	_ = c.Kill(ctx, "ran")
+	_ = c.Remove(ctx, "waits")
+	_, _ = c.OpenLog(ctx, "ran", 0)
+	_ = c.Running(ctx)
+
+	var did []string
+	for _, call := range f.calls() {
+		if call[0] != clientName || call[1] == "--version" {
+			continue
+		}
+		if call[1] != flagConfig || call[2] != c.paths().config {
+			t.Errorf("%q does not name the instance", call)
+			continue
+		}
+		did = append(did, call[3])
+	}
+	for _, want := range []string{"status", "group", "start", "add", "kill", "remove"} {
+		if !slices.Contains(did, want) {
+			t.Errorf("%q was not called: %q", want, did)
 		}
 	}
 }

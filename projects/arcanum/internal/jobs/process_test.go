@@ -187,7 +187,7 @@ func vanished(t *testing.T, m *Manager, runner Process, groups func(id string) [
 
 // pueued was killed: its task is said to have ended, but the runner goes on, and
 // so does what it started.
-func TestReconcileStopsSurvivors(t *testing.T) {
+func TestJ6_WhatIsLeftOfAVanishedJobIsStopped(t *testing.T) {
 	m, queue := newManager(t)
 	runner, _ := group(t, "", "echo started; exec sleep 60")
 	stranger, _ := group(t, "", "echo started; exec sleep 60")

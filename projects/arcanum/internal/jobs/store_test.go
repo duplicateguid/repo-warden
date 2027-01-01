@@ -111,7 +111,7 @@ func TestJobLeavesOutWhatOnlyTheRunnerReads(t *testing.T) {
 	}
 }
 
-func TestIDsFromOutside(t *testing.T) {
+func TestJ5_IDsFromOutsideReachNoOtherFile(t *testing.T) {
 	s := testStore(t)
 	for _, id := range []string{"", ".", "..", "../x", "a/b", `a\b`, "/etc/passwd"} {
 		t.Run(id, func(t *testing.T) {

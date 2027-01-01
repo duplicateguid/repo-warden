@@ -70,14 +70,14 @@ func names(env []string) []string {
 	return found
 }
 
-func TestAllowListIsExact(t *testing.T) {
+func TestJ1_AllowListIsExact(t *testing.T) {
 	got := slices.Sorted(slices.Values(allowedVars))
 	if !slices.Equal(got, wantAllowed) {
 		t.Errorf("allowed variables = %v, want %v", got, wantAllowed)
 	}
 }
 
-func TestAddPassesOnlyTheAllowList(t *testing.T) {
+func TestJ1_AddPassesOnlyTheAllowList(t *testing.T) {
 	c, f := newRunning(t, emptyStatus)
 	c.environ = func() []string { return fullEnviron(f) }
 	if _, err := c.Add(t.Context(), GroupCommands, "abc"); err != nil {

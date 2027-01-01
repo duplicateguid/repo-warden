@@ -84,7 +84,7 @@ func TestStartGroup(t *testing.T) {
 	ranOnly(t, c, f, "start", "--group=arcanum-agents")
 }
 
-func TestAdd(t *testing.T) {
+func TestJ2_TheCommandIsArcJobRun(t *testing.T) {
 	c, f := newRunning(t, statusJSON())
 	id, err := c.Add(t.Context(), GroupAgents, "abc123")
 	if err != nil || id != 7 {
@@ -94,7 +94,7 @@ func TestAdd(t *testing.T) {
 		"--", testArc, "job", "run", "abc123")
 }
 
-func TestAddRefuses(t *testing.T) {
+func TestJ2_OnlyAnIDGetsIntoACommandLine(t *testing.T) {
 	ids := []string{"", "-x", "--help", "a b", "a;b", "$(x)", "../a", "a\nb", "a\n", strings.Repeat("a", 65)}
 	c, f := newRunning(t, statusJSON())
 	for _, id := range ids {

@@ -65,8 +65,11 @@ func (q *fakeQueue) Ensure(context.Context) error {
 	return nil
 }
 
-func (q *fakeQueue) EnsureGroup(_ context.Context, _ pueue.Group, parallel int) error {
-	if parallel != MaxCommands {
+// groupLimits are how many tasks of each group run at once.
+var groupLimits = map[pueue.Group]int{pueue.GroupCommands: MaxCommands, pueue.GroupAgents: MaxAgents}
+
+func (q *fakeQueue) EnsureGroup(_ context.Context, group pueue.Group, parallel int) error {
+	if parallel != groupLimits[group] {
 		return errors.New("wrong limit")
 	}
 	if err := q.call("group", ""); err != nil {
@@ -94,6 +97,7 @@ func (q *fakeQueue) Status(context.Context) (*pueue.Status, error) {
 		Tasks: slices.Clone(q.tasks),
 		Groups: map[pueue.Group]pueue.GroupStatus{
 			pueue.GroupCommands: {Paused: q.paused, Parallel: MaxCommands},
+			pueue.GroupAgents:   {Paused: q.paused, Parallel: MaxAgents},
 		},
 	}, nil
 }

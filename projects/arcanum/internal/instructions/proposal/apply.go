@@ -14,7 +14,8 @@ import (
 // when the repository is not to be had. The proposal is then still open, though a
 // directory made for a new file stays. When a
 // write failed and one made before it could not be taken back, it is left as
-// StatusUnfinished, which Undo can be tried on.
+// StatusUnfinished, which Undo can be tried on. What else waits for one of the
+// files is deleted, as it is by Undo.
 func (s *Store) Apply(id string, env Env) (Proposal, error) {
 	return s.change(id, env, transition{
 		from: []Status{StatusOpen}, to: StatusApplied, keep: true,
@@ -95,8 +96,12 @@ func (s *Store) changeHeld(id string, env Env, t transition, repo string) (Propo
 	if plan.repo != repo && len(plan.steps) > 0 {
 		return Proposal{}, fmt.Errorf("%w: its files are in another repository now", ErrStale)
 	}
-	err = s.write(&p, plan, env, t)
-	return p, err
+	if err := s.write(&p, plan, env, t); err != nil {
+		return p, err
+	}
+	// The files are written. What could not be deleted here goes with the next Tidy.
+	_ = s.dropTouching(&p)
+	return p, nil
 }
 
 // write carries the plan out. The record says that the proposal is unfinished, and

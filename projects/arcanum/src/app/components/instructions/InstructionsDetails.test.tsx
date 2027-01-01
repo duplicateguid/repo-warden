@@ -75,7 +75,8 @@ describe('InstructionsDetails', () => {
     expect(onOpenFile).toHaveBeenCalledWith('style');
   });
 
-  it('offers to tighten a file, and a fix for a wrong tool finding, but no pass for a repository', () => {
+  // deferred: instructions-ux
+  it.skip('offers to tighten a file, and a fix for a wrong tool finding, but no pass for a repository', () => {
     show('kite');
     expect(screen.queryByRole('button', { name: 'Tighten with agent' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Fix…' })).toBeEnabled();

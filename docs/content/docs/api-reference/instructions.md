@@ -250,22 +250,26 @@ GET /api/instructions/proposals
     "createdAt": "2026-01-10T09:05:00Z", "changedAt": "2026-01-10T09:05:00Z",
     "findingId": "...", "fileId": "5f2b0c9a1d3e4f60718293a4b5c6d7e8", "repoId": "home-user-Git-my-project",
     "reason": "Says the same in fewer words.", "pass": "tighten", "tool": "claude",
-    "files": [{ "path": "~/Git/my-project/CLAUDE.md", "action": "change" }]
+    "files": [{ "path": "~/Git/my-project/CLAUDE.md", "action": "change" }],
+    "undoable": false
   }],
-  "undoLost": []
+  "undoLost": [],
+  "dropped": []
 }
 ```
 
-The newest come first. `repoId` is empty for your own files, and `tool` when no agent made it. `action` is `create`, `change` or `remove`. A proposal that cannot be read is left out, and named in the server's log. At most 200 are kept. To make room, the oldest `discarded` ones go first, then the `undone`, then the `open`; an `applied` one only when none of those is left, and last those that are `unfinished` or were discarded while they were. One whose file cannot be read is not dropped.
+The newest come first. The list has an agent's drafts (`open`), what was `applied`, what is `unfinished`, and what was `discarded` while unfinished. It leaves out the `undone` ones and the previews: the open proposals that a [fix](#fix-a-finding) made, of which only the newest is kept. Reading it, and each new report, deletes the open proposals that can no longer be applied. Making a proposal by a pass deletes an open one for the same file. `undoable` is true for an applied one whose files hold what it wrote and that no later one wrote to. `repoId` is empty for your own files, and `tool` when no agent made it. `action` is `create`, `change` or `remove`. A proposal that cannot be read is left out, and named in the server's log. At most 200 are kept. To make room, the oldest `discarded` ones go first, then the `undone`, then the `open`; an `applied` one only when none of those is left, and last those that are `unfinished` or were discarded while they were. One whose file cannot be read is not dropped.
 
 `undoLost` is empty until a proposal is dropped whose writes could still be undone: an `applied` or `unfinished` one, one discarded while `unfinished`, or a damaged one that had copies. It names the last 20 such, the last one first, and they stay across restarts until 20 newer ones have come. Each has the `id`, `createdAt`, `droppedAt` and the `files` as above (empty for a damaged one). Such a proposal can no longer be undone, and its copies of the replaced texts are deleted.
+
+`dropped` names the last 20 drafts that were deleted because their files changed or went, the last one first, each with its `id`, `repoId`, `droppedAt` and `files`. `DELETE /api/instructions/proposals/dropped/:id` takes one off the list and answers `204`.
 
 | `status` | Meaning |
 |----------|---------|
 | `open` | Waits for you |
 | `applied` | Written. It can be undone |
 | `undone` | Written and put back |
-| `discarded` | Turned down, or given up while `unfinished`. The copies of replaced texts are kept |
+| `discarded` | Given up while `unfinished`. The copies of replaced texts are kept |
 | `unfinished` | Being written, or interrupted, or a write failed and another could not be put back. Undo puts back the files that hold the new text, and the proposal stays `unfinished` while one holds neither the old nor the new one. It can also be discarded |
 
 ### Get a Proposal
@@ -297,11 +301,11 @@ POST /api/instructions/proposals/:id/discard
 POST /api/instructions/proposals/:id/undo
 ```
 
-`apply` takes the body `{"mode": "write"}`, the only mode, and refuses any other field and anything after the object. The other two take no body. Each returns the proposal as [Get a Proposal](#get-a-proposal) does.
+`apply` takes the body `{"mode": "write"}`, the only mode, and refuses any other field and anything after the object. The other two take no body. `apply` and `undo` return the proposal as [Get a Proposal](#get-a-proposal) does, and delete the open ones for the same files. `discard` answers `204`.
 
 Applying writes every file or none, in place; one that is rolled back may leave a directory it made for a new file. Changes to a repository are left uncommitted in its checkout. Both write the files that were named when the proposal was made: where a link, a repository or a tool's directory leads elsewhere by then, the request is refused. Undoing also accepts a file or directory that was renamed only in case, on a file system that ignores case. Undoing an `applied` proposal puts every file back or none, and only if each still holds what was written: a removed file returns, and a created one goes. A file keeps its permission bits, but not a POSIX ACL, which can leave its group able to do more than before ([ADR 032](../../adrs/032-writing-approved-instruction-files/#negative-consequences)). Undoing an `unfinished` one puts back each file that it can, answers `200` with the proposal still `unfinished`, and says in `changes[].problem` what it left; when it can put back none, the request fails as in the table below. A proposal never removes a symbolic link: making or applying one whose removal names a link is refused. Changing a file through a link is allowed. Applying and undoing list the instruction files again in the background.
 
-`discard` takes an `open` proposal, or an `unfinished` one, which `undo` can then no longer be tried on: it changes none of the proposal's files, removes a temporary file that a crash left, and keeps the copies, whose places `changes[].copyPath` gives.
+`discard` deletes an `open` proposal. An `unfinished` one is kept as `discarded`, and `undo` can then no longer be tried on it: its copies stay, in the places that `changes[].copyPath` gives. It changes none of the proposal's files, and removes a temporary file that a crash left.
 
 | Status | Why |
 |--------|-----|

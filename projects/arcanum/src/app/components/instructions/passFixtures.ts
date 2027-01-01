@@ -62,5 +62,6 @@ export const proposalFixture = (fields: Partial<InstructionProposal> = {}): Inst
   pass: 'tighten',
   tool: 'claude',
   files: [{ path: '~/.claude/CLAUDE.md', action: 'change' }],
+  undoable: false,
   ...fields,
 });

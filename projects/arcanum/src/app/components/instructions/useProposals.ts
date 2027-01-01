@@ -6,11 +6,13 @@ export interface ProposalsState extends InstructionProposalList {
   /** Why the last read failed; the list then stays as it was. */
   error: string;
   reload: () => void;
+  /** Forgets the notice of a deleted draft. */
+  dismissDropped: (id: string) => void;
 }
 
-const NOTHING: InstructionProposalList = { proposals: [], undoLost: [] };
+const NOTHING: InstructionProposalList = { proposals: [], undoLost: [], dropped: [] };
 
-/** The stored proposals, read when first shown and on each return to the window. */
+/** The listed proposals, read when first shown and on each return to the window. */
 export function useProposals(): ProposalsState {
   const [list, setList] = useState(NOTHING);
   const [error, setError] = useState('');
@@ -37,5 +39,12 @@ export function useProposals(): ProposalsState {
     return () => window.removeEventListener('focus', reload);
   }, [reload]);
 
-  return { ...list, error, reload };
+  const dismissDropped = useCallback(
+    (id: string) => {
+      api.dismissInstructionProposalNotice(id).then(reload, (err: unknown) => setError(errorMessage(err)));
+    },
+    [reload],
+  );
+
+  return { ...list, error, reload, dismissDropped };
 }

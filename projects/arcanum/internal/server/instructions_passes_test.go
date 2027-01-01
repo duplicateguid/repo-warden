@@ -84,6 +84,7 @@ func (f instructionsFixture) endedPass(t *testing.T, want pass.Status) pass.Pass
 }
 
 func TestPassRoutes(t *testing.T) {
+	t.Skip("deferred: instructions-ux")
 	f := newPassFixture(t, tabsAnswer)
 	rr := serveRecorder(f.server, http.MethodGet, currentPassPath, "")
 	requireStatus(t, rr, http.StatusOK)

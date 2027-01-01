@@ -222,6 +222,11 @@ export interface InstructionProposal {
   /** `tool` is the agent that made it, "claude" or "copilot", or empty for none. */
   tool: string;
   files: InstructionProposalFile[];
+  /**
+   * `undoable` reports that it is applied and can be undone: its files hold what it
+   * wrote, and no later one wrote to them.
+   */
+  undoable: boolean;
 }
 
 /**
@@ -235,6 +240,18 @@ export interface InstructionProposalLostUndo {
   createdAt: string;
   droppedAt: string;
   /** `files` are those of it, and are empty when its record was damaged. */
+  files: InstructionProposalFile[];
+}
+
+/**
+ * `InstructionProposalDropped` is an agent's draft that was deleted, since its files changed or went
+ * and it could not be applied any more.
+ */
+export interface InstructionProposalDropped {
+  id: string;
+  /** `repoId` is the repository of its files, and empty for the user's own. */
+  repoId: string;
+  droppedAt: string;
   files: InstructionProposalFile[];
 }
 
@@ -288,7 +305,10 @@ export interface InstructionProposalDetail extends InstructionProposal {
   changes: InstructionProposalChange[];
 }
 
-/** `InstructionProposalList` lists the proposals, newest first. */
+/**
+ * `InstructionProposalList` lists the drafts that wait and what was written, newest
+ * first. Previews of fixes, and what was undone, are not in it.
+ */
 export interface InstructionProposalList {
   proposals: InstructionProposal[];
   /**
@@ -296,6 +316,11 @@ export interface InstructionProposalList {
    * writes could be undone, the last one first. It is empty when none was.
    */
   undoLost: InstructionProposalLostUndo[];
+  /**
+   * `dropped` are the agents' drafts that were deleted because their files changed,
+   * the last one first, until the user dismisses them.
+   */
+  dropped: InstructionProposalDropped[];
 }
 
 /** `InstructionProposalWriteMode` is how an approved proposal is applied. */

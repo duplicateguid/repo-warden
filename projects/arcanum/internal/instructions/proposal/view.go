@@ -2,6 +2,7 @@ package proposal
 
 import (
 	"errors"
+	"fmt"
 	"time"
 
 	"udit.ca/arcanum/internal/instructions"
@@ -46,6 +47,9 @@ type Summary struct {
 	// Tool is the agent that made it, "claude" or "copilot", or empty for none.
 	Tool  string        `json:"tool"`
 	Files []SummaryFile `json:"files"`
+	// Undoable reports that it is applied and can be undone: its files hold what it
+	// wrote, and no later one wrote to them.
+	Undoable bool `json:"undoable"`
 }
 
 // SummaryFile is one file of a proposal.
@@ -94,13 +98,23 @@ type ChangeDetail struct {
 	Problem string `json:"problem"`
 }
 
-// List returns the proposals, newest first. The error joins those of the ones that
-// cannot be read, which are left out.
+// List tidies the store, and returns the proposals for the user to see, newest
+// first: the drafts, what was applied, and what stopped half-way, also once it was
+// given up. Previews and what was undone are left out. The error joins those of the
+// ones that cannot be read, which are left out too.
 func (s *Store) List(env Env) ([]Summary, error) {
+	tidyErr := s.Tidy(env)
 	stored, damaged, err := s.all()
+	err = errors.Join(tidyErr, err)
 	list := make([]Summary, 0, len(stored))
+	a := env.area()
 	for i := range stored {
-		list = append(list, stored[i].summary(env))
+		if !stored[i].isListed() {
+			continue
+		}
+		summary := stored[i].summary(env)
+		summary.Undoable = s.undoable(a, &stored[i], stored)
+		list = append(list, summary)
 	}
 	for id, damage := range damaged {
 		err = errors.Join(err, errors.New(id+": "+damage.Error()))
@@ -108,12 +122,18 @@ func (s *Store) List(env Env) ([]Summary, error) {
 	return list, err
 }
 
-func (p *Proposal) summary(env Env) Summary {
+// files are those of the proposal, with their paths as they are.
+func (p *Proposal) files() []SummaryFile {
 	files := make([]SummaryFile, 0, len(p.Changes))
 	for i := range p.Changes {
-		c := &p.Changes[i]
-		files = append(files, SummaryFile{env.Display(c.Path), c.action()})
+		files = append(files, SummaryFile{p.Changes[i].Path, p.Changes[i].action()})
 	}
+	return files
+}
+
+func (p *Proposal) summary(env Env) Summary {
+	files := p.files()
+	env.displayAll(files)
 	return Summary{
 		ID: p.ID, Status: p.Status, CreatedAt: p.CreatedAt, ChangedAt: p.ChangedAt,
 		FindingID: p.FindingID, FileID: p.FileID, RepoID: p.RepoID,
@@ -139,10 +159,25 @@ func (s *Store) Detail(id string, env Env) (Detail, error) {
 		}
 		d.Changes = append(d.Changes, c)
 	}
-	if err := s.next(a, &p); err != nil {
+	err = s.next(a, &p)
+	if err == nil && p.Status == StatusApplied {
+		err = s.checkLatest(&p)
+	}
+	if err != nil {
 		d.Stale, d.Problem = errors.Is(err, ErrStale), err.Error()
 	}
+	d.Undoable = p.Status == StatusApplied && err == nil
 	return d, nil
+}
+
+// checkLatest fails with ErrStale when a later proposal wrote to a file of the
+// applied one.
+func (s *Store) checkLatest(p *Proposal) error {
+	stored, _, err := s.all()
+	if err == nil && laterApplied(p, stored) {
+		err = fmt.Errorf("%w: a later change was made to the same file", ErrStale)
+	}
+	return err
 }
 
 // next tries the plan of what can be done with the proposal next.

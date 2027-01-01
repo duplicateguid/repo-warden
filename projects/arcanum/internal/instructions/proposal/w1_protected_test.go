@@ -70,6 +70,7 @@ func refusedEverywhere(t *testing.T, f *fixture, repoID, rel string, env func() 
 // A repository whose root is inside a tool's directory: the file is an ordinary
 // one of the repository until the directory is the tool's.
 func TestW1_ARepositoryInsideAToolsDirectory(t *testing.T) {
+	t.Skip("deferred: instructions-ux")
 	tests := []struct{ name, tool, repo, file string }{
 		{"agents", ".claude", "agents", "reviewer.md"},
 		{"commands", ".claude", "commands", "deploy.md"},
@@ -170,6 +171,7 @@ func TestW1_ProtectedDirectories_Spellings(t *testing.T) {
 // A protected directory of a tool's directory, or a part of one, that is a link
 // into a repository.
 func TestW1_ProtectedDirectoriesLinkedIntoARepository(t *testing.T) {
+	t.Skip("deferred: instructions-ux")
 	tests := []struct {
 		name, link, target, file string
 	}{

@@ -1,6 +1,7 @@
 /**
  * What the details pane offers to do about a file or a finding. Each control
- * makes a proposal, or starts the one pass that does: nothing is written here.
+ * opens the diff of a change, or starts the one pass that drafts one: nothing is
+ * written here.
  */
 import { useState } from 'react';
 import type { InstructionFinding, InstructionFixKind, InstructionsReport } from '../../api/client';
@@ -8,19 +9,17 @@ import { accentAction } from '../../lib/controls';
 import { errorMessage } from '../../lib/errorMessage';
 import type { AgentSessionControl } from './agentSession';
 import { Visible } from './hiddenText';
+import { FIX_LABELS } from './proposalText';
 import type { PassState } from './usePass';
 
-export const TIGHTEN_LABEL = 'Tighten with agent';
-export const PROPOSE_LABEL = 'Propose…';
-export const FIX_LABEL = 'Fix…';
-export const FIX_LABELS: Record<InstructionFixKind, string> = { remove: 'Remove', migrate: 'Migrate' };
+export const TIGHTEN_LABEL = 'Shorten with an agent';
 export const PASS_RUNNING_REASON = 'Another pass is running.';
 export const PARTIAL_REASON = 'This repository was not looked through in full, so no fix is offered.';
 
 /** What the pane's controls act through. */
 export interface PaneActions {
   pass: PassState;
-  /** Makes the proposal that fixes a finding and opens it; rejects with the reason. */
+  /** Previews the fix of a finding, in the dialog; rejects with the reason. */
   fix: (findingId: string, kind: InstructionFixKind) => Promise<void>;
   /** The agent terminal docked under the tab. */
   agent: AgentSessionControl;
@@ -51,7 +50,7 @@ function Refusal({ text }: Readonly<{ text: string }>) {
   );
 }
 
-export function TightenButton({ fileId, pass, label = TIGHTEN_LABEL }: Readonly<{ fileId: string; pass: PassState; label?: string }>) {
+export function TightenButton({ fileId, pass }: Readonly<{ fileId: string; pass: PassState }>) {
   const { busy, error, run } = useRequest();
   return (
     <div className="mt-1">
@@ -62,37 +61,31 @@ export function TightenButton({ fileId, pass, label = TIGHTEN_LABEL }: Readonly<
         title={pass.running ? PASS_RUNNING_REASON : undefined}
         onClick={() => run(() => pass.start(fileId))}
       >
-        {label}
+        {TIGHTEN_LABEL}
       </button>
       <Refusal text={error} />
     </div>
   );
 }
 
-/** "Fix…", then the choice of the two fixes. */
-function FixChoices({ findingId, partial, fix }: Readonly<{ findingId: string; partial: boolean; fix: PaneActions['fix'] }>) {
-  const [open, setOpen] = useState(false);
+/** The two fixes. Each opens the diff of what it would do. */
+function FixButtons({ findingId, partial, fix }: Readonly<{ findingId: string; partial: boolean; fix: PaneActions['fix'] }>) {
   const { busy, error, run } = useRequest();
   return (
     <div className="mt-1">
       <div className="flex flex-wrap items-center gap-1.5">
-        <button
-          type="button"
-          className={BUTTON}
-          aria-expanded={open}
-          disabled={partial}
-          title={partial ? PARTIAL_REASON : undefined}
-          onClick={() => setOpen(!open)}
-        >
-          {FIX_LABEL}
-        </button>
-        {open &&
-          !partial &&
-          (Object.keys(FIX_LABELS) as InstructionFixKind[]).map((kind) => (
-            <button key={kind} type="button" className={BUTTON} disabled={busy} onClick={() => run(() => fix(findingId, kind))}>
-              {FIX_LABELS[kind]}
-            </button>
-          ))}
+        {(Object.keys(FIX_LABELS) as InstructionFixKind[]).map((kind) => (
+          <button
+            key={kind}
+            type="button"
+            className={BUTTON}
+            disabled={partial || busy}
+            title={partial ? PARTIAL_REASON : undefined}
+            onClick={() => run(() => fix(findingId, kind))}
+          >
+            {FIX_LABELS[kind]}
+          </button>
+        ))}
       </div>
       <Refusal text={error} />
     </div>
@@ -110,11 +103,11 @@ export function FindingAction({
 }: Readonly<{ finding: InstructionFinding; report: InstructionsReport; actions: PaneActions }>) {
   switch (finding.kind) {
     case 'weight':
-      return finding.fileId ? <TightenButton fileId={finding.fileId} pass={actions.pass} label={PROPOSE_LABEL} /> : null;
+      return finding.fileId ? <TightenButton fileId={finding.fileId} pass={actions.pass} /> : null;
     case 'wrong_tool':
     case 'drift': {
       const partial = report.repos.some((repo) => repo.repoId === finding.repoId && repo.partial);
-      return <FixChoices findingId={finding.id} partial={partial} fix={actions.fix} />;
+      return <FixButtons findingId={finding.id} partial={partial} fix={actions.fix} />;
     }
     case 'missing':
     case 'broken':

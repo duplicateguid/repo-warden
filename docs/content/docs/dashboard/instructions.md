@@ -97,21 +97,29 @@ Set it in **Settings → General → Instruction weight budget**, or as `instruc
 
 ## Passes and fixes
 
-The pane beside the tables offers what can be done about the selected file or finding. Each of these makes a [proposal](#reviewing-a-proposal): nothing is written until you approve it.
+The pane beside the tables offers what can be done about the selected file or finding. Nothing is written until you [approve it](#reviewing-a-proposal).
 
 | Control | Where | What it does |
 |---------|-------|--------------|
-| **Tighten with agent** | A file | Runs an agent pass that shortens the file and keeps its rules |
-| **Propose…** | A Weight finding that names a file | The same pass on that file |
-| **Fix…**, then **Remove** or **Migrate** | A Wrong tool or Drift finding | Makes the proposal at once, with no agent: remove the other files, or move their text into `AGENTS.md` first |
+| **Shorten with an agent** | A file, and a Weight finding that names one | Runs an agent pass that drafts a shorter text with the same rules. The draft [waits for you](#waiting-for-you) |
+| **Move into AGENTS.md** | A Wrong tool or Drift finding | Opens the diff of moving the other files' text into `AGENTS.md` and removing them |
+| **Remove** | A Wrong tool or Drift finding | Opens the diff of removing the other files |
 
-Missing, Broken and Risk findings have no such control. **Fix…** is off for a repository that was not looked through in full, and hovering over it says why. A fix never removes a link. Where Arcanum refuses a fix or a pass, such as a file it does not offer one on, the pane shows the reason.
+Missing, Broken and Risk findings have no such control. The two fixes need no agent, and are off for a repository that was not looked through in full, which hovering over them says. A fix never removes a link. Where Arcanum refuses a fix or a pass, such as a file it does not offer one on, the pane shows the reason.
 
-Only one pass runs at a time. While it runs, the pane shows the agent, the time since it started and its output, with **Cancel**. A pass that fails or is stopped stays there until you select **Dismiss**.
+A fix is only a preview while its diff is open: closing it without approving leaves nothing behind, and a draft that waits for the same file stays until you approve the fix.
 
-### Proposals
+Only one pass runs at a time. While it runs, the pane shows the agent, the time since it started and its output, with **Cancel**. When it is done, a **Draft ready** message has **Review**. A pass that fails or is stopped stays there until you select **Dismiss**.
 
-Below the tables, **Proposals** lists the stored proposals, newest first, each with its status (`ready` while it waits for you), and the pass that runs. **Review** opens [the dialog](#reviewing-a-proposal). The section also names any proposal that was deleted to make room while it could still be undone. It is left out while there is nothing to list.
+### Waiting for you
+
+Above the tables, **Waiting for you** lists the agents' drafts, a change that stopped half-way (`unfinished`) and the pass that runs. **Review** selects the repository and opens [the dialog](#reviewing-a-proposal). The section is left out while there is nothing in it.
+
+At most one draft waits for a file: a new one takes the place of the old, which stays if the pass fails. A draft is deleted when you discard it, when you approve or undo another change to its file, and when the file changes in any other way, such as in your editor or by a pull. In the last case a line says so until you select **Dismiss**.
+
+### History
+
+Below the tables, **History** lists what was applied, the last one first. It is closed to begin with. **View** opens the diff, and **Undo** puts the old texts back, which takes the entry out of the list. An entry has no **Undo** once its files have changed, or a later change was applied to one of them. A change that stopped half-way and that you discarded is listed as `given up`, and the dialog says where the copies of its old texts are. The section also names any entry that was deleted to make room while it could still be undone.
 
 ## Working with an agent
 
@@ -137,7 +145,7 @@ For a symbolic link, the foot of the dialog names the file an edit changes. A ve
 
 ## Reviewing a proposal
 
-A proposal is a change to instruction files that waits for you. Its dialog opens at `/familiars?tab=instructions&proposal=<id>`. It shows why the change was proposed, what made it, and a diff of each file. Characters that cannot be seen, such as zero-width and text-direction characters, are written out as their code points, for example `U+202E`.
+A proposal is a change to instruction files that waits for you: an agent's draft, or the preview of a fix. Its dialog opens at `/familiars?tab=instructions&proposal=<id>`. It shows why the change was proposed, what made it, and a diff of each file. Characters that cannot be seen, such as zero-width and text-direction characters, are written out as their code points, for example `U+202E`.
 
 Before you approve, the dialog also says:
 
@@ -145,7 +153,7 @@ Before you approve, the dialog also says:
 - each line of the new text that looks like it holds a key or token;
 - why a file cannot be changed.
 
-**Approve** writes every file or none, in place. Changes in a repository are left uncommitted in its checkout. **Discard** turns the proposal down. After approval the dialog says where the old text is kept, and **Undo** puts it back, if the files still hold what was written. A proposal whose files changed since it was made cannot be approved; **Run the pass again** makes a new one. The dialog is read again when you return to the window. **Esc** or the close button closes it.
+**Approve** writes every file or none, in place, and closes the dialog. Changes in a repository are left uncommitted in its checkout. The message that confirms it has **Undo**, as has the entry in the [history](#history), where **View** also says where the old text is kept. **Discard** deletes the proposal. If the files change while the dialog is open, it says so, and **Make it again** makes a new one from the files as they are. The dialog is read again when you return to the window. **Esc** or the close button closes it.
 
 ## Open in editor
 

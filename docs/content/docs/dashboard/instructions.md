@@ -61,7 +61,7 @@ The files are read when the tab is first opened, after a scan of your repositori
 | Kind | What it means | What to do |
 |------|---------------|------------|
 | Missing | The repository has no instruction file for any tool | Add `AGENTS.md` or `CLAUDE.md`, starting with the repositories you use most |
-| Wrong tool | Claude Code ran there in the last 30 days, but only Copilot reads the repository's files | Move the text to `AGENTS.md`, which both tools read. Where a `CLAUDE.md` or `CLAUDE.local.md` in a directory above hides it from Claude Code, also add a `CLAUDE.md` that only imports it, with `@AGENTS.md` |
+| Wrong tool | Claude Code ran there in the last 30 days, but only Copilot reads the repository's files. Files for Copilot code review only, with `excludeAgent: "cloud-agent"`, do not count, and the fixes leave them alone | Move the text to `AGENTS.md`, which both tools read. Where a `CLAUDE.md` or `CLAUDE.local.md` in a directory above hides it from Claude Code, also add a `CLAUDE.md` that only imports it, with `@AGENTS.md` |
 | Broken | A file points at something that is not there | Fix or remove the reference |
 | Drift | The repository has a Claude or Copilot file beside `AGENTS.md`, or a file for each of the two and no `AGENTS.md` | Move the text into one `AGENTS.md` and remove the other files |
 | Weight | More of your own instructions start every session of a tool than your [weight budget](#weight-budget), 8,000 tokens unless you change it | Move text that applies to some files only into a rule with `paths` or a file with a narrower `applyTo`, or cut it |
@@ -83,7 +83,7 @@ A very large or unusual repository can reach one of the report's [limits](../../
 
 Whether the texts differ does not matter, and neither does an import between a Claude file and the Copilot file. A symbolic link and the file it leads to count as one file.
 
-A Claude or Copilot file that only points to `AGENTS.md` is left out, since it has nothing to move and cannot go out of date. That is a file with one line besides headings, blank lines and HTML comments, of at most 400 bytes, that imports or has a Markdown link to the `AGENTS.md` at the root: `@AGENTS.md` or `[AGENTS.md](AGENTS.md)` in `CLAUDE.md`, and `@../AGENTS.md` or `[AGENTS.md](../AGENTS.md)` in `.claude/CLAUDE.md` or the Copilot file. The line may say more around it, such as `Read [AGENTS.md](AGENTS.md) before you change anything`. The name alone, as in "See AGENTS.md", is neither, and nor is an import or link in a code span.
+A Claude or Copilot file that only points to `AGENTS.md` is left out, since it has nothing to move and cannot go out of date. That is a file of at most 400 bytes in which every paragraph, besides headings and HTML comments, imports or has a Markdown link to the `AGENTS.md` at the root: `@AGENTS.md` or `[AGENTS.md](AGENTS.md)` in `CLAUDE.md`, and `@../AGENTS.md` or `[AGENTS.md](../AGENTS.md)` in `.claude/CLAUDE.md` or the Copilot file. A paragraph may say more around the link and run over several lines, such as `Read [AGENTS.md](AGENTS.md) before you change anything`. A line that starts with an import, a list item and a table row each count as a paragraph, so `@AGENTS.md` followed by `Use tabs.` is not a pointer. The name alone, as in "See AGENTS.md", is neither, and nor is an import or link in a code span.
 
 `CLAUDE.local.md`, files in subdirectories, rules and `*.instructions.md` files are not looked at, and neither is a file whose content is not shown.
 
@@ -123,7 +123,7 @@ For work that needs judgement, the pane of a repository can open your agent in a
 | **Give one shared source** | A Drift finding |
 | **Work on these with an agent** | Instruction files or findings |
 
-The server chooses the program and what it is told first, as [Agent Session](../../api-reference/websockets/#agent-session) describes. You steer the session: the agent asks for permissions as your own settings have it, and Arcanum makes no proposal and keeps no copy of what it changes.
+The server chooses the program and what it is told first, as [Agent Session](../../api-reference/websockets/#agent-session) describes. You steer the session: the agent asks for permissions as your own settings have it, and Arcanum makes no proposal and keeps no copy of what it changes. It is asked to work on a new branch, to stop only before it removes a file, and to ask you at the end whether to commit and open a draft pull request.
 
 One agent terminal can be open at a time. **Hide** folds it to its header and the session runs on, as it does while you look at the Sessions tab. The session ends when you select **End session** or ✕, when you leave the Familiars page, or when you reload it. It also ends when the agent exits or after 30 minutes idle; the terminal then stays until you close it. A Claude conversation can be resumed from the Sessions tab. The files are read again when a session ends.
 

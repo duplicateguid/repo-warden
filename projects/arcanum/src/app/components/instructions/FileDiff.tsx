@@ -35,8 +35,8 @@ function Line({ kind, text }: Readonly<DiffLine>) {
   return (
     <div className={`flex ${ROW[kind]}`} data-kind={kind}>
       <span className="w-[18px] flex-none select-none text-center">{MARKS[kind]}</span>
-      {/* Shown left to right in the order of the file, and never cut. */}
-      <span className="min-w-0 flex-1 whitespace-pre-wrap break-all [direction:ltr] [unicode-bidi:bidi-override]">
+      {/* Shown left to right in the order of the file, and never cut. Only a word longer than the line is broken. */}
+      <span className="min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere] [direction:ltr] [unicode-bidi:bidi-override]">
         <Visible text={text} />
       </span>
     </div>

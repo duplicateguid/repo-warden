@@ -216,6 +216,7 @@ The files it takes away, the sources, are the tool's own files that the finding 
 A source that stays is named in the proposal's `reason`, with why:
 
 - It is a symbolic link, is reached through one, or has a link leading to it. A fix neither removes a link nor edits through one.
+- Only Copilot code review reads it: its frontmatter has `excludeAgent: "cloud-agent"`.
 - With `migrate`, it loads only for some paths (an `applyTo` other than `**`, or a directory below the root), since in `AGENTS.md` it would always load.
 - With `migrate`, it is not at the root and imports a file by a relative path, which would lead elsewhere from there.
 

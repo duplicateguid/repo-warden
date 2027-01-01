@@ -42,7 +42,7 @@ The server chooses the program and what it is told first. The program is the [AI
 | `shared_source` | Bringing more than one main instruction file into one `AGENTS.md` |
 | `work` | Any other work on the instruction files |
 
-Each prompt says that a new file is an `AGENTS.md` at the root, and never a `CLAUDE.md` or a Copilot file.
+Each prompt says that a new file is an `AGENTS.md` at the root, and never a `CLAUDE.md` or a Copilot file. It also asks the agent to work on a new branch, to ask before it removes a file, and to ask once at the end whether to commit and open a draft pull request.
 
 No session starts with the command of a plugin, such as the `claude-md-management` audit, also where that plugin is installed: a repository can define a command or skill of the same name, which the CLI would run instead. The same holds for a command you type in the session.
 

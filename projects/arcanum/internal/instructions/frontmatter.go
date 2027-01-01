@@ -19,12 +19,19 @@ const (
 
 	pathsField   = "paths"
 	applyToField = "applyTo"
+
+	// excludeAgentField names a Copilot agent that does not read the file, which
+	// leaves code review when it is cloudAgent.
+	excludeAgentField = "excludeAgent"
+	cloudAgent        = "cloud-agent"
 )
 
 // frontmatter is the fields read from a rule or an instructions file.
 type frontmatter struct {
 	Paths   []string
 	ApplyTo []string
+	// reviewOnly reports that only Copilot code review reads the file.
+	reviewOnly bool
 	// unread reports that the file may have paths that are not in Paths: its
 	// frontmatter is too large or merges mappings, or a glob of its paths was
 	// left out. It is then not taken to load always.
@@ -184,8 +191,8 @@ func parseFrontmatter(m *meter, data []byte) frontmatter {
 	return patternFields(m, fields)
 }
 
-// patternFields reads the fields that hold globs. They are not used at all if
-// one of them is named twice or has no globs for a value.
+// patternFields reads the fields that hold globs, and excludeAgent. None is
+// used if one of them is named twice, or one for globs has no globs for a value.
 func patternFields(m *meter, fields []yamlPair) frontmatter {
 	var fm frontmatter
 	seen := map[string]bool{}
@@ -196,6 +203,13 @@ func patternFields(m *meter, fields []yamlPair) frontmatter {
 			into = &fm.Paths
 		case applyToField:
 			into = &fm.ApplyTo
+		case excludeAgentField:
+			if seen[field.key] {
+				return frontmatter{}
+			}
+			seen[field.key] = true
+			fm.reviewOnly = field.value.Kind == yaml.ScalarNode && field.value.Value == cloudAgent
+			continue
 		default:
 			continue
 		}

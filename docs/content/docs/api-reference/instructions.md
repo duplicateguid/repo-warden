@@ -190,6 +190,49 @@ POST /api/instructions/files/:id/open
 
 Opens the file in the configured [editor](../../configuration/repositories-and-sync/#editor), or for a symbolic link the file it leads to. No body. The response, and the errors about the editor, are those of [Open in Editor](../repositories/#open-in-editor); a file that cannot be read is refused as above.
 
+## Fix a Finding
+
+```
+POST /api/instructions/findings/:id/fix
+```
+
+```json
+{ "fix": "migrate" }
+```
+
+Makes a [proposal](#proposals) that fixes a `wrong_tool` or `drift` finding in fixed steps, with no agent, and answers with its id. Nothing is written to an instruction file until you apply it.
+
+```json
+{ "proposalId": "0f8e7d6c5b4a39281706f5e4d3c2b1a0" }
+```
+
+The files it takes away, the sources, are the tool's own files that the finding is about. For `drift` they are `CLAUDE.md`, `.claude/CLAUDE.md` and `.github/copilot-instructions.md` at the root; for `wrong_tool`, that Copilot file and the `.instructions.md` files. `AGENTS.md` is never one, and neither is a file that only points to it.
+
+| `fix` | The proposal |
+|-------|--------------|
+| `remove` | Removes the sources, those that load only for some paths included |
+| `migrate` | Moves their text into the root `AGENTS.md`, which is made if there is none, and removes them. `AGENTS.md` keeps its text and gains each source's under a heading that names the file. Text it already holds, line for line, is not added again. Frontmatter is left out, and so is a line that only imports `AGENTS.md` or another source |
+
+A source that stays is named in the proposal's `reason`, with why:
+
+- It is a symbolic link, is reached through one, or has a link leading to it. A fix neither removes a link nor edits through one.
+- With `migrate`, it loads only for some paths (an `applyTo` other than `**`, or a directory below the root), since in `AGENTS.md` it would always load.
+- With `migrate`, it is not at the root and imports a file by a relative path, which would lead elsewhere from there.
+
+The request is refused, with `403`, when:
+
+- The repository was not looked through in full, a source or `AGENTS.md` cannot be read in full, or no source is left to take away.
+- A file that stays imports a source.
+- Claude would lose what it read: it would not read `AGENTS.md` (a `CLAUDE.md` or `CLAUDE.local.md` at the root or above takes its place), or it would be left with no file. `remove` is allowed where Claude already reads none.
+- With `migrate`, a tool would start with the same text twice, or `AGENTS.md` is a link that would have to be edited.
+
+| Status | Why |
+|--------|-----|
+| `400` | The body is not exactly `{"fix": "remove"}` or `{"fix": "migrate"}` |
+| `403` | As above, or the proposal could not be applied ([Apply](#apply-discard-or-undo-a-proposal)) |
+| `404` | The current report has no such finding |
+| `422` | The finding's kind has no fix, or the proposal would change more than 8 files |
+
 ## Proposals
 
 A proposal is a change to up to 8 instruction files, all of one repository or all your own. It is written only when you approve it. [ADR 032](../../adrs/032-writing-approved-instruction-files/) has the rules it is held to.

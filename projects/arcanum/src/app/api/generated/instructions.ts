@@ -308,3 +308,19 @@ export type InstructionProposalWriteMode = 'write';
 export interface ApplyInstructionProposalRequest {
   mode: InstructionProposalWriteMode;
 }
+
+/** `InstructionFixKind` is a fix with no agent of a finding about a repository's files. */
+export type InstructionFixKind = 'remove' | 'migrate';
+
+/**
+ * `FixInstructionFindingRequest` is the body of the request for a fix with no agent. It
+ * names no file and carries no text.
+ */
+export interface FixInstructionFindingRequest {
+  fix: InstructionFixKind;
+}
+
+/** `InstructionFixProposal` names the proposal that was made. */
+export interface InstructionFixProposal {
+  proposalId: string;
+}

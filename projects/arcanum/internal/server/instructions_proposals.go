@@ -50,14 +50,23 @@ type proposalListResponse struct {
 	// Dropped are the agents' drafts that were deleted because their files changed,
 	// the last one first, until the user dismisses them.
 	Dropped []proposal.Dropped `json:"dropped"`
+	// AgentRepoIDs are the repositories that an agent session works in. Until it
+	// ends nothing is proposed, applied or undone in them.
+	AgentRepoIDs []string `json:"agentRepoIds"`
 }
 
 // proposalEnv is what a proposal's files are checked with in the request r: the
-// current report, and the lock of the repository that is written in.
+// current report, and the lock of the repository that is written in, which is not to
+// be had while an agent session works there.
 func (s *Server) proposalEnv(r *http.Request) (proposal.Env, error) {
 	env, err := s.proposalFiles(r.Context())
 	env.Hold = func(repoPath string, change func() error) error {
-		return s.whileHeld(r, repoPath, func(context.Context) error { return change() })
+		return s.whileHeld(r, repoPath, func(context.Context) error {
+			if s.agentAtWork(repoPath) {
+				return errAgentSession
+			}
+			return change()
+		})
 	}
 	return env, err
 }
@@ -117,7 +126,9 @@ func (s *Server) handleListProposals(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			s.logf("%s%v\n", errProposals, err)
 		}
-		writeJSON(w, http.StatusOK, proposalListResponse{Proposals: list, UndoLost: lost, Dropped: dropped})
+		writeJSON(w, http.StatusOK, proposalListResponse{
+			Proposals: list, UndoLost: lost, Dropped: dropped, AgentRepoIDs: s.agents.repoIDs(),
+		})
 	})
 }
 
@@ -212,7 +223,8 @@ func writeProposalError(w http.ResponseWriter, err error) {
 	case errors.Is(err, repolock.ErrClosed):
 		status = http.StatusServiceUnavailable
 	case errors.Is(err, proposal.ErrStale), errors.Is(err, proposal.ErrStatus),
-		errors.Is(err, repolock.ErrBusy), errors.Is(err, errAgentAtWork):
+		errors.Is(err, repolock.ErrBusy), errors.Is(err, errAgentAtWork),
+		errors.Is(err, errAgentSession):
 		status = http.StatusConflict
 	case errors.Is(err, proposal.ErrRefused):
 		status = http.StatusForbidden

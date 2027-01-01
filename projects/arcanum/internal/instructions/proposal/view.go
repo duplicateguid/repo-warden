@@ -41,7 +41,10 @@ type Summary struct {
 	FileID    string `json:"fileId"`
 	// RepoID is the repository of its files, and empty for the user's own.
 	RepoID string `json:"repoId"`
-	Reason string `json:"reason"`
+	// RealRepoID is the repository whose checkout its files are in. A proposal for
+	// a file of the user's own has one when that is linked into a repository.
+	RealRepoID string `json:"realRepoId"`
+	Reason     string `json:"reason"`
 	// Pass names what made it.
 	Pass string `json:"pass"`
 	// Tool is the agent that made it, "claude" or "copilot", or empty for none.
@@ -112,7 +115,7 @@ func (s *Store) List(env Env) ([]Summary, error) {
 		if !stored[i].isListed() {
 			continue
 		}
-		summary := stored[i].summary(env)
+		summary := stored[i].summary(a)
 		summary.Undoable = s.undoable(a, &stored[i], stored)
 		list = append(list, summary)
 	}
@@ -131,14 +134,25 @@ func (p *Proposal) files() []SummaryFile {
 	return files
 }
 
-func (p *Proposal) summary(env Env) Summary {
+func (p *Proposal) summary(a *area) Summary {
 	files := p.files()
-	env.displayAll(files)
+	a.env.displayAll(files)
 	return Summary{
 		ID: p.ID, Status: p.Status, CreatedAt: p.CreatedAt, ChangedAt: p.ChangedAt,
-		FindingID: p.FindingID, FileID: p.FileID, RepoID: p.RepoID,
+		FindingID: p.FindingID, FileID: p.FileID, RepoID: p.RepoID, RealRepoID: a.realRepoID(p),
 		Reason: p.Reason, Pass: p.Pass, Tool: string(p.Tool), Files: files,
 	}
+}
+
+// realRepoID is the repository whose checkout the proposal's files are in, which is
+// one for all of them, or empty.
+func (a *area) realRepoID(p *Proposal) string {
+	for i := range p.Changes {
+		if in, ok := a.checkoutOf(p.Changes[i].Real); ok {
+			return in.id
+		}
+	}
+	return ""
 }
 
 // Detail returns the proposal with a diff and the risks of each file. It looks at
@@ -148,8 +162,8 @@ func (s *Store) Detail(id string, env Env) (Detail, error) {
 	if err != nil {
 		return Detail{}, err
 	}
-	d := Detail{Summary: p.summary(env), Changes: make([]ChangeDetail, 0, len(p.Changes))}
 	a := env.area()
+	d := Detail{Summary: p.summary(a), Changes: make([]ChangeDetail, 0, len(p.Changes))}
 	for i := range p.Changes {
 		var c ChangeDetail
 		if p.Status == StatusOpen || p.Status == StatusDiscarded && !p.holdsCopies() {

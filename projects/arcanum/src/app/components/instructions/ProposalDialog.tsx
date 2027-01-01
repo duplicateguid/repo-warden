@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogTitle } from '@loom/ui/dialog';
 import type { InstructionFinding, InstructionProposal, InstructionProposalDetail } from '../../api/client';
 import { TOOLBAR_PRIMARY, TOOLBAR_SECONDARY } from '../../lib/controls';
 import { formatRelativeTime } from '../../lib/relativeTime';
+import { atWorkReason } from './agentAtWork';
 import { FileDiff } from './FileDiff';
 import { Visible } from './hiddenText';
 import { repoName, TOOL_LABELS, type RepoNames } from './instructionRows';
@@ -88,10 +89,11 @@ function Notices({ proposal }: Readonly<{ proposal: InstructionProposalDetail }>
   );
 }
 
-function Body({ state, findings, repos }: Readonly<{
+function Body({ state, findings, repos, atWork }: Readonly<{
   state: ProposalState;
   findings: ReadonlyArray<InstructionFinding>;
   repos: RepoNames;
+  atWork: string;
 }>) {
   const { data, loadError, actionError } = state;
   if (loadError) return <Problem text={loadError} />;
@@ -104,6 +106,7 @@ function Body({ state, findings, repos }: Readonly<{
         <Visible text={data.reason} />
       </p>
       {!outdated && <Problem text={actionError} />}
+      <Problem text={atWork} />
       <Notices proposal={data} />
       {!outdated && data.changes.map((change) => <FileDiff key={change.path} change={change} repos={repos} />)}
       {data.status === 'open' && !outdated && <p className={`text-xs ${MUTED}`}>{writeNote(data)}</p>}
@@ -122,6 +125,7 @@ interface Button {
 function buttons(
   proposal: InstructionProposalDetail,
   { busy, act }: ProposalState,
+  atWork: boolean,
   onRunAgain?: (proposal: InstructionProposal) => void,
 ): Button[] {
   const action = (label: string, name: ProposalActionName, fields: Partial<Button> = {}): Button => ({
@@ -133,21 +137,25 @@ function buttons(
   const discard = action(DISCARD_LABEL, 'discard');
   switch (proposal.status) {
     case 'open':
-      if (!isOutdated(proposal)) return [discard, action(APPROVE_LABEL, 'apply', { primary: true })];
-      return onRunAgain ? [{ label: RUN_AGAIN_LABEL, run: () => onRunAgain(proposal), primary: true }] : [];
+      if (!isOutdated(proposal)) return [discard, action(APPROVE_LABEL, 'apply', { primary: true, disabled: atWork })];
+      return onRunAgain ? [{ label: RUN_AGAIN_LABEL, run: () => onRunAgain(proposal), primary: true, disabled: atWork }] : [];
     case 'applied':
-      return proposal.undoable ? [action(UNDO_LABEL, 'undo')] : [];
+      return proposal.undoable ? [action(UNDO_LABEL, 'undo', { disabled: atWork })] : [];
     case 'unfinished':
       // Undo puts back what it can even where the server names a problem.
-      return [discard, action(UNDO_LABEL, 'undo', { primary: true })];
+      return [discard, action(UNDO_LABEL, 'undo', { primary: true, disabled: atWork })];
     case 'undone':
     case 'discarded':
       return [];
   }
 }
 
-function Footer({ state, onRunAgain }: Readonly<{ state: ProposalState; onRunAgain?: (proposal: InstructionProposal) => void }>) {
-  const shown = state.data ? buttons(state.data, state, onRunAgain) : [];
+function Footer({ state, atWork, onRunAgain }: Readonly<{
+  state: ProposalState;
+  atWork: boolean;
+  onRunAgain?: (proposal: InstructionProposal) => void;
+}>) {
+  const shown = state.data ? buttons(state.data, state, atWork, onRunAgain) : [];
   return (
     <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--arc-border)] px-4 py-2.5">
       <span className={`mr-auto text-[11.5px] ${MUTED}`}>Esc to close</span>
@@ -178,6 +186,8 @@ export interface ProposalDialogProps {
   /** The findings of the report, to name the one a proposal answers. */
   findings: ReadonlyArray<InstructionFinding>;
   repos?: RepoNames;
+  /** The repositories that an agent session works in, where nothing is written. */
+  agentRepoIds?: ReadonlyArray<string>;
   onClose: () => void;
   /** Called after apply, discard or undo was tried, whether or not it worked. */
   onChanged?: (action: ProposalActionName) => void;
@@ -191,6 +201,7 @@ function ProposalModal({
   id,
   findings,
   repos = [],
+  agentRepoIds = [],
   onClose,
   onChanged,
   onDone,
@@ -198,6 +209,7 @@ function ProposalModal({
   onPreview,
 }: Readonly<Omit<ProposalDialogProps, 'proposalId'> & { id: string; onPreview: (id: string) => void }>) {
   const state = useProposal(id, onChanged, onDone);
+  const atWork = state.data ? atWorkReason(agentRepoIds, state.data) : '';
   const preview = previewShown(state);
   useEffect(() => {
     if (preview !== null) onPreview(preview);
@@ -233,9 +245,9 @@ function ProposalModal({
         </div>
         {/* Focusable, so that the keyboard can scroll it. */}
         <div tabIndex={0} role="region" aria-label="Proposed files" className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-5 py-3.5">
-          <Body state={state} findings={findings} repos={repos} />
+          <Body state={state} findings={findings} repos={repos} atWork={atWork} />
         </div>
-        <Footer state={state} onRunAgain={onRunAgain} />
+        <Footer state={state} atWork={atWork !== ''} onRunAgain={onRunAgain} />
       </DialogContent>
     </Dialog>
   );

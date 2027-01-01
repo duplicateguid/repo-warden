@@ -9,6 +9,7 @@ const list = (fields: Partial<ProposalsState> = {}): ProposalsState => ({
   proposals: [],
   undoLost: [],
   dropped: [],
+  agentRepoIds: [],
   error: '',
   reload: vi.fn(),
   dismissDropped: vi.fn(),

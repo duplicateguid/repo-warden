@@ -36,6 +36,12 @@ export interface InstructionFile {
    * it is the file an edit really changes, with "~" for the home, to be shown.
    */
   linkTarget: string;
+  /**
+   * `realRepoId` is the tracked repository whose checkout an edit changes, when it
+   * is another one than `repoId`: a file of the user's own has one where it, or the
+   * directory it is in, is a link into a repository. It is empty otherwise.
+   */
+  realRepoId?: string;
 }
 
 /** `InstructionRepo` is what one repository has. */
@@ -216,6 +222,11 @@ export interface InstructionProposal {
   fileId: string;
   /** `repoId` is the repository of its files, and empty for the user's own. */
   repoId: string;
+  /**
+   * `realRepoId` is the repository whose checkout its files are in. A proposal for
+   * a file of the user's own has one when that is linked into a repository.
+   */
+  realRepoId: string;
   reason: string;
   /** `pass` names what made it. */
   pass: string;
@@ -321,6 +332,11 @@ export interface InstructionProposalList {
    * the last one first, until the user dismisses them.
    */
   dropped: InstructionProposalDropped[];
+  /**
+   * `agentRepoIds` are the repositories that an agent session works in. Until it
+   * ends nothing is proposed, applied or undone in them.
+   */
+  agentRepoIds: string[];
 }
 
 /** `InstructionProposalWriteMode` is how an approved proposal is applied. */

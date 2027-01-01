@@ -57,6 +57,7 @@ const proposal = (fields: Partial<InstructionProposalDetail> = {}): InstructionP
   findingId: 'w1',
   fileId: 'main',
   repoId: 'kite',
+  realRepoId: '',
   reason: 'Says the same in fewer words.',
   pass: 'tighten',
   tool: 'claude',

@@ -74,6 +74,9 @@ const (
 
 	// oldRuleRule keeps other documents in step.
 	oldRuleRule = `After you change a rule, search the repository for other documents that state the old one, and update them or list them for me.`
+
+	// reviewOnlyRule keeps the files for code review, which the findings leave out too.
+	reviewOnlyRule = `Leave files whose front matter has excludeAgent: "cloud-agent" as they are: only Copilot code review reads them.`
 )
 
 // The first prompts. Claude Code expands an at sign and a path into the file's
@@ -87,7 +90,7 @@ Check first that there are none. Then look at how the project is built, tested a
 
 The main files are CLAUDE.md and AGENTS.md, each at the root or in .claude, and .github/copilot-instructions.md. Read those that are there, and work out what they share, where they differ and where they contradict each other. Then bring their text into the one AGENTS.md, and settle what becomes of the others.` + onePass + `
 
-` + pointerRule + ` ` + oldRuleRule + `
+` + pointerRule + ` ` + oldRuleRule + ` ` + reviewOnlyRule + `
 
 Do not settle on an AGENTS.md plus a CLAUDE.md that imports it: GitHub Copilot CLI reads CLAUDE.md too and expands its imports, so it would load the text twice. Claude Code reads AGENTS.md by itself only where no CLAUDE.md or CLAUDE.local.md is in the same directory or above it, so tell me if one would remain.` + newFileRule
 
@@ -99,7 +102,7 @@ Check that each command the files require works here. If one already fails befor
 
 Before you propose to remove a file, quote anything in the repository or its history that says why it was kept, and list the rules that would be lost with it.
 
-` + pointerRule + ` ` + oldRuleRule + newFileRule
+` + pointerRule + ` ` + oldRuleRule + ` ` + reviewOnlyRule + newFileRule
 )
 
 // agentPrompts has the first prompt of every kind, and is what makes a kind known.
@@ -128,6 +131,12 @@ func (s *Server) handleAgentTerminalWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	ended, err := s.agentSessionStarted(repo)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
+	defer ended()
 	sess := s.serveTerminal(w, r, func() (*terminal.Session, error) {
 		command, err := s.agentCommand(kind)
 		if err != nil {

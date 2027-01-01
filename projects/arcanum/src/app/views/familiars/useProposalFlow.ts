@@ -12,6 +12,8 @@ import {
   type InstructionProposalDetail,
   type InstructionsReport,
 } from '../../api/client';
+import { agentRepos } from '../../components/instructions/agentAtWork';
+import { isOpen, type AgentSession } from '../../components/instructions/agentSession';
 import { isIgnored, repoName, shownSelection, type RepoNames } from '../../components/instructions/instructionRows';
 import { REVIEW_LABEL } from '../../components/instructions/Proposals';
 import { isFix, UNDO_LABEL, YOUR_FILES } from '../../components/instructions/proposalText';
@@ -39,8 +41,15 @@ function rowFields(report: InstructionsReport | null, repos: RepoNames, { kind, 
   return { sel, kind: null, ignored: ignored || (file !== undefined && isIgnored(report, file)) };
 }
 
-export function useProposalFlow(report: InstructionsReport | null, repos: RepoNames, params: Params, refresh: () => Promise<void>) {
-  const proposals = useProposals();
+export function useProposalFlow(
+  report: InstructionsReport | null,
+  repos: RepoNames,
+  params: Params,
+  refresh: () => Promise<void>,
+  session: AgentSession | null,
+) {
+  const proposals = useProposals(isOpen(session));
+  const agentRepoIds = agentRepos(proposals.agentRepoIds, session);
   const { reload } = proposals;
   // Read by what runs after a request or from a toast: the address may have changed by then.
   const latest = useRef({ report, repos, params });
@@ -127,5 +136,5 @@ export function useProposalFlow(report: InstructionsReport | null, repos: RepoNa
     [close, refresh, fix, start],
   );
 
-  return { proposals, passes, open, close, fix, changed, done, undo, runAgain };
+  return { proposals, agentRepoIds, passes, open, close, fix, changed, done, undo, runAgain };
 }

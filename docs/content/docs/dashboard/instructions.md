@@ -101,7 +101,7 @@ The pane beside the tables offers what can be done about the selected file or fi
 
 | Control | Where | What it does |
 |---------|-------|--------------|
-| **Shorten with an agent** | A file, and a Weight finding that names one | Runs an agent pass that drafts a shorter text with the same rules. The draft [waits for you](#waiting-for-you) |
+| **Shorten with an agent** | A file of over 500 tokens, and a Weight finding that names a file | Runs an agent pass that drafts a shorter text with the same rules. The draft [waits for you](#waiting-for-you) |
 | **Move into AGENTS.md** | A Wrong tool or Drift finding | Opens the diff of moving the other files' text into `AGENTS.md` and removing them |
 | **Remove** | A Wrong tool or Drift finding | Opens the diff of removing the other files |
 
@@ -109,29 +109,39 @@ Missing, Broken and Risk findings have no such control. The two fixes need no ag
 
 A fix is only a preview while its diff is open: closing it without approving leaves nothing behind, and a draft that waits for the same file stays until you approve the fix.
 
+All three are off for a repository while an [agent session](#working-with-an-agent) is open there, which hovering over them says.
+
 Only one pass runs at a time. While it runs, the pane shows the agent, the time since it started and its output, with **Cancel**. When it is done, a **Draft ready** message has **Review**. A pass that fails or is stopped stays there until you select **Dismiss**.
 
 ### Waiting for you
 
 Above the tables, **Waiting for you** lists the agents' drafts, a change that stopped half-way (`unfinished`) and the pass that runs. **Review** selects the repository and opens [the dialog](#reviewing-a-proposal). The section is left out while there is nothing in it.
 
-At most one draft waits for a file: a new one takes the place of the old, which stays if the pass fails. A draft is deleted when you discard it, when you approve or undo another change to its file, and when the file changes in any other way, such as in your editor or by a pull. In the last case a line says so until you select **Dismiss**.
+At most one draft waits for a file: a new one takes the place of the old, which stays if the pass fails. A draft is deleted when you discard it, when you approve or undo another change to its file, and when an [agent session](#working-with-an-agent) starts in its repository, and when the file changes in any other way, such as in your editor or by a pull. In the last case a line says so until you select **Dismiss**.
 
 ### History
 
-Below the tables, **History** lists what was applied, the last one first. It is closed to begin with. **View** opens the diff, and **Undo** puts the old texts back, which takes the entry out of the list. An entry has no **Undo** once its files have changed, or a later change was applied to one of them. A change that stopped half-way and that you discarded is listed as `given up`, and the dialog says where the copies of its old texts are. The section also names any entry that was deleted to make room while it could still be undone.
+Below the tables, **History** lists what was applied, the last one first. It is closed to begin with. **View** opens the diff, and **Undo** puts the old texts back, which takes the entry out of the list. An entry has no **Undo** once its files have changed, or a later change was applied to one of them, and it is off while an agent session is open in the repository. A change that stopped half-way and that you discarded is listed as `given up`, and the dialog says where the copies of its old texts are. The section also names any entry that was deleted to make room while it could still be undone.
 
 ## Working with an agent
 
-For work that needs judgement, the pane of a repository can open your agent in a terminal docked under the tables. The agent is the one the page is shown for.
+For work that needs judgement, the pane of a repository can open your agent in a terminal docked under the tables. The agent is the one the page is shown for. There is one button, and what it says depends on the repository:
 
-| Control | Shown when the repository has |
+| Button | Shown when the repository has |
 |---|---|
 | **Draft instructions** | A Missing finding |
-| **Give one shared source** | A Drift finding |
-| **Work on these with an agent** | Instruction files or findings |
+| **Give one shared source** | Otherwise, a Drift finding |
+| **Work on these with an agent** | Otherwise, instruction files or any finding |
 
 The server chooses the program and what it is told first, as [Agent Session](../../api-reference/websockets/#agent-session) describes. You steer the session: the agent asks for permissions as your own settings have it, and Arcanum makes no proposal and keeps no copy of what it changes. It is asked to work on a new branch, to stop only before it removes a file, and to ask you at the end whether to commit and open a draft pull request.
+
+The session changes the files itself, so nothing else does while it is open:
+
+- Starting it deletes the drafts that wait for the repository. The button says so first, such as **Discards 1 draft**.
+- **Shorten with an agent**, **Move into AGENTS.md**, **Remove**, **Approve** and **Undo** are off for the repository, and say that an agent is working there. They return once it ends, and **Undo** only where the files are unchanged.
+- It cannot start while a file of the repository is being shortened. Wait until that ends, or cancel it.
+
+A file of your own that is linked into a repository follows that repository's sessions.
 
 One agent terminal can be open at a time. **Hide** folds it to its header and the session runs on, as it does while you look at the Sessions tab. The session ends when you select **End session** or ✕, when you leave the Familiars page, or when you reload it. It also ends when the agent exits or after 30 minutes idle; the terminal then stays until you close it. A Claude conversation can be resumed from the Sessions tab. The files are read again when a session ends.
 

@@ -46,7 +46,12 @@ func (s *Server) handleFixInstructionFinding(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	s.withProposalEnv(w, r, func(env proposal.Env) {
-		made, err := s.proposals.Fix(chi.URLParam(r, "id"), kind, env)
+		id := chi.URLParam(r, "id")
+		if s.agentAtWorkOnFinding(env.Report, id) {
+			writeProposalError(w, errAgentSession)
+			return
+		}
+		made, err := s.proposals.Fix(id, kind, env)
 		if err != nil {
 			writeProposalError(w, err)
 			return

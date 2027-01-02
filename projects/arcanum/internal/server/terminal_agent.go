@@ -66,7 +66,7 @@ const newFileRule = `
 
 If a new instruction file is needed, it is an AGENTS.md at the root of the repository. Never create a CLAUDE.md or a Copilot instruction file; an existing one may be changed. Ask me before you remove a file.
 
-Work on a new branch, never on the default one. When you are done, show me a summary and ask me once whether to commit it and open a draft pull request.`
+Work on a new branch, never on the default one. When you are done, show me a summary and ask me once whether to commit it and open a pull request that is ready for review, not a draft.`
 
 // What more than one of the first prompts asks for.
 const (

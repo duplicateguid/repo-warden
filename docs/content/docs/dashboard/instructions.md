@@ -136,7 +136,7 @@ For work that needs judgement, the pane of a repository can open your agent in a
 | **Work on these with an agent** | Otherwise, any finding |
 | **Edit instructions with an agent** | Instruction files and no finding |
 
-The server chooses the program and what it is told first, as [Agent Session](../../api-reference/websockets/#agent-session) describes. You steer the session: the agent asks for permissions as your own settings have it, and Arcanum makes no proposal and keeps no copy of what it changes. It is asked to work on a new branch, to stop only before it removes a file, and to ask you at the end whether to commit and open a draft pull request.
+The server chooses the program and what it is told first, as [Agent Session](../../api-reference/websockets/#agent-session) describes. You steer the session: the agent asks for permissions as your own settings have it, and Arcanum makes no proposal and keeps no copy of what it changes. It is asked to work on a new branch, to stop only before it removes a file, and to ask you at the end whether to commit and open a pull request that is ready for review.
 
 The session changes the files itself, so nothing else does while it is open, whether or not a page shows it:
 

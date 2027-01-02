@@ -27,7 +27,7 @@ func newRunner(t *testing.T, repos ...string) *runnerOf {
 	t.Helper()
 	r := &runnerOf{out: &bytes.Buffer{}}
 	r.Runner = NewRunner(NewStoreWithDir(t.TempDir()),
-		func(path string) bool { return slices.Contains(repos, path) },
+		func() []string { return repos },
 		func(ctx context.Context, id string) {
 			if ctx.Err() != nil {
 				t.Error("told the daemon with a context that has ended")
@@ -125,6 +125,9 @@ func TestJ3_TheRunnerChecksTheJobAgain(t *testing.T) {
 		"another repository":    {Job: Job{Kind: KindCommand, RepoID: git.PathToID("/x")}, RepoPath: "/x", Input: command},
 		"the path for no repository": {
 			Job: Job{Kind: KindCommand, RepoID: git.PathToID("/tmp")}, RepoPath: "/tmp", Input: command,
+		},
+		"out of a repository": {
+			Job: Job{Kind: KindCommand, RepoID: git.PathToID(repo + "/..")}, RepoPath: repo + "/..", Input: command,
 		},
 		"the id of another": {Job: Job{Kind: KindCommand, RepoID: "x"}, RepoPath: repo, Input: command},
 		"no id":             {Job: Job{Kind: KindCommand}, RepoPath: repo, Input: command},

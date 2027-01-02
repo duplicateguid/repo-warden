@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"net"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"syscall"
@@ -20,6 +19,7 @@ import (
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/instructions"
 	"udit.ca/arcanum/internal/jobs/pueue"
+	"udit.ca/arcanum/internal/safepath"
 	"udit.ca/arcanum/internal/shellenv"
 	"udit.ca/arcanum/internal/terminal"
 	"udit.ca/arcanum/internal/terminal/host"
@@ -214,12 +214,23 @@ func endedWithin(sess *terminal.Session, grace time.Duration) bool {
 	return background.Wait(ctx, sess.Ended())
 }
 
-// socketPath is where the session of a job is served.
-func socketPath(id string) string { return filepath.Join(config.RunDir(), id+socketExt) }
+// socketPath is where the session of a job is served. It fails with
+// safepath.ErrInvalidName for an id that could lead out of the directory.
+func socketPath(id string) (string, error) {
+	path, err := safepath.Join(config.RunDir(), "", id, socketExt)
+	if err != nil {
+		return "", fmt.Errorf("locating the socket: %w", err)
+	}
+	return path, nil
+}
 
 // removeSocket removes what a runner that was killed has left.
 func removeSocket(id string) error {
-	if err := os.Remove(socketPath(id)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	path, err := socketPath(id)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	return nil
@@ -247,7 +258,11 @@ func (m *Manager) StartSession(ctx context.Context, spec SessionSpec) (*Job, err
 		return nil, err
 	}
 	err = m.awaitSession(ctx, job.ID, func() error {
-		_, err := os.Stat(socketPath(job.ID))
+		path, err := socketPath(job.ID)
+		if err != nil {
+			return err
+		}
+		_, err = os.Stat(path)
 		return err
 	})
 	switch {
@@ -283,9 +298,13 @@ func (m *Manager) SessionRepos() ([]string, error) {
 // is only starting. It fails with ErrNotFound if there is no such session and with
 // ErrFinished for one that has ended.
 func (m *Manager) AttachSession(ctx context.Context, id string) (*websocket.Conn, error) {
+	path, err := socketPath(id)
+	if err != nil {
+		return nil, err
+	}
 	var conn *websocket.Conn
-	err := m.awaitSession(ctx, id, func() (err error) {
-		conn, err = host.Dial(ctx, socketPath(id))
+	err = m.awaitSession(ctx, id, func() (err error) {
+		conn, err = host.Dial(ctx, path)
 		return err
 	})
 	return conn, err
@@ -331,6 +350,10 @@ func (m *Manager) lastWords(ctx context.Context, id string) string {
 
 // listenSession returns the socket of a session, which only the user can reach.
 func listenSession(id string) (net.Listener, error) {
+	path, err := socketPath(id)
+	if err != nil {
+		return nil, err
+	}
 	dir := config.RunDir()
 	if err := os.MkdirAll(dir, dirPerm); err != nil {
 		return nil, fmt.Errorf("the directory of sockets: %w", err)
@@ -342,5 +365,5 @@ func listenSession(id string) (net.Listener, error) {
 	if err := removeSocket(id); err != nil {
 		return nil, err
 	}
-	return net.Listen("unix", socketPath(id))
+	return net.Listen("unix", path)
 }

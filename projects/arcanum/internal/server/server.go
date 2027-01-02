@@ -219,7 +219,7 @@ func newServer(d serverDeps) *Server {
 	s.securityFixer = security.NewFixer(s.securityScanner, d.securityStore, d.securityFixLog)
 	s.notifStore.SetLogger(prefixedLog(d.logWriter, "notifications: "))
 	s.syncStates.SetLogger(prefixedLog(d.logWriter, "sync state: "))
-	s.jobs = jobs.NewManager(d.jobStore, d.jobQueue, s.tracksRepo, prefixedLog(d.logWriter, "jobs: "))
+	s.jobs = jobs.NewManager(d.jobStore, d.jobQueue, s.RepoPaths, prefixedLog(d.logWriter, "jobs: "))
 
 	s.jobs.UseCantrips(s.findCantrip)
 	s.securityFixer.SetStopJob(s.stopFixJob)

@@ -50,6 +50,7 @@ Without the job runtime a session runs as before, on the page's socket, and ends
 ### Negative Consequences
 
 - An agent that is forgotten goes on, and holds one of the four places.
+- The limit of one session goes by the path that a repository is tracked under. A checkout that is tracked under two paths, such as its own and one through a link, can have a session under each, and both agents then change the same files.
 - What was printed before the last 256 KB cannot be shown again, and nothing is once the session has ended.
 - An agent that signs in with a variable of the environment, such as an API key, does not find it in a job.
 - Anyone who can open the socket can type into the session. That is the user, who can also start a shell.

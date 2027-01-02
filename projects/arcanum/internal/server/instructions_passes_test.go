@@ -30,21 +30,37 @@ const (
 printf 'answer-begin-%s\nTabs.\nanswer-end-%s\n' "$n" "$n"`
 )
 
-// newPassFixture is an instructionsFixture whose claude runs the script, and leaves
-// the file ran in the home directory.
+// longText is over the size that is offered to be shortened.
+var longText = strings.Repeat("Use tabs, and never use spaces.\n", 80)
+
+// newPassFixture is an instructionsFixture whose AGENTS.md is long enough to be
+// shortened, and whose claude runs the script, and leaves the file ran in the home
+// directory.
 func newPassFixture(t *testing.T, script string) instructionsFixture {
 	t.Helper()
 	f := newInstructionsFixture(t)
 	t.Setenv("HOME", f.home)
-	bin := filepath.Join(f.home, ".local", "bin")
-	if err := os.MkdirAll(bin, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	script = "#!/bin/sh\n: > '" + filepath.Join(f.home, "ran") + "'\n" + script
-	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(script), 0o755); err != nil { //nolint:gosec // it has to be executable
-		t.Fatal(err)
-	}
+	writeInstruction(t, filepath.Join(f.repo, "AGENTS.md"), longText)
+	f.useClaude(t, script)
 	return f
+}
+
+// useClaude has claude run the script from now on.
+func (f instructionsFixture) useClaude(t *testing.T, script string) {
+	t.Helper()
+	path := filepath.Join(f.home, ".local", "bin", "claude")
+	writeInstruction(t, path, "#!/bin/sh\n: > '"+filepath.Join(f.home, "ran")+"'\n"+script)
+	if err := os.Chmod(path, 0o755); err != nil { //nolint:gosec // it has to be executable
+		t.Fatal(err)
+	}
+}
+
+// noAgentRan fails the test if claude was run.
+func (f instructionsFixture) noAgentRan(t *testing.T) {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join(f.home, "ran")); err == nil {
+		t.Error("the agent was run")
+	}
 }
 
 func tightenBody(id string) string { return fmt.Sprintf(`{"kind":"tighten","fileId":%q}`, id) }
@@ -84,7 +100,6 @@ func (f instructionsFixture) endedPass(t *testing.T, want pass.Status) pass.Pass
 }
 
 func TestPassRoutes(t *testing.T) {
-	t.Skip("deferred: instructions-ux")
 	f := newPassFixture(t, tabsAnswer)
 	rr := serveRecorder(f.server, http.MethodGet, currentPassPath, "")
 	requireStatus(t, rr, http.StatusOK)
@@ -97,15 +112,15 @@ func TestPassRoutes(t *testing.T) {
 		t.Fatalf("started = %+v", started)
 	}
 	ended := f.endedPass(t, pass.StatusSucceeded)
-	f.agents(t, agentsText)
+	f.agents(t, longText)
 	d := proposalDetail(t, serveRecorder(f.server, http.MethodGet, proposalPath(ended.ProposalID, ""), ""), proposal.StatusOpen)
-	if !strings.Contains(d.Changes[0].Diff, "-Use tabs.\n+Tabs.\n") || d.Problem != "" {
+	if !strings.Contains(d.Changes[0].Diff, "-Use tabs, and never use spaces.\n+Tabs.\n") || d.Problem != "" {
 		t.Errorf("proposal = %+v", d)
 	}
 	requireStatus(t, serveRecorder(f.server, http.MethodPost, cancelPassPath, ""), http.StatusNotFound)
 
 	// The output goes with the proposal.
-	requireStatus(t, serveRecorder(f.server, http.MethodPost, proposalPath(ended.ProposalID, "/discard"), ""), http.StatusOK)
+	requireStatus(t, serveRecorder(f.server, http.MethodPost, proposalPath(ended.ProposalID, "/discard"), ""), http.StatusNoContent)
 	if _, ok := f.server.passes.Current(); ok {
 		t.Error("the discard left the output")
 	}
@@ -115,7 +130,6 @@ func TestPassRoutes(t *testing.T) {
 }
 
 func TestA5_APassGoesWithADeletedProposal(t *testing.T) {
-	t.Skip("deferred: instructions-ux")
 	f := newPassFixture(t, tabsAnswer)
 	f.requestPass(t, http.MethodPost, passesPath, tightenBody(f.file(t, "AGENTS.md").ID), http.StatusAccepted)
 	f.endedPass(t, pass.StatusSucceeded)
@@ -126,7 +140,6 @@ func TestA5_APassGoesWithADeletedProposal(t *testing.T) {
 }
 
 func TestA5_OnePassForTheServer(t *testing.T) {
-	t.Skip("deferred: instructions-ux")
 	f := newPassFixture(t, "exec sleep 60")
 	body := tightenBody(f.file(t, "AGENTS.md").ID)
 	f.requestPass(t, http.MethodPost, passesPath, body, http.StatusAccepted)
@@ -161,9 +174,7 @@ func TestA4_A6_OnlyARequestForOneFileStartsAPass(t *testing.T) {
 		requireStatus(t, serveRecorder(f.server, http.MethodGet, path, ""), http.StatusOK)
 	}
 	requireStatus(t, serveRecorder(f.server, http.MethodPost, instructionsPath+"/refresh", ""), http.StatusOK)
-	if _, err := os.Stat(filepath.Join(f.home, "ran")); err == nil {
-		t.Error("the agent was run")
-	}
+	f.noAgentRan(t)
 }
 
 // The report serves a note that a CLAUDE.md imports, but no proposal may change
@@ -171,7 +182,7 @@ func TestA4_A6_OnlyARequestForOneFileStartsAPass(t *testing.T) {
 func TestNoPassOnAFileThatMayNotBeChanged(t *testing.T) {
 	f := newPassFixture(t, tabsAnswer)
 	path := filepath.Join(f.home, "notes", "private.md")
-	writeInstruction(t, path, "Keep this to yourself, please.\n")
+	writeInstruction(t, path, strings.Repeat("Keep this to yourself, please.\n", 100))
 	writeInstruction(t, filepath.Join(f.home, ".claude", "CLAUDE.md"), "@"+path+"\n")
 	report, err := f.server.currentInstructions(t.Context())
 	if err != nil {
@@ -181,18 +192,20 @@ func TestNoPassOnAFileThatMayNotBeChanged(t *testing.T) {
 	if !ok || !note.Readable() {
 		t.Fatal("the report does not serve the note")
 	}
-	requireStatus(t, serveRecorder(f.server, http.MethodPost, passesPath, tightenBody(note.ID)), http.StatusUnprocessableEntity)
-	if _, err := os.Stat(filepath.Join(f.home, "ran")); err == nil {
-		t.Error("the agent was run")
+	rr := serveRecorder(f.server, http.MethodPost, passesPath, tightenBody(note.ID))
+	requireStatus(t, rr, http.StatusUnprocessableEntity)
+	if strings.Contains(rr.Body.String(), errPassShort) {
+		t.Error("it was refused for its size, and not for what it is")
 	}
+	f.noAgentRan(t)
 }
 
 // A relative entry of PATH is looked up from where the CLI runs, so it is neither
 // searched nor handed on.
 func TestAPassLeavesOutRelativeDirectories(t *testing.T) {
-	t.Skip("deferred: instructions-ux")
 	f := newInstructionsFixture(t)
 	t.Setenv("HOME", f.home)
+	writeInstruction(t, filepath.Join(f.repo, "AGENTS.md"), longText)
 	work, bin := t.TempDir(), t.TempDir()
 	seen := filepath.Join(bin, "path")
 	for path, script := range map[string]string{
@@ -219,6 +232,43 @@ func TestAPassLeavesOutRelativeDirectories(t *testing.T) {
 	}
 }
 
+// Only a long file, or one that a Weight finding names, is shortened.
+func TestOffersShorten(t *testing.T) {
+	const id = "file"
+	weight := instructions.Finding{Kind: instructions.KindWeight, FileID: id}
+	for name, tt := range map[string]struct {
+		tokens   int
+		findings []instructions.Finding
+		want     bool
+	}{
+		"at the limit":             {tokens: shortenOverTokens},
+		"over the limit":           {tokens: shortenOverTokens + 1, want: true},
+		"short, with a finding":    {tokens: 1, findings: []instructions.Finding{weight}, want: true},
+		"short, with another kind": {tokens: 1, findings: []instructions.Finding{{Kind: instructions.KindRisk, FileID: id}}},
+		"short, beside a heavy file": {
+			tokens: 1, findings: []instructions.Finding{{Kind: instructions.KindWeight, FileID: "another"}},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := offersShorten(instructions.Report{Findings: tt.findings}, instructions.File{ID: id, Tokens: tt.tokens})
+			if got != tt.want {
+				t.Errorf("offered = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestNoPassOnAShortFile(t *testing.T) {
+	f := newPassFixture(t, tabsAnswer)
+	writeInstruction(t, filepath.Join(f.repo, "AGENTS.md"), agentsText)
+	rr := serveRecorder(f.server, http.MethodPost, passesPath, tightenBody(f.file(t, "AGENTS.md").ID))
+	requireStatus(t, rr, http.StatusUnprocessableEntity)
+	if !strings.Contains(rr.Body.String(), errPassShort) {
+		t.Errorf("body = %s", rr.Body)
+	}
+	f.noAgentRan(t)
+}
+
 func TestPassWithoutAReport(t *testing.T) {
 	f := newPassFixture(t, tabsAnswer)
 	id := f.file(t, "AGENTS.md").ID
@@ -237,6 +287,7 @@ func TestPassErrorStatus(t *testing.T) {
 		{fmt.Errorf("%w: too long", pass.ErrNotOffered), http.StatusUnprocessableEntity},
 		{pass.ErrBusy, http.StatusConflict},
 		{pass.ErrNoCLI, http.StatusConflict},
+		{errAgentSession, http.StatusConflict},
 		{instructions.ErrChanged, http.StatusConflict},
 		{pass.ErrStopping, http.StatusServiceUnavailable},
 		{errors.New("disk"), http.StatusInternalServerError},
@@ -250,10 +301,9 @@ func TestPassErrorStatus(t *testing.T) {
 // Copilot is told who is signed in from the directory that the report names, and a
 // proposal that cannot be made ends the pass.
 func TestA2_CopilotRunsApartFromTheUsersDirectory(t *testing.T) {
-	t.Skip("deferred: instructions-ux")
 	f := newPassFixture(t, "")
 	writeInstruction(t, filepath.Join(f.home, ".copilot", "config.json"), `{"lastLoggedInUser":{"host":"h","login":"me"}}`)
-	writeInstruction(t, filepath.Join(f.home, ".copilot", "copilot-instructions.md"), "Use tabs, always.\n")
+	writeInstruction(t, filepath.Join(f.home, ".copilot", "copilot-instructions.md"), longText)
 	seen := filepath.Join(f.home, "seen")
 	// The model list would be asked of the CLI, and a pass does not wait for that.
 	f.server.copilotModels = copilotmodels.NewListerFunc(func(context.Context) (string, error) {

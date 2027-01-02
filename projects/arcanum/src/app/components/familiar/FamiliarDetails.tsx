@@ -43,12 +43,12 @@ const REVIEWS: Record<string, string> = {
   REVIEW_REQUIRED: 'Review required',
 };
 
-/** `3 h ago`; nothing for a time that is missing, unreadable or the server's zero time. */
 /** How long since a time, when there is one. */
 function age(time: string | undefined, now: number): string | undefined {
   return time && Date.parse(time) > 0 ? formatInState(time, now) : undefined;
 }
 
+/** `3 h ago`; nothing for a time that is missing, unreadable or the server's zero time. */
 function ago(time: string | undefined, now: number): string | undefined {
   const elapsed = age(time, now);
   return elapsed && `${elapsed} ago`;

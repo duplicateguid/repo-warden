@@ -53,7 +53,7 @@ The daemon stops polling the session registry, and nothing is resumed. **Remove 
 
 ## The Familiars page
 
-The page has two tabs. **Sessions** is described below. **Instructions/rules** lists the instruction files that Claude Code and GitHub Copilot read and what is wrong with them; see [Using the Instructions tab](../../dashboard/instructions/).
+The page has two tabs, and a third where background jobs are available. **Sessions** is described below. **Jobs** lists the background jobs; see [The Jobs Tab](../../dashboard/jobs/#the-jobs-tab). **Instructions/rules** lists the instruction files that Claude Code and GitHub Copilot read and what is wrong with them; see [Using the Instructions tab](../../dashboard/instructions/).
 
 The Sessions tab is one table of every session and every linked worktree across the tracked repositories, with the details of the selected row always shown beside it, or below it in a narrow window. Sessions that share a worktree have one row each. Unattached sessions form the last group, except when the rows are grouped by lineage.
 

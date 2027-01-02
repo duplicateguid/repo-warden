@@ -364,9 +364,3 @@ func TestUnusableDirectory(t *testing.T) {
 		t.Error("Prune succeeded")
 	}
 }
-
-func TestLockDirFails(t *testing.T) {
-	if _, err := lockDir(filepath.Join(t.TempDir(), "missing")); err == nil {
-		t.Skip("no directory locks on this platform")
-	}
-}

@@ -69,11 +69,10 @@ func proposalDetail(t *testing.T, rr *httptest.ResponseRecorder, want proposal.S
 }
 
 func TestProposalRoutes(t *testing.T) {
-	t.Skip("deferred: instructions-ux")
 	f := newInstructionsFixture(t)
 	rr := serveRecorder(f.server, http.MethodGet, proposalsPath, "")
 	requireStatus(t, rr, http.StatusOK)
-	if got := strings.TrimSpace(rr.Body.String()); got != `{"proposals":[],"undoLost":[]}` {
+	if got := strings.TrimSpace(rr.Body.String()); got != `{"proposals":[],"undoLost":[],"dropped":[],"agentRepoIds":[]}` {
 		t.Errorf("list = %s", got)
 	}
 
@@ -103,8 +102,12 @@ func TestProposalRoutes(t *testing.T) {
 	proposalDetail(t, serveRecorder(f.server, http.MethodPost, proposalPath(id, "/undo"), ""), proposal.StatusUndone)
 	f.agents(t, agentsText)
 	id = f.propose(t)
-	proposalDetail(t, serveRecorder(f.server, http.MethodPost, proposalPath(id, "/discard"), ""), proposal.StatusDiscarded)
-	requireStatus(t, serveRecorder(f.server, http.MethodPost, proposalPath(id, "/apply"), applyWriteBody), http.StatusConflict)
+	// One that waits is deleted, and there is nothing left to return.
+	requireStatus(t, serveRecorder(f.server, http.MethodPost, proposalPath(id, "/discard"), ""), http.StatusNoContent)
+	for _, step := range []string{"/apply", "/undo", "/discard"} {
+		requireStatus(t, serveRecorder(f.server, http.MethodPost, proposalPath(id, step), applyWriteBody), http.StatusNotFound)
+	}
+	requireStatus(t, serveRecorder(f.server, http.MethodGet, proposalPath(id, ""), ""), http.StatusNotFound)
 	f.agents(t, agentsText)
 }
 
@@ -183,6 +186,7 @@ func TestWriteProposalError(t *testing.T) {
 		{proposal.ErrStale, http.StatusConflict},
 		{proposal.ErrStatus, http.StatusConflict},
 		{errAgentAtWork, http.StatusConflict},
+		{errAgentSession, http.StatusConflict},
 		{repolock.ErrBusy, http.StatusConflict},
 		{repolock.ErrClosed, http.StatusServiceUnavailable},
 		{proposal.ErrRefused, http.StatusForbidden},

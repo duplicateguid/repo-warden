@@ -29,6 +29,7 @@ func TestWrongToolRule(t *testing.T) {
 		{ID: "shared", Tools: []Tool{ToolClaude, ToolCopilot}},
 		{ID: "copilot", Tools: []Tool{ToolCopilot}},
 		{ID: "other", Tools: []Tool{ToolCopilot}},
+		{ID: "review", Tools: []Tool{ToolCopilot}, reviewOnly: true},
 	}
 	tests := []struct {
 		name string
@@ -40,6 +41,12 @@ func TestWrongToolRule(t *testing.T) {
 		{name: "partial", repo: Repo{Sessions30d: 3, Partial: true, FileIDs: []string{"copilot"}}},
 		{name: "claude only", repo: Repo{Sessions30d: 3, FileIDs: []string{"claude"}}},
 		{name: "both read one", repo: Repo{Sessions30d: 3, FileIDs: []string{"copilot", "shared"}}},
+		{name: "code review only", repo: Repo{Sessions30d: 3, FileIDs: []string{"review"}}},
+		{
+			name: "one for copilot and one for code review",
+			repo: Repo{Sessions30d: 1, FileIDs: []string{"review", "copilot"}},
+			want: "Only Copilot reads the 1 instruction file here, but 1 Claude session ran in the last 30 days.",
+		},
 		{
 			name: "one file for copilot",
 			repo: Repo{Sessions30d: 1, FileIDs: []string{"copilot"}},

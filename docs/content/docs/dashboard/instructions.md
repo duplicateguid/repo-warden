@@ -14,7 +14,7 @@ Looking at these files changes nothing. You change them in your own editor, with
 
 The tab is part of Familiars, so it is gone when the `familiars` aspect is off. With the aspect on, the Familiars icon appears when `~/.claude` or `~/.copilot` exists, and is hidden when neither does. Without any Claude Code sessions, such as with only Copilot, the **Sessions** tab is empty.
 
-If you open the page's address when neither directory exists, both tabs are greyed: they say so, and show the [setup strip](#setup) with the command for each tool that is missing. Install one, run it once, then select the refresh button.
+If you open the page's address when neither directory exists, the **Sessions** and **Instructions/rules** tabs are greyed: they say so, and show the [setup strip](#setup) with the command for each tool that is missing. Install one, run it once, then select the refresh button.
 
 ## What is listed
 

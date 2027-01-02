@@ -144,7 +144,7 @@ func (p *Proposal) isListed() bool {
 	case StatusDiscarded:
 		return p.holdsCopies()
 	case StatusUndone:
-		return false
+		// It left the history.
 	}
 	return false
 }

@@ -73,6 +73,23 @@ func TestAgentSessionRunsAsAJob(t *testing.T) {
 	}
 }
 
+// A job says whether its session has ended, also to what asks under another path.
+func TestAgentSessionInAJobUnderAnotherPath(t *testing.T) {
+	w := newJobWorld(t)
+	linked := linkedPath(t, w.repo)
+	track(w.server(), w.repo, linked)
+	id := w.create(jobs.Job{Kind: jobs.KindSession, State: jobs.StateQueued, RepoID: git.PathToID(linked)})
+	if !w.server().agentAtWork(w.repo) {
+		t.Error("no agent is said to be at work")
+	}
+	if _, err := w.store.Update(id, func(rec *jobs.Record) error { rec.State = jobs.StateDone; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if w.server().agentAtWork(w.repo) {
+		t.Error("an agent is still said to be at work")
+	}
+}
+
 func TestAgentSessionRefuses(t *testing.T) {
 	good := func(w *jobWorld) string { return fmt.Sprintf(`{"repoId":%q,"kind":"work"}`, w.id()) }
 	body := func(text string) func(*jobWorld) string { return func(*jobWorld) string { return text } }

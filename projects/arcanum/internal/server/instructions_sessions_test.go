@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"udit.ca/arcanum/internal/git"
 	"udit.ca/arcanum/internal/instructions/proposal"
 	"udit.ca/arcanum/internal/jobs"
 	"udit.ca/arcanum/internal/repolock"
@@ -106,7 +105,7 @@ func TestAgentSessionWaitsForNoOtherRepository(t *testing.T) {
 // A server that is stopped starts no session, and leaves no mark of one.
 func TestAgentSessionGivesUpWaitingWhenTheServerStops(t *testing.T) {
 	f := newInstructionsFixture(t)
-	defer f.server.agents.writing(git.PathToID(f.repo))()
+	defer f.server.agents.writing(f.repo)()
 	if _, err := f.server.currentInstructions(t.Context()); err != nil {
 		t.Fatal(err)
 	}

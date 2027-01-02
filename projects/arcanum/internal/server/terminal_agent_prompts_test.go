@@ -23,7 +23,7 @@ func TestAgentPromptsKeepTheirFixedPoints(t *testing.T) {
 		{"stops only for a removal", all, "stop only before you remove a file."},
 		{"a removal is asked for", all, "Ask me before you remove a file."},
 		{"its own branch", all, "Work on a new branch, never on the default one."},
-		{"asks once", all, "show me a summary and ask me once whether to commit it and open a draft pull request."},
+		{"asks once", all, "show me a summary and ask me once whether to commit it and open a pull request that is ready for review, not a draft."},
 		{"files for code review", existing, `Leave files whose front matter has excludeAgent: "cloud-agent" as they are`},
 		{"what a pointer is", existing, "A file that only points to AGENTS.md is one short paragraph with a Markdown link to it"},
 		{"other documents", existing, "search the repository for other documents that state the old one, and update them or list them for me."},

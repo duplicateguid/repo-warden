@@ -251,7 +251,7 @@ func TestStartWithoutPueue(t *testing.T) {
 // Only a kind that says so runs without a repository.
 func TestKindThatNeedsARepository(t *testing.T) {
 	rec := &Record{Job: Job{Kind: "other"}}
-	if err := (kind{}).checkRepo(rec, func(string) bool { return true }); !errors.Is(err, ErrNotAllowed) {
+	if err := (kind{}).checkRepo(rec, func() []string { return []string{""} }); !errors.Is(err, ErrNotAllowed) {
 		t.Errorf("checkRepo() = %v, want ErrNotAllowed", err)
 	}
 	if err := (kind{withoutRepo: true}).checkRepo(rec, nil); err != nil {

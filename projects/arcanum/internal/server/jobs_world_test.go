@@ -296,7 +296,7 @@ func (w *jobWorld) runner(log io.Writer) *jobs.Runner {
 			_ = srv.jobs.Changed(id)
 		}
 	}
-	runner := jobs.NewRunner(w.store, func(path string) bool { return path == w.repo }, notify, log)
+	runner := jobs.NewRunner(w.store, func() []string { return []string{w.repo} }, notify, log)
 	runner.UseSessions(AgentSessionCommand)
 	runner.UseFixer(func() *security.Fixer {
 		return security.NewFixer(security.NewScanner(w.fixes, nil), w.fixes, nil)

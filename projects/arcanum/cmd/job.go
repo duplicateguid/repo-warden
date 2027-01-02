@@ -3,7 +3,6 @@ package cmd
 import (
 	"fmt"
 	"os/signal"
-	"slices"
 	"syscall"
 
 	"github.com/spf13/cobra"
@@ -43,8 +42,7 @@ func runJob(cmd *cobra.Command, args []string) error {
 		_, _ = fmt.Fprintln(out, err)
 		return err
 	}
-	tracked := func(path string) bool { return slices.Contains(cfg.RepoPaths(), path) }
-	runner := jobs.NewRunner(jobs.NewStore(), tracked, jobs.NotifyDaemon(cfg), out)
+	runner := jobs.NewRunner(jobs.NewStore(), cfg.RepoPaths, jobs.NotifyDaemon(cfg), out)
 	runner.UseCantrips(func(name string) (config.Cantrip, bool) {
 		c, ok := cantrip.MergeWithCore(cfg.Cantrips)[name]
 		return c, ok

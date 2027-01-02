@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
-	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -20,7 +19,7 @@ const gitStatus = "git status"
 func newManager(t *testing.T, repos ...string) (*Manager, *fakeQueue) {
 	t.Helper()
 	queue := newFakeQueue()
-	tracked := func(path string) bool { return slices.Contains(repos, path) }
+	tracked := func() []string { return repos }
 	return NewManager(NewStoreWithDir(t.TempDir()), queue, tracked, t.Logf), queue
 }
 
@@ -102,6 +101,9 @@ func TestStartRefuses(t *testing.T) {
 		"two commands":             command(repo, "git status; rm -rf x"),
 		"no command":               {Kind: KindCommand, RepoPath: repo},
 		"another repository":       command(t.TempDir(), gitStatus),
+		"below a repository":       command(repo+"/.git", gitStatus),
+		"dots to a repository":     command(repo+"/../"+filepath.Base(repo), gitStatus),
+		"dots out of a repository": command(repo+"/..", gitStatus),
 		"a repository that's gone": command(gone, gitStatus),
 		"input that is not one":    {Kind: KindCommand, Input: 7},
 		"input that is no JSON":    {Kind: KindCommand, Input: func() {}},

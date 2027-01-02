@@ -21,6 +21,7 @@ import (
 	"udit.ca/arcanum/internal/config"
 	"udit.ca/arcanum/internal/git"
 	"udit.ca/arcanum/internal/jobs/pueue"
+	"udit.ca/arcanum/internal/safepath"
 	"udit.ca/arcanum/internal/terminal"
 )
 
@@ -171,7 +172,7 @@ func TestSessionEndsWithItsAgent(t *testing.T) {
 			if rec.ExitCode == nil || *rec.ExitCode != tt.code {
 				t.Errorf("exit code = %v, want %d", rec.ExitCode, tt.code)
 			}
-			if _, err := os.Stat(socketPath(id)); !errors.Is(err, fs.ErrNotExist) {
+			if _, err := os.Stat(mustSocketPath(t, id)); !errors.Is(err, fs.ErrNotExist) {
 				t.Errorf("the socket is left: %v", err)
 			}
 		})
@@ -379,7 +380,7 @@ func TestJ6_AVanishedSessionIsInterruptedAndItsAgentStopped(t *testing.T) {
 	if err := os.MkdirAll(config.RunDir(), dirPerm); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(socketPath(id), nil, filePerm); err != nil {
+	if err := os.WriteFile(mustSocketPath(t, id), nil, filePerm); err != nil {
 		t.Fatal(err)
 	}
 	queue.set(id, pueue.StateDone)
@@ -390,7 +391,7 @@ func TestJ6_AVanishedSessionIsInterruptedAndItsAgentStopped(t *testing.T) {
 	if left := realProcesses.members(agent.PID); len(left) > 0 {
 		t.Errorf("the agent is left: %v", left)
 	}
-	if _, err := os.Stat(socketPath(id)); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Stat(mustSocketPath(t, id)); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the socket is left: %v", err)
 	}
 	if _, err := m.AttachSession(t.Context(), id); !errors.Is(err, ErrFinished) {
@@ -507,13 +508,53 @@ func TestSessionWithoutALoginShell(t *testing.T) {
 	attach(t, m, id).until("pid ")
 }
 
+func mustSocketPath(t *testing.T, id string) string {
+	t.Helper()
+	path, err := socketPath(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// No id leads to a file outside the directory of sockets.
+func TestSocketRefusesAnIDThatIsAPath(t *testing.T) {
+	shortConfigDir(t)
+	outside := filepath.Join(filepath.Dir(config.RunDir()), "x"+socketExt)
+	if err := os.MkdirAll(config.RunDir(), dirPerm); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(outside, nil, filePerm); err != nil {
+		t.Fatal(err)
+	}
+	m, _ := newManager(t)
+	for _, id := range []string{"", "..", "../x", "a/../../x", `..\x`, "/x"} {
+		t.Run(id, func(t *testing.T) {
+			_, pathErr := socketPath(id)
+			_, listenErr := listenSession(id)
+			_, attachErr := m.AttachSession(t.Context(), id)
+			for name, err := range map[string]error{
+				"socketPath": pathErr, "removeSocket": removeSocket(id),
+				"listenSession": listenErr, "AttachSession": attachErr,
+			} {
+				if !errors.Is(err, safepath.ErrInvalidName) {
+					t.Errorf("%s() = %v, want ErrInvalidName", name, err)
+				}
+			}
+		})
+	}
+	if _, err := os.Stat(outside); err != nil {
+		t.Errorf("the file outside: %v", err)
+	}
+}
+
 func TestSocketIsForTheUserOnly(t *testing.T) {
 	shortConfigDir(t)
 	if err := os.MkdirAll(config.RunDir(), 0o755); err != nil { //nolint:gosec // it is to be closed
 		t.Fatal(err)
 	}
 	// What a runner that was killed has left is no obstacle.
-	if err := os.WriteFile(socketPath("x"), nil, filePerm); err != nil {
+	if err := os.WriteFile(mustSocketPath(t, "x"), nil, filePerm); err != nil {
 		t.Fatal(err)
 	}
 	listener, err := listenSession("x")

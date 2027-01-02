@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"time"
 
 	"udit.ca/arcanum/internal/boundedexec"
@@ -86,8 +87,8 @@ var kinds = map[Kind]kind{
 	KindFix:     fixJobs,
 }
 
-// Tracked reports whether Arcanum manages the repository at a path.
-type Tracked func(repoPath string) bool
+// Tracked returns the paths of the repositories that Arcanum manages.
+type Tracked func() []string
 
 // allowedKind returns the kind of a job that may run.
 func allowedKind(rec *Record, tracked Tracked, find FindCantrip) (kind, error) {
@@ -110,10 +111,13 @@ func (k kind) checkRepo(rec *Record, tracked Tracked) error {
 		}
 		return fmt.Errorf("%w: a job of kind %q without a repository", ErrNotAllowed, rec.Kind)
 	}
-	if rec.RepoID != git.PathToID(rec.RepoPath) || !tracked(rec.RepoPath) {
+	repos := tracked()
+	known := slices.Index(repos, rec.RepoPath)
+	if known < 0 || rec.RepoID != git.PathToID(rec.RepoPath) {
 		return fmt.Errorf("%w: %q is not one of the repositories", ErrNotAllowed, rec.RepoPath)
 	}
-	if info, err := os.Stat(rec.RepoPath); err != nil || !info.IsDir() {
+	// The path of the configuration, so that none that a request names is looked up.
+	if info, err := os.Stat(repos[known]); err != nil || !info.IsDir() {
 		return fmt.Errorf("%w: there is no directory %q", ErrNotAllowed, rec.RepoPath)
 	}
 	return nil

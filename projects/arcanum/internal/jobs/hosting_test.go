@@ -6,7 +6,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -43,7 +42,7 @@ func newHosting(t *testing.T, setUp func(*Runner), repos ...string) (*Manager, *
 	m, queue := newManager(t, repos...)
 	q := &hostingQueue{
 		fakeQueue: queue, store: m.store, logDir: t.TempDir(), setUp: setUp,
-		tracked: func(path string) bool { return slices.Contains(repos, path) },
+		tracked: func() []string { return repos },
 		stops:   map[string]context.CancelFunc{},
 	}
 	m.queue = q

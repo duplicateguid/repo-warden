@@ -21,9 +21,10 @@
 //     if a link leads to it from there or from .claude, .github or .agents at the
 //     root of its own repository. Of a repository's own, links at any depth are
 //     followed, with no exceptions: see project.go and walk.go. Of a user's tool
-//     directory only those that protected.go names are. A file reached by a deeper
-//     one of these, from another directory or from another repository can be
-//     written. ADR 032 lists these limits. See names.go, spelling.go and Env.
+//     directory only those that protected.go names are, by their paths. A file
+//     reached by a deeper one of these, by one that goes through a missing directory
+//     or is spelled in another case, from another directory or from another
+//     repository can be written. ADR 032 lists these limits. See names.go, spelling.go and Env.
 //   - W-2, the file that really changes is checked: links are followed again at
 //     each step, and the end of them has to be inside the repository, or for the
 //     user's files inside a tool's directory or, by a link, a tracked repository.

@@ -43,7 +43,7 @@ All paths are under `projects/arcanum/`.
 | `internal/plugin/`, `internal/codex/`, `internal/cantrip/` | Runes and aspects, the plugin registry, cantrips |
 | `internal/familiar/`, `internal/agentcli/`, `internal/copilotmodels/` | Agent sessions and worktree states, AI CLI command lines and models |
 | `internal/security/` | Vulnerability scans and fixes |
-| `internal/instructions/` | Instruction files that Claude Code and Copilot read, and findings about them |
+| `internal/instructions/` | Instruction files that Claude Code and Copilot read; findings about them; setup installs. `proposal/` stores proposed changes and writes the approved ones; `pass/` has an agent without tools propose one |
 | `internal/cluster/`, `internal/golemstats/`, `internal/docserver/` | Cluster view, golem run history, a repository's docs server |
 | `internal/repolabel/`, `internal/usage/` | Card labels, local usage records |
 | `internal/updater/`, `internal/ui/`, `internal/parallel/`, `internal/boundedexec/`, `internal/safepath/`, `internal/atomicfile/` | Self-update, CLI styling, bounded concurrency, subprocesses that cannot hang, path safety, crash-safe file writes |

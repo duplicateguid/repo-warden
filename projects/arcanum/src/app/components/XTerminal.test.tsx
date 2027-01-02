@@ -1,5 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeWebSocket, installFakeWebSocket, sentPayloads, sockets } from '../../testing/fakeWebSocket';
 
 const mockState = vi.hoisted(() => {
   type TerminalInstance = {
@@ -83,52 +84,6 @@ type ResizeObserverInstance = {
 };
 
 const resizeObservers: ResizeObserverInstance[] = [];
-const sentPayloads: unknown[] = [];
-const sockets: FakeWebSocket[] = [];
-
-class FakeWebSocket {
-  static CONNECTING = 0;
-  static OPEN = 1;
-  static CLOSING = 2;
-  static CLOSED = 3;
-
-  binaryType: BinaryType = 'blob';
-  readyState = FakeWebSocket.CONNECTING;
-  onopen: (() => void) | null = null;
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onclose: (() => void) | null = null;
-  onerror: (() => void) | null = null;
-
-  constructor(readonly url: string) {
-    sockets.push(this);
-  }
-
-  send(data: unknown): void {
-    sentPayloads.push(data);
-  }
-
-  close(): void {
-    this.readyState = FakeWebSocket.CLOSED;
-  }
-
-  open(): void {
-    this.readyState = FakeWebSocket.OPEN;
-    this.onopen?.();
-  }
-
-  message(data: unknown): void {
-    this.onmessage?.({ data } as MessageEvent);
-  }
-
-  error(): void {
-    this.onerror?.();
-  }
-
-  closeFromServer(): void {
-    this.readyState = FakeWebSocket.CLOSED;
-    this.onclose?.();
-  }
-}
 
 function installResizeObserver(): void {
   class TestResizeObserver {
@@ -190,12 +145,10 @@ beforeEach(() => {
   mockState.nextDimensions = { cols: 120, rows: 40 };
   mockState.appearance.appearance = { terminalFontSize: 15 };
   mockState.appearance.terminalFontStack = 'MockMono, monospace';
-  sentPayloads.length = 0;
-  sockets.length = 0;
   resizeObservers.length = 0;
   document.head.querySelectorAll('meta[name="arc-auth-token"]').forEach((node) => node.remove());
   clearThemeVariables();
-  vi.stubGlobal('WebSocket', FakeWebSocket);
+  installFakeWebSocket();
 });
 
 afterEach(() => {
@@ -453,6 +406,89 @@ describe('XTerminal with a session of its own', () => {
     view.unmount();
     act(() => ws.closeFromServer());
     expect(onEnd).not.toHaveBeenCalled();
+  });
+});
+
+describe('XTerminal on a hosted session', () => {
+  const PATH = '/ws/terminal/agent?job=j1';
+  const SESSION_ENDED = '\r\n\x1b[90m[Session ended]\x1b[0m\r\n';
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }));
+  });
+
+  const attach = () => {
+    const onEnd = vi.fn();
+    const hosted = { onReconnecting: vi.fn(), onTakenOver: vi.fn() };
+    const view = render(<XTerminal socketPath={PATH} visible onEnd={onEnd} hosted={hosted} />);
+    act(() => sockets[0].open());
+    act(() => sockets[0].control('session'));
+    return { onEnd, hosted, view, terminal: mockState.terminalInstances[0] };
+  };
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  it('sends its size and shows what the session printed and prints', () => {
+    const { hosted, terminal } = attach();
+    expect(sockets[0].url).toContain(PATH);
+    expect(sentPayloads).toEqual([JSON.stringify({ type: 'resize', data: { cols: 120, rows: 40 } })]);
+    expect(screen.getByText('Connected')).toBeInTheDocument();
+    expect(hosted.onReconnecting).toHaveBeenLastCalledWith(false);
+    act(() => sockets[0].message(new Uint8Array([65]).buffer));
+    expect(terminal.write).toHaveBeenCalledExactlyOnceWith(new Uint8Array([65]));
+  });
+
+  it('opens a lost socket again in the same terminal, without calling the session over', async () => {
+    const { onEnd, hosted, terminal } = attach();
+    act(() => sockets[0].control('error', 'the daemon stops'));
+    act(() => sockets[0].closeFromServer());
+    expect(hosted.onReconnecting).toHaveBeenLastCalledWith(true);
+    expect(screen.getByRole('alert')).toHaveTextContent('the daemon stops');
+    expect(screen.getByText('Disconnected')).toBeInTheDocument();
+
+    await wait(1000);
+    act(() => sockets[1].open());
+    act(() => sockets[1].control('session'));
+    expect(hosted.onReconnecting).toHaveBeenLastCalledWith(false);
+    expect(screen.queryByRole('alert')).toBeNull();
+    act(() => terminal.emitData('y'));
+    expect(new TextDecoder().decode(sentPayloads.at(-1) as Uint8Array)).toBe('y');
+    expect(mockState.terminalInstances).toHaveLength(1);
+    expect(onEnd).not.toHaveBeenCalled();
+  });
+
+  it('ends once the program has ended, and does not connect again', async () => {
+    const { onEnd, hosted, terminal } = attach();
+    act(() => sockets[0].control('exit'));
+    act(() => sockets[0].closeFromServer());
+    await wait(60_000);
+    act(() => terminal.emitData('\r'));
+    expect(onEnd).toHaveBeenCalledOnce();
+    expect(hosted.onReconnecting).toHaveBeenLastCalledWith(false);
+    expect(terminal.write).toHaveBeenCalledWith(SESSION_ENDED);
+    expect(sockets).toHaveLength(1);
+  });
+
+  it('lets go of a session that another window takes over, which goes on', async () => {
+    const { onEnd, hosted, terminal } = attach();
+    act(() => sockets[0].control('taken_over', 'Another window shows it.'));
+    act(() => sockets[0].closeFromServer());
+    await wait(60_000);
+    expect(hosted.onTakenOver).toHaveBeenCalledExactlyOnceWith('Another window shows it.');
+    expect(screen.getByText('Disconnected')).toBeInTheDocument();
+    expect(onEnd).not.toHaveBeenCalled();
+    expect(terminal.write).not.toHaveBeenCalled();
+    expect(sockets).toHaveLength(1);
+  });
+
+  it('only lets go of the session when it is taken away', async () => {
+    const { onEnd, hosted, view } = attach();
+    view.unmount();
+    act(() => sockets[0].closeFromServer());
+    await wait(60_000);
+    expect(sockets[0].readyState).toBe(FakeWebSocket.CLOSED);
+    expect(onEnd).not.toHaveBeenCalled();
+    expect(hosted.onReconnecting).not.toHaveBeenCalledWith(true);
+    expect(sockets).toHaveLength(1);
   });
 });
 

@@ -1,3 +1,5 @@
+//go:build linux
+
 package jobs
 
 import (
@@ -129,7 +131,7 @@ func TestReconcileWithNothingToDoLeavesPueueAlone(t *testing.T) {
 
 // pueued was stopped with one job running, one waiting, and one that was
 // cancelled while it waited.
-func TestReconcileAfterARestartOfPueued(t *testing.T) {
+func TestJ6_AfterARestartOfPueued(t *testing.T) {
 	m, queue := newManager(t)
 	done := started(t, m, queue, StateRunning)
 	setState(t, m.store, done, StateDone)
@@ -162,6 +164,21 @@ func TestReconcileAfterARestartOfPueued(t *testing.T) {
 	if queue.paused {
 		t.Error("the group is still paused")
 	}
+}
+
+// The group of the agents comes back paused as that of the commands does, and only
+// a group in which a task waits is started.
+func TestJ6_TheGroupOfTheAgentsIsStartedAgain(t *testing.T) {
+	repo := t.TempDir()
+	m, queue := newManager(t, repo)
+	if _, err := m.Start(t.Context(), Spec{Kind: KindFix, RepoPath: repo, Input: fixRequestFor("main")}); err != nil {
+		t.Fatal(err)
+	}
+	queue.calls, queue.paused = nil, true
+	if unfinished, err := m.reconcile(t.Context()); err != nil || !unfinished {
+		t.Errorf("reconcile() = %v, %v", unfinished, err)
+	}
+	queue.wantCalls(t, "start arcanum-agents")
 }
 
 func TestLookWhenPueueFails(t *testing.T) {

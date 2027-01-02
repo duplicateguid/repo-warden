@@ -53,7 +53,7 @@ func TestVersion(t *testing.T) {
 }
 
 // With an unsupported version nothing is set up, started or added.
-func TestUnsupportedVersionStopsEverything(t *testing.T) {
+func TestJ7_AnUnsupportedVersionStopsEverything(t *testing.T) {
 	c, f := newFake(t)
 	f.write("pueue.version", "pueue 3.4.1\n")
 	if err := c.Ensure(t.Context()); !errors.Is(err, ErrUnsupportedVersion) {
@@ -69,5 +69,29 @@ func TestUnsupportedVersionStopsEverything(t *testing.T) {
 		if call[1] != "--version" {
 			t.Errorf("unexpected call %v", call)
 		}
+	}
+}
+
+// pueue can be updated while its daemon, and Arcanum, go on.
+func TestJ7_TheVersionIsCheckedBeforeEachAdd(t *testing.T) {
+	c, f := newFake(t)
+	if err := c.Ensure(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Add(t.Context(), GroupCommands, "abc"); err != nil {
+		t.Fatal(err)
+	}
+	f.write("pueue.version", "pueue 4.1.0\n")
+	if _, err := c.Add(t.Context(), GroupCommands, "def"); !errors.Is(err, ErrUnsupportedVersion) {
+		t.Errorf("Add() = %v, want ErrUnsupportedVersion", err)
+	}
+	added := 0
+	for _, call := range f.calls() {
+		if len(call) > 3 && call[3] == "add" {
+			added++
+		}
+	}
+	if added != 1 {
+		t.Errorf("%d tasks were added, want the first only", added)
 	}
 }

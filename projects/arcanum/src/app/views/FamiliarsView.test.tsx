@@ -16,7 +16,6 @@ vi.mock('../shell/ShellContext', async (importOriginal) => ({
 vi.mock('../components/jobs/jobStore', () => ({ useJobs: () => mocks.jobs() }));
 vi.mock('./familiars/JobsTab', () => ({ JobsTab: () => <output>jobs tab</output> }));
 vi.mock('./familiars/useInstructions', () => ({ useInstructions: () => mocks.instructions() }));
-vi.mock('../components/XTerminal', () => ({ default: ({ socketPath }: { socketPath: string }) => <div data-testid="xterm">{socketPath}</div> }));
 vi.mock('../skins/SkinSlot', () => ({ SkinSlot: ({ name }: { name: string }) => <output>{name}</output> }));
 
 function Search() {
@@ -175,21 +174,6 @@ describe('FamiliarsView', () => {
     expect(mocks.refresh).toHaveBeenCalledOnce();
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Sessions 4' }));
     expect(screen.queryByRole('button', { name: 'Refresh instruction files' })).toBeNull();
-  });
-
-  // deferred: jobs-ux, instructions-ux
-  it.skip('opens an agent terminal from the pane, keeps it across tabs and reads the files again when it ends', async () => {
-    const [repo] = FIXTURE_INSTRUCTIONS.repos;
-    renderView(`/familiars?tab=instructions&sel=${repo.repoId}`);
-    fireEvent.click(screen.getByRole('button', { name: 'Work on these with an agent' }));
-    expect(await screen.findByTestId('xterm')).toHaveTextContent(`kind=work`);
-    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Sessions 4' }));
-    expect(screen.getByTestId('xterm')).toBeInTheDocument();
-    expect(mocks.refresh).not.toHaveBeenCalled();
-    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Instructions/rules 2' }));
-    fireEvent.click(screen.getAllByRole('button', { name: 'End session' })[0]);
-    expect(screen.queryByTestId('xterm')).toBeNull();
-    expect(mocks.refresh).toHaveBeenCalledOnce();
   });
 
   it('blocks a second refresh while one runs', () => {

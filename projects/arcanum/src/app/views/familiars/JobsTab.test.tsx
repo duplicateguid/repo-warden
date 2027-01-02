@@ -2,10 +2,10 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter, useLocation } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Job, JobRuntime } from '../../api/client';
-import { job, REPOS, RUNTIME } from '../../components/jobs/jobsFixture';
+import { ENDED, fixJob, job, REPOS, RUNTIME, sessionJob } from '../../components/jobs/jobsFixture';
 import { COPIED_TEXT, COPY_FAILED_TEXT, NO_OUTPUT_TEXT, WAITING_TEXT } from '../../components/jobs/JobOutputPanel';
 import { CANCEL_FAILED, DISMISS_FAILED } from '../../components/jobs/JobActions';
-import { JobsTab, runtimeText } from './JobsTab';
+import { EMPTY_TEXT, JobsTab, RETENTION_TEXT, runtimeText } from './JobsTab';
 
 const mocks = vi.hoisted(() => ({
   jobs: vi.fn(),
@@ -43,11 +43,12 @@ function Search() {
   return <span data-testid="search">{useLocation().search}</span>;
 }
 
-function renderTab(url = '/familiars?tab=jobs', jobs: Job[] = [running, done, failed], extra: { loaded?: boolean; error?: string; runtime?: JobRuntime | null } = {}) {
+function renderTab(url = '/familiars?tab=jobs', jobs: Job[] = [running, done, failed], extra: { loaded?: boolean; error?: string; runtime?: JobRuntime | null; waiting?: ReadonlySet<string> } = {}) {
+  const { waiting } = extra;
   mocks.jobs.mockReturnValue({ jobs, runtime: RUNTIME, loaded: true, error: '', ...extra });
   return render(
     <MemoryRouter initialEntries={[url]}>
-      <JobsTab repos={REPOS} />
+      <JobsTab repos={REPOS} waiting={waiting} />
       <Search />
     </MemoryRouter>,
   );
@@ -99,16 +100,33 @@ describe('JobsTab', () => {
     expect(details().getByRole('heading', { level: 2 })).toHaveTextContent(want);
   });
 
-  // deferred: jobs-ux
-  it.skip('has no details with no job', () => {
+  it('says what shows up there while there is no job, without tables or details', () => {
     renderTab(undefined, []);
+    expect(screen.getByRole('heading', { name: EMPTY_TEXT })).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      expect.stringMatching(/^Agent sessions /),
+      expect.stringMatching(/^Fixes of CVEs /),
+      expect.stringMatching(/^Commands /),
+      expect.stringMatching(/^Cantrips /),
+    ]);
     expect(screen.queryByRole('complementary')).toBeNull();
+    expect(screen.queryByText('No finished jobs.')).toBeNull();
+    expect(screen.getByText(RETENTION_TEXT)).toBeInTheDocument();
+  });
+
+  it('keeps the tables when the filter leaves nothing, or the list could not be read', () => {
+    renderTab('/familiars?tab=jobs&show=failed', [done]);
+    expect(screen.getByText('Nothing is running.')).toBeInTheDocument();
     expect(screen.getByText('No finished jobs.')).toBeInTheDocument();
+    expect(screen.queryByText(EMPTY_TEXT)).toBeNull();
+    expect(screen.queryByRole('complementary')).toBeNull();
   });
 
   it('offers to read the list again after a failure', () => {
     renderTab(undefined, [], { error: 'down' });
     expect(screen.getByRole('alert')).toHaveTextContent('down');
+    expect(screen.queryByText(EMPTY_TEXT)).toBeNull();
+    expect(screen.getByText('No finished jobs.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(mocks.refresh).toHaveBeenCalled();
   });
@@ -179,5 +197,48 @@ describe('JobsTab', () => {
     { runtime: { present: true, running: false, version: '5.0.0', reason: 'too new' }, want: 'pueue 5.0.0: too new' },
   ])('reads the runtime as $want', ({ runtime, want }) => {
     expect(runtimeText(runtime)).toBe(want);
+  });
+
+  it('counts the sessions, fixes and commands against their limits', () => {
+    renderTab(undefined, [sessionJob(), sessionJob({ ...ENDED, id: 'old' }), fixJob(), running]);
+    expect(screen.getByText(/^Sessions: 1 of \d+ · Fixes: 1 of \d+$/)).toBeInTheDocument();
+    expect(screen.getByText(/^Commands: 1 of \d+ slots$/)).toBeInTheDocument();
+  });
+
+  it('shows an agent session: what it was started for and that it waits, without an output', () => {
+    renderTab('/familiars?tab=jobs&job=ses&show=needs-you', [running, sessionJob()], { waiting: new Set(['s1']) });
+    expect(rowsOf('Running')).toHaveLength(1);
+    expect(details().getByRole('status')).toHaveTextContent('needs you');
+    expect(details().getByText('Started for “Work on these with an agent”')).toBeInTheDocument();
+    expect(details().getByText(/it goes on without this page/)).toBeInTheDocument();
+    expect(details().queryByLabelText('Output')).toBeNull();
+  });
+
+  it.each([
+    { what: 'one of Claude', change: {}, want: 'Resume goes on with this conversation, in the same checkout.' },
+    { what: 'one of Copilot', change: { session: { tool: 'copilot', kind: 'x' } }, want: 'Copilot sessions cannot be resumed here.' },
+    { what: 'one without an id', change: { session: { tool: 'claude', kind: 'x' } }, want: 'This session cannot be resumed from here.' },
+  ] as const)('says whether an ended session can be resumed, for $what', ({ change, want }) => {
+    renderTab(undefined, [sessionJob({ ...ENDED, ...change })]);
+    expect(details().getByText(want)).toBeInTheDocument();
+  });
+
+  it('shows the output of a session that failed, which says why', () => {
+    renderTab(undefined, [sessionJob({ ...ENDED, state: 'failed' })]);
+    expect(details().getByLabelText('Output')).toBeInTheDocument();
+  });
+
+  it('leads from a fix to its pull request and the Security tab', () => {
+    const prUrl = 'https://github.com/o/r/pull/88';
+    renderTab(undefined, [fixJob({ ...ENDED, fix: { step: 6, prUrl } })]);
+    expect(details().getByRole('link', { name: 'Review draft PR 88' })).toHaveAttribute('href', prUrl);
+    expect(details().getByRole('link', { name: 'Open the Security tab' })).toHaveAttribute('href', '/repo/r1?tab=security');
+    expect(details().getByLabelText('Output')).toBeInTheDocument();
+  });
+
+  it('has no pull request for a fix that has none yet, and no Security tab without a repository', () => {
+    renderTab(undefined, [fixJob({ repoId: undefined })]);
+    expect(details().getByRole('status')).toHaveTextContent('step 3 of 6: agent');
+    expect(details().queryByRole('link')).toBeNull();
   });
 });

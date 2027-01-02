@@ -19,13 +19,15 @@ const (
 )
 
 // discoverSet is Discover with the collector changed by set first, and what the
-// repository's own meter counted.
+// repository's own meter counted. Its clock stands still, so that only the work
+// counts: a small budget is over in no time on a busy machine.
 func (f fixture) discoverSet(set func(*collector)) (Report, *meter) {
 	c := newCollector(context.Background(), Options{
 		Home:  f.home,
 		Repos: []RepoInput{{ID: "app", Path: f.repo}},
 		Now:   func() time.Time { return testNow },
 	}.withDefaults())
+	c.clock = tickingClock(0)
 	set(c)
 	report := c.discover()
 	return report, c.cur.meter
@@ -192,7 +194,7 @@ func TestADirectoryOutsideThatCannotBeReadDoesNotShow(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(f.path(privateDir), 0o700) })
-	if f.discover().Repos[0].Partial {
+	if f.untimed().Repos[0].Partial {
 		t.Error("partial")
 	}
 }

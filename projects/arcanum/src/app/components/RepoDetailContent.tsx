@@ -1,4 +1,4 @@
-import { useState, lazy, Suspense, type ReactNode } from 'react';
+import { useEffect, useState, lazy, Suspense, type ReactNode } from 'react';
 import { Copy, Check, GitBranch, GitCommit, Clock, Upload, Download, AlertCircle, CheckCircle, Loader2, RotateCcw, LayoutDashboard, Terminal as TerminalIcon, Rocket, ShieldCheck, Tag, Award } from 'lucide-react';
 import { Tabs, TabsContent } from '@loom/ui/tabs';
 import type { SecondaryNavItem } from '../shell/SecondaryRail';
@@ -49,13 +49,19 @@ interface RepoDetailContentProps {
   onRepoAction: (repoId: string, action: string) => Promise<void>;
 }
 
+const COPIED_MS = 1500;
+
 function CopyButton({ text }: Readonly<{ text: string }>) {
   const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
 
   const copy = () => {
     navigator.clipboard.writeText(text);
     setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
   };
 
   return (

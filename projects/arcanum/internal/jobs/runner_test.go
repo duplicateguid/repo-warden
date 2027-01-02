@@ -115,7 +115,7 @@ func TestRunWithoutARepository(t *testing.T) {
 
 // The file of a job can have been changed, or its repository dropped, since it
 // was made.
-func TestRunChecksTheJobAgain(t *testing.T) {
+func TestJ3_TheRunnerChecksTheJobAgain(t *testing.T) {
 	repo := t.TempDir()
 	command := json.RawMessage(`{"command":"git status"}`)
 	tests := map[string]Record{
@@ -146,7 +146,7 @@ func TestRunChecksTheJobAgain(t *testing.T) {
 	}
 }
 
-func TestRunChecksTheLimitAgain(t *testing.T) {
+func TestJ3_TheRunnerChecksTheLimitAgain(t *testing.T) {
 	repo := t.TempDir()
 	r := newRunner(t, repo)
 	for range MaxCommandsPerRepo {

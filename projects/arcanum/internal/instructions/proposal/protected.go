@@ -50,7 +50,9 @@ func (a *area) protected(real string) error {
 }
 
 // linkedTargets are where the protectedTrees and the links in them lead. They are
-// looked up once for an area.
+// looked up once for an area. They are paths, so a link that goes through a missing
+// directory and back, or to a missing name in another case, is not seen to lead to
+// its file: ADR 032 has that as an accepted limit.
 func (a *area) linkedTargets() ([]string, error) {
 	if a.targetsRead {
 		return a.targets, nil

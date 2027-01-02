@@ -94,18 +94,26 @@ Where no test is named, nothing stops you breaking the rule: check it yourself.
 | Notification rules written in both Go and TypeScript agree | `TestEligibilityRulesMatchTheSharedFixture` and `src/app/lib/notification-types.symmetry.test.ts`, on one shared fixture, for delivery eligibility only. The categories, labels, digest windows and default preferences are generated. The category of an event type (`CategoryOf`, `getCategoryFromType`) has no cross-language test: change both sides by hand |
 | API types and notification values in `src/app/api/generated/` come from Go: never edit them, run `task generate-types`. A response is a named struct at package level, listed in `internal/tsgen/table.go`, with `[]` rather than null for an empty list | `TestGeneratedFilesAreCurrent` in `internal/tsgen`, which every fast check runs. No test finds a response that is not listed, or a null list |
 | REST calls go through `src/app/api/`. The one exception is `src/app/lib/command-stream.ts`, which streams `/api/command/run` through `fetchWithAuth`; do not add another | `src/app/apiAccess.guard.test.ts` |
-| Source files stay under 500 lines, test files under 800. Split a larger file before editing it, in a commit that only moves code | `TestSourceFilesStayUnderTheirLimit` in `internal/sizeguard`: Go, TypeScript, CSS, shell and Python in `projects/arcanum`, `docs`, `scripts` and `plugins` |
+| Source files stay under 500 lines, test files under 800: see [Writing code](#writing-code) | `TestSourceFilesStayUnderTheirLimit` in `internal/sizeguard`: Go, TypeScript, CSS, shell and Python in `projects/arcanum`, `docs`, `scripts` and `plugins` |
 
 ## Writing code
 
-- Unit-test every new or changed function, with at least 85% coverage of new code. Use table-driven tests when several inputs are checked.
-- Keep the cognitive complexity of a function under 15; split it into named helpers instead.
+- **Keep a source file under 500 lines and a test file under 800.** A change that would pass the limit splits the file as well. Split a file that is already over it first, in a commit that only moves code. Split along a responsibility, such as a domain or a layer, not by line count, and split the test file with its subject. Generated files and `testdata` are exempt.
+- Unit-test every new or changed function: normal use, edge cases and errors, with at least 85% coverage of new code. Use table-driven tests when several inputs are checked.
+- Keep the cognitive complexity of a function under 15: return early, and split it into named helpers instead of nesting.
+- Do not repeat a string literal. Name it once, as a constant, a variable or a setting; this includes error messages, keys, URLs and format strings.
 - **Tests write only under `t.TempDir()`.** Containerized builds (`LOCAL_BUILD_ARG=`) may run them in a read-only container at `/app/`. Point every path field that defaults to the working directory when empty at the temporary directory too; otherwise the test fails in that container with "permission denied".
 - Handle every return value; discard one on purpose with the blank identifier: `_, _ = fmt.Fprintf(...)`.
 - A `switch` on a typed constant, `iota` enums above all, has a case for every constant, even if it only holds a comment.
 - After `if err == nil` in a test, use `t.Fatal`, or `return` after `t.Error`, so later lines cannot dereference a nil value.
 - Update the documentation a change affects (READMEs, `docs/`, godoc) in the same pull request. Every plan has a todo for this and one for tests.
 - [Conventions](docs/content/docs/contributing/conventions.md) has the libraries, contrast rules and how to write a guard test; [Adding a skin](docs/content/docs/contributing/adding-a-skin.md) covers skins.
+
+## Pull requests
+
+- Before you open one, tidy the commits into logical groups that each build, with a fix in the commit it corrects, so that the pull request can be rebase-merged.
+- The description says what changes and why, and how it was tested. Leave out preambles and disclaimers, and update it when the diff changes.
+- Leave merging into `main` to a maintainer, and do not turn on auto-merge there.
 
 ## Decision records
 
@@ -115,7 +123,10 @@ Add one when you choose between real alternatives and the choice constrains late
 
 ## Branches, versions and parallel work
 
-- Branch from `main`, or from the integration branch you were given, and target the same one. Use [Conventional Commits](https://www.conventionalcommits.org/).
+- Branch from `main`, or from the integration branch you were given, and target the same one. Check which one it is before you compare or open a pull request. Use [Conventional Commits](https://www.conventionalcommits.org/).
+- Name a branch that targets `main` `feat/<slug>`, `fix/<slug>` and so on, and a part of a larger change that targets an integration branch `block/<plan>-<id>`: a ruleset with required checks covers `feat/**`.
+- Never force-push `main`. On a branch of your own, force-push only with a lease.
+- Never discard changes you did not make: restore a file by its name, not the whole working tree, and delete untracked files one by one.
 - When a plan has independent tasks, run them as parallel sub-agents.
 - **Only the primary agent bumps the version, never a sub-agent**: sub-agents cannot see each other's bumps and would conflict.
 - `version.yaml` follows semver, counted from the version on `main`: a feature bumps minor (0.14.1 to 0.15.0), a fix to something on `main` bumps patch (0.14.1 to 0.14.2).

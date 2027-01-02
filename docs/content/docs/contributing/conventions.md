@@ -17,9 +17,14 @@ tags = ["contributing"]
 - **Lipgloss** for terminal styling — Tokyo Night color palette defined in `internal/ui/theme.go`.
 - Keep packages small and focused. Each `internal/` package has a single responsibility.
 
+## Functions and literals
+
+- Keep the cognitive complexity of a function under 15: return early, and split it into named helpers instead of nesting.
+- Do not repeat a string literal. Name it once, as a constant, a variable or a setting; this includes error messages, keys, URLs and format strings.
+
 ## File size
 
-Source files stay under 500 lines and test files under 800, so split a longer one along a responsibility, in a commit that only moves code. `TestSourceFilesStayUnderTheirLimit` in `internal/sizeguard` checks Go, TypeScript, CSS, shell and Python in `projects/arcanum`, `docs`, `scripts` and `plugins`. Files with a `Code generated` line near the top and `testdata` are exempt; any other exception needs an entry with its reason in the test's `allowed` map, and an entry that is no longer needed fails.
+Source files stay under 500 lines and test files under 800, so split a longer one along a responsibility, in a commit that only moves code, and its test file with it. `TestSourceFilesStayUnderTheirLimit` in `internal/sizeguard` checks Go, TypeScript, CSS, shell and Python in `projects/arcanum`, `docs`, `scripts` and `plugins`. Files with a `Code generated` line near the top and `testdata` are exempt; any other exception needs an entry with its reason in the test's `allowed` map, and an entry that is no longer needed fails.
 
 ## Comments
 
@@ -50,6 +55,7 @@ Tests enforce these across every theme:
 
 ## Tests
 
+- **Test every new or changed function**: normal use, edge cases and errors, with at least 85% coverage of new code.
 - **Every Go test package isolates itself** from the real home directory, so tests never touch the running daemon's files. A new package needs `func TestMain(m *testing.M) { testenv.Run(m) }` (from `internal/testenv`); a guard test fails without it. Inside tests, `gh`, `copilot`, `claude`, `codex`, `pueue`, `pueued`, `systemctl` and `systemd-run` are stand-ins that fail.
 - **A frontend test that needs no DOM starts with `// @vitest-environment node`.** jsdom is the default and costs time to set up for each file; leave it in place for anything that renders, or that reads `window`, `document` or web storage.
 - **Table-driven / parameterised tests** for anything validating multiple inputs, rather than duplicated test bodies.
@@ -101,10 +107,12 @@ refactor: extract status badge into shared component
 ## Submitting Changes
 
 1. Create a feature branch from `main`
-2. Make focused, atomic commits
-3. Ensure `task build-arcanum` succeeds
-4. Open a pull request with a clear description
-5. Address review feedback
+2. Make focused commits
+3. Update the documentation that the change affects
+4. Ensure `task build-arcanum` succeeds
+5. Tidy the commits into logical groups that each build, with a fix in the commit it corrects, so that the pull request can be rebase-merged
+6. Open a pull request that says what changes and why, and how it was tested. Update the description when the diff changes
+7. Address review feedback. A maintainer merges
 
 ## Reporting Issues
 

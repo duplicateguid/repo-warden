@@ -5,6 +5,7 @@ import { api, type GolemCluster, type GolemClusterStatus } from '../api/client';
 import { SessionOutputPane } from '../components/SessionOutputPane';
 import { type OutputLine } from '../lib/session-output';
 import { streamCommand, buildStreamCallbacks, nowTimestamp } from '../lib/command-stream';
+import { refreshJobs } from '../components/jobs/jobStore';
 import type { ClusterSubTab, ClusterDataCache } from '../components/cluster/types';
 import { ClusterDeploys } from '../components/cluster/ClusterDeploys';
 import { ClusterHealth } from '../components/cluster/ClusterHealth';
@@ -180,6 +181,7 @@ export function ClustersView() {
         command: cmd,
         repo: '/tmp',
         ...callbacks,
+        onJob: () => void refreshJobs(),
         onDone: (exitCode, duration) => {
           callbacks.onDone(exitCode, duration);
           if (exitCode === 0) fetchClusters();

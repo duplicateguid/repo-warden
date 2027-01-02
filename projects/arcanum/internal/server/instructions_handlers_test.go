@@ -307,11 +307,16 @@ func TestHandleOpenInstructionFile(t *testing.T) {
 func TestInstructionRoutesNeedTheToken(t *testing.T) {
 	f := newInstructionsFixture(t, WithTestAuthToken("token"))
 	file := instructionFilePath(f.file(t, "AGENTS.md").ID)
+	setup := instructionsPath + "/setup/playbook"
 	for _, request := range []struct{ method, path string }{
 		{http.MethodGet, instructionsPath},
 		{http.MethodPost, instructionsPath + "/refresh"},
 		{http.MethodGet, file},
 		{http.MethodPost, file + "/open"},
+		{http.MethodPost, setup + "/preview"},
+		{http.MethodPost, setup + "/install"},
+		{http.MethodDelete, setup + "/install"},
+		{http.MethodGet, setup + "/status"},
 	} {
 		if rr := serveRecorder(f.server, request.method, request.path, ""); rr.Code != http.StatusUnauthorized {
 			t.Errorf("%s %s: status %d, want %d", request.method, request.path, rr.Code, http.StatusUnauthorized)

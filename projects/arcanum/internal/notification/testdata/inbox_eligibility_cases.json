@@ -6,6 +6,20 @@
   ],
   "cases": [
     {
+      "name": "the end of a job has its own category",
+      "notification": {"id":"n","type":"job.ended","severity":"success","title":"t","timestamp":"2026-08-27T00:00:00Z","read":false},
+      "preferences": {"schemaVersion":2,"enabled":true,"mutedTypes":[],"categories":{"job":{"enabled":true,"minSeverity":"error","includeSuccess":true,"desktop":false},"system":{"enabled":false,"minSeverity":"info","includeSuccess":true,"desktop":false}}},
+      "wantPush": true,
+      "wantInbox": true
+    },
+    {
+      "name": "the job category can be switched off",
+      "notification": {"id":"n","type":"job.ended","severity":"error","title":"t","timestamp":"2026-08-27T00:00:00Z","read":false},
+      "preferences": {"schemaVersion":2,"enabled":true,"mutedTypes":[],"categories":{"job":{"enabled":false,"minSeverity":"info","includeSuccess":true,"desktop":false}}},
+      "wantPush": false,
+      "wantInbox": false
+    },
+    {
       "name": "a default install pushes and inboxes a blocked repository",
       "notification": {"id":"n","type":"refresh.blocked","severity":"error","title":"t","timestamp":"2026-08-27T00:00:00Z","read":false},
       "preferences": {"schemaVersion":2,"enabled":true,"mutedTypes":[],"categories":{"refresh":{"enabled":true,"minSeverity":"info","includeSuccess":true,"desktop":false}}},

@@ -37,12 +37,13 @@ All paths are under `projects/arcanum/`.
 | `internal/repolock/` | One change at a time to a repository |
 | `internal/rebaseassist/` | The agent of an assisted rebase |
 | `internal/background/` | Background work that is stopped and waited for together |
+| `internal/jobs/` | Background jobs, which run outside the daemon; `pueue/` is the queue they run in |
 | `internal/notification/` | Event bus, digest, stored history and live push |
 | `internal/terminal/`, `internal/session/`, `internal/shellenv/` | Browser terminal (PTY), saved command output, shell environment |
 | `internal/plugin/`, `internal/codex/`, `internal/cantrip/` | Runes and aspects, the plugin registry, cantrips |
 | `internal/familiar/`, `internal/agentcli/`, `internal/copilotmodels/` | Agent sessions and worktree states, AI CLI command lines and models |
 | `internal/security/` | Vulnerability scans and fixes |
-| `internal/instructions/` | Instruction files that Claude Code and Copilot read, and findings about them |
+| `internal/instructions/` | Instruction files that Claude Code and Copilot read; findings about them; setup installs. `proposal/` stores proposed changes and writes the approved ones; `pass/` has an agent without tools propose one |
 | `internal/cluster/`, `internal/golemstats/`, `internal/docserver/` | Cluster view, golem run history, a repository's docs server |
 | `internal/repolabel/`, `internal/usage/` | Card labels, local usage records |
 | `internal/updater/`, `internal/ui/`, `internal/parallel/`, `internal/boundedexec/`, `internal/safepath/`, `internal/atomicfile/` | Self-update, CLI styling, bounded concurrency, subprocesses that cannot hang, path safety, crash-safe file writes |
@@ -51,7 +52,7 @@ All paths are under `projects/arcanum/`.
 
 ## A dashboard request
 
-The browser loads the embedded page from the server, which puts a token, generated at each start, into it. Every request must pass a `Host` check, and calls to `/api` (except `/api/health` and `/api/version`) and `/ws/*` must carry the token. The router hands the call to a handler in `internal/server`, which reads the configuration and calls the package that does the work, usually `internal/git`, and returns JSON. Changes made in the background, such as a scheduled sync, are published on the notification bus and pushed over `/ws/notifications`, so open views refetch. Events sent while that socket is down are lost, so when it reconnects every open view that updates live, and the notification list, refetches once. The terminal is a separate WebSocket, `/ws/terminal`, bridged to a login shell in the repository.
+The browser loads the embedded page from the server, which puts a token, generated at each start, into it. Every request must pass a `Host` check, and calls to `/api` (except `/api/health` and `/api/version`) and `/ws/*` must carry the token. The router hands the call to a handler in `internal/server`, which reads the configuration and calls the package that does the work, usually `internal/git`, and returns JSON. Changes made in the background, such as a scheduled sync, are published on the notification bus and pushed over `/ws/notifications`, so open views refetch. Events sent while that socket is down are lost, so when it reconnects every open view that updates live, and the notification list, refetches once. The terminal is a separate WebSocket, `/ws/terminal`, bridged to a login shell in the repository. That of an agent session is bridged to the background job that holds it.
 
 The CLI takes the shorter path: `arc status` loads the configuration, calls `internal/git` for each repository and prints a table.
 
@@ -83,5 +84,10 @@ The dashboard is React and TypeScript, styled with Tailwind CSS and built with V
 | [029](../../adrs/029-instruction-files-findings-and-writes/) | Rules find problems in instruction files; nothing is written without approval |
 | [030](../../adrs/030-bounded-instructions-report/) | The instructions report gives each repository a budget of work and time, and is returned partial when time runs out |
 | [031](../../adrs/031-per-scope-view-of-instruction-files/) | Each repository, and the user, has its own view of the instruction files it reaches; the report says of a file what its owner's view is |
+| [032](../../adrs/032-writing-approved-instruction-files/) | Which instruction files an approved proposal may write, and how proposals and the replaced texts are stored |
+| [033](../../adrs/033-setup-installs-from-the-daemon/) | Arcanum installs three parts of the setup itself: a request names only the row, and what runs is what was previewed |
+| [034](../../adrs/034-background-passes-without-tools/) | An agent that works on an instruction file in the background has no tools and can only answer with a proposal |
+| [035](../../adrs/035-background-jobs-on-pueue/) | Background jobs run outside the daemon, on Arcanum's own pueue |
+| [036](../../adrs/036-agent-sessions-hosted-in-jobs/) | An agent session runs in a job, which holds its terminal, and outlives the page and the daemon |
 
 The [full list](../../adrs/) has the rest.

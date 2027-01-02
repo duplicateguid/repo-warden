@@ -53,6 +53,8 @@ auto_update: true
 max_session_size_mb: 2.0
 terminal_emulator: ""              # empty: ghostty
 editor: ""                         # empty: $VISUAL, then $EDITOR
+instructions:
+  weight_budget_tokens: 8000       # at least 1000
 cluster_poll_interval: 300         # seconds
 zellij_reap_interval_minutes: 5    # 0 or less: off
 zellij_reap_min_age_minutes: 2
@@ -61,6 +63,8 @@ worktree_stale_after_days: 7
 worktree_auto_prune: false
 daily_scan: true                   # scan what has no scan from the last 24 hours
 assisted_rebase: false             # an agent resolves a sync's rebase conflicts
+jobs:
+  enabled: true                    # commands, cantrips, CVE fixes and agent sessions as jobs, with pueue
 familiar_poll_interval: 3          # seconds
 
 theme: arcanum
@@ -119,6 +123,7 @@ notification_preferences:
     refresh:  { enabled: true, min_severity: info, include_success: true, desktop: false }
     security: { enabled: true, min_severity: info, include_success: true, desktop: false }
     command:  { enabled: true, min_severity: info, include_success: true, desktop: false }
+    job:      { enabled: true, min_severity: info, include_success: true, desktop: false }
     system:   { enabled: true, min_severity: info, include_success: true, desktop: false }
   muted_types: []
   digest:

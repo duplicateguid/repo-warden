@@ -276,6 +276,8 @@ func testEventForCategory(c notification.Category) (notification.EventType, bool
 		return notification.EventSecurityScanComplete, true
 	case notification.CategoryCommand:
 		return notification.EventCommandComplete, true
+	case notification.CategoryJob:
+		return notification.EventJobEnded, true
 	case notification.CategorySystem:
 		return notification.EventSystemUpdate, true
 	default:

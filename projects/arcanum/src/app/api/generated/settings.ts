@@ -83,6 +83,10 @@ export interface AppConfig {
    * EditorArgv. Empty means $VISUAL, then $EDITOR.
    */
   editor?: string;
+  /** `instructions` holds the settings of the instruction files report. */
+  instructions?: InstructionsConfig;
+  /** `jobs` holds the settings of the background jobs. */
+  jobs?: JobsConfig;
 }
 
 /** `AgentCli` identifies a supported AI coding CLI. */
@@ -114,6 +118,24 @@ export interface CopilotConfig {
    * family.
    */
   model?: string;
+}
+
+/** `InstructionsConfig` holds the settings of the instruction files report. */
+export interface InstructionsConfig {
+  /**
+   * `weight_budget_tokens` is about how many tokens of the user's own
+   * instructions a session may start with before the report says so.
+   */
+  weight_budget_tokens: number;
+}
+
+/** `JobsConfig` holds the settings of the background jobs. */
+export interface JobsConfig {
+  /**
+   * `enabled` has work run in background jobs where pueue is installed. Off, it
+   * runs as it does without pueue. Absent means on.
+   */
+  enabled?: boolean;
 }
 
 /**

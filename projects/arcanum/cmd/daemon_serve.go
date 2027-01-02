@@ -59,8 +59,13 @@ func serveForeground(parent context.Context, opts foregroundServeConfig) error {
 		ReadHeaderTimeout: readHeaderTimeout,
 	}
 	// The rebases that an agent had when a daemon last ended are rolled back by
-	// the one that has the port: a second daemon must leave them alone.
-	runForegroundHTTPServer(ctx, fail, httpServer, opts, srv.RecoverRebases,
+	// the one that has the port: a second daemon must leave them alone. The same
+	// goes for the jobs that nobody looks after.
+	bound := func() {
+		srv.RecoverRebases()
+		srv.WatchJobs()
+	}
+	runForegroundHTTPServer(ctx, fail, httpServer, opts, bound,
 		func() { life.shutdown(httpServer, updateDone) })
 	return failure(ctx)
 }

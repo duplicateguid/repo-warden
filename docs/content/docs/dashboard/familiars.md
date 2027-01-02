@@ -10,7 +10,7 @@ tags = ["dashboard", "familiars", "sessions", "worktrees", "ai"]
 
 Familiars shows every live agent session and linked worktree across your repositories in one table. Open it with its icon, or select the Summons count in the top bar to see only the sessions waiting for you. It is on by default and can be turned off with the `familiars` aspect.
 
-This page covers day-to-day use of its **Sessions** tab. The other tab is about [instruction files](../instructions/). For what each state means, which sessions are seen and how to configure the feature, see [Familiars](../../plugins/familiars/).
+This page covers day-to-day use of its **Sessions** tab. The other tabs are about [background jobs](../jobs/#the-jobs-tab), where they are available, and [instruction files](../instructions/). For what each state means, which sessions are seen and how to configure the feature, see [Familiars](../../plugins/familiars/).
 
 ![The Familiars view grouped by lineage, with the details of the selected row beside the table](../../../screenshots/familiars.jpg)
 
@@ -30,7 +30,7 @@ The address keeps the filters, grouping and selected row, so you can bookmark a 
 
 ## Act on one row
 
-The most urgent row is selected to start with. Click a row, or move with the arrow keys; `Enter` or a double-click opens it. The pane beside the table describes the selection: the session, the worktree, its pull request and whether clean-up would remove it.
+The most urgent row is selected to start with. Click a row, or move with the arrow keys; `Enter` or a double-click opens it. The pane beside the table, or below it in a window under 900 pixels wide, describes the selection: the session, the worktree, its pull request and whether clean-up would remove it.
 
 | Button | What it does |
 |--------|--------------|
@@ -41,6 +41,14 @@ The most urgent row is selected to start with. Click a row, or move with the arr
 | **Remove** | Removes the worktree after you confirm. The branch is not deleted |
 
 A button that does not apply is disabled, and its tooltip says why. A worktree with a live session cannot be removed, and neither can a repository's main checkout. One with uncommitted changes, or one that is locked, is force-removed, and the confirmation says so.
+
+## Sessions started by Arcanum
+
+An [agent session](../instructions/#working-with-an-agent) that you start from Arcanum runs in a [job](../jobs/) and is marked **job** here. It is listed under its repository, also when it runs in the main checkout. Once it has ended it stays, as a parked row, for as long as the job is kept: 14 days, or until you dismiss it.
+
+The pane has the buttons of the job: **Open terminal** and **End** while it runs, **Resume** (Claude only) and **Dismiss** once it has ended. **Open terminal** and **Resume** show the session in the terminal at the foot of the page. So does `Enter` or a double-click. **New terminal** opens a separate terminal in the worktree.
+
+Copilot keeps no list of its sessions, so only those that Arcanum started are shown.
 
 ## Select and remove several
 

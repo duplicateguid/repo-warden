@@ -83,16 +83,13 @@ func (f *Fixer) stepCommitAndPush(ctx context.Context, job *FixJob, worktreePath
 		}
 	}
 
-	// Check if there are any commits to push (the agent may have committed already).
-	logOut, err := runCommand(ctx, worktreePath,
-		fmt.Sprintf("git log --oneline origin/%s..HEAD 2>/dev/null || git log --oneline HEAD -5", shellQuote(branchName)),
-		30*time.Second)
-	if boundedexec.Interrupted(err) {
-		return fmt.Errorf("checking for commits: %w", err)
-	}
-	if err != nil || strings.TrimSpace(logOut) == "" {
-		if !hasUncommitted {
-			return fmt.Errorf("no changes were made by %s — nothing to commit or push", cli.Label())
+	if !hasUncommitted {
+		committed, err := hasCommitsSince(ctx, worktreePath, job.getBaseBranch())
+		if err != nil {
+			return err
+		}
+		if !committed {
+			return fmt.Errorf("%w: %s left nothing to commit or push", errNothingChanged, cli.Label())
 		}
 	}
 
@@ -103,6 +100,17 @@ func (f *Fixer) stepCommitAndPush(ctx context.Context, job *FixJob, worktreePath
 	}
 
 	return nil
+}
+
+// hasCommitsSince reports whether the worktree has commits that its base branch
+// does not have: the agent, or an earlier run, may have committed already.
+func hasCommitsSince(ctx context.Context, worktreePath, base string) (bool, error) {
+	out, err := runCommand(ctx, worktreePath,
+		fmt.Sprintf("git log --oneline %s..HEAD", shellQuote("refs/heads/"+base)), 30*time.Second)
+	if err != nil {
+		return false, fmt.Errorf("checking for commits: %s (%w)", out, err)
+	}
+	return out != "", nil
 }
 
 // stepVerifyFixes re-runs the same scan pipeline the scanner uses (rebuild
@@ -245,6 +253,10 @@ func (f *Fixer) stepCreatePR(ctx context.Context, job *FixJob, worktreePath, bra
 
 	ghCmd := fmt.Sprintf("gh pr create --title %s --body-file %s --label %s --base %s",
 		shellQuote(title), shellQuote(bodyFile.Name()), shellQuote(securityLabel), shellQuote(branch))
+	if job.host != nil {
+		// An agent job makes drafts only: rule J-8 of ADR 035.
+		ghCmd += " --draft"
+	}
 
 	out, err := runCommand(ctx, worktreePath, ghCmd, 2*time.Minute)
 	if err != nil {
@@ -281,7 +293,7 @@ func streamAgent(ctx context.Context, dir, prompt string, agent FixAgent, onOutp
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("starting %s: %w", agent.CLI, err)
 	}
-	err := cmd.Wait()
+	err := waitHosted(ctx, cmd, cancel)
 	output.flush()
 	return explainStop(ctx, agentTimeout, err)
 }
@@ -290,7 +302,9 @@ func streamAgent(ctx context.Context, dir, prompt string, agent FixAgent, onOutp
 // sanitized in agentcli.Command; the prompt is passed as a positional argument.
 func agentCommand(ctx context.Context, dir, prompt string, agent FixAgent) *boundedexec.Cmd {
 	cmd := boundedCommand(ctx, dir, shellPath(), shellArgs(agent.CLI.Command(agent.Model), agentShellName, prompt)...)
-	cmd.WaitDelay = agentWaitDelay
+	if commandHostOf(ctx) == nil { // a job has less time to stop, which is set already
+		cmd.WaitDelay = agentWaitDelay
+	}
 	return cmd
 }
 

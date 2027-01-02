@@ -22,6 +22,9 @@ const streamMock = vi.hoisted(() => ({
   nowTimestamp: vi.fn(() => 't0'),
 }));
 
+const refreshJobsMock = vi.hoisted(() => vi.fn());
+vi.mock('../components/jobs/jobStore', () => ({ refreshJobs: refreshJobsMock }));
+
 vi.mock('../api/client', () => ({ api: apiMock }));
 
 vi.mock('../lib/command-stream', () => ({
@@ -110,7 +113,8 @@ describe('ClustersView command streaming', () => {
 
   it('switches clusters by streaming a switch command and refetching on success', async () => {
     const user = userEvent.setup();
-    streamMock.streamCommand.mockImplementation(async (opts: { onDone: (code: number, dur: string) => void }) => {
+    streamMock.streamCommand.mockImplementation(async (opts: { onJob: () => void; onDone: (code: number, dur: string) => void }) => {
+      opts.onJob();
       opts.onDone(0, '1s');
     });
     renderView();
@@ -121,6 +125,7 @@ describe('ClustersView command streaming', () => {
     await waitFor(() => expect(streamMock.streamCommand).toHaveBeenCalled());
     const call = streamMock.streamCommand.mock.calls[0][0];
     expect(call.command).toBe('gol cluster switch prod');
+    expect(refreshJobsMock).toHaveBeenCalledOnce();
     // getGolemClusters called once on mount + once after a successful switch.
     await waitFor(() => expect(apiMock.getGolemClusters).toHaveBeenCalledTimes(2));
     expect(screen.getByRole('tab', { name: 'Output' })).toHaveAttribute('aria-selected', 'true');

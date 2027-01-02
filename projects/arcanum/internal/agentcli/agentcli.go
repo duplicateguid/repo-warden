@@ -7,7 +7,8 @@
 // commit co-author trailer) lives here so callers never branch on the CLI
 // themselves.
 //
-// Entry points: Parse, Normalize, CLI.Command and CLI.PromptCommand.
+// Entry points: Parse, Normalize, CLI.Command, CLI.PromptCommand,
+// CLI.SessionArgv, CLI.ResumeArgv, and CLI.ToollessArgv with CLI.ToollessEnv.
 package agentcli
 
 import (
@@ -146,6 +147,33 @@ func (c CLI) PromptCommand(model string) string {
 		return "claude -p \"$1\" " + claudePromptFlags
 	}
 	return fmt.Sprintf("claude -p \"$1\" --model %s %s", model, claudePromptFlags)
+}
+
+// SessionArgv is the command line of an interactive session that the user takes
+// over, with prompt as its first message. It is no shell command: the prompt is
+// an argument of its own. No flag is passed besides, so the model, the settings
+// and the permission prompts are the user's own, unlike with Command.
+//
+// The session gets sessionID, a UUID, for ResumeArgv, if that is not empty and
+// HasSessionID holds.
+func (c CLI) SessionArgv(prompt, sessionID string) []string {
+	if c == Copilot {
+		return []string{string(Copilot), "-i", prompt}
+	}
+	if sessionID == "" {
+		return []string{string(Claude), prompt}
+	}
+	return []string{string(Claude), "--session-id", sessionID, prompt}
+}
+
+// HasSessionID reports whether a session of the CLI can be given an id, and so be
+// resumed by it.
+func (c CLI) HasSessionID() bool { return c == Claude }
+
+// ResumeArgv is the command line that goes on with the session that has the id. It
+// is for a CLI with HasSessionID only.
+func (c CLI) ResumeArgv(sessionID string) []string {
+	return []string{string(c), "--resume", sessionID}
 }
 
 // ClaudeModels returns the model choices offered for the Claude CLI.

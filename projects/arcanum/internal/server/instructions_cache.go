@@ -2,8 +2,9 @@ package server
 
 // The instruction files that the coding agents read are listed in the
 // background, and requests are answered from the last report. A report is built
-// when one is first asked for, after a repository scan, on a refresh, and when
-// the tracked repositories are no longer those it covers.
+// when one is first asked for, after a repository scan, after an install, on a
+// refresh, after an agent session in the terminal, and when the tracked
+// repositories are no longer those it covers.
 
 import (
 	"context"
@@ -51,6 +52,8 @@ type instructionsCache struct {
 	options func() (instructions.Options, error)
 	// setupOptions says where the setup is looked for.
 	setupOptions func() (instructions.SetupOptions, error)
+	// installer installs the parts of the setup that Arcanum can.
+	installer *instructions.SetupInstaller
 	// timeout bounds each build.
 	timeout time.Duration
 
@@ -65,7 +68,7 @@ type instructionsCache struct {
 func newInstructionsCache() *instructionsCache {
 	return &instructionsCache{
 		options: instructions.DefaultOptions, setupOptions: instructions.DefaultSetupOptions,
-		timeout: instructionsBuildTimeout,
+		installer: instructions.NewSetupInstaller(), timeout: instructionsBuildTimeout,
 	}
 }
 
@@ -149,6 +152,8 @@ func (s *Server) buildInstructions(ctx context.Context, paths []string) (instruc
 	if err != nil {
 		return instructions.Report{}, err
 	}
+	s.readConfig(func() { opts.WeightBudgetTokens = s.cfg.Instructions.WeightBudgetTokens })
+	opts.AgentTool = s.agentTool()
 	for _, path := range paths {
 		if isExistingDir(path) {
 			opts.Repos = append(opts.Repos, instructions.RepoInput{ID: git.PathToID(path), Path: path})
@@ -165,7 +170,15 @@ func (s *Server) buildInstructions(ctx context.Context, paths []string) (instruc
 		s.logf("instructions: %d not looked through in full, and may lack files or findings: %s\n",
 			len(cut), strings.Join(cut[:min(len(cut), maxCutShortNamed)], ", "))
 	}
+	s.tidyProposals(report, opts)
 	return report, nil
+}
+
+// agentTool is the tool whose instruction files the configured agent reads. The
+// two packages name the tools alike.
+func (s *Server) agentTool() (tool instructions.Tool) {
+	s.readConfig(func() { tool = instructions.Tool(s.cfg.GetAgentCLI()) })
+	return tool
 }
 
 const (

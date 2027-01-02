@@ -59,6 +59,10 @@ type Config struct {
 	// Editor is the command "Open in editor" starts, with any arguments; see
 	// EditorArgv. Empty means $VISUAL, then $EDITOR.
 	Editor string `yaml:"editor" json:"editor" ts:",optional"`
+	// Instructions holds the settings of the instruction files report.
+	Instructions InstructionsConfig `yaml:"instructions,omitempty" json:"instructions" ts:",optional"`
+	// Jobs holds the settings of the background jobs.
+	Jobs JobsConfig `yaml:"jobs,omitempty" json:"jobs" ts:",optional"`
 }
 
 // IsAutoUpdateEnabled returns whether auto-update is enabled (defaults to true).

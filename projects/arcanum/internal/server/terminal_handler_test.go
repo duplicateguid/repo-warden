@@ -191,7 +191,7 @@ func TestHandleWSControl(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			sess := &fakeResizeSession{}
-			handleWSControl(sess, &tt.message)
+			terminal.HandleControl(sess, &tt.message)
 			if sess.cols != tt.wantCols || sess.rows != tt.wantRows {
 				t.Fatalf("resize = %dx%d, want %dx%d", sess.cols, sess.rows, tt.wantCols, tt.wantRows)
 			}
@@ -218,7 +218,12 @@ func TestWSToptyBinaryAndText(t *testing.T) {
 		}
 		defer func() { _ = conn.Close() }()
 		sess := &fakeTerminalSession{}
-		(&Server{}).wsTopty(sess, conn)
+		input := terminal.StartInput(sess)
+		if !(&Server{}).wsTopty(sess, conn, input) {
+			t.Error("the input overflowed")
+		}
+		input.Finish(famWait)
+		input.Wait()
 		if len(sess.writes) != 1 || !bytes.Equal(sess.writes[0], []byte("input")) {
 			t.Errorf("writes = %q, want input", sess.writes)
 		}

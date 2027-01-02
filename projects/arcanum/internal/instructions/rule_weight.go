@@ -1,14 +1,16 @@
 package instructions
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
 )
 
 const (
-	// weightBudgetTokens is how much user-level text a session may start with.
-	weightBudgetTokens = 8000
+	// DefaultWeightBudgetTokens is how much user-level text a session may start
+	// with, unless Options says otherwise.
+	DefaultWeightBudgetTokens = 8000
 	// weightShare is the part of the total, as one over it, that a single file
 	// may make up before it is reported too.
 	weightShare = 4
@@ -34,13 +36,14 @@ type userLoad struct {
 // the largest of those files if it is over a quarter of the total. Both point
 // at that file.
 func weightRule(r Report) []Finding {
+	budget := cmp.Or(r.WeightBudgetTokens, DefaultWeightBudgetTokens)
 	var findings []Finding
 	for _, tool := range weightTools {
 		load := startLoad(r.Files, tool)
-		if load.total <= weightBudgetTokens {
+		if load.total <= budget {
 			continue
 		}
-		findings = append(findings, weightTotal(tool, load))
+		findings = append(findings, weightTotal(tool, load, budget))
 		if load.largest.Tokens*weightShare > load.total {
 			findings = append(findings, weightLargest(tool, load))
 		}
@@ -79,13 +82,14 @@ func startLoad(files []File, tool Tool) userLoad {
 	return load
 }
 
-func weightTotal(tool Tool, load userLoad) Finding {
+func weightTotal(tool Tool, load userLoad, budget int) Finding {
 	return Finding{
 		ID:     findingID(KindWeight, weightTotalKey, string(tool)),
 		Kind:   KindWeight,
+		Tool:   tool,
 		FileID: load.largest.ID,
 		Text: fmt.Sprintf(weightTotalText,
-			grouped(load.total), toolNames[tool], grouped(weightBudgetTokens)),
+			grouped(load.total), toolNames[tool], grouped(budget)),
 	}
 }
 
@@ -93,6 +97,7 @@ func weightLargest(tool Tool, load userLoad) Finding {
 	return Finding{
 		ID:     findingID(KindWeight, weightLargestKey, string(tool), load.largest.ID),
 		Kind:   KindWeight,
+		Tool:   tool,
 		FileID: load.largest.ID,
 		Text: fmt.Sprintf(weightLargestText,
 			grouped(load.largest.Tokens), grouped(load.total), toolNames[tool]),

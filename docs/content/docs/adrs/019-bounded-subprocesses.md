@@ -63,7 +63,7 @@ Chosen option: **a shared package**, `internal/boundedexec`, with `boundedexec/e
 - The daemon waits for that before it exits, but not for ever: [ADR 022](../022-drain-before-stopping/) has the limits.
 - A tool that Claude Code started, and did not stop when it was asked to, runs on after the fix was cancelled or reached its time limit. It can still write to the fix worktree.
 - Not every subprocess goes through the package yet. Of the calls still to be moved, `git --exec-path`, `mkcert` and the Windows `certutil` have no deadline.
-- A scan or a fix has a session of its own too, so Ctrl-C on `arc daemon foreground` does not reach it. The daemon has to stop it, which it does when it [shuts down](../022-drain-before-stopping/).
+- A scan, or a fix that is not a [background job](../035-background-jobs-on-pueue/), has a session of its own too, so Ctrl-C on `arc daemon foreground` does not reach it. The daemon has to stop it, which it does when it [shuts down](../022-drain-before-stopping/).
 
 ## Links
 

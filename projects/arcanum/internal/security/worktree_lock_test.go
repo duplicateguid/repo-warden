@@ -83,7 +83,7 @@ func TestLeftoverFixLockIsCleared(t *testing.T) {
 	if err := f.store.SaveFixState(state); err != nil {
 		t.Fatal(err)
 	}
-	f.RecoverStaleFixes()
+	f.RecoverStaleFixes(nil)
 	if got := lockLine(t, repo); got != "" {
 		t.Errorf("after recovery the lock is still %q", got)
 	}

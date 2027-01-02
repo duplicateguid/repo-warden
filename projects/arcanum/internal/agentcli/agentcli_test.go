@@ -1,6 +1,7 @@
 package agentcli
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -136,5 +137,37 @@ func TestPromptCommand(t *testing.T) {
 				t.Errorf("PromptCommand() = %q must not pre-approve tools", got)
 			}
 		})
+	}
+}
+
+func TestSessionArgv(t *testing.T) {
+	const (
+		prompt = `look at "$1"; then ask`
+		id     = "0f8fad5b-d9cb-469f-a165-70867728950e"
+	)
+	tests := []struct {
+		name string
+		cli  CLI
+		id   string
+		want []string
+	}{
+		{"Claude", Claude, "", []string{"claude", prompt}},
+		{"Claude with an id", Claude, id, []string{"claude", "--session-id", id, prompt}},
+		{"Copilot", Copilot, "", []string{"copilot", "-i", prompt}},
+		// It has no flag for one.
+		{"Copilot with an id", Copilot, id, []string{"copilot", "-i", prompt}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.cli.SessionArgv(prompt, tt.id); !slices.Equal(got, tt.want) {
+				t.Errorf("SessionArgv() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+	if !Claude.HasSessionID() || Copilot.HasSessionID() {
+		t.Error("only a session of Claude can be given an id")
+	}
+	if got := Claude.ResumeArgv(id); !slices.Equal(got, []string{"claude", "--resume", id}) {
+		t.Errorf("ResumeArgv() = %q", got)
 	}
 }

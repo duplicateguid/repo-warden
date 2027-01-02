@@ -85,6 +85,18 @@ While on, the daemon [scans in the background](../../dashboard/repository-detail
 
 A change needs no restart. Turning it off does not cancel a scan that is already queued or running. Turning it on takes effect at the next look for repositories that are due, within an hour.
 
+## Background jobs
+
+### `jobs.enabled`
+
+| Type | Default |
+|------|---------|
+| boolean | `true` |
+
+While on, and with [pueue](../../dashboard/jobs/#what-you-need) installed, work runs in [background jobs](../../dashboard/jobs/), which go on when the page is closed or the daemon restarts. Off, it runs as it does without pueue. Without pueue the setting changes nothing. Set it in **Settings → General**, as **Background jobs**.
+
+A change needs no restart. Turning it off does not stop the jobs there are: they go on, and you can still see, cancel and dismiss them.
+
 ## Terminal and command output
 
 ### `terminal_emulator`

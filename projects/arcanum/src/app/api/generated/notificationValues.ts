@@ -10,6 +10,21 @@ import type { DigestWindow, NotificationCategory, NotificationPreferences, Sever
 export const NOTIFICATION_SESSION_WAITING = 'session_waiting';
 
 /**
+ * `NOTIFICATION_JOB_ENDED` is emitted when a background job other than a command ends,
+ * unless it was cancelled, and for a cantrip only if it did not succeed or
+ * ran long. The severity says how it ended, and Metadata has its "jobId" and
+ * "state". A command job is reported as EventCommandComplete.
+ */
+export const NOTIFICATION_JOB_ENDED = 'job.ended';
+
+/**
+ * Command events — emitted when long-running commands complete, also those
+ * that ran as jobs. Failures reuse this type with an error severity rather
+ * than a separate type.
+ */
+export const NOTIFICATION_COMMAND_COMPLETE = 'command.complete';
+
+/**
  * `NOTIFICATION_REBASE_HANDED_OVER` is emitted when a sync hands a rebase that stopped
  * on a conflict to an agent. See RebaseHandedOver.
  */
@@ -50,13 +65,14 @@ export const DEFAULT_DIGEST_WINDOW: DigestWindow = '2m';
 export const CURRENT_SCHEMA_VERSION = 1;
 
 /** Every category, in the order they are shown. */
-export const ALL_CATEGORIES: NotificationCategory[] = ['refresh', 'security', 'command', 'system'];
+export const ALL_CATEGORIES: NotificationCategory[] = ['refresh', 'security', 'command', 'job', 'system'];
 
 /** The display name of each category. */
 export const CATEGORY_LABELS: Record<NotificationCategory, string> = {
   refresh: 'Git',
   security: 'Security',
   command: 'Commands',
+  job: 'Jobs',
   system: 'System',
 };
 
@@ -77,6 +93,12 @@ export function defaultNotificationPreferences(): NotificationPreferences {
     enabled: true,
     categories: {
       command: {
+        enabled: true,
+        minSeverity: 'info',
+        includeSuccess: true,
+        desktop: false
+      },
+      job: {
         enabled: true,
         minSeverity: 'info',
         includeSuccess: true,

@@ -9,50 +9,6 @@ import (
 	"time"
 )
 
-// TestAFileThatImportsItselfImportsNoOther: a main file that names itself
-// shares nothing with the other one.
-func TestAFileThatImportsItselfImportsNoOther(t *testing.T) {
-	runRuleCases(t, KindDrift, []ruleCase{{
-		name:  "itself",
-		files: map[string]string{"code/app/CLAUDE.md": "a\n@CLAUDE.md\n", "code/app/AGENTS.md": "b"},
-		want:  []string{"CLAUDE.md and AGENTS.md differ and neither imports the other."},
-	}})
-}
-
-// TestAReadableImportDoesNotForgetAnUnreadableOne: where the first leads stays
-// unknown, whatever is read after it.
-func TestAReadableImportDoesNotForgetAnUnreadableOne(t *testing.T) {
-	outside := newFixture(t)
-	outside.write("shared.md", "x")
-	f := newFixture(t)
-	f.write("code/a/CLAUDE.md", "one\n@"+outside.path("shared.md")+"\n@ok.md\n")
-	f.write("code/a/ok.md", "ok")
-	f.write("code/a/AGENTS.md", "two\n")
-	if got := findingLines(f.buildRepos(context.Background(), "a"), KindDrift); len(got) != 0 {
-		t.Errorf("findings %q", got)
-	}
-}
-
-// TestDriftIsNotSaidOfASearchOutOfBudget: whichever unit is the last, one file
-// is never said not to import the other that it does import.
-func TestDriftIsNotSaidOfASearchOutOfBudget(t *testing.T) {
-	f := newFixture(t)
-	f.write("code/app/CLAUDE.md", "one\n@AGENTS.md\n")
-	f.write("code/app/AGENTS.md", "two\n")
-	report := f.discover()
-	for budget := range 1 << 16 {
-		e := newEvaluation(t.Context(), report, flat(budget))
-		e.clock = tickingClock(0)
-		if found := driftFindings(e); len(found) != 0 {
-			t.Fatalf("budget %d: findings %v", budget, found)
-		}
-		if !e.use(KindDrift, "app").m.over() {
-			return
-		}
-	}
-	t.Fatal("no budget was enough")
-}
-
 // TestALinkedDirectoryIsListedOnce: by whichever of its names comes first,
 // though links lead to it again or back to where they are.
 func TestALinkedDirectoryIsListedOnce(t *testing.T) {

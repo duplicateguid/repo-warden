@@ -1,17 +1,20 @@
 /**
- * The details of the selected familiar, always shown beside the table: what it
+ * The details of the selected familiar, always shown beside or below the table: what it
  * is, what can be done with it, and what is known of its session, worktree,
  * pull request and clean-up. A section with nothing to show is left out.
  *
  * The pane's ground, border and shadow are the skin stylesheets'.
  */
 import { Fragment, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { cn } from '@loom/utils';
-import type { Familiar, PRRef, WorktreeDetail } from '../../api/client';
+import type { Familiar, Job, PRRef, WorktreeDetail } from '../../api/client';
 import { openInEditor, type FamiliarActions } from '../../views/familiars/useFamiliarActions';
+import { JobActions } from '../jobs/JobActions';
 import { OpenInEditorButton } from '../OpenInEditorButton';
 import { describePR, Line } from './columns';
-import { familiarName, familiarPath, isDesktopSession, worktreeLabel } from './familiarRows';
+import { familiarsLink } from './familiarsLink';
+import { familiarName, familiarPath, isDesktopSession, isEndedSession, sessionPurpose, worktreeLabel } from './familiarRows';
 import { OpenSessionButton, RowActionButton } from './RowActionButton';
 import { formatInState, NO_VALUE, STATE_META } from './stateMeta';
 import { LiveStateGlyph } from './StateGlyph';
@@ -40,12 +43,12 @@ const REVIEWS: Record<string, string> = {
   REVIEW_REQUIRED: 'Review required',
 };
 
-/** `3 h ago`; nothing for a time that is missing, unreadable or the server's zero time. */
 /** How long since a time, when there is one. */
 function age(time: string | undefined, now: number): string | undefined {
   return time && Date.parse(time) > 0 ? formatInState(time, now) : undefined;
 }
 
+/** `3 h ago`; nothing for a time that is missing, unreadable or the server's zero time. */
 function ago(time: string | undefined, now: number): string | undefined {
   const elapsed = age(time, now);
   return elapsed && `${elapsed} ago`;
@@ -74,7 +77,7 @@ export function upstreamText({ hasUpstream, remoteGone, ahead, behind }: Worktre
 }
 
 function Actions({ row, actions }: Readonly<{ row: Familiar; actions: FamiliarActions }>) {
-  const { session, repoId, worktree } = row;
+  const { session, repoId, worktree, job } = row;
   const target = familiarName(row);
   const noWorktree = repoId && worktree ? undefined : NOT_AVAILABLE.terminal;
   const noCopy = familiarPath(row) ? undefined : NOT_AVAILABLE.copy;
@@ -83,14 +86,17 @@ function Actions({ row, actions }: Readonly<{ row: Familiar; actions: FamiliarAc
     // Open takes a line and the others go two by two, so that no button is left
     // alone on a line in the narrow pane.
     <div role="group" aria-label="Actions" className="mt-3 grid grid-cols-2 gap-1.5">
-      <div className="col-span-2 grid">
-        {session ? (
-          <OpenSessionButton session={session} target={target} onOpen={() => actions.onOpenSession(row)} />
-        ) : (
-          <RowActionButton label="Open" accent="purple" target={target} reason={NOT_AVAILABLE.open} disabled onClick={() => actions.onOpen(row)} />
-        )}
-      </div>
-      <RowActionButton label="Open terminal" accent="cyan" target={target} reason={noWorktree} disabled={Boolean(noWorktree)} onClick={() => actions.onOpenTerminal(row)} />
+      {!job && (
+        <div className="col-span-2 grid">
+          {session ? (
+            <OpenSessionButton session={session} target={target} onOpen={() => actions.onOpenSession(row)} />
+          ) : (
+            <RowActionButton label="Open" accent="purple" target={target} reason={NOT_AVAILABLE.open} disabled onClick={() => actions.onOpen(row)} />
+          )}
+        </div>
+      )}
+      {/* The terminal of a job's session is opened by the buttons of the job. */}
+      <RowActionButton label={job ? 'New terminal' : 'Open terminal'} accent="cyan" target={target} reason={noWorktree} disabled={Boolean(noWorktree)} onClick={() => actions.onOpenTerminal(row)} />
       <OpenInEditorButton open={() => openInEditor(repoId ?? '', worktree)} target={target} unavailable={noWorktree} />
       <RowActionButton label="Copy path" accent="blue" target={target} reason={noCopy} disabled={Boolean(noCopy)} onClick={() => actions.onCopyPath(row)} />
       <RowActionButton label="Remove" accent="red" target={target} reason={noRemove} disabled={Boolean(noRemove)} onClick={() => actions.onRemove(row)} />
@@ -143,6 +149,22 @@ function parentLink(startedBy: StartedBy | undefined): ReactNode {
     <button type="button" onClick={onShow} className="text-left text-xs font-normal text-[var(--arc-accent-cyan)] underline underline-offset-2">
       {name}
     </button>
+  );
+}
+
+/** The job of a session that Arcanum started: what it is for, and its buttons. */
+function JobSection({ job }: Readonly<{ job: Job }>) {
+  const purpose = sessionPurpose(job);
+  return (
+    <Section title="Job">
+      <p className="mb-2">
+        {purpose ? `Started by Arcanum for “${purpose}”.` : 'Started by Arcanum.'}{' '}
+        <Link to={familiarsLink({ tab: 'jobs', job: job.id })} className="text-[var(--arc-accent-cyan)] underline underline-offset-2">
+          Show in Jobs
+        </Link>
+      </p>
+      <JobActions key={job.id} job={job} />
+    </Section>
   );
 }
 
@@ -213,10 +235,11 @@ function Heading({ row, now }: Readonly<{ row: Familiar; now: number }>) {
           <LiveStateGlyph state={state} />
         </span>
         <span>
-          {STATE_META[state].label}
-          {inState !== NO_VALUE && ` for ${inState}`}
+          {isEndedSession(row) ? 'Ended' : STATE_META[state].label}
+          {inState !== NO_VALUE && (isEndedSession(row) ? ` ${inState} ago` : ` for ${inState}`)}
         </span>
       </p>
+      {row.job && !row.session && <p className="break-words text-[var(--arc-text-muted)]">In the repository's own checkout</p>}
       {repoName && <p className="break-words text-[var(--arc-text-muted)]">{repoName}</p>}
     </header>
   );
@@ -237,7 +260,8 @@ export function FamiliarDetails({ row, actions, startedBy, className, now = Date
   return (
     <aside aria-label={DETAILS_LABEL} className={cn('arc-surface arc-familiar-pane text-xs', className)}>
       <Heading row={row} now={time} />
-      <Actions row={row} actions={actions} />
+      {row.job && <JobSection job={row.job} />}
+      {(!row.job || row.session) && <Actions row={row} actions={actions} />}
       <Facts title="Session" entries={sessionFacts(row, startedBy, time)} />
       <Facts title="Worktree" entries={worktreeFacts(row, time)} />
       <Facts title="Pull request" entries={pullRequestFacts(row)} />

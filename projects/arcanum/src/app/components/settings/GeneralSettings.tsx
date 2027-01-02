@@ -9,11 +9,13 @@ import { Surface } from '../../skins/primitives/Surface';
 import { formatClusterPollInterval, formatRefreshInterval, DEFAULT_COPILOT_MODEL, DEFAULT_CLAUDE_MODEL } from './settingsValues';
 import { SettingsPanel } from './SettingsSections';
 import { AgentCliFields, CopilotModelField } from './AgentCliFields';
+import { WeightBudgetField } from './WeightBudgetField';
 import type { SaveConfig, Setter } from './useSettingsConfig';
 
 const AUTO_PRUNE_LABEL = 'Remove stale worktrees automatically';
 const DAILY_SCAN_LABEL = 'Daily security scan';
 const ASSISTED_REBASE_LABEL = 'Assisted rebase';
+const JOBS_LABEL = 'Background jobs';
 const TEXT_INPUT_CLASS = 'w-full px-3 py-2 rounded-md bg-[var(--arc-bg-surface)] border border-[var(--arc-border)] text-[var(--arc-text-primary)] placeholder-[var(--arc-text-muted)] focus:outline-none focus:border-[var(--arc-accent-cyan)] focus:ring-1 focus:ring-[var(--arc-accent-cyan)]/30 transition-colors text-sm';
 
 /** A setting that is on or off, saved as soon as it is flipped. */
@@ -231,6 +233,17 @@ export function GeneralSettings({
         the last 24 hours.
       </SwitchRow>
 
+      {/* Without pueue this changes nothing; on unless it was turned off */}
+      <SwitchRow
+        label={JOBS_LABEL}
+        checked={config?.jobs?.enabled !== false}
+        onCheckedChange={(checked) => { void saveConfig({ jobs: { enabled: checked } }); }}
+      >
+        With pueue installed, run commands, cantrips, CVE fixes and agent sessions apart from the page
+        and the server, so that they go on when either is closed or restarted. Turned off, new ones
+        do not, and those that already run go on.
+      </SwitchRow>
+
       {/* Cluster Poll Interval — only while the optional clusters aspect is on */}
       {clustersEnabled && (
       <Surface as="div" {...searchable()} className={`${BLOCK_PANEL_CLASS} space-y-3`}>
@@ -300,6 +313,11 @@ export function GeneralSettings({
         </div>
         <p className="text-xs text-[var(--arc-text-muted)]">Max persisted terminal/golem output per repo. Set to 0 to disable session persistence.</p>
       </Surface>
+
+      <WeightBudgetField
+        saved={config?.instructions?.weight_budget_tokens}
+        saveConfig={saveConfig}
+      />
 
       {/* Server Port */}
       <Surface as="div" {...searchable()} className={`${BLOCK_PANEL_CLASS} space-y-2`}>

@@ -70,6 +70,7 @@ const FIXTURES: SlotProps = {
     wide: false,
   },
   familiarStateFilter: { rows: FIXTURE_FAMILIARS.rows, selected: null, onSelect: () => {} },
+  jobFilter: { jobs: [], selected: 'all', onSelect: () => {} },
   instructionKindFilter: { findings: FIXTURE_INSTRUCTIONS.findings, selected: null, onSelect: () => {} },
   clusterOverview: {
     cache: EMPTY_CACHE,
@@ -117,6 +118,7 @@ const EXPECTED: Record<SlotName, string | RegExp> = {
   familiarList: 'Choose a default theme',
   familiarStateFilter: /^Needs you/,
   instructionKindFilter: /^Broken/,
+  jobFilter: /^Running/,
   clusterOverview: FIXTURE_CLUSTER.name,
   codexCatalog: REPO.name,
   golemStats: '1 of 1 earned',

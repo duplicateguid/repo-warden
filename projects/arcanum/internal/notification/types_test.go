@@ -84,6 +84,7 @@ func TestCategoryOf(t *testing.T) {
 		{EventSecurityFixComplete, CategorySecurity},
 		{EventSecurityFixFailed, CategorySecurity},
 		{EventCommandComplete, CategoryCommand},
+		{EventJobEnded, CategoryJob},
 		{EventSystemUpdate, CategorySystem},
 		{DigestEventType(CategoryRefresh), CategoryRefresh},
 		{EventSessionWaiting, CategorySystem},
@@ -100,8 +101,8 @@ func TestCategoryOf(t *testing.T) {
 
 func TestAllCategories(t *testing.T) {
 	cats := AllCategories()
-	if len(cats) != 4 {
-		t.Errorf("AllCategories() returned %d categories, want 4", len(cats))
+	if len(cats) != 5 {
+		t.Errorf("AllCategories() returned %d categories, want 5", len(cats))
 	}
 	seen := make(map[Category]bool)
 	for _, c := range cats {

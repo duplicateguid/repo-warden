@@ -69,7 +69,7 @@ Stops, disables and deletes the user service. Your configuration and logs stay.
 
 The same as `systemctl --user start|stop|restart arcanum`. No `sudo` is needed.
 
-Stopping lets a sync, pull, amend or branch refresh that is under way finish, for up to 30 seconds. After that it is stopped, and undoes a rebase that it had begun. Scans, fixes, dashboard commands and cantrips are stopped without that wait. So is the agent of an [assisted rebase](../sync/#assisted-rebase), whose rebase is rolled back first. So `stop` and `restart` usually take a moment, and at most 90 seconds.
+Stopping lets a sync, pull, amend or branch refresh that is under way finish, for up to 30 seconds. After that it is stopped, and undoes a rebase that it had begun. Scans are stopped without that wait, and so are fixes, dashboard commands and cantrips that do not run as [background jobs](../../dashboard/jobs/). So is the agent of an [assisted rebase](../sync/#assisted-rebase), whose rebase is rolled back first. Background jobs go on. So `stop` and `restart` usually take a moment, and at most 90 seconds.
 
 > **Note:** A service that was installed by an older version still interrupts a sync on `stop` and `restart`, and may be killed sooner. Run `arc daemon install` once to update it.
 

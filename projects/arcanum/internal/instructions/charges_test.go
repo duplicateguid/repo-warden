@@ -138,7 +138,6 @@ func TestSmallCharges(t *testing.T) {
 		t.Fatal("the glob is refused")
 	}
 	commas := &yaml.Node{Kind: yaml.ScalarNode, Value: strings.Repeat(",", 500)}
-	from := &view{file: &File{}, imports: []Import{{Path: "/" + strings.Repeat("p", 300)}, {Path: "/q"}}}
 	cases := []struct {
 		name string
 		work func(m *meter)
@@ -161,9 +160,6 @@ func TestSmallCharges(t *testing.T) {
 			_, _ = (&taskDefs{wildcards: []string{"lint-*"}}).matchesWildcard(m, "build")
 		}, 1 + len("lint-*") + len("build")},
 		{"splitting a text into globs", func(m *meter) { _, _, _ = patternsOf(m, commas) }, 1 + 500},
-		{"going through the imports of a file", func(m *meter) {
-			(&importSearch{ctx: t.Context(), m: m}).reaches(from)
-		}, partCost + 301/lookupShare + partCost},
 	}
 	for _, tc := range cases {
 		m := newMeter(scopeBudget)

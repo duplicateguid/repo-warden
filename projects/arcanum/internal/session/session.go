@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -85,6 +86,20 @@ func (s *Store) SetMaxSizeMB(maxSizeMB float64) {
 	s.maxSizeMB = maxSizeMB
 }
 
+// OutputLimit is how many bytes of output a new entry should have at most, for
+// the entries that are always kept whole to fit the size budget. It counts the
+// text only, so entries of very short lines can be larger than their share. It
+// is zero if nothing is persisted.
+func (s *Store) OutputLimit() int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.maxSizeMB <= 0 {
+		return 0
+	}
+	return max(int64(s.maxSizeMB*1024*1024)/protectedCount, 1)
+}
+
 // Load reads the session for a repo. Returns an empty session if none exists.
 // Legacy tab and source names are translated in the returned value only.
 func (s *Store) Load(repoID string) (*RepoSession, error) {
@@ -107,7 +122,8 @@ func (s *Store) Recent(repoID string, n int) (*RepoSession, error) {
 }
 
 // Append adds an entry and trims the session to stay within the size budget.
-// If maxSizeMB is 0, the entry is not persisted.
+// If maxSizeMB is 0, the entry is not persisted. An entry with the ID of one that
+// is there already is not added again.
 //
 // repoPath is recorded in the session file. It is not used to locate the
 // session -- repoID still does that -- but it makes the file self-identifying,
@@ -123,6 +139,10 @@ func (s *Store) Append(repoID, repoPath string, entry SessionEntry) error {
 	sess, err := s.loadUnlocked(repoID)
 	if err != nil {
 		return err
+	}
+
+	if entry.ID != "" && slices.ContainsFunc(sess.Entries, func(e SessionEntry) bool { return e.ID == entry.ID }) {
+		return nil
 	}
 
 	// Stamp on every append, not just on creation, so a session file without a

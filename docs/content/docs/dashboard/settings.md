@@ -18,14 +18,16 @@ The **Search settings** box in the top bar lists matches from every section toge
 |---------|--------------|-----|
 | Terminal Emulator | The program **Open in terminal** starts, such as `ghostty`, `kitty` or `alacritty` | `terminal_emulator` |
 | Editor | The command **Open in editor** starts, such as `code`, `zed` or `nvim`. Empty uses `$VISUAL`, then `$EDITOR`; under the background service these are the values saved by [`arc daemon install`](../../getting-started/service/#environment-variables) | [`editor`](../../configuration/repositories-and-sync/#editor) |
-| AI CLI | Claude (default) or GitHub Copilot, used to fix CVEs and suggest labels | `agent_cli` |
+| AI CLI | Claude (default) or GitHub Copilot, used to fix CVEs, suggest labels and start agent sessions on instruction files | `agent_cli` |
 | Claude Model / Copilot Model | The model that CLI uses | `claude.model`, `copilot.model` |
 | Auto-Refresh Interval | How often the daemon [syncs](../repositories/#syncing) every repository that is not frozen, 0 (off) to 120 minutes. Default 30. A change applies without a restart | `refresh_interval` |
 | Remove stale worktrees automatically | The scheduled sync removes landed and orphaned worktrees, including ignored files. Off by default | `worktree_auto_prune` |
 | Daily security scan | [Scans](../repository-detail/#daily-scan) in the background each repository that has no scan from the last 24 hours. On by default | `daily_scan` |
 | Assisted rebase | An agent resolves the [rebase conflicts](../../cli-reference/sync/#assisted-rebase) of a sync in your working tree, and Arcanum pushes a result that passes its checks. Off by default | `assisted_rebase` |
+| Background jobs | Runs work in [jobs](../jobs/) that go on when the page is closed or the daemon restarts, where pueue is installed. On by default | [`jobs.enabled`](../../configuration/repositories-and-sync/#jobsenabled) |
 | Cluster Poll Interval | How often cluster data is read. Shown with the `clusters` aspect | `cluster_poll_interval` |
 | Session History Size | How much command output is kept for each repository, up to 10 MB. 0 turns it off. Default 2 MB | `max_session_size_mb` |
+| Instruction weight budget | About how many tokens of your own instructions a session may start with before the Instructions tab reports [Weight](../instructions/#weight-budget). Default 8,000, at least 1,000 | `instructions.weight_budget_tokens` |
 | Server Port | The daemon's port, 8420 by default. Restart the daemon after changing it | `server_port` |
 
 ## Repositories
@@ -74,7 +76,7 @@ Theme and appearance choices are kept by the browser and also saved to the confi
 
 **Enable notifications** is the master switch. When it is off there are no pop-up messages, desktop notifications or bell badge.
 
-Choose delivery for each category: **Git** (fetch and pull sweeps and divergence), **Security** (scans and automated fix pull requests), **Commands** (long-running commands) and **System** (the daemon, updates and agent sessions waiting for you).
+Choose delivery for each category: **Git** (fetch and pull sweeps and divergence), **Security** (scans and automated fix pull requests), **Commands** (long-running commands), **Jobs** ([background jobs](../jobs/) other than commands that have ended) and **System** (the daemon, updates and agent sessions waiting for you).
 
 | Column | What it does |
 |--------|--------------|

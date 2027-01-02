@@ -25,6 +25,11 @@ export interface DataTableProps<Row> {
   /** Shown instead of the table when there are no rows. */
   empty?: ReactNode;
   isSelected?: (row: Row) => boolean;
+  /**
+   * What a row that is not made of columns holds: it spans them all. A row
+   * that returns undefined is drawn by the columns.
+   */
+  fullRow?: (row: Row) => ReactNode;
   /** A row shown for context only, which the skin draws faded. */
   isDimmed?: (row: Row) => boolean;
   /** More attributes for a row, such as what makes it focusable and clickable. */
@@ -52,7 +57,7 @@ function DataCell<Row>({ column, row }: Readonly<{ column: DataColumn<Row>; row:
   );
 }
 
-type RowProps<Row> = Pick<DataTableProps<Row>, 'columns' | 'rowKey' | 'isSelected' | 'isDimmed' | 'rowProps'> & {
+type RowProps<Row> = Pick<DataTableProps<Row>, 'columns' | 'rowKey' | 'fullRow' | 'isSelected' | 'isDimmed' | 'rowProps'> & {
   rows: ReadonlyArray<Row>;
 };
 
@@ -83,21 +88,31 @@ function DataHead<Row>({ columns, hint }: Readonly<{ columns: ReadonlyArray<Data
   );
 }
 
-function DataRows<Row>({ columns, rows, rowKey, isSelected, isDimmed, rowProps }: Readonly<RowProps<Row>>) {
+function DataRow<Row>({ row, columns, fullRow, isSelected, isDimmed, rowProps }: Readonly<Omit<RowProps<Row>, 'rows' | 'rowKey'> & { row: Row }>) {
+  const full = fullRow?.(row);
+  return (
+    <tr
+      {...rowProps?.(row)}
+      className="arc-table-row"
+      data-selected={isSelected?.(row) || undefined}
+      data-dimmed={isDimmed?.(row) || undefined}
+    >
+      {full === undefined ? (
+        columns.map((column) => <DataCell key={column.id} column={column} row={row} />)
+      ) : (
+        <td className="arc-table-cell" colSpan={columns.length}>
+          {full}
+        </td>
+      )}
+    </tr>
+  );
+}
+
+function DataRows<Row>({ rows, rowKey, ...row }: Readonly<RowProps<Row>>) {
   return (
     <>
-      {rows.map((row) => (
-        <tr
-          {...rowProps?.(row)}
-          key={rowKey(row)}
-          className="arc-table-row"
-          data-selected={isSelected?.(row) || undefined}
-          data-dimmed={isDimmed?.(row) || undefined}
-        >
-          {columns.map((column) => (
-            <DataCell key={column.id} column={column} row={row} />
-          ))}
-        </tr>
+      {rows.map((each) => (
+        <DataRow key={rowKey(each)} row={each} {...row} />
       ))}
     </>
   );
@@ -110,6 +125,7 @@ export function DataTable<Row>({
   rowKey,
   label,
   empty,
+  fullRow,
   isSelected,
   isDimmed,
   rowProps,
@@ -122,7 +138,15 @@ export function DataTable<Row>({
       <table className="arc-table" aria-label={label}>
         <DataHead columns={columns} hint={hint} />
         <tbody>
-          <DataRows columns={columns} rows={rows} rowKey={rowKey} isSelected={isSelected} isDimmed={isDimmed} rowProps={rowProps} />
+          <DataRows
+            columns={columns}
+            rows={rows}
+            rowKey={rowKey}
+            fullRow={fullRow}
+            isSelected={isSelected}
+            isDimmed={isDimmed}
+            rowProps={rowProps}
+          />
         </tbody>
       </table>
     </div>

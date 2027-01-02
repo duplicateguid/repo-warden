@@ -9,8 +9,9 @@ import (
 const wrongToolText = "Only Copilot reads the %s here, but %s ran in the last 30 days."
 
 // wrongToolRule reports each repository with Claude sessions and instruction
-// files of its own that only Copilot reads. One that was not looked through in
-// full is left out, since Claude may read a file that is not listed.
+// files of its own that only Copilot reads, those for its code review aside. One
+// that was not looked through in full is left out, since Claude may read a file
+// that is not listed.
 //
 // The opposite case is not reported: Copilot sessions are not counted, and
 // Copilot reads CLAUDE.md too.
@@ -28,35 +29,43 @@ func wrongToolFindings(ctx context.Context, r Report, ix *fileIndex) []Finding {
 		if ctx.Err() != nil {
 			break
 		}
-		if wrongToolApplies(repo, ix) {
-			findings = append(findings, wrongToolFinding(repo))
+		if repo.Partial || repo.Sessions30d == 0 {
+			continue
+		}
+		if n := copilotOnlyFiles(ix, repo.FileIDs); n > 0 {
+			findings = append(findings, wrongToolFinding(repo, n))
 		}
 	}
 	return findings
 }
 
-// wrongToolApplies reports whether the repository has Claude sessions and
-// instruction files that only Copilot reads, and was looked through in full.
-func wrongToolApplies(repo Repo, ix *fileIndex) bool {
-	return !repo.Partial && repo.Sessions30d > 0 && len(repo.FileIDs) > 0 && !claudeReadsAny(ix, repo.FileIDs)
+// copilotOnlyFiles counts the files, those for Copilot code review only aside, or
+// is 0 if Claude reads any of them.
+func copilotOnlyFiles(ix *fileIndex, ids []string) int {
+	n := 0
+	for _, id := range ids {
+		file, ok := ix.get(id)
+		if ok && slices.Contains(file.Tools, ToolClaude) {
+			return 0
+		}
+		if !file.reviewOnly {
+			n++
+		}
+	}
+	return n
 }
 
-func wrongToolFinding(repo Repo) Finding {
+// wrongToolFinding is the finding for a repository with n files for sessions.
+func wrongToolFinding(repo Repo, n int) Finding {
 	return Finding{
 		ID:     findingID(KindWrongTool, repo.RepoID),
 		Kind:   KindWrongTool,
 		RepoID: repo.RepoID,
+		Tool:   ToolClaude,
 		Text: fmt.Sprintf(wrongToolText,
-			counted(len(repo.FileIDs), "instruction file"),
+			counted(n, "instruction file"),
 			counted(repo.Sessions30d, claudeSessionNoun)),
 	}
-}
-
-func claudeReadsAny(ix *fileIndex, ids []string) bool {
-	return slices.ContainsFunc(ids, func(id string) bool {
-		file, ok := ix.get(id)
-		return ok && slices.Contains(file.Tools, ToolClaude)
-	})
 }
 
 // fileIndex finds the files of a report by ID with one map read each, where a

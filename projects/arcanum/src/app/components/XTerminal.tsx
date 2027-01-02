@@ -5,9 +5,14 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import '@xterm/xterm/css/xterm.css';
 import { useAppearance } from '../context/AppearanceContext';
 import { getAuthToken } from '../lib/authToken';
+import { connectOnce, keepAttached } from './terminalSocket';
 
-interface XTerminalProps {
-  repoPath: string;
+/** What the socket is to: the shell of a repository, or a path the caller gives. */
+type XTerminalTarget =
+  | { repoPath: string; socketPath?: never }
+  | { socketPath: string; repoPath?: never };
+
+type XTerminalProps = XTerminalTarget & {
   visible: boolean;
   /** Shell command to execute once the PTY session is ready. */
   initialCommand?: string;
@@ -15,7 +20,34 @@ interface XTerminalProps {
   commandKey?: number;
   /** Called once a command has been written to the shell, so it can be discarded. */
   onCommandSent?: () => void;
+  /**
+   * Makes the socket one session: it is called once when that is over (the
+   * program ended, an error, or the socket closed), the socket is closed, and
+   * nothing reconnects.
+   */
+  onEnd?: () => void;
+  /**
+   * The session goes on without the socket: only its exit calls `onEnd`, and a
+   * socket that is lost is opened again. Read when the terminal connects.
+   */
+  hosted?: HostedTerminal;
+};
+
+/** What the owner of a terminal on a hosted session is told. */
+export interface HostedTerminal {
+  /** Whether the socket was lost and is tried again. */
+  onReconnecting: (reconnecting: boolean) => void;
+  /** Another page shows the session now, and this one has let go of it. */
+  onTakenOver: (text: string) => void;
 }
+
+const SHELL_ENDED = '[Session ended. Press Enter to reconnect]';
+const SESSION_ENDED = '[Session ended]';
+
+const ended = (text: string) => `\r\n\x1b[90m${text}\x1b[0m\r\n`;
+
+/** The path and query of the shell of a repository; empty for no repository. */
+const shellSocketPath = (repoPath: string) => (repoPath ? `/ws/terminal?repo=${encodeURIComponent(repoPath)}` : '');
 
 export { getAuthToken };
 
@@ -85,7 +117,12 @@ function useTerminalCommand(
 }
 
 export default function XTerminal(props: Readonly<XTerminalProps>) {
-  const { repoPath, visible } = props;
+  const { visible, onEnd, hosted } = props;
+  const path = props.socketPath ?? shellSocketPath(props.repoPath);
+  const onEndRef = useRef(onEnd);
+  onEndRef.current = onEnd;
+  const hostedRef = useRef(hosted);
+  hostedRef.current = hosted;
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -100,7 +137,7 @@ export default function XTerminal(props: Readonly<XTerminalProps>) {
   fontRef.current = { family: terminalFontStack, size: appearance.terminalFontSize };
 
   const connect = useCallback(() => {
-    if (!containerRef.current || !repoPath) return;
+    if (!containerRef.current || !path) return;
 
     // Clean up previous
     if (wsRef.current) {
@@ -134,88 +171,110 @@ export default function XTerminal(props: Readonly<XTerminalProps>) {
     fitRef.current = fitAddon;
     termRef.current = term;
 
-    // Build WebSocket URL
-    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const token = getAuthToken();
-    let wsUrl = `${proto}//${location.host}/ws/terminal?repo=${encodeURIComponent(repoPath)}`;
-    if (token) {
-      wsUrl += `&token=${encodeURIComponent(token)}`;
-    }
+    setError(null);
 
-    const ws = new WebSocket(wsUrl);
-    ws.binaryType = 'arraybuffer';
-    wsRef.current = ws;
-
-    ws.onopen = () => {
-      setConnected(true);
-      setError(null);
-      // Send initial size
+    /** The socket of this terminal, while it is the one shown. */
+    const openSocket = () => {
+      const ws = termRef.current === term ? wsRef.current : null;
+      return ws?.readyState === WebSocket.OPEN ? ws : null;
+    };
+    const sendSize = () => {
       const dims = fitAddon.proposeDimensions();
-      if (dims) {
-        ws.send(JSON.stringify({ type: 'resize', data: { cols: dims.cols, rows: dims.rows } }));
-      }
-      // Run the pending command after the shell prompt initialises
-      awaitPrompt(ws);
+      if (dims) openSocket()?.send(JSON.stringify({ type: 'resize', data: { cols: dims.cols, rows: dims.rows } }));
     };
 
-    ws.onmessage = (ev) => {
-      if (ev.data instanceof ArrayBuffer) {
-        term.write(new Uint8Array(ev.data));
-      } else if (typeof ev.data === 'string') {
-        try {
-          const msg = JSON.parse(ev.data);
-          if (msg.type === 'exit') {
-            term.write('\r\n\x1b[90m[Session ended. Press Enter to reconnect]\x1b[0m\r\n');
-            setConnected(false);
-          }
-        } catch {
-          // Not JSON — write as text
-          term.write(ev.data);
-        }
-      }
+    const connectSession = () => {
+      // Set once the session is over, or this socket is given up.
+      let over = false;
+      const ws = connectOnce(path, {
+        onOpen: () => {
+          setConnected(true);
+          sendSize();
+          // Run the pending command after the shell prompt initialises
+          awaitPrompt(ws);
+        },
+        onOutput: (data) => term.write(data),
+        onError: setError,
+        onExit: () => {
+          if (!onEndRef.current) term.write(ended(SHELL_ENDED));
+        },
+        onOver: () => {
+          setConnected(false);
+          const done = onEndRef.current;
+          if (over || !done) return;
+          over = true;
+          term.write(ended(SESSION_ENDED));
+          ws.close();
+          done();
+        },
+      });
+      wsRef.current = ws;
+      return () => {
+        over = true;
+      };
     };
 
-    ws.onclose = () => {
-      setConnected(false);
-    };
+    // The terminal stays from one socket to the next: what the session printed is sent again.
+    const connectHosted = () =>
+      keepAttached(path, {
+        onSocket: (ws) => {
+          wsRef.current = ws;
+        },
+        onOpen: sendSize,
+        onOutput: (data) => term.write(data),
+        onAttached: () => {
+          setConnected(true);
+          setError(null);
+          hostedRef.current?.onReconnecting(false);
+        },
+        onLost: (reason) => {
+          setConnected(false);
+          setError(reason);
+          hostedRef.current?.onReconnecting(true);
+        },
+        onExit: () => {
+          setConnected(false);
+          setError(null);
+          hostedRef.current?.onReconnecting(false);
+          term.write(ended(SESSION_ENDED));
+          onEndRef.current?.();
+        },
+        onTakenOver: (text) => {
+          setConnected(false);
+          hostedRef.current?.onTakenOver(text);
+        },
+      });
 
-    ws.onerror = () => {
-      setError('WebSocket connection failed');
-      setConnected(false);
-    };
+    const giveUp = hostedRef.current ? connectHosted() : connectSession();
 
     // Terminal input → WebSocket
     term.onData((data) => {
-      if (ws.readyState === WebSocket.OPEN) {
+      const ws = openSocket();
+      if (ws) {
         // Send as binary for raw terminal data
         ws.send(new TextEncoder().encode(data));
-      } else if (!connected) {
+      } else if (!onEndRef.current && data === '\r') {
         // Reconnect on Enter when disconnected
-        if (data === '\r') {
-          connect();
-        }
+        connect();
       }
     });
 
     // Handle resize
     const resizeObserver = new ResizeObserver(() => {
-      if (fitRef.current && containerRef.current) {
-        fitRef.current.fit();
-        const dims = fitRef.current.proposeDimensions();
-        if (dims && ws?.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ type: 'resize', data: { cols: dims.cols, rows: dims.rows } }));
-        }
-      }
+      if (!fitRef.current || !containerRef.current) return;
+      fitRef.current.fit();
+      sendSize();
     });
     resizeObserver.observe(containerRef.current);
 
     return () => {
+      giveUp();
       resizeObserver.disconnect();
     };
-  }, [repoPath]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [path, awaitPrompt]);
 
   useEffect(() => {
-    if (visible && repoPath) {
+    if (visible && path) {
       const cleanup = connect();
       return () => {
         cleanup?.();
@@ -224,7 +283,7 @@ export default function XTerminal(props: Readonly<XTerminalProps>) {
       };
     }
     return undefined;
-  }, [visible, repoPath, connect]);
+  }, [visible, path, connect]);
 
   // Re-fit when visibility changes
   useEffect(() => {
@@ -255,7 +314,7 @@ export default function XTerminal(props: Readonly<XTerminalProps>) {
            style={{ borderColor: 'var(--arc-border)', color: 'var(--arc-text-secondary)' }}>
         <span className={`w-2 h-2 rounded-full ${connected ? 'bg-green-500' : 'bg-red-500'}`} />
         <span>{connected ? 'Connected' : 'Disconnected'}</span>
-        {error && <span className="text-red-400 ml-2">{error}</span>}
+        {error && <span role="alert" className="ml-2 break-words text-[var(--arc-text-primary)]">{error}</span>}
       </div>
       <div ref={containerRef} className="flex-1 min-h-0" />
     </div>

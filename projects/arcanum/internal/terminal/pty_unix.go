@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"syscall"
 	"time"
 
@@ -22,18 +23,34 @@ func NewSession(repoPath string, cols, rows uint16) (*Session, error) {
 	}
 
 	cmd := exec.Command(shell, "-l")
-	cmd.Dir = repoPath
 	cmd.Env = os.Environ()
+	return startSession(cmd, repoPath, cols, rows)
+}
 
+// NewCommandSession starts a new PTY session that runs command in the given
+// directory, in place of a shell. The session ends when the command does.
+func NewCommandSession(command Command, repoPath string, cols, rows uint16) (*Session, error) {
+	cmd := exec.Command(command.Path, command.Args...)
+	// The last value counts. The server's own terminal, if it has one, is not
+	// the one that the program is shown in, and PWD is its directory, not the
+	// program's.
+	cmd.Env = append(slices.Clone(command.Env), "TERM="+browserTerm, "PWD="+repoPath)
+	return startSession(cmd, repoPath, cols, rows)
+}
+
+// startSession starts cmd as the leader of a session on a PTY of its own.
+func startSession(cmd *exec.Cmd, repoPath string, cols, rows uint16) (*Session, error) {
+	cmd.Dir = repoPath
 	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: cols, Rows: rows})
 	if err != nil {
 		return nil, err
 	}
 	// Collect the shell's exit status however it ends, so it never stays a zombie.
-	ended := make(chan struct{})
+	ended, result := make(chan struct{}), &exit{}
 	go func() {
 		defer close(ended)
-		_ = cmd.Wait()
+		result.err = cmd.Wait()
+		result.state = cmd.ProcessState
 	}()
 
 	master, err := interruptible(ptmx)
@@ -49,7 +66,9 @@ func NewSession(repoPath string, cols, rows uint16) (*Session, error) {
 		Cols:     cols,
 		Rows:     rows,
 		pty:      master,
+		pid:      cmd.Process.Pid,
 		ended:    ended,
+		exit:     result,
 		lastUsed: time.Now(),
 	}, nil
 }

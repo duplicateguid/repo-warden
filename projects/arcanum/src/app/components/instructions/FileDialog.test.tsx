@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usePageEscape } from '../../hooks/useEscapeToHome';
 import { InstructionsTab } from '../../views/familiars/InstructionsTab';
 import { BODY_LABEL, CLOSE_LABEL, FileDialog, LOADING_CONTENT, TRUNCATED_NOTE, UNLISTED_TITLE } from './FileDialog';
+import { TIGHTEN_LABEL } from './PassActions';
+import { idleActions, passFixture, passState } from './passFixtures';
 import { TABLE_REPORT, TABLE_REPOS } from './tableFixture';
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), open: vi.fn() }));
@@ -103,6 +105,32 @@ describe('FileDialog', () => {
     act(() => void window.dispatchEvent(new Event('focus')));
     expect(await screen.findByRole('heading', { name: 'Edited' })).toBeInTheDocument();
     expect(mocks.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('offers to shorten a long file, of the user or of a repository', async () => {
+    const actions = idleActions();
+    const files = TABLE_REPORT.files.map((file) => (file.id === 'style' ? { ...file, tokens: 500 } : file));
+    const shorten = { report: { ...TABLE_REPORT, files }, actions };
+    const dialog = (fileId: string) => <FileDialog files={files} fileId={fileId} onClose={vi.fn()} shorten={shorten} />;
+    const { rerender } = render(dialog('style'));
+    await screen.findByRole('heading', { name: 'Planning' });
+    expect(screen.queryByRole('button', { name: TIGHTEN_LABEL })).toBeNull();
+    for (const id of ['main', 'kite-main']) {
+      rerender(dialog(id));
+      await act(async () => void fireEvent.click(screen.getByRole('button', { name: TIGHTEN_LABEL })));
+      expect(actions.pass.start).toHaveBeenLastCalledWith(id);
+    }
+  });
+
+  it.each([
+    { fileId: 'main', shown: true },
+    { fileId: 'style', shown: false },
+  ])('follows the pass that shortens $fileId: $shown', async ({ fileId, shown }) => {
+    const actions = { ...idleActions(), pass: passState({ pass: passFixture({ fileId }), running: true }) };
+    render(<FileDialog files={TABLE_REPORT.files} fileId="main" onClose={vi.fn()} shorten={{ report: TABLE_REPORT, actions }} />);
+    await screen.findByRole('heading', { name: 'Planning' });
+    expect(screen.queryByText('Shortening CLAUDE.md with Claude') !== null).toBe(shown);
+    expect(screen.getByRole('button', { name: TIGHTEN_LABEL })).toBeDisabled();
   });
 
   it('closes on the x button', async () => {

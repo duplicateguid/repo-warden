@@ -15,6 +15,7 @@ import type { SecondaryRail } from '../shell/SecondaryRail';
 import type { CodexCatalogProps } from '../views/codexTypes';
 import type { FamiliarListProps, FamiliarStateFilterProps } from '../views/useFamiliars';
 import type { InstructionKindFilterProps } from '../views/familiars/useInstructions';
+import type { JobFilterProps } from '../components/jobs/jobFilterOptions';
 import type { PullRequestListProps } from '../views/usePullRequests';
 import type { AchievementListProps } from '../views/useAchievements';
 import type { DeckSummaryProps } from './deckSummary';
@@ -32,6 +33,8 @@ export interface SlotProps {
   familiarStateFilter: Readonly<FamiliarStateFilterProps>;
   /** The finding filter of the Familiars page's Instructions tab. */
   instructionKindFilter: Readonly<InstructionKindFilterProps>;
+  /** The job filter of the Familiars page's Jobs tab. */
+  jobFilter: Readonly<JobFilterProps>;
   /** The Overview pane of the Clusters destination. */
   clusterOverview: Readonly<ClusterOverviewProps>;
   /** The listing of one Codex section. */

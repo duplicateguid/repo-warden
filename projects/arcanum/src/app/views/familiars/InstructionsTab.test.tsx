@@ -1,10 +1,10 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
-import type { InstructionsReport } from '../../api/client';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { api, type InstructionsReport } from '../../api/client';
 import { FIXTURE_INSTRUCTIONS } from '../../skins/fixtureInstructions';
 import { InstructionsTab, type InstructionsPaneProps, type InstructionsTablesProps } from './InstructionsTab';
-import { headlineTool, noToolHome } from './instructionsSummary';
+import { noToolHome } from './instructionsSummary';
 import type { InstructionsState } from './useInstructions';
 
 vi.mock('../../components/instructions/SetupStrip', () => ({
@@ -47,6 +47,11 @@ const show = (instructions = state(), url = '/familiars?tab=instructions') => {
 const url = () => screen.getByTestId('search').textContent;
 
 describe('InstructionsTab', () => {
+  beforeEach(() => {
+    vi.spyOn(api, 'getInstructionPass').mockResolvedValue({});
+    vi.spyOn(api, 'listInstructionProposals').mockResolvedValue({ proposals: [], undoLost: [], dropped: [], agentRepoIds: [] });
+  });
+
   const headline = () => screen.getByText(/of your instructions start every/).closest('p');
 
   it('says about how many tokens start a session', () => {
@@ -63,11 +68,55 @@ describe('InstructionsTab', () => {
         data: {
           ...FIXTURE_INSTRUCTIONS,
           homes: { claude: { found: claude, dir: 'a' }, copilot: { found: true, dir: 'b' } },
+          activeTool: claude ? 'claude' : 'copilot',
           alwaysLoadedTokens: { claude: 9100, copilot: 42 },
+          weightBudgetTokens: 8000,
         },
       }),
     );
     expect(headline()).toHaveTextContent(says);
+  });
+
+  const both: InstructionsReport = {
+    ...FIXTURE_INSTRUCTIONS,
+    homes: { claude: { found: true, dir: 'a' }, copilot: { found: true, dir: 'b' } },
+  };
+
+  it.each([
+    { data: both, shown: true },
+    { data: FIXTURE_INSTRUCTIONS, shown: false },
+  ])('names the agent it is shown for only where both tools are set up: $shown', ({ data, shown }) => {
+    show(state({ data }));
+    expect(headline()?.textContent?.includes('Shown for Claude, the agent Arcanum is set to use')).toBe(shown);
+    const link = screen.queryByRole('link', { name: 'change the agent in Settings' });
+    expect(link?.getAttribute('href') ?? null).toBe(shown ? '/settings' : null);
+  });
+
+  it('leaves the other tool\'s findings out of the tables', () => {
+    const findings = [{ ...FIXTURE_INSTRUCTIONS.findings[1], tool: 'copilot' as const }];
+    const Counting = ({ report }: InstructionsTablesProps) => <div>findings {report.findings.length}</div>;
+    render(
+      <MemoryRouter>
+        <InstructionsTab instructions={state({ data: { ...both, findings } })} Tables={Counting} Pane={Pane} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('findings 0')).toBeInTheDocument();
+  });
+
+  it('keeps whether the ignored files are listed in the address', () => {
+    const Toggling = ({ ignoredOpen, onToggleIgnored }: InstructionsTablesProps) => (
+      <button onClick={onToggleIgnored}>ignored {String(ignoredOpen)}</button>
+    );
+    render(
+      <MemoryRouter initialEntries={['/familiars?tab=instructions']}>
+        <InstructionsTab instructions={state()} Tables={Toggling} Pane={Pane} />
+        <Search />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'ignored false' }));
+    expect(url()).toBe('?tab=instructions&ignored=1');
+    fireEvent.click(screen.getByRole('button', { name: 'ignored true' }));
+    expect(url()).toBe('?tab=instructions');
   });
 
   it('writes the filter, the selection and the open file to the address', () => {
@@ -112,11 +161,10 @@ describe('instructions summary', () => {
   });
 
   it.each([
-    { claude: true, copilot: true, tool: 'claude', none: false },
-    { claude: false, copilot: true, tool: 'copilot', none: false },
-    { claude: false, copilot: false, tool: 'claude', none: true },
-  ])('with claude $claude and copilot $copilot', ({ claude, copilot, tool, none }) => {
-    expect(headlineTool(homes(claude, copilot))).toBe(tool);
+    { claude: true, copilot: true, none: false },
+    { claude: false, copilot: true, none: false },
+    { claude: false, copilot: false, none: true },
+  ])('with claude $claude and copilot $copilot', ({ claude, copilot, none }) => {
     expect(noToolHome(homes(claude, copilot))).toBe(none);
   });
 

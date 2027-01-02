@@ -181,6 +181,8 @@ server_port: 8420
 refresh_interval: 30
 daily_scan: true         # background security scan of what has none from the last 24 hours
 assisted_rebase: false   # an agent resolves a sync's rebase conflicts
+jobs:
+  enabled: true          # with pueue installed, run work in background jobs that outlive the page and the server
 terminal_emulator: ghostty
 editor: code             # opens files and repositories; empty = $VISUAL, then $EDITOR
 agent_cli: claude        # AI CLI for agent workflows (Fix CVEs, assisted rebase): claude | copilot

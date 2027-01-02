@@ -2,6 +2,7 @@ package server
 
 import (
 	"udit.ca/arcanum/internal/familiar"
+	"udit.ca/arcanum/internal/jobs"
 	"udit.ca/arcanum/internal/platform"
 	"udit.ca/arcanum/internal/terminal"
 )
@@ -43,6 +44,9 @@ type testOptions struct {
 	capabilities  platform.Capabilities
 	sessionSource familiar.Source
 	lineageDirs   familiar.LineageDirs
+
+	jobsDir  string
+	jobQueue jobs.Queue
 }
 
 // WithPluginDirs overrides the rune and aspect directories (useful for test isolation).
@@ -117,5 +121,14 @@ func WithTestSessionSource(source familiar.Source) TestOption {
 func WithTestLineageDirs(dirs familiar.LineageDirs) TestOption {
 	return func(o *testOptions) {
 		o.lineageDirs = dirs
+	}
+}
+
+// WithTestJobs sets where test servers keep jobs, and what runs their tasks. By
+// default the latter is the pueue of the machine, which tests do not have.
+func WithTestJobs(dir string, queue jobs.Queue) TestOption {
+	return func(o *testOptions) {
+		o.jobsDir = dir
+		o.jobQueue = queue
 	}
 }

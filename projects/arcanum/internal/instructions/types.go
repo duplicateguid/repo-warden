@@ -97,14 +97,20 @@ type File struct {
 	// LinkTarget is set when the file is a symlink, or is reached through one:
 	// it is the file an edit really changes, with "~" for the home, to be shown.
 	LinkTarget string `json:"linkTarget"`
+	// RealRepoID is the tracked repository whose checkout an edit changes, when it
+	// is another one than RepoID: a file of the user's own has one where it, or the
+	// directory it is in, is a link into a repository. It is empty otherwise.
+	RealRepoID string `json:"realRepoId,omitempty"`
 
 	path     string
 	resolved string
 	regular  bool
 	readable bool
 	baseDir  string
-	start    []Tool
-	imports  []Import
+	// reviewOnly reports that only Copilot code review reads the file.
+	reviewOnly bool
+	start      []Tool
+	imports    []Import
 	// userStart are the tools whose sessions start with the file in every
 	// directory, by way of the user's own files, whoever owns it.
 	userStart []Tool
@@ -122,8 +128,6 @@ type Import struct {
 	// Exists reports whether a regular file is there.
 	Exists bool
 
-	// resolved is Path with symlinks followed, or empty if it leads nowhere.
-	resolved string
 	// dir reports that a directory is there.
 	dir bool
 }
@@ -158,6 +162,9 @@ type Finding struct {
 	FileID string `json:"fileId"`
 	RepoID string `json:"repoId"`
 	Text   string `json:"text"`
+	// Tool is the only tool the finding concerns, and empty when it holds for
+	// either.
+	Tool Tool `json:"tool" ts:"InstructionTool | ''"`
 }
 
 // ToolHome is a tool's user-level directory.
@@ -171,12 +178,18 @@ type ToolHome struct {
 type Report struct {
 	CheckedAt time.Time         `json:"checkedAt"`
 	Homes     map[Tool]ToolHome `json:"homes"`
+	// ActiveTool is the agent that Arcanum is set to use, or the only tool
+	// whose home was found if that one's was not.
+	ActiveTool Tool `json:"activeTool"`
 	// AlwaysLoadedTokens estimates, for each tool, the user-level text its
 	// sessions start with, a file reached by two names counted once.
 	AlwaysLoadedTokens map[Tool]int `json:"alwaysLoadedTokens"`
-	Files              []File       `json:"files"`
-	Repos              []Repo       `json:"repos"`
-	Findings           []Finding    `json:"findings"`
+	// WeightBudgetTokens is the budget that the Weight rule held that text
+	// against: instructions.weight_budget_tokens.
+	WeightBudgetTokens int       `json:"weightBudgetTokens"`
+	Files              []File    `json:"files"`
+	Repos              []Repo    `json:"repos"`
+	Findings           []Finding `json:"findings"`
 	// UserPartial is Repo.Partial for the user's own files.
 	UserPartial bool `json:"userPartial"`
 

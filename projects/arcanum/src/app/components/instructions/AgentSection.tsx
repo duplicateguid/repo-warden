@@ -1,0 +1,73 @@
+/** The part of a repository's pane that opens an agent in the terminal below, or says that one is open. */
+import type { InstructionAgentSessionKind, InstructionFinding, InstructionRepo, InstructionsReport } from '../../api/client';
+import { accentAction, neutralAction } from '../../lib/controls';
+import { AGENT_SESSION_LABELS, isOpen, type AgentSessionControl } from './agentSession';
+import { TOOL_LABELS } from './instructionRows';
+import { PaneSection } from './PaneSection';
+
+export const END_SESSION_LABEL = 'End session';
+export const AGENT_OPEN_REASON = 'An agent terminal is already open.';
+export const AGENT_NOTE =
+  'You steer it there. It asks as your own settings have it; Arcanum makes no proposal and keeps no copy. The report is checked again when the session ends.';
+
+/** In place of the label for the findings, when there are none to work on. */
+export const EDIT_LABEL = 'Edit instructions with an agent';
+
+const BUTTON = accentAction('purple', 'sm');
+
+/** What an agent is started for, by what the repository has; nothing where it has nothing. */
+function kindFor(repo: InstructionRepo, findings: ReadonlyArray<InstructionFinding>): InstructionAgentSessionKind | null {
+  const has = (kind: InstructionFinding['kind']) => findings.some((finding) => finding.kind === kind);
+  if (has('missing')) return 'draft';
+  if (has('drift')) return 'shared_source';
+  return repo.fileIds.length > 0 || findings.length > 0 ? 'work' : null;
+}
+
+export function AgentSection({
+  report,
+  repo,
+  findings,
+  agent,
+  blocked = '',
+}: Readonly<{
+  report: InstructionsReport;
+  repo: InstructionRepo;
+  findings: ReadonlyArray<InstructionFinding>;
+  agent: AgentSessionControl;
+  /** Why no session can start here now, or nothing. */
+  blocked?: string;
+}>) {
+  const { session } = agent;
+  const open = isOpen(session);
+  if (open && session.repoId === repo.repoId) {
+    return (
+      <PaneSection title="Agent">
+        <p className="flex items-center gap-2 font-medium">
+          <span aria-hidden="true">●</span>
+          {TOOL_LABELS[session.tool]} is open in the terminal below
+        </p>
+        <p className="mt-1 text-[var(--arc-text-muted)]">{AGENT_NOTE}</p>
+        <button type="button" className={`mt-2 ${BUTTON}`} onClick={agent.end}>
+          {END_SESSION_LABEL}
+        </button>
+      </PaneSection>
+    );
+  }
+  const kind = kindFor(repo, findings);
+  if (!kind) return null;
+  const reason = blocked || (open ? AGENT_OPEN_REASON : '');
+  return (
+    <PaneSection title="Agent">
+      <button
+        type="button"
+        className={findings.length > 0 ? BUTTON : neutralAction('sm')}
+        disabled={reason !== ''}
+        title={reason || undefined}
+        onClick={() => agent.start(repo.repoId, kind, report.activeTool)}
+      >
+        {findings.length > 0 ? AGENT_SESSION_LABELS[kind] : EDIT_LABEL}
+      </button>
+      {blocked && <p className="mt-1 text-[var(--arc-text-muted)]">{blocked}</p>}
+    </PaneSection>
+  );
+}

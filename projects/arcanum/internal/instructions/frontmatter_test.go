@@ -53,3 +53,26 @@ func TestFrontmatterLength(t *testing.T) {
 		})
 	}
 }
+
+func TestReviewOnlyFrontmatter(t *testing.T) {
+	for name, tt := range map[string]struct {
+		text  string
+		want  bool
+		apply int
+	}{
+		"code review only":    {"---\napplyTo: '**'\nexcludeAgent: \"cloud-agent\"\n---\n", true, 1},
+		"without quotes":      {"---\nexcludeAgent: cloud-agent\n---\n", true, 0},
+		"the coding agent":    {"---\napplyTo: '**'\nexcludeAgent: code-review\n---\n", false, 1},
+		"a list":              {"---\nexcludeAgent: [cloud-agent]\n---\n", false, 0},
+		"named twice":         {"---\napplyTo: '**'\nexcludeAgent: cloud-agent\nexcludeAgent: cloud-agent\n---\n", false, 0},
+		"in the text":         {"---\napplyTo: '**'\n---\nexcludeAgent: cloud-agent\n", false, 1},
+		"globs that are none": {"---\napplyTo: {a: b}\nexcludeAgent: cloud-agent\n---\n", false, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fm := parseFrontmatter(nil, []byte(tt.text))
+			if fm.reviewOnly != tt.want || len(fm.ApplyTo) != tt.apply {
+				t.Errorf("frontmatter = %+v, want review only %v", fm, tt.want)
+			}
+		})
+	}
+}

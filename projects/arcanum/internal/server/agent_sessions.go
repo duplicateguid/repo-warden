@@ -18,6 +18,7 @@ import (
 	"udit.ca/arcanum/internal/agentcli"
 	"udit.ca/arcanum/internal/instructions"
 	"udit.ca/arcanum/internal/jobs"
+	"udit.ca/arcanum/internal/repolock"
 	"udit.ca/arcanum/internal/terminal"
 	"udit.ca/arcanum/internal/terminal/host"
 )
@@ -160,6 +161,8 @@ func writeAgentSessionError(w http.ResponseWriter, err error) {
 		body := errorBody(err.Error())
 		body[jsonKeyCode] = codeJobsUnavailable
 		writeJSON(w, http.StatusServiceUnavailable, body)
+	case errors.Is(err, repolock.ErrClosed):
+		writeJSON(w, http.StatusServiceUnavailable, errorBody(err.Error()))
 	case errors.Is(err, errShortening):
 		writeJSON(w, http.StatusConflict, errorBody(err.Error()))
 	case errors.Is(err, jobs.ErrTooMany):

@@ -26,7 +26,8 @@ var protectedTrees = slices.Concat(otherDirs, []string{
 
 // protected refuses the file real, which has no links in it, if a tool's
 // directory has it as something else than an instruction file: by being in that
-// directory, or by a link from one of protectedTrees.
+// directory, or by a link from one of protectedTrees. It also refuses what the
+// repository that holds the file has so, by protectedInProject.
 func (a *area) protected(real string) error {
 	for _, dir := range a.tools {
 		if rel, ok := below(dir.root, real); ok && !isInstructionPath(filepath.Join(dir.name, rel)) {
@@ -38,15 +39,20 @@ func (a *area) protected(real string) error {
 		return err
 	}
 	for _, target := range targets {
-		if _, in := below(target, real); in || target == real {
+		if within(target, real) {
 			return refused("%s is linked from a protected directory of a tool", a.env.Display(real))
 		}
+	}
+	if repo, tracked := a.checkoutOf(real); tracked {
+		return a.protectedInProject(repo.root, real)
 	}
 	return nil
 }
 
 // linkedTargets are where the protectedTrees and the links in them lead. They are
-// looked up once for an area.
+// looked up once for an area. They are paths, so a link that goes through a missing
+// directory and back, or to a missing name in another case, is not seen to lead to
+// its file: ADR 032 has that as an accepted limit.
 func (a *area) linkedTargets() ([]string, error) {
 	if a.targetsRead {
 		return a.targets, nil
@@ -78,7 +84,7 @@ func treeTargets(root, tree string) ([]string, error) {
 	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
 		return []string{dir}, nil
 	case err != nil:
-		return nil, refused("%v", err)
+		return nil, untold("what a protected directory of a tool links to: %v", err)
 	}
 	targets := []string{dir}
 	for _, name := range names {

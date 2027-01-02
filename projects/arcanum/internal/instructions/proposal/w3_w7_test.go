@@ -307,7 +307,6 @@ func TestW6_RepositoryWritesHoldTheRepository(t *testing.T) {
 
 // Another change got in while the repository was waited for.
 func TestW6_AllIsCheckedAgainOnceHeld(t *testing.T) {
-	t.Skip("deferred: instructions-ux")
 	f := newFixture(t)
 	f.write(agentsPath, oldText)
 	p := f.create(appID, f.change(agentsPath, newText))
@@ -326,8 +325,19 @@ func TestW6_AllIsCheckedAgainOnceHeld(t *testing.T) {
 		return errors.Join(err, change())
 	}
 	_, err = f.store.Apply(p.ID, env)
-	wantErr(t, err, ErrStatus)
+	wantErr(t, err, ErrNotFound)
 	f.holds(agentsPath, oldText)
+
+	p = f.create(appID, f.change(agentsPath, newText))
+	env = f.env()
+	env.Hold = func(_ string, change func() error) error {
+		_, err := f.store.Apply(p.ID, f.env())
+		return errors.Join(err, change())
+	}
+	_, err = f.store.Apply(p.ID, env)
+	wantErr(t, err, ErrStatus)
+	f.status(p.ID, StatusApplied)
+	f.undo(p.ID)
 
 	// The user's link leads into another repository by now.
 	f.write("dots/x.md", oldText)
@@ -416,7 +426,6 @@ func rules(n int) []Change {
 }
 
 func TestW7_TheOldestDiscardedGoFirst(t *testing.T) {
-	t.Skip("deferred: instructions-ux")
 	f := newFixture(t)
 	env := f.env()
 	now := time.Now()
@@ -436,13 +445,19 @@ func TestW7_TheOldestDiscardedGoFirst(t *testing.T) {
 	withCopy := add()
 	f.apply(withCopy)
 	f.undo(withCopy)
-	d.Changes[0].Text = "Another.\n"
+	next := 0
+	addRule := func() string { // each for a file of its own, so that it replaces none
+		t.Helper()
+		next++
+		d.Changes = []Change{creation(PlaceClaudeRule, "r"+strconv.Itoa(next))}
+		return add()
+	}
 	var open []string
 	for range MaxStored - 2 {
-		open = append(open, add())
+		open = append(open, addRule())
 	}
-	_, err := f.store.Discard(open[5])
-	f.must(err)
+	// Discarding deletes it. A record that says so is from before it did.
+	f.tamper(open[5], func(p *Proposal) { p.Status = StatusDiscarded })
 	f.must(os.WriteFile(filepath.Join(f.store.dir, open[7]+fileExt), []byte("{"), 0o600))
 
 	// The damaged one takes its turn by the time of its file.
@@ -452,12 +467,12 @@ func TestW7_TheOldestDiscardedGoFirst(t *testing.T) {
 	f.must(os.Chtimes(filepath.Join(f.store.dir, open[7]+fileExt), at, at))
 	gone := func(id string) {
 		t.Helper()
-		add()
+		addRule()
 		if _, err := f.store.Get(id); !errors.Is(err, ErrNotFound) {
 			t.Errorf("%s is still there: %v", id, err)
 		}
-		if list, _ := f.store.List(env); len(list) > MaxStored {
-			t.Errorf("%d proposals", len(list))
+		if stored, damaged, err := f.store.all(); err != nil || len(stored)+len(damaged) > MaxStored {
+			t.Errorf("%d proposals, %v", len(stored)+len(damaged), err)
 		}
 	}
 	gone(open[5]) // discarded

@@ -59,13 +59,12 @@ func (f *fixture) applied() Proposal {
 }
 
 func TestW7_OpenOnesGoBeforeAnOlderAppliedOne(t *testing.T) {
-	t.Skip("deferred: instructions-ux")
 	f := newFixture(t)
 	applied := f.applied()
 	open := f.create("", creation(PlaceClaudeRule, "x"))
 	others := f.full(open, MaxStored)
 
-	f.create("", creation(PlaceClaudeRule, "x"))
+	f.create("", creation(PlaceClaudeRule, "y")) // it replaces none of them
 	f.isKept(applied.ID)
 	f.isGone(open.ID)
 	f.isKept(others[0])

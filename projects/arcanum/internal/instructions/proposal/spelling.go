@@ -29,8 +29,7 @@ var (
 	lstat     = os.Lstat
 	readlink  = os.Readlink
 	readNames = func(dir string) ([]string, error) {
-		// A FIFO that was put in the place of the directory is not waited for.
-		f, err := os.OpenFile(dir, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NONBLOCK, 0)
+		f, err := listable(dir)
 		if err != nil {
 			return nil, err
 		}
@@ -38,6 +37,12 @@ var (
 		return f.Readdirnames(-1)
 	}
 )
+
+// listable opens the directory dir for listing it. A FIFO that was put in its place is
+// not waited for.
+func listable(dir string) (*os.File, error) {
+	return os.OpenFile(dir, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NONBLOCK, 0)
+}
 
 // lookUp finds name in the directory dir, and returns its path with the name from
 // diskName. The path of one that is not there has the name as it is.

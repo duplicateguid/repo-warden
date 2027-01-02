@@ -28,7 +28,6 @@ var ErrNoFinding = errors.New("finding not found")
 const (
 	dotClaudeFile = claudeDirName + "/" + claudeFileName
 	copilotName   = ".github/" + copilotFileName
-	localName     = "CLAUDE.local.md"
 	movedHeading  = "## From "
 	frontFence    = "---"
 	byteOrderMark = "\ufeff"
@@ -39,7 +38,7 @@ const (
 
 // memoryNames are the files at a repository's root that keep Claude Code from
 // reading its AGENTS.md.
-var memoryNames = []string{claudeFileName, dotClaudeFile, localName}
+var memoryNames = []string{claudeFileName, dotClaudeFile, localFileName}
 
 // source is a file that a fix takes away.
 type source struct {

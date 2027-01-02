@@ -72,13 +72,17 @@ func TestDriftReadsNoPointerInAFileThatGrew(t *testing.T) {
 }
 
 func TestOnlyPointsToAgents(t *testing.T) {
-	t.Skip("deferred: instructions-ux")
 	// The text of this repository's own .github/copilot-instructions.md.
 	const ownCopilot = "# Copilot Instructions\n\n" +
 		"Read [AGENTS.md](../AGENTS.md) at the repository root before you plan or change anything. " +
 		"It holds all the instructions for this repository: commands, code map, invariants, testing, " +
 		"decision records and versioning. Add new instructions there, not here.\n"
-	// A link whose line is n bytes long.
+	// golem's pointer, which wraps over two lines, and archify's.
+	const wrapped = "# Golem\n\nRead [AGENTS.md](AGENTS.md) before you plan or change anything. It holds all\n" +
+		"the instructions for this repository; add new ones there, not here.\n"
+	// The size that the rule is stated with.
+	const limit = 400
+	// A link that is n bytes long.
 	link := func(n int) string {
 		return "[" + strings.Repeat("a", n-len("[](AGENTS.md)")) + "](AGENTS.md)"
 	}
@@ -95,21 +99,28 @@ func TestOnlyPointsToAgents(t *testing.T) {
 		{"an import in a code span", "Write ``@AGENTS.md`` here", false},
 		{"a link to another file", "Read [the rules](docs/AGENTS.md) first.", false},
 		{"an address", "mail me@AGENTS.md", false},
-		{"prose then a second line", "Read [a](AGENTS.md).\nUse tabs.", false},
+		{"a paragraph over two lines", wrapped, true},
+		{"a link in the second line", "All the rules are\nin [a](AGENTS.md).", true},
+		{"two paragraphs that lead there", "See [a](AGENTS.md).\n\nRead @AGENTS.md first.", true},
+		{"a paragraph of its own text", "Read [a](AGENTS.md).\n\nUse tabs.", false},
+		{"its own text first", "Use tabs.\n\nRead [a](AGENTS.md).", false},
+		{"a list item of its own text", "Read [a](AGENTS.md):\n- use tabs", false},
+		{"text before an import", "Use tabs.\n@AGENTS.md", false},
 		{"import", "@AGENTS.md", true},
 		{"relative", "@./AGENTS.md", true},
 		{"link", "[AGENTS.md](AGENTS.md)", true},
 		{"link to a heading", "[rules](./AGENTS.md#rules)", true},
 		{"headings, blanks and comments", "\ufeff# Title\n\n<!-- a\n\nnote -->\n  @AGENTS.md  \n\n## More\n", true},
-		{"longest line", link(maxPointerBytes), true},
-		{"line too long", link(maxPointerBytes + 1), false},
+		{"the largest file", link(limit), true},
+		{"a file too large", link(limit + 1), false},
+		{"too large for its comment", "@AGENTS.md\n<!--" + strings.Repeat("a", limit) + "-->", false},
 		{"empty", "", false},
 		{"headings only", "# AGENTS.md\n", false},
 		{"commented out", "<!-- @AGENTS.md -->", false},
 		{"sentence", "Read AGENTS.md", false},
 		{"bare name", "AGENTS.md", false},
-		{"two lines", "@AGENTS.md\nUse tabs.", false},
-		{"twice", "@AGENTS.md\n@AGENTS.md", false},
+		{"text after an import", "@AGENTS.md\nUse tabs.", false},
+		{"twice", "@AGENTS.md\n@AGENTS.md", true},
 		{"code", "    @AGENTS.md", false},
 		{"fenced", "```\n@AGENTS.md\n```", false},
 		{"absolute", "@/AGENTS.md", false},
